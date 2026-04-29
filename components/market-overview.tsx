@@ -73,16 +73,16 @@ export function MarketOverview() {
                     <div className="text-sm text-muted-foreground">{index.symbol}</div>
                   </div>
                   <div className="text-right">
-                    <div className="font-medium">{index.price.toLocaleString()}</div>
+                    <div className="font-medium">${index.price.toFixed(2)}</div>
                     <div
-                      className={`text-sm flex items-center ${index.change >= 0 ? "text-green-600" : "text-red-600"}`}
+                      className={`text-sm flex items-center justify-end ${index.changePercent >= 0 ? "text-green-600" : "text-red-600"}`}
                     >
-                      {index.change >= 0 ? (
+                      {index.changePercent >= 0 ? (
                         <ArrowUpRight className="h-3 w-3 mr-1" />
                       ) : (
                         <ArrowDownRight className="h-3 w-3 mr-1" />
                       )}
-                      {Math.abs(index.change).toFixed(2)} ({index.changePercent.toFixed(2)}%)
+                      {index.changePercent >= 0 ? "+" : ""}{index.changePercent.toFixed(2)}%
                     </div>
                   </div>
                 </div>

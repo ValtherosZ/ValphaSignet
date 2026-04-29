@@ -36,7 +36,6 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { TradingViewWidget } from "@/components/trading-view-widget"
-import { MarketOverview } from "@/components/market-overview"
 
 // Add these imports at the top
 import { usePortfolioData } from "@/hooks/use-market-data"
@@ -265,26 +264,16 @@ export function TradingDashboard() {
               </Card>
             </div>
 
-            {/* Charts and Market Data */}
-            <div className="grid gap-6 lg:grid-cols-3">
-              {/* TradingView Chart */}
-              <div className="lg:col-span-2">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Market Chart</CardTitle>
-                    <CardDescription>Real-time market data powered by TradingView</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <TradingViewWidget />
-                  </CardContent>
-                </Card>
-              </div>
-
-              {/* Market Overview */}
-              <div>
-                <MarketOverview />
-              </div>
-            </div>
+            {/* Chart */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Market Chart</CardTitle>
+                <CardDescription>Real-time market data powered by TradingView</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <TradingViewWidget />
+              </CardContent>
+            </Card>
 
             {/* Portfolio Holdings and Recent Trades */}
             <div className="grid gap-6 lg:grid-cols-2">
