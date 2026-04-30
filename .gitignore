@@ -21,3 +21,4 @@ yarn-error.log*
 
 # tanstack router
 src/routeTree.gen.tsdist/
+.vercel
