@@ -3,6 +3,7 @@
 
 # build output
 .output/
+dist/
 
 # production
 /build
@@ -20,5 +21,7 @@ yarn-error.log*
 *.tsbuildinfo
 
 # tanstack router
-src/routeTree.gen.tsdist/
+src/routeTree.gen.ts
+
+# vercel
 .vercel
