@@ -1,0 +1,136 @@
+import { supabase, getUserId } from "./supabase-client"
+import type { AlertRule, Notification, AlertMetric, AlertOperator, AlertChannel } from "./types"
+
+export async function getActiveAlertRules(): Promise<AlertRule[]> {
+  const { data, error } = await supabase
+    .from("alert_rules")
+    .select("*")
+    .eq("user_id", getUserId())
+    .eq("is_active", true)
+  if (error) throw error
+  return data || []
+}
+
+export async function getAllAlertRules(): Promise<AlertRule[]> {
+  const { data, error } = await supabase
+    .from("alert_rules")
+    .select("*")
+    .eq("user_id", getUserId())
+    .order("created_at", { ascending: false })
+  if (error) throw error
+  return data || []
+}
+
+export async function createAlertRule(rule: {
+  symbol: string
+  metric: AlertMetric
+  operator: AlertOperator
+  threshold: number
+  channels?: AlertChannel[]
+  cooldown_minutes?: number
+}): Promise<AlertRule> {
+  const { data, error } = await supabase
+    .from("alert_rules")
+    .insert({
+      user_id: getUserId(),
+      symbol: rule.symbol.toUpperCase(),
+      metric: rule.metric,
+      operator: rule.operator,
+      threshold: rule.threshold,
+      channels: rule.channels || ["in_app"],
+      cooldown_minutes: rule.cooldown_minutes || 60,
+      is_active: true,
+      trigger_count: 0,
+    })
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function updateAlertRule(id: string, updates: Partial<Pick<AlertRule, "is_active" | "threshold" | "operator" | "channels" | "cooldown_minutes">>) {
+  const { data, error } = await supabase.from("alert_rules").update(updates).eq("id", id).select().single()
+  if (error) throw error
+  return data
+}
+
+export async function deleteAlertRule(id: string) {
+  const { error } = await supabase.from("alert_rules").delete().eq("id", id)
+  if (error) throw error
+}
+
+export async function markRuleTriggered(id: string) {
+  const { error } = await supabase
+    .from("alert_rules")
+    .update({
+      last_triggered_at: new Date().toISOString(),
+      trigger_count: supabase.rpc ? undefined : undefined,
+    })
+    .eq("id", id)
+  if (error) throw error
+
+  await supabase.rpc("increment_trigger_count", { rule_id: id }).catch(() => {
+    return supabase.from("alert_rules").update({ trigger_count: 1 }).eq("id", id)
+  })
+}
+
+export async function getUnreadNotifications(limit = 20): Promise<Notification[]> {
+  const { data, error } = await supabase
+    .from("notifications")
+    .select("*")
+    .eq("user_id", getUserId())
+    .eq("is_read", false)
+    .order("created_at", { ascending: false })
+    .limit(limit)
+  if (error) throw error
+  return data || []
+}
+
+export async function getAllNotifications(limit = 50): Promise<Notification[]> {
+  const { data, error } = await supabase
+    .from("notifications")
+    .select("*")
+    .eq("user_id", getUserId())
+    .order("created_at", { ascending: false })
+    .limit(limit)
+  if (error) throw error
+  return data || []
+}
+
+export async function createNotification(n: {
+  alert_rule_id?: string
+  symbol: string
+  title: string
+  message: string
+  metric: AlertMetric
+  current_value?: number
+  threshold_value?: number
+}): Promise<Notification> {
+  const { data, error } = await supabase
+    .from("notifications")
+    .insert({
+      user_id: getUserId(),
+      alert_rule_id: n.alert_rule_id || null,
+      symbol: n.symbol,
+      title: n.title,
+      message: n.message,
+      metric: n.metric,
+      current_value: n.current_value ?? null,
+      threshold_value: n.threshold_value ?? null,
+      is_read: false,
+    })
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function markNotificationRead(id: string) {
+  const { error } = await supabase.from("notifications").update({ is_read: true }).eq("id", id)
+  if (error) throw error
+}
+
+export async function markAllNotificationsRead() {
+  const { error } = await supabase.from("notifications").update({ is_read: true }).eq("user_id", getUserId()).eq("is_read", false)
+  if (error) throw error
+}

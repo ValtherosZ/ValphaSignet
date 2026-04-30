@@ -1,0 +1,18 @@
+import { createFileRoute } from "@tanstack/react-router"
+import { BalanceOverview } from "@/components/wallet/balance-overview"
+import { PositionTable } from "@/components/wallet/position-table"
+import { StrategyTracker } from "@/components/wallet/strategy-tracker"
+
+export const Route = createFileRoute("/_dashboard/wallet")({
+  component: WalletPage,
+})
+
+function WalletPage() {
+  return (
+    <div className="space-y-8">
+      <BalanceOverview />
+      <PositionTable />
+      <StrategyTracker />
+    </div>
+  )
+}

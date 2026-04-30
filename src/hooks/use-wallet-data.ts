@@ -1,0 +1,76 @@
+import { useState, useEffect, useCallback } from "react"
+import { useLivePrices } from "@/hooks/use-live-price"
+
+export interface WalletPosition {
+  id: string
+  symbol: string
+  name: string
+  quantity: number
+  average_cost: number
+  strategy_id: string | null
+  stop_loss: number | null
+  take_profit: number | null
+}
+
+export interface WalletStrategy {
+  id: string
+  name: string
+  description: string | null
+  color: string
+}
+
+export interface WalletClosedTrade {
+  id: string
+  symbol: string
+  strategy_id: string | null
+  entry_price: number
+  exit_price: number
+  quantity: number
+  pnl: number
+  pnl_percent: number
+}
+
+export interface WalletData {
+  positions: WalletPosition[]
+  strategies: WalletStrategy[]
+  closedTrades: WalletClosedTrade[]
+  cash: number
+  loading: boolean
+  reload: () => void
+  livePrices: Record<string, number>
+}
+
+export function useWalletData(): WalletData {
+  const [positions, setPositions] = useState<WalletPosition[]>([])
+  const [strategies, setStrategies] = useState<WalletStrategy[]>([])
+  const [closedTrades, setClosedTrades] = useState<WalletClosedTrade[]>([])
+  const [cash, setCash] = useState(50000)
+  const [loading, setLoading] = useState(true)
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/assets")
+      if (!res.ok) return
+      const data = await res.json()
+      setPositions(data.positions || [])
+      setStrategies(data.strategies || [])
+      setClosedTrades(data.closedTrades || [])
+      setCash(data.cash ?? 50000)
+    } catch (err) {
+      console.error("Failed to load wallet:", err)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    load()
+    const interval = setInterval(load, 30000)
+    return () => clearInterval(interval)
+  }, [load])
+
+  const symbols = positions.map((p) => p.symbol)
+  const livePrices = useLivePrices(symbols)
+
+  return { positions, strategies, closedTrades, cash, loading, reload: load, livePrices }
+}

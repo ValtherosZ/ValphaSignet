@@ -1,0 +1,33 @@
+import { createFileRoute } from "@tanstack/react-router"
+
+export const Route = createFileRoute("/api/alert-rules")({
+  server: {
+    handlers: {
+      GET: async () => {
+        const { getAllAlertRules } = await import("@/lib/db/alert-rules")
+        const rules = await getAllAlertRules()
+        return Response.json(rules)
+      },
+      POST: async ({ request }) => {
+        const body = await request.json()
+        const { createAlertRule } = await import("@/lib/db/alert-rules")
+        const rule = await createAlertRule(body)
+        return Response.json(rule)
+      },
+      PUT: async ({ request }) => {
+        const body = await request.json()
+        const { updateAlertRule } = await import("@/lib/db/alert-rules")
+        const rule = await updateAlertRule(body.id, body.updates)
+        return Response.json(rule)
+      },
+      DELETE: async ({ request }) => {
+        const { searchParams } = new URL(request.url)
+        const id = searchParams.get("id")
+        if (!id) return Response.json({ error: "id required" }, { status: 400 })
+        const { deleteAlertRule } = await import("@/lib/db/alert-rules")
+        await deleteAlertRule(id)
+        return Response.json({ ok: true })
+      },
+    },
+  },
+})
