@@ -9,12 +9,14 @@ class FinnhubWebSocket {
   private statusHandlers = new Set<StatusHandler>()
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private reconnectAttempts = 0
-  private maxReconnectDelay = 30_000
-  private maxReconnectAttempts = 10
+  private maxReconnectDelay = 60_000
+  private maxReconnectAttempts = 3
   private status: "connected" | "disconnected" | "reconnecting" = "disconnected"
   private intentionalClose = false
+  private rateLimited = false
 
   connect(token: string) {
+    if (this.rateLimited) return
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return
     }
@@ -28,6 +30,7 @@ class FinnhubWebSocket {
 
       this.ws.onopen = () => {
         this.reconnectAttempts = 0
+        this.rateLimited = false
         this.setStatus("connected")
         this.subscriptions.forEach((symbol) => {
           this.ws?.send(JSON.stringify({ type: "subscribe", symbol }))
@@ -53,7 +56,12 @@ class FinnhubWebSocket {
         } catch {}
       }
 
-      this.ws.onclose = () => {
+      this.ws.onclose = (event) => {
+        if (event.code === 4290 || event.reason?.includes("429")) {
+          this.rateLimited = true
+          this.setStatus("disconnected")
+          return
+        }
         if (!this.intentionalClose) {
           this.setStatus("reconnecting")
           this.scheduleReconnect()
@@ -63,6 +71,11 @@ class FinnhubWebSocket {
       }
 
       this.ws.onerror = () => {
+        if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+          this.rateLimited = true
+          this.setStatus("disconnected")
+          return
+        }
         this.ws?.close()
       }
     } catch {
@@ -122,10 +135,11 @@ class FinnhubWebSocket {
   private scheduleReconnect() {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+      this.rateLimited = true
       this.setStatus("disconnected")
       return
     }
-    const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), this.maxReconnectDelay)
+    const delay = Math.min(5000 * Math.pow(2, this.reconnectAttempts), this.maxReconnectDelay)
     this.reconnectAttempts++
     this.reconnectTimer = setTimeout(() => {
       if (this.token && !this.intentionalClose) {

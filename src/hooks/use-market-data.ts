@@ -8,6 +8,7 @@ import {
 import { finnhubWS } from "@/lib/api/finnhub-ws"
 
 const WS_FALLBACK_DELAY = 10_000
+const POLL_INTERVAL = 60_000
 
 export function useStockQuote(symbol: string) {
   const [quote, setQuote] = useState<StockQuote | null>(null)
@@ -29,7 +30,7 @@ export function useStockQuote(symbol: string) {
 
   useEffect(() => {
     fetchQuote()
-    const interval = setInterval(fetchQuote, 30000)
+    const interval = setInterval(fetchQuote, POLL_INTERVAL)
     return () => clearInterval(interval)
   }, [fetchQuote])
 
@@ -50,15 +51,11 @@ export function useMultipleQuotes(symbols: string[]) {
 
     try {
       setLoading(true)
-      setError(null)
-
       const result = await unifiedMarketDataAPI.getMultipleQuotesWithStatus(symbolsToFetch)
-
       if (result.data) {
         setQuotes(result.data)
       }
-
-      setError(result.error)
+      setError(result.isDemo ? result.error : null)
       setIsDemo(result.isDemo)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch quotes")
@@ -78,7 +75,7 @@ export function useMultipleQuotes(symbols: string[]) {
       symbolsRef.current = newSymbols
       fetchQuotes(newSymbols)
 
-      const interval = setInterval(() => fetchQuotes(newSymbols), 60000)
+      const interval = setInterval(() => fetchQuotes(newSymbols), POLL_INTERVAL)
       return () => clearInterval(interval)
     }
   }, [symbolsString, fetchQuotes])
@@ -112,7 +109,7 @@ export function useMarketIndices() {
 
   useEffect(() => {
     fetchIndices()
-    const interval = setInterval(fetchIndices, 60000)
+    const interval = setInterval(fetchIndices, POLL_INTERVAL)
     return () => clearInterval(interval)
   }, [fetchIndices])
 
@@ -148,30 +145,30 @@ export function useRealTimeUpdates(symbols: string[]) {
         ...prev,
         [trade.symbol]: { price: trade.price, timestamp: trade.timestamp },
       }))
+      setError(null)
     })
 
     const unsubStatus = finnhubWS.onStatusChange((status) => {
       setConnected(status === "connected")
-      setError(status === "connected" ? null : status === "reconnecting" ? "Reconnecting..." : "Disconnected")
+      setError(status === "connected" ? null : status === "reconnecting" ? "Reconnecting..." : null)
     })
 
     fallbackTimerRef.current = setTimeout(() => {
-      if (!connected) {
-        const poll = async () => {
-          try {
-            const map = await unifiedMarketDataAPI.getQuotes(currentSymbols)
-            const updates: Record<string, { price: number; timestamp: number }> = {}
-            map.forEach((q, s) => {
-              updates[s] = { price: q.price, timestamp: Date.now() }
-            })
-            if (Object.keys(updates).length > 0) {
-              setPrices((prev) => ({ ...prev, ...updates }))
-            }
-          } catch {}
-        }
-        poll()
-        fallbackIntervalRef.current = setInterval(poll, 30000)
+      const poll = async () => {
+        try {
+          const map = await unifiedMarketDataAPI.getQuotes(currentSymbols)
+          const updates: Record<string, { price: number; timestamp: number }> = {}
+          map.forEach((q, s) => {
+            updates[s] = { price: q.price, timestamp: Date.now() }
+          })
+          if (Object.keys(updates).length > 0) {
+            setPrices((prev) => ({ ...prev, ...updates }))
+            setError(null)
+          }
+        } catch {}
       }
+      poll()
+      fallbackIntervalRef.current = setInterval(poll, POLL_INTERVAL)
     }, WS_FALLBACK_DELAY)
 
     return () => {
