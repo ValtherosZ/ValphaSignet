@@ -11,6 +11,7 @@ import { APIStatusIndicator } from "@/components/api-status-indicator"
 import { StockSearchDropdown } from "@/components/stock-search-dropdown"
 import { usePortfolioData } from "@/hooks/use-market-data"
 import { useWalletData } from "@/hooks/use-wallet-data"
+import { useSmartAlerts } from "@/hooks/use-smart-alerts"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
 import { Toaster, toast } from "sonner"
@@ -35,6 +36,8 @@ function DashboardLayout() {
     error: portfolioError,
     loading: portfolioLoading,
   } = usePortfolioData()
+
+  useSmartAlerts()
 
   const loadUnread = useCallback(async () => {
     try {

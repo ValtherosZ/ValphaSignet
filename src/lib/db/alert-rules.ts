@@ -125,6 +125,40 @@ export async function createNotification(n: {
   return data
 }
 
+export async function insertSmartNotification(n: {
+  type: string
+  symbol: string
+  message: string
+  aiAnalysis: string | null
+  severity: string
+}): Promise<Notification> {
+  const metricMap: Record<string, AlertMetric> = {
+    stop_loss_warning: "price",
+    take_profit_target: "price",
+    rsi_oversold: "rsi",
+    rsi_overbought: "rsi",
+    concentration_risk: "price",
+    smart: "price",
+  }
+  const { data, error } = await supabase
+    .from("notifications")
+    .insert({
+      user_id: getUserId(),
+      alert_rule_id: null,
+      symbol: n.symbol,
+      title: n.message,
+      message: n.aiAnalysis || n.message,
+      metric: metricMap[n.type] || "price",
+      current_value: null,
+      threshold_value: null,
+      is_read: false,
+    })
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
 export async function markNotificationRead(id: string) {
   const { error } = await supabase.from("notifications").update({ is_read: true }).eq("id", id)
   if (error) throw error

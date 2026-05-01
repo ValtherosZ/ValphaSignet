@@ -10,6 +10,18 @@ export const Route = createFileRoute("/api/notifications")({
         const data = unreadOnly ? await getUnreadNotifications() : await getAllNotifications()
         return Response.json(data)
       },
+      POST: async ({ request }) => {
+        const body = await request.json()
+        const { insertSmartNotification } = await import("@/lib/db/alert-rules")
+        const notification = await insertSmartNotification({
+          type: body.type || "smart",
+          symbol: body.symbol?.toUpperCase() || "",
+          message: body.message || "",
+          aiAnalysis: body.ai_analysis || null,
+          severity: body.severity || "info",
+        })
+        return Response.json(notification)
+      },
       PUT: async ({ request }) => {
         const body = await request.json()
         if (body.markAllRead) {

@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from "react"
-import { Search, TrendingUp, TrendingDown, Loader2 } from "lucide-react"
+import { Search, TrendingUp, TrendingDown, Loader2, Sparkles } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
+import { toast } from "sonner"
 
 interface ScreenerResult {
   symbol: string
@@ -32,6 +33,7 @@ export function StockSearchDropdown({ value, onChange }: StockSearchDropdownProp
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
+  const [aiLoading, setAiLoading] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -90,6 +92,27 @@ export function StockSearchDropdown({ value, onChange }: StockSearchDropdownProp
     tradeDialog.openTradeDialog(result.symbol)
   }
 
+  const handleAI = async (e: React.MouseEvent, result: ScreenerResult) => {
+    e.stopPropagation()
+    setAiLoading(result.symbol)
+    try {
+      const res = await fetch("/api/ai-analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "analysis", symbol: result.symbol, marketData: result }),
+      })
+      const data = await res.json()
+      toast.info(`AI: ${result.symbol}`, {
+        description: data.analysis || data.error || "No analysis available",
+        duration: 10000,
+      })
+    } catch {
+      toast.error("AI analysis failed")
+    } finally {
+      setAiLoading(null)
+    }
+  }
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!open || results.length === 0) return
 
@@ -139,6 +162,17 @@ export function StockSearchDropdown({ value, onChange }: StockSearchDropdownProp
                   <span className="text-xs text-muted-foreground truncate max-w-[120px]">{r.name}</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={(e) => handleAI(e, r)}
+                    className="p-1 rounded hover:bg-accent/80 transition-colors"
+                    title="AI Analysis"
+                  >
+                    {aiLoading === r.symbol ? (
+                      <Loader2 className="h-3 w-3 text-purple-500 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3 w-3 text-purple-500" />
+                    )}
+                  </button>
                   <span className="font-medium text-sm">${r.price.toFixed(2)}</span>
                   <span
                     className={`text-xs flex items-center gap-0.5 ${
