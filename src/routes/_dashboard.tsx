@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router"
 import { useState, useEffect, useCallback, useSyncExternalStore } from "react"
-import { Plus } from "lucide-react"
+import { Plus, Moon, Sun } from "lucide-react"
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
 import { RealTimeTicker } from "@/components/real-time-ticker"
@@ -14,6 +14,7 @@ import { useWalletData } from "@/hooks/use-wallet-data"
 import { useSmartAlerts } from "@/hooks/use-smart-alerts"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
+import * as themeStore from "@/lib/store/theme-store"
 import { Toaster, toast } from "sonner"
 
 export const Route = createFileRoute("/_dashboard")({
@@ -70,6 +71,9 @@ function DashboardLayout() {
           <div className="flex flex-1 items-center gap-4">
             <StockSearchDropdown value={searchQuery} onChange={setSearchQuery} />
             <div className="ml-auto flex items-center gap-2">
+              <Button variant="ghost" size="icon" onClick={() => themeStore.toggleTheme()}>
+                {themeStore.getTheme() === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </Button>
               <APIStatusIndicator isDemo={isDemo} error={portfolioError} loading={portfolioLoading} />
               <NotificationPanel unreadCount={unreadCount} onUnreadChange={setUnreadCount} />
               <Button onClick={() => tradeDialog.openTradeDialog()}>

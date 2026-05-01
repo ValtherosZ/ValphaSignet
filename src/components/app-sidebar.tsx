@@ -2,11 +2,14 @@ import { Link, useRouterState } from "@tanstack/react-router"
 import {
   BarChart3,
   TrendingUp,
-  PieChart,
-  Activity,
   Wallet,
   Settings,
   Radar,
+  Calculator,
+  Star,
+  Bell,
+  BookOpen,
+  LineChart,
 } from "lucide-react"
 import {
   Sidebar,
@@ -22,12 +25,15 @@ import {
 } from "@/components/ui/sidebar"
 
 const navItems = [
-  { title: "Dashboard", icon: BarChart3, to: "/" as const },
-  { title: "Portfolio", icon: PieChart, to: "/" as const },
-  { title: "Trading", icon: Activity, to: "/" as const },
-  { title: "Wallet", icon: Wallet, to: "/wallet" as const },
-  { title: "Monitor", icon: Radar, to: "/monitor" as const },
-  { title: "Settings", icon: Settings, to: "/" as const },
+  { title: "Dashboard", icon: BarChart3, to: "/" as const, section: "main" },
+  { title: "Wallet", icon: Wallet, to: "/wallet" as const, section: "main" },
+  { title: "Analytics", icon: LineChart, to: "/analytics" as const, section: "main" },
+  { title: "Watchlist", icon: Star, to: "/watchlist" as const, section: "tools" },
+  { title: "Calculator", icon: Calculator, to: "/calculator" as const, section: "tools" },
+  { title: "Alerts", icon: Bell, to: "/alerts" as const, section: "tools" },
+  { title: "Journal", icon: BookOpen, to: "/journal" as const, section: "tools" },
+  { title: "Monitor", icon: Radar, to: "/monitor" as const, section: "system" },
+  { title: "Settings", icon: Settings, to: "/" as const, section: "system" },
 ]
 
 export function AppSidebar() {
@@ -52,13 +58,43 @@ export function AppSidebar() {
           <SidebarGroupLabel>Navigation</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {navItems.map((item) => (
+              {navItems.filter((i) => i.section === "main").map((item) => (
                 <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild isActive={
-                    (item.to === "/" && pathname === "/") ||
-                    (item.to === "/wallet" && pathname === "/wallet") ||
-                    (item.to === "/monitor" && pathname === "/monitor")
-                  }>
+                  <SidebarMenuButton asChild isActive={pathname === item.to || (item.to === "/" && pathname === "/")}>
+                    <Link to={item.to}>
+                      <item.icon className="h-4 w-4" />
+                      <span>{item.title}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupLabel>Tools</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {navItems.filter((i) => i.section === "tools").map((item) => (
+                <SidebarMenuItem key={item.title}>
+                  <SidebarMenuButton asChild isActive={pathname === item.to}>
+                    <Link to={item.to}>
+                      <item.icon className="h-4 w-4" />
+                      <span>{item.title}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupLabel>System</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {navItems.filter((i) => i.section === "system").map((item) => (
+                <SidebarMenuItem key={item.title}>
+                  <SidebarMenuButton asChild isActive={item.to !== "/" && pathname === item.to}>
                     <Link to={item.to}>
                       <item.icon className="h-4 w-4" />
                       <span>{item.title}</span>
