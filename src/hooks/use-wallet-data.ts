@@ -1,6 +1,24 @@
 import { useState, useEffect, useCallback } from "react"
 import { useLivePrices } from "@/hooks/use-live-price"
 
+let _reloadVersion = 0
+const _reloadListeners = new Set<() => void>()
+
+export function signalWalletReload() {
+  _reloadVersion++
+  for (const l of Array.from(_reloadListeners)) l()
+}
+
+function useReloadVersion() {
+  const [v, setV] = useState(_reloadVersion)
+  useEffect(() => {
+    const handler = () => setV(_reloadVersion)
+    _reloadListeners.add(handler)
+    return () => { _reloadListeners.delete(handler) }
+  }, [])
+  return v
+}
+
 export interface WalletPosition {
   id: string
   symbol: string
@@ -69,11 +87,13 @@ export function useWalletData(): WalletData {
     await load()
   }, [load])
 
+  const reloadVer = useReloadVersion()
+
   useEffect(() => {
     load()
     const interval = setInterval(load, 30000)
     return () => clearInterval(interval)
-  }, [load])
+  }, [load, reloadVer])
 
   const symbols = positions.map((p) => p.symbol)
   const livePrices = useLivePrices(symbols)

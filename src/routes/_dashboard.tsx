@@ -10,7 +10,7 @@ import { APIStatusIndicator } from "@/components/api-status-indicator"
 import { StockSearchDropdown } from "@/components/stock-search-dropdown"
 import { NotificationPanel } from "@/components/notification-panel"
 import { usePortfolioData } from "@/hooks/use-market-data"
-import { useWalletData } from "@/hooks/use-wallet-data"
+import { useWalletData, signalWalletReload } from "@/hooks/use-wallet-data"
 import { useSmartAlerts } from "@/hooks/use-smart-alerts"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
@@ -31,7 +31,7 @@ function DashboardLayout() {
   const [searchQuery, setSearchQuery] = useState("")
   const [unreadCount, setUnreadCount] = useState(0)
   const dialogOpen = useTradeDialogOpen()
-  const { strategies, reload } = useWalletData()
+  const { strategies } = useWalletData()
   const {
     isDemo,
     error: portfolioError,
@@ -56,9 +56,9 @@ function DashboardLayout() {
     return () => clearInterval(interval)
   }, [loadUnread])
 
-  const handleDialogClose = async () => {
+  const handleDialogClose = () => {
     tradeDialog.closeTradeDialog()
-    await reload()
+    signalWalletReload()
   }
 
   return (
