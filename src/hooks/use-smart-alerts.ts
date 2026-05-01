@@ -22,7 +22,7 @@ const TITLE_MAP: Record<string, (symbol: string, detail: string) => string> = {
 }
 
 const CHECK_INTERVAL = 60_000
-const COOLDOWN_MS = 5 * 60 * 000
+const COOLDOWN_MS = 5 * 60 * 1000
 const SL_PROXIMITY_PCT = 0.05
 const TP_PROXIMITY_PCT = 0.03
 
