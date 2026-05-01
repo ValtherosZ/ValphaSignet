@@ -16,6 +16,7 @@ export const Route = createFileRoute("/api/notifications")({
         const notification = await insertSmartNotification({
           type: body.type || "smart",
           symbol: body.symbol?.toUpperCase() || "",
+          title: body.title || body.message || "",
           message: body.message || "",
           aiAnalysis: body.ai_analysis || null,
           severity: body.severity || "info",

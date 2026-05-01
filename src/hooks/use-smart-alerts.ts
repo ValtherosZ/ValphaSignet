@@ -6,10 +6,19 @@ import { toast } from "sonner"
 interface SmartAlert {
   type: string
   symbol: string
+  title: string
   message: string
   severity: "warning" | "danger" | "info"
   aiAnalysis?: string
   timestamp: number
+}
+
+const TITLE_MAP: Record<string, (symbol: string, detail: string) => string> = {
+  stop_loss_warning: (s) => `${s}: Stop-Loss Warning`,
+  take_profit_target: (s) => `${s}: Take-Profit Target`,
+  rsi_oversold: (s, d) => `${s}: RSI Oversold (${d})`,
+  rsi_overbought: (s, d) => `${s}: RSI Overbought (${d})`,
+  concentration_risk: (s, d) => `${s}: Concentration Risk (${d})`,
 }
 
 const CHECK_INTERVAL = 60_000
@@ -99,7 +108,8 @@ export function useSmartAlerts() {
               const alert: SmartAlert = {
                 type: "stop_loss_warning",
                 symbol: pos.symbol,
-                message: `${pos.symbol} approaching stop-loss ($${pos.stop_loss.toFixed(2)})`,
+                title: TITLE_MAP.stop_loss_warning(pos.symbol, ""),
+                message: `${pos.symbol} at $${price.toFixed(2)}, stop-loss at $${pos.stop_loss.toFixed(2)} (${(distance * 100).toFixed(1)} away)`,
                 severity: distance <= 0 ? "danger" : "warning",
                 timestamp: now,
               }
@@ -118,7 +128,8 @@ export function useSmartAlerts() {
               const alert: SmartAlert = {
                 type: "take_profit_target",
                 symbol: pos.symbol,
-                message: `${pos.symbol} approaching take-profit ($${pos.take_profit.toFixed(2)})`,
+                title: TITLE_MAP.take_profit_target(pos.symbol, ""),
+                message: `${pos.symbol} at $${price.toFixed(2)}, take-profit at $${pos.take_profit.toFixed(2)} (${(distance * 100).toFixed(1)} away)`,
                 severity: "info",
                 timestamp: now,
               }
@@ -136,7 +147,8 @@ export function useSmartAlerts() {
             const alert: SmartAlert = {
               type: "rsi_oversold",
               symbol: pos.symbol,
-              message: `${pos.symbol} RSI at ${fundamentals.rsi.toFixed(0)} (oversold)`,
+              title: TITLE_MAP.rsi_oversold(pos.symbol, fundamentals.rsi.toFixed(0)),
+              message: `${pos.symbol} RSI at ${fundamentals.rsi.toFixed(0)}, below 30 threshold`,
               severity: "warning",
               timestamp: now,
             }
@@ -149,7 +161,8 @@ export function useSmartAlerts() {
             const alert: SmartAlert = {
               type: "rsi_overbought",
               symbol: pos.symbol,
-              message: `${pos.symbol} RSI at ${fundamentals.rsi.toFixed(0)} (overbought)`,
+              title: TITLE_MAP.rsi_overbought(pos.symbol, fundamentals.rsi.toFixed(0)),
+              message: `${pos.symbol} RSI at ${fundamentals.rsi.toFixed(0)}, above 70 threshold`,
               severity: "warning",
               timestamp: now,
             }
@@ -173,7 +186,8 @@ export function useSmartAlerts() {
           const alert: SmartAlert = {
             type: "concentration_risk",
             symbol: pos.symbol,
-            message: `${pos.symbol} is ${(weight * 100).toFixed(0)}% of portfolio — high concentration risk`,
+            title: TITLE_MAP.concentration_risk(pos.symbol, (weight * 100).toFixed(0) + "%"),
+            message: `${pos.symbol} is ${(weight * 100).toFixed(0)}% of your portfolio ($${(price * pos.quantity).toFixed(0)})`,
             severity: "warning",
             timestamp: now,
           }
@@ -187,8 +201,8 @@ export function useSmartAlerts() {
       for (const alert of newAlerts) {
         alertsRef.current = [alert, ...alertsRef.current].slice(0, 50)
         const toastFn = alert.severity === "danger" ? toast.error : alert.severity === "warning" ? toast.warning : toast.info
-        toastFn(alert.message, {
-          description: alert.aiAnalysis,
+        toastFn(alert.title, {
+          description: alert.aiAnalysis || alert.message,
           duration: 8000,
         })
 
@@ -199,6 +213,7 @@ export function useSmartAlerts() {
             body: JSON.stringify({
               type: alert.type,
               symbol: alert.symbol,
+              title: alert.title,
               message: alert.message,
               ai_analysis: alert.aiAnalysis,
               severity: alert.severity,

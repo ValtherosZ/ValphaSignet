@@ -1,14 +1,14 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router"
 import { useState, useEffect, useCallback, useSyncExternalStore } from "react"
-import { Bell, Plus } from "lucide-react"
+import { Plus } from "lucide-react"
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
 import { RealTimeTicker } from "@/components/real-time-ticker"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { APIStatusIndicator } from "@/components/api-status-indicator"
 import { StockSearchDropdown } from "@/components/stock-search-dropdown"
+import { NotificationPanel } from "@/components/notification-panel"
 import { usePortfolioData } from "@/hooks/use-market-data"
 import { useWalletData } from "@/hooks/use-wallet-data"
 import { useSmartAlerts } from "@/hooks/use-smart-alerts"
@@ -55,16 +55,6 @@ function DashboardLayout() {
     return () => clearInterval(interval)
   }, [loadUnread])
 
-  const markAllRead = async () => {
-    await fetch("/api/notifications", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ markAllRead: true }),
-    })
-    setUnreadCount(0)
-    toast("All notifications marked as read")
-  }
-
   const handleDialogClose = () => {
     tradeDialog.closeTradeDialog()
     reload()
@@ -81,14 +71,7 @@ function DashboardLayout() {
             <StockSearchDropdown value={searchQuery} onChange={setSearchQuery} />
             <div className="ml-auto flex items-center gap-2">
               <APIStatusIndicator isDemo={isDemo} error={portfolioError} loading={portfolioLoading} />
-              <Button variant="outline" size="icon" className="relative" onClick={markAllRead}>
-                <Bell className="h-4 w-4" />
-                {unreadCount > 0 && (
-                  <Badge className="absolute -top-1 -right-1 h-5 w-5 rounded-full p-0 flex items-center justify-center text-[10px]">
-                    {unreadCount > 9 ? "9+" : unreadCount}
-                  </Badge>
-                )}
-              </Button>
+              <NotificationPanel unreadCount={unreadCount} onUnreadChange={setUnreadCount} />
               <Button onClick={() => tradeDialog.openTradeDialog()}>
                 <Plus className="h-4 w-4 mr-2" />
                 New Trade

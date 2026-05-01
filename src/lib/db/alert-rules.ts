@@ -128,6 +128,7 @@ export async function createNotification(n: {
 export async function insertSmartNotification(n: {
   type: string
   symbol: string
+  title: string
   message: string
   aiAnalysis: string | null
   severity: string
@@ -146,7 +147,7 @@ export async function insertSmartNotification(n: {
       user_id: getUserId(),
       alert_rule_id: null,
       symbol: n.symbol,
-      title: n.message,
+      title: n.title,
       message: n.aiAnalysis || n.message,
       metric: metricMap[n.type] || "price",
       current_value: null,
