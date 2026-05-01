@@ -10,6 +10,7 @@ export interface WalletPosition {
   strategy_id: string | null
   stop_loss: number | null
   take_profit: number | null
+  notes: string | null
 }
 
 export interface WalletStrategy {

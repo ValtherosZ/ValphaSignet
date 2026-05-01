@@ -4,10 +4,13 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Plus, ArrowUpRight, ArrowDownRight, X } from "lucide-react"
 import { useWalletData, type WalletPosition } from "@/hooks/use-wallet-data"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
+import { toast } from "sonner"
 
 export function PositionTable() {
   const { positions, strategies, livePrices, reload } = useWalletData()
@@ -16,7 +19,7 @@ export function PositionTable() {
   const [editTarget, setEditTarget] = useState<WalletPosition | null>(null)
 
   return (
-    <>
+    <TooltipProvider>
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
@@ -24,9 +27,7 @@ export function PositionTable() {
             <CardDescription>Manage your active trades with stop-loss and take-profit</CardDescription>
           </div>
           <Dialog open={addOpen} onOpenChange={setAddOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm"><Plus className="h-4 w-4 mr-2" />Add Position</Button>
-            </DialogTrigger>
+            <Button size="sm" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4 mr-2" />Add Position</Button>
             <DialogContent>
               <AddPositionForm strategies={strategies} onClose={() => { setAddOpen(false); reload() }} />
             </DialogContent>
@@ -61,6 +62,8 @@ export function PositionTable() {
                   const pnlPct = ((currentPrice - pos.average_cost) / pos.average_cost) * 100
                   const strategy = strategies.find((s) => s.id === pos.strategy_id)
                   const rr = calcRR(pos.average_cost, pos.stop_loss, pos.take_profit)
+                  const slRisk = pos.stop_loss ? Math.abs(pos.average_cost - pos.stop_loss) * pos.quantity : null
+                  const tpGain = pos.take_profit ? Math.abs(pos.take_profit - pos.average_cost) * pos.quantity : null
 
                   return (
                     <TableRow key={pos.id}>
@@ -73,39 +76,75 @@ export function PositionTable() {
                           </Badge>
                         )}
                       </TableCell>
-                      <TableCell>${pos.average_cost.toFixed(2)}</TableCell>
+                      <TableCell>
+                        <button onClick={() => setEditTarget(pos)} className="hover:underline cursor-pointer">
+                          ${pos.average_cost.toFixed(2)}
+                        </button>
+                      </TableCell>
                       <TableCell className="font-medium">${currentPrice.toFixed(2)}</TableCell>
-                      <TableCell>{pos.quantity}</TableCell>
                       <TableCell>
-                        {pos.stop_loss ? (
-                          <button onClick={() => setEditTarget(pos)} className="text-red-500 hover:underline cursor-pointer">
-                            ${pos.stop_loss!.toFixed(2)}
-                          </button>
-                        ) : (
-                          <button onClick={() => setEditTarget(pos)} className="text-muted-foreground hover:underline cursor-pointer text-xs">
-                            Set SL
-                          </button>
-                        )}
+                        <button onClick={() => setEditTarget(pos)} className="hover:underline cursor-pointer">
+                          {pos.quantity}
+                        </button>
                       </TableCell>
                       <TableCell>
-                        {pos.take_profit ? (
-                          <button onClick={() => setEditTarget(pos)} className="text-green-500 hover:underline cursor-pointer">
-                            ${pos.take_profit!.toFixed(2)}
-                          </button>
-                        ) : (
-                          <button onClick={() => setEditTarget(pos)} className="text-muted-foreground hover:underline cursor-pointer text-xs">
-                            Set TP
-                          </button>
-                        )}
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            {pos.stop_loss ? (
+                              <button onClick={() => setEditTarget(pos)} className="text-red-500 hover:underline cursor-pointer">
+                                ${pos.stop_loss.toFixed(2)}
+                              </button>
+                            ) : (
+                              <button onClick={() => setEditTarget(pos)} className="text-muted-foreground hover:underline cursor-pointer text-xs">
+                                Set SL
+                              </button>
+                            )}
+                          </TooltipTrigger>
+                          {slRisk !== null && (
+                            <TooltipContent>
+                              <p>Max Risk: -${slRisk.toFixed(2)}</p>
+                            </TooltipContent>
+                          )}
+                        </Tooltip>
                       </TableCell>
                       <TableCell>
-                        {rr ? (
-                          <Badge variant={rr >= 2 ? "default" : rr >= 1 ? "secondary" : "destructive"}>
-                            {rr.toFixed(1)}:1
-                          </Badge>
-                        ) : (
-                          <span className="text-muted-foreground text-xs">--</span>
-                        )}
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            {pos.take_profit ? (
+                              <button onClick={() => setEditTarget(pos)} className="text-green-500 hover:underline cursor-pointer">
+                                ${pos.take_profit.toFixed(2)}
+                              </button>
+                            ) : (
+                              <button onClick={() => setEditTarget(pos)} className="text-muted-foreground hover:underline cursor-pointer text-xs">
+                                Set TP
+                              </button>
+                            )}
+                          </TooltipTrigger>
+                          {tpGain !== null && (
+                            <TooltipContent>
+                              <p>Target Gain: +${tpGain.toFixed(2)}</p>
+                            </TooltipContent>
+                          )}
+                        </Tooltip>
+                      </TableCell>
+                      <TableCell>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            {rr ? (
+                              <Badge variant={rr >= 2 ? "default" : rr >= 1 ? "secondary" : "destructive"} className="cursor-default">
+                                {rr.toFixed(1)}:1
+                              </Badge>
+                            ) : (
+                              <span className="text-muted-foreground text-xs">--</span>
+                            )}
+                          </TooltipTrigger>
+                          {rr && pos.stop_loss && pos.take_profit && (
+                            <TooltipContent>
+                              <p>Risk ${Math.abs(pos.average_cost - pos.stop_loss).toFixed(2)}/share</p>
+                              <p>Reward ${Math.abs(pos.take_profit - pos.average_cost).toFixed(2)}/share</p>
+                            </TooltipContent>
+                          )}
+                        </Tooltip>
                       </TableCell>
                       <TableCell>
                         <div className={`flex items-center ${pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
@@ -135,10 +174,14 @@ export function PositionTable() {
 
       <Dialog open={!!editTarget} onOpenChange={(open) => { if (!open) setEditTarget(null) }}>
         {editTarget && (
-          <EditSLTPDialog position={editTarget} onClose={() => { setEditTarget(null); reload() }} />
+          <EditPositionDialog
+            position={editTarget}
+            strategies={strategies}
+            onClose={() => { setEditTarget(null); reload() }}
+          />
         )}
       </Dialog>
-    </>
+    </TooltipProvider>
   )
 }
 
@@ -153,10 +196,10 @@ function calcRR(entry: number, sl: number | null, tp: number | null): number | n
 function ClosePositionDialog({ position, livePrice, onClose }: { position: WalletPosition; livePrice: number; onClose: () => void }) {
   const pnl = (livePrice - position.average_cost) * position.quantity
   const pnlPct = ((livePrice - position.average_cost) / position.average_cost) * 100
-  const [closing, setClosing] = useState(false)
+  const [closing, setClossing] = useState(false)
 
   const handleClose = async () => {
-    setClosing(true)
+    setClossing(true)
     try {
       await fetch("/api/assets", {
         method: "POST",
@@ -165,7 +208,7 @@ function ClosePositionDialog({ position, livePrice, onClose }: { position: Walle
       })
       onClose()
     } finally {
-      setClosing(false)
+      setClossing(false)
     }
   }
 
@@ -197,45 +240,89 @@ function ClosePositionDialog({ position, livePrice, onClose }: { position: Walle
   )
 }
 
-function EditSLTPDialog({ position, onClose }: { position: WalletPosition; onClose: () => void }) {
+function EditPositionDialog({ position, strategies, onClose }: { position: WalletPosition; strategies: { id: string; name: string }[]; onClose: () => void }) {
+  const [entryPrice, setEntryPrice] = useState(position.average_cost.toString())
+  const [quantity, setQuantity] = useState(position.quantity.toString())
+  const [strategyId, setStrategyId] = useState(position.strategy_id ?? "")
   const [sl, setSl] = useState(position.stop_loss?.toString() ?? "")
   const [tp, setTp] = useState(position.take_profit?.toString() ?? "")
+  const [notes, setNotes] = useState(position.notes ?? "")
+  const [saving, setSaving] = useState(false)
 
   const handleSave = async () => {
-    await fetch("/api/assets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "update",
-        id: position.id,
-        updates: {
-          stop_loss: sl ? parseFloat(sl) : null,
-          take_profit: tp ? parseFloat(tp) : null,
-        },
-      }),
-    })
-    onClose()
+    setSaving(true)
+    try {
+      const res = await fetch("/api/assets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update",
+          id: position.id,
+          updates: {
+            average_cost: parseFloat(entryPrice) || position.average_cost,
+            quantity: parseInt(quantity) || position.quantity,
+            strategy_id: strategyId || null,
+            stop_loss: sl ? parseFloat(sl) : null,
+            take_profit: tp ? parseFloat(tp) : null,
+            notes: notes || null,
+          },
+        }),
+      })
+      if (res.ok) {
+        toast.success(`${position.symbol} position updated`)
+        onClose()
+      } else {
+        toast.error("Failed to update position")
+      }
+    } catch {
+      toast.error("Failed to update position")
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Edit Stop-Loss / Take-Profit</DialogTitle>
-        <DialogDescription>{position.symbol} — Entry: ${position.average_cost.toFixed(2)}</DialogDescription>
+        <DialogTitle>Edit Position</DialogTitle>
+        <DialogDescription>{position.symbol}</DialogDescription>
       </DialogHeader>
-      <div className="space-y-4 py-4">
+      <div className="grid grid-cols-2 gap-4 py-4">
         <div className="space-y-2">
-          <label className="text-sm font-medium">Stop Loss</label>
+          <label className="text-sm font-medium">Entry Price</label>
+          <Input type="number" step="0.01" value={entryPrice} onChange={(e) => setEntryPrice(e.target.value)} />
+        </div>
+        <div className="space-y-2">
+          <label className="text-sm font-medium">Quantity</label>
+          <Input type="number" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+        </div>
+        <div className="space-y-2">
+          <label className="text-sm font-medium">Strategy</label>
+          <Select value={strategyId} onValueChange={setStrategyId}>
+            <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
+            <SelectContent>
+              {strategies.map((s) => (
+                <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <label className="text-sm font-medium">Notes</label>
+          <Input placeholder="Optional" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </div>
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-red-500">Stop Loss</label>
           <Input type="number" step="0.01" placeholder="Optional" value={sl} onChange={(e) => setSl(e.target.value)} />
         </div>
         <div className="space-y-2">
-          <label className="text-sm font-medium">Take Profit</label>
+          <label className="text-sm font-medium text-green-500">Take Profit</label>
           <Input type="number" step="0.01" placeholder="Optional" value={tp} onChange={(e) => setTp(e.target.value)} />
         </div>
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button onClick={handleSave}>Save</Button>
+        <Button onClick={handleSave} disabled={saving}>Save Changes</Button>
       </DialogFooter>
     </>
   )

@@ -22,7 +22,18 @@ export function AddPositionForm({ strategies, onClose }: AddPositionFormProps) {
 
   useEffect(() => {
     const prefill = tradeDialog.consumePrefillSymbol()
-    if (prefill) setSymbol(prefill)
+    if (prefill) {
+      setSymbol(prefill)
+      fetch(`/api/screener?q=${encodeURIComponent(prefill)}`)
+        .then((r) => r.json())
+        .then((data) => {
+          const match = data?.results?.find(
+            (r: { symbol: string }) => r.symbol.toUpperCase() === prefill.toUpperCase()
+          )
+          if (match?.price) setEntryPrice(match.price.toString())
+        })
+        .catch(() => {})
+    }
   }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
