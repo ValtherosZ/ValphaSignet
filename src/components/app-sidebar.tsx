@@ -11,7 +11,8 @@ import {
   BookOpen,
   LineChart,
   Calendar,
-  Search,
+  ArrowUpRight,
+  ArrowDownRight,
 } from "lucide-react"
 import {
   Sidebar,
@@ -25,6 +26,8 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { useWalletData } from "@/hooks/use-wallet-data"
+import { useLivePrices } from "@/hooks/use-live-price"
 
 const navItems = [
   { title: "Dashboard", icon: BarChart3, to: "/" as const, section: "main" },
@@ -38,6 +41,51 @@ const navItems = [
   { title: "Monitor", icon: Radar, to: "/monitor" as const, section: "system" },
   { title: "Settings", icon: Settings, to: "/" as const, section: "system" },
 ]
+
+function SidebarPositions() {
+  const { positions, loading } = useWalletData()
+  const symbols = positions.map((p) => p.symbol)
+  const livePrices = useLivePrices(symbols)
+
+  if (loading || positions.length === 0) return null
+
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel>Positions ({positions.length})</SidebarGroupLabel>
+      <SidebarGroupContent>
+        <div className="space-y-1 px-2">
+          {positions.map((pos) => {
+            const price = livePrices[pos.symbol] ?? pos.average_cost
+            const pnl = (price - pos.average_cost) * pos.quantity
+            const pnlPct = ((price - pos.average_cost) / pos.average_cost) * 100
+            return (
+              <Link
+                key={pos.id}
+                to={`/stock/${pos.symbol}`}
+                className="flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-accent transition-colors"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-medium text-sm">{pos.symbol}</span>
+                  <span className="text-xs text-muted-foreground">{pos.quantity}</span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className={`text-xs font-medium ${pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+                    {pnl >= 0 ? "+" : ""}{pnlPct.toFixed(1)}%
+                  </span>
+                  {pnl >= 0 ? (
+                    <ArrowUpRight className="h-3 w-3 text-green-600" />
+                  ) : (
+                    <ArrowDownRight className="h-3 w-3 text-red-600" />
+                  )}
+                </div>
+              </Link>
+            )
+          })}
+        </div>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  )
+}
 
 export function AppSidebar() {
   const router = useRouterState()
@@ -74,6 +122,7 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        <SidebarPositions />
         <SidebarGroup>
           <SidebarGroupLabel>Tools</SidebarGroupLabel>
           <SidebarGroupContent>

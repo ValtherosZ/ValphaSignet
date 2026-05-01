@@ -1,30 +1,29 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, Link } from "@tanstack/react-router"
 import { TrendingUp, DollarSign, Activity, Wallet, ArrowUpRight, ArrowDownRight } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TradingViewWidget } from "@/components/trading-view-widget"
-import { usePortfolioData } from "@/hooks/use-market-data"
+import { useWalletData } from "@/hooks/use-wallet-data"
+import { useLivePrices } from "@/hooks/use-live-price"
 
 export const Route = createFileRoute("/_dashboard/")({
   component: DashboardPage,
 })
 
-const recentTrades = [
-  { symbol: "NVDA", type: "BUY", shares: 10, price: 875.28, time: "10:30 AM", status: "Completed" },
-  { symbol: "AMD", type: "SELL", shares: 25, price: 142.67, time: "09:45 AM", status: "Completed" },
-  { symbol: "INTC", type: "BUY", shares: 50, price: 43.21, time: "09:15 AM", status: "Pending" },
-]
-
 function DashboardPage() {
-  const {
-    holdings,
-    totalValue,
-    totalChange,
-    totalChangePercent,
-    loading: portfolioLoading,
-  } = usePortfolioData()
+  const { positions, closedTrades, cash, loading, strategies } = useWalletData()
+  const symbols = positions.map((p) => p.symbol)
+  const livePrices = useLivePrices(symbols)
+
+  const invested = positions.reduce((sum, p) => sum + p.average_cost * p.quantity, 0)
+  const unrealizedPnl = positions.reduce((sum, p) => {
+    const price = livePrices[p.symbol] ?? p.average_cost
+    return sum + (price - p.average_cost) * p.quantity
+  }, 0)
+  const totalValue = cash + invested + unrealizedPnl
+  const totalChangePercent = invested > 0 ? (unrealizedPnl / invested) * 100 : 0
 
   return (
     <div className="space-y-6">
@@ -35,35 +34,31 @@ function DashboardPage() {
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            {portfolioLoading ? (
+            {loading ? (
               <Skeleton className="h-8 w-32" />
             ) : (
-              <div className="text-2xl font-bold">${totalValue.toLocaleString()}</div>
+              <div className="text-2xl font-bold">${totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
             )}
             <p className="text-xs text-muted-foreground">
-              <span className={`flex items-center ${totalChange >= 0 ? "text-green-600" : "text-red-600"}`}>
-                {totalChange >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
-                {totalChangePercent >= 0 ? "+" : ""}{totalChangePercent.toFixed(2)}% today
+              <span className={`flex items-center ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+                {unrealizedPnl >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
+                {unrealizedPnl >= 0 ? "+" : ""}{totalChangePercent.toFixed(2)}% unrealized
               </span>
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Day's Gain/Loss</CardTitle>
+            <CardTitle className="text-sm font-medium">Unrealized P&L</CardTitle>
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            {portfolioLoading ? (
-              <Skeleton className="h-8 w-24" />
-            ) : (
-              <div className={`text-2xl font-bold ${totalChange >= 0 ? "text-green-600" : "text-red-600"}`}>
-                {totalChange >= 0 ? "+" : ""}${totalChange.toFixed(2)}
-              </div>
-            )}
+            <div className={`text-2xl font-bold ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+              {unrealizedPnl >= 0 ? "+" : ""}${unrealizedPnl.toFixed(2)}
+            </div>
             <p className="text-xs text-muted-foreground">
-              <span className={totalChange >= 0 ? "text-green-600" : "text-red-600"}>
-                {totalChangePercent >= 0 ? "+" : ""}{totalChangePercent.toFixed(2)}%
+              <span className={unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}>
+                Across {positions.length} position{positions.length !== 1 ? "s" : ""}
               </span>
             </p>
           </CardContent>
@@ -74,8 +69,8 @@ function DashboardPage() {
             <Wallet className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">$12,450.00</div>
-            <p className="text-xs text-muted-foreground">Available to trade</p>
+            <div className="text-2xl font-bold">${cash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <p className="text-xs text-muted-foreground">Available cash</p>
           </CardContent>
         </Card>
         <Card>
@@ -84,9 +79,12 @@ function DashboardPage() {
             <Activity className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{holdings.length}</div>
+            <div className="text-2xl font-bold">{positions.length}</div>
             <p className="text-xs text-muted-foreground">
-              {holdings.filter((h) => h.change > 0).length} profitable positions
+              {positions.filter((p) => {
+                const price = livePrices[p.symbol] ?? p.average_cost
+                return price > p.average_cost
+              }).length} profitable
             </p>
           </CardContent>
         </Card>
@@ -113,40 +111,62 @@ function DashboardPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Symbol</TableHead>
+                  <TableHead>Strategy</TableHead>
                   <TableHead>Shares</TableHead>
-                  <TableHead>Price</TableHead>
-                  <TableHead>Change</TableHead>
+                  <TableHead>Entry</TableHead>
+                  <TableHead>Current</TableHead>
+                  <TableHead>P&L</TableHead>
                   <TableHead className="text-right">Value</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {portfolioLoading
-                  ? Array.from({ length: 4 }).map((_, i) => (
-                      <TableRow key={i}>
-                        {Array.from({ length: 5 }).map((_, j) => (
-                          <TableCell key={j}><Skeleton className={`h-4 w-${[20, 12, 16, 20, 24][j]}`} /></TableCell>
-                        ))}
-                      </TableRow>
-                    ))
-                  : holdings.map((stock) => (
-                      <TableRow key={stock.symbol}>
+                {loading ? (
+                  Array.from({ length: 3 }).map((_, i) => (
+                    <TableRow key={i}>
+                      {Array.from({ length: 7 }).map((_, j) => (
+                        <TableCell key={j}><Skeleton className="h-4 w-16" /></TableCell>
+                      ))}
+                    </TableRow>
+                  ))
+                ) : positions.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
+                      No positions yet. <Link to="/wallet" className="underline">Go to Wallet</Link> to add one.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  positions.map((pos) => {
+                    const price = livePrices[pos.symbol] ?? pos.average_cost
+                    const pnl = (price - pos.average_cost) * pos.quantity
+                    const pnlPct = ((price - pos.average_cost) / pos.average_cost) * 100
+                    const strategy = strategies.find((s) => s.id === pos.strategy_id)
+                    return (
+                      <TableRow key={pos.id}>
                         <TableCell>
-                          <div>
-                            <div className="font-medium">{stock.symbol}</div>
-                            <div className="text-sm text-muted-foreground">{stock.name}</div>
+                          <Link to={`/stock/${pos.symbol}`} className="font-medium hover:underline">{pos.symbol}</Link>
+                        </TableCell>
+                        <TableCell>
+                          {strategy && (
+                            <Badge variant="outline" className="gap-1 text-xs">
+                              <span className={`h-2 w-2 rounded-full ${strategy.color}`} />
+                              {strategy.name}
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell>{pos.quantity}</TableCell>
+                        <TableCell>${pos.average_cost.toFixed(2)}</TableCell>
+                        <TableCell className="font-medium">${price.toFixed(2)}</TableCell>
+                        <TableCell>
+                          <div className={`flex items-center ${pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+                            {pnl >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
+                            ${Math.abs(pnl).toFixed(2)} ({pnlPct >= 0 ? "+" : ""}{pnlPct.toFixed(1)}%)
                           </div>
                         </TableCell>
-                        <TableCell>{stock.shares}</TableCell>
-                        <TableCell>${stock.price.toFixed(2)}</TableCell>
-                        <TableCell>
-                          <div className={`flex items-center ${stock.change >= 0 ? "text-green-600" : "text-red-600"}`}>
-                            {stock.change >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
-                            ${Math.abs(stock.change).toFixed(2)} ({stock.changePercent.toFixed(2)}%)
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right font-medium">${stock.value.toLocaleString()}</TableCell>
+                        <TableCell className="text-right font-medium">${(price * pos.quantity).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
                       </TableRow>
-                    ))}
+                    )
+                  })
+                )}
               </TableBody>
             </Table>
           </CardContent>
@@ -155,26 +175,50 @@ function DashboardPage() {
         <Card>
           <CardHeader>
             <CardTitle>Recent Trades</CardTitle>
-            <CardDescription>Your latest trading activity</CardDescription>
+            <CardDescription>Your closed trading activity</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              {recentTrades.map((trade, index) => (
-                <div key={index} className="flex items-center justify-between p-3 border rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <Badge variant={trade.type === "BUY" ? "default" : "secondary"}>{trade.type}</Badge>
-                    <div>
-                      <div className="font-medium">{trade.symbol}</div>
-                      <div className="text-sm text-muted-foreground">{trade.shares} shares @ ${trade.price}</div>
+            {loading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <Skeleton key={i} className="h-16 w-full" />
+                ))}
+              </div>
+            ) : closedTrades.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                <p>No closed trades yet.</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {closedTrades.slice(0, 5).map((trade) => {
+                  const strategy = strategies.find((s) => s.id === trade.strategy_id)
+                  return (
+                    <div key={trade.id} className="flex items-center justify-between p-3 border rounded-lg">
+                      <div className="flex items-center gap-3">
+                        <Badge variant={trade.pnl >= 0 ? "default" : "destructive"}>
+                          {trade.pnl >= 0 ? "WIN" : "LOSS"}
+                        </Badge>
+                        <div>
+                          <div className="font-medium">{trade.symbol}</div>
+                          <div className="text-sm text-muted-foreground">
+                            {trade.quantity} shares @ ${trade.entry_price.toFixed(2)} → ${trade.exit_price.toFixed(2)}
+                            {strategy && <span className="ml-2 text-xs">({strategy.name})</span>}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className={`text-sm font-medium ${trade.pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+                          {trade.pnl >= 0 ? "+" : ""}${trade.pnl.toFixed(2)}
+                        </div>
+                        <Badge variant="outline" className="text-xs">
+                          {new Date(trade.closed_at).toLocaleDateString()}
+                        </Badge>
+                      </div>
                     </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-sm font-medium">{trade.time}</div>
-                    <Badge variant={trade.status === "Completed" ? "default" : "outline"}>{trade.status}</Badge>
-                  </div>
-                </div>
-              ))}
-            </div>
+                  )
+                })}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

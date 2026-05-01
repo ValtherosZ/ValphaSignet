@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { Search, TrendingUp, TrendingDown, Loader2, Sparkles, ExternalLink } from "lucide-react"
+import { Search, TrendingUp, TrendingDown, Loader2, Sparkles, ExternalLink, Plus } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
 import { toast } from "sonner"
@@ -94,6 +94,38 @@ export function StockSearchDropdown({ value, onChange }: StockSearchDropdownProp
     tradeDialog.openTradeDialog(result.symbol)
   }
 
+  const handleQuickAdd = async (e: React.MouseEvent, result: ScreenerResult) => {
+    e.stopPropagation()
+    try {
+      const res = await fetch("/api/assets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          symbol: result.symbol.toUpperCase(),
+          name: result.name,
+          average_cost: result.price,
+          quantity: 1,
+        }),
+      })
+      if (res.ok) {
+        toast.success(`Added ${result.symbol} @ $${result.price.toFixed(2)}`)
+        setOpen(false)
+        onChange("")
+      } else {
+        toast.error("Failed to add position")
+      }
+    } catch {
+      toast.error("Failed to add position")
+    }
+  }
+
+  const handleViewStock = (e: React.MouseEvent, symbol: string) => {
+    e.stopPropagation()
+    setOpen(false)
+    onChange("")
+    navigate({ to: `/stock/${symbol}` })
+  }
+
   const handleAI = async (e: React.MouseEvent, result: ScreenerResult) => {
     e.stopPropagation()
     setAiLoading(result.symbol)
@@ -163,7 +195,21 @@ export function StockSearchDropdown({ value, onChange }: StockSearchDropdownProp
                   <span className="font-bold text-sm">{r.symbol}</span>
                   <span className="text-xs text-muted-foreground truncate max-w-[120px]">{r.name}</span>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    onClick={(e) => handleQuickAdd(e, r)}
+                    className="p-1 rounded hover:bg-green-500/20 transition-colors"
+                    title="Quick Add Position"
+                  >
+                    <Plus className="h-3 w-3 text-green-500" />
+                  </button>
+                  <button
+                    onClick={(e) => handleViewStock(e, r.symbol)}
+                    className="p-1 rounded hover:bg-accent/80 transition-colors"
+                    title="View Details"
+                  >
+                    <ExternalLink className="h-3 w-3 text-muted-foreground" />
+                  </button>
                   <button
                     onClick={(e) => handleAI(e, r)}
                     className="p-1 rounded hover:bg-accent/80 transition-colors"
