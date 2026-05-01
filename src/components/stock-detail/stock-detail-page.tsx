@@ -61,11 +61,11 @@ export function StockDetailPage() {
   useEffect(() => { loadHistory() }, [loadHistory])
 
   useEffect(() => {
-    fetch(`/api/sec/filings?symbol=${symbol}&limit=10`).then(r => r.json()).then(setFilings).catch(() => {})
-    fetch(`/api/fmp/insider-trading?symbol=${symbol}`).then(r => r.json()).then(setInsider).catch(() => {})
-    fetch(`/api/yf/news?symbol=${symbol}`).then(r => r.json()).then(setNews).catch(() => {})
-    fetch(`/api/sec/facts?symbol=${symbol}`).then(r => r.json()).then(setFacts).catch(() => {})
-    fetch(`/api/fmp/profile?symbol=${symbol}`).then(r => r.json()).then(d => setProfile(d.profile)).catch(() => {})
+    fetch(`/api/sec/filings?symbol=${symbol}&limit=10`).then(r => r.json()).then(d => Array.isArray(d) && setFilings(d)).catch(() => {})
+    fetch(`/api/fmp/insider-trading?symbol=${symbol}`).then(r => r.json()).then(d => Array.isArray(d) && setInsider(d)).catch(() => {})
+    fetch(`/api/yf/news?symbol=${symbol}`).then(r => r.json()).then(d => Array.isArray(d) && setNews(d)).catch(() => {})
+    fetch(`/api/sec/facts?symbol=${symbol}`).then(r => r.json()).then(d => d && typeof d === "object" && !Array.isArray(d) && setFacts(d)).catch(() => {})
+    fetch(`/api/fmp/profile?symbol=${symbol}`).then(r => r.json()).then(d => d?.profile && setProfile(d.profile)).catch(() => {})
   }, [symbol])
 
   const latestCandle = history[history.length - 1]
@@ -299,7 +299,7 @@ export function StockDetailPage() {
                     {Object.entries(facts).map(([key, values]: [string, any]) => (
                       <TableRow key={key}>
                         <TableCell className="font-medium text-sm">{key.replace(/([A-Z])/g, " $1").trim()}</TableCell>
-                        {values.slice(0, 3).map((v: any, i: number) => (
+                        {(Array.isArray(values) ? values : []).slice(0, 3).map((v: any, i: number) => (
                           <TableCell key={i} className="text-sm">
                             {typeof v.value === "number"
                               ? v.value > 1e9 ? `$${(v.value / 1e9).toFixed(1)}B`
@@ -310,7 +310,7 @@ export function StockDetailPage() {
                             <span className="text-xs text-muted-foreground ml-2">{v.date?.split("-")[0]}</span>
                           </TableCell>
                         ))}
-                        {values.length < 3 && Array.from({ length: 3 - values.length }).map((_, i) => (
+                        {(!Array.isArray(values) || values.length < 3) && Array.from({ length: Math.max(0, 3 - (Array.isArray(values) ? values.length : 0)) }).map((_, i) => (
                           <TableCell key={`empty-${i}`}>--</TableCell>
                         ))}
                       </TableRow>
