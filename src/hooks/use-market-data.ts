@@ -124,6 +124,7 @@ export function useRealTimeUpdates(symbols: string[]) {
   const fallbackIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const symbolsKey = symbols.join(",")
   const wsStartedRef = useRef(false)
+  const connectedRef = useRef(false)
 
   useEffect(() => {
     const key = import.meta.env.VITE_FINNHUB_API_KEY || ""
@@ -149,11 +150,14 @@ export function useRealTimeUpdates(symbols: string[]) {
     })
 
     const unsubStatus = finnhubWS.onStatusChange((status) => {
-      setConnected(status === "connected")
-      setError(status === "connected" ? null : status === "reconnecting" ? "Reconnecting..." : null)
+      const isConnected = status === "connected"
+      connectedRef.current = isConnected
+      setConnected(isConnected)
+      setError(isConnected ? null : status === "reconnecting" ? "Reconnecting..." : null)
     })
 
     fallbackTimerRef.current = setTimeout(() => {
+      if (connectedRef.current) return
       const poll = async () => {
         try {
           const map = await unifiedMarketDataAPI.getQuotes(currentSymbols)
@@ -184,7 +188,8 @@ export function useRealTimeUpdates(symbols: string[]) {
 }
 
 export function usePortfolioData() {
-  const portfolioSymbols = ["AAPL", "GOOGL", "MSFT", "TSLA"]
+  const [positions, setPositions] = useState<{ symbol: string; quantity: number }[]>([])
+  const portfolioSymbols = positions.length > 0 ? positions.map((p) => p.symbol) : []
   const { quotes, loading, error, isDemo } = useMultipleQuotes(portfolioSymbols)
   const { prices, connected } = useRealTimeUpdates(portfolioSymbols)
 
@@ -194,34 +199,43 @@ export function usePortfolioData() {
   const [totalChangePercent, setTotalChangePercent] = useState(0)
 
   useEffect(() => {
-    if (quotes.length > 0) {
-      const updatedHoldings: PortfolioHolding[] = quotes.map((quote, index) => {
-        const shares = [50, 25, 40, 15][index]
-        const realTimePrice = prices[quote.symbol]?.price
-        const currentPrice = realTimePrice || quote.price
-
-        return {
-          symbol: quote.symbol,
-          name: getCompanyName(quote.symbol),
-          shares,
-          price: currentPrice,
-          change: quote.change,
-          changePercent: quote.changePercent,
-          value: shares * currentPrice,
-        }
+    fetch("/api/assets")
+      .then((r) => r.json())
+      .then((data) => {
+        setPositions((data.positions || []).map((p: any) => ({ symbol: p.symbol, quantity: p.quantity })))
       })
+      .catch(() => {})
+  }, [])
 
-      setHoldings(updatedHoldings)
+  useEffect(() => {
+    if (quotes.length === 0 || positions.length === 0) return
+    const updatedHoldings: PortfolioHolding[] = quotes.map((quote) => {
+      const pos = positions.find((p) => p.symbol === quote.symbol)
+      const shares = pos?.quantity ?? 0
+      const realTimePrice = prices[quote.symbol]?.price
+      const currentPrice = realTimePrice || quote.price
 
-      const newTotalValue = updatedHoldings.reduce((sum, h) => sum + h.value, 0)
-      const newTotalChange = updatedHoldings.reduce((sum, h) => sum + h.change * h.shares, 0)
-      const newTotalChangePercent = newTotalValue > 0 ? (newTotalChange / (newTotalValue - newTotalChange)) * 100 : 0
+      return {
+        symbol: quote.symbol,
+        name: getCompanyName(quote.symbol),
+        shares,
+        price: currentPrice,
+        change: quote.change,
+        changePercent: quote.changePercent,
+        value: shares * currentPrice,
+      }
+    })
 
-      setTotalValue(newTotalValue)
-      setTotalChange(newTotalChange)
-      setTotalChangePercent(newTotalChangePercent)
-    }
-  }, [quotes, prices])
+    setHoldings(updatedHoldings)
+
+    const newTotalValue = updatedHoldings.reduce((sum, h) => sum + h.value, 0)
+    const newTotalChange = updatedHoldings.reduce((sum, h) => sum + h.change * h.shares, 0)
+    const newTotalChangePercent = newTotalValue > 0 ? (newTotalChange / (newTotalValue - newTotalChange)) * 100 : 0
+
+    setTotalValue(newTotalValue)
+    setTotalChange(newTotalChange)
+    setTotalChangePercent(newTotalChangePercent)
+  }, [quotes, prices, positions])
 
   return {
     holdings,

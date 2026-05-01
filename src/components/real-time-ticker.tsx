@@ -13,7 +13,6 @@ interface TickerItem {
   price: number
   change: number
   changePercent: number
-  previousPrice: number
 }
 
 export function RealTimeTicker({ symbols }: TickerProps) {
@@ -32,7 +31,6 @@ export function RealTimeTicker({ symbols }: TickerProps) {
         price: demoQuote.price,
         change: demoQuote.change,
         changePercent: demoQuote.changePercent,
-        previousPrice: demoQuote.price,
       }
     })
     setTickerData(initialData)
@@ -57,10 +55,7 @@ export function RealTimeTicker({ symbols }: TickerProps) {
         if (!update) return item
         return {
           ...item,
-          previousPrice: item.price,
           price: update.price,
-          change: update.price - (item.previousPrice || item.price),
-          changePercent: item.previousPrice ? ((update.price - item.previousPrice) / item.previousPrice) * 100 : item.changePercent,
         }
       }),
     )

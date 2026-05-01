@@ -4,10 +4,10 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { Plus, ArrowUpRight, ArrowDownRight, X } from "lucide-react"
 import { useWalletData, type WalletPosition } from "@/hooks/use-wallet-data"
+import { AddPositionForm } from "@/components/wallet/add-position-form"
 
 export function PositionTable() {
   const { positions, strategies, livePrices, reload } = useWalletData()
@@ -27,7 +27,9 @@ export function PositionTable() {
             <DialogTrigger asChild>
               <Button size="sm"><Plus className="h-4 w-4 mr-2" />Add Position</Button>
             </DialogTrigger>
-            <AddPositionDialog strategies={strategies} onClose={() => { setAddOpen(false); reload() }} />
+            <DialogContent>
+              <AddPositionForm strategies={strategies} onClose={() => { setAddOpen(false); reload() }} />
+            </DialogContent>
           </Dialog>
         </CardHeader>
         <CardContent>
@@ -146,86 +148,6 @@ function calcRR(entry: number, sl: number | null, tp: number | null): number | n
   const reward = Math.abs(tp - entry)
   if (risk === 0) return null
   return reward / risk
-}
-
-function AddPositionDialog({ strategies, onClose }: { strategies: { id: string; name: string }[]; onClose: () => void }) {
-  const [symbol, setSymbol] = useState("")
-  const [entryPrice, setEntryPrice] = useState("")
-  const [shares, setShares] = useState("")
-  const [stopLoss, setStopLoss] = useState("")
-  const [takeProfit, setTakeProfit] = useState("")
-  const [strategyId, setStrategyId] = useState(strategies[0]?.id ?? "")
-  const [saving, setSaving] = useState(false)
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!symbol || !entryPrice || !shares) return
-    setSaving(true)
-    try {
-      await fetch("/api/assets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          symbol: symbol.toUpperCase(),
-          average_cost: parseFloat(entryPrice),
-          quantity: parseInt(shares),
-          stop_loss: stopLoss ? parseFloat(stopLoss) : null,
-          take_profit: takeProfit ? parseFloat(takeProfit) : null,
-          strategy_id: strategyId || null,
-        }),
-      })
-      onClose()
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Add Position</DialogTitle>
-        <DialogDescription>Open a new trading position</DialogDescription>
-      </DialogHeader>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Symbol</label>
-            <Input placeholder="AAPL" value={symbol} onChange={(e) => setSymbol(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Strategy</label>
-            <Select value={strategyId} onValueChange={setStrategyId}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {strategies.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Entry Price</label>
-            <Input type="number" step="0.01" placeholder="150.00" value={entryPrice} onChange={(e) => setEntryPrice(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Shares</label>
-            <Input type="number" placeholder="100" value={shares} onChange={(e) => setShares(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Stop Loss</label>
-            <Input type="number" step="0.01" placeholder="Optional" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Take Profit</label>
-            <Input type="number" step="0.01" placeholder="Optional" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button type="submit" disabled={saving}>Open Position</Button>
-        </DialogFooter>
-      </form>
-    </>
-  )
 }
 
 function ClosePositionDialog({ position, livePrice, onClose }: { position: WalletPosition; livePrice: number; onClose: () => void }) {
