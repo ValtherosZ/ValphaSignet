@@ -56,9 +56,9 @@ function DashboardLayout() {
     return () => clearInterval(interval)
   }, [loadUnread])
 
-  const handleDialogClose = () => {
+  const handleDialogClose = async () => {
     tradeDialog.closeTradeDialog()
-    reload()
+    await reload()
   }
 
   return (
@@ -74,7 +74,7 @@ function DashboardLayout() {
               <Button variant="ghost" size="icon" onClick={() => themeStore.toggleTheme()}>
                 {themeStore.getTheme() === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </Button>
-              <APIStatusIndicator isDemo={isDemo} error={portfolioError} loading={portfolioLoading} />
+              {!portfolioLoading && <APIStatusIndicator isDemo={isDemo} error={portfolioError} loading={portfolioLoading} />}
               <NotificationPanel unreadCount={unreadCount} onUnreadChange={setUnreadCount} />
               <Button onClick={() => tradeDialog.openTradeDialog()}>
                 <Plus className="h-4 w-4 mr-2" />

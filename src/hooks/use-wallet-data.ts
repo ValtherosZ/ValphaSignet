@@ -64,6 +64,11 @@ export function useWalletData(): WalletData {
     }
   }, [])
 
+  const reload = useCallback(async () => {
+    setLoading(true)
+    await load()
+  }, [load])
+
   useEffect(() => {
     load()
     const interval = setInterval(load, 30000)
@@ -73,5 +78,5 @@ export function useWalletData(): WalletData {
   const symbols = positions.map((p) => p.symbol)
   const livePrices = useLivePrices(symbols)
 
-  return { positions, strategies, closedTrades, cash, loading, reload: load, livePrices }
+  return { positions, strategies, closedTrades, cash, loading, reload, livePrices }
 }

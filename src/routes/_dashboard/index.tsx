@@ -25,6 +25,48 @@ function DashboardPage() {
   const totalValue = cash + invested + unrealizedPnl
   const totalChangePercent = invested > 0 ? (unrealizedPnl / invested) * 100 : 0
 
+  const profitableCount = positions.filter((p) => {
+    const price = livePrices[p.symbol] ?? p.average_cost
+    return price > p.average_cost
+  }).length
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Card key={i}>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-4 w-4 rounded" />
+              </CardHeader>
+              <CardContent>
+                <Skeleton className="h-8 w-32 mb-1" />
+                <Skeleton className="h-3 w-20" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+        <Card>
+          <CardHeader>
+            <Skeleton className="h-6 w-32" />
+          </CardHeader>
+          <CardContent><Skeleton className="h-[400px]" /></CardContent>
+        </Card>
+        <div className="grid gap-6 lg:grid-cols-2">
+          {[0, 1].map((i) => (
+            <Card key={i}>
+              <CardHeader>
+                <Skeleton className="h-6 w-40" />
+              </CardHeader>
+              <CardContent><Skeleton className="h-48" /></CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -34,11 +76,7 @@ function DashboardPage() {
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            {loading ? (
-              <Skeleton className="h-8 w-32" />
-            ) : (
-              <div className="text-2xl font-bold">${totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-            )}
+            <div className="text-2xl font-bold">${totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
             <p className="text-xs text-muted-foreground">
               <span className={`flex items-center ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
                 {unrealizedPnl >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
@@ -80,12 +118,7 @@ function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{positions.length}</div>
-            <p className="text-xs text-muted-foreground">
-              {positions.filter((p) => {
-                const price = livePrices[p.symbol] ?? p.average_cost
-                return price > p.average_cost
-              }).length} profitable
-            </p>
+            <p className="text-xs text-muted-foreground">{profitableCount} profitable</p>
           </CardContent>
         </Card>
       </div>
@@ -120,15 +153,7 @@ function DashboardPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {loading ? (
-                  Array.from({ length: 3 }).map((_, i) => (
-                    <TableRow key={i}>
-                      {Array.from({ length: 7 }).map((_, j) => (
-                        <TableCell key={j}><Skeleton className="h-4 w-16" /></TableCell>
-                      ))}
-                    </TableRow>
-                  ))
-                ) : positions.length === 0 ? (
+                {positions.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
                       No positions yet. <Link to="/wallet" className="underline">Go to Wallet</Link> to add one.
@@ -178,13 +203,7 @@ function DashboardPage() {
             <CardDescription>Your closed trading activity</CardDescription>
           </CardHeader>
           <CardContent>
-            {loading ? (
-              <div className="space-y-3">
-                {Array.from({ length: 3 }).map((_, i) => (
-                  <Skeleton key={i} className="h-16 w-full" />
-                ))}
-              </div>
-            ) : closedTrades.length === 0 ? (
+            {closedTrades.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
                 <p>No closed trades yet.</p>
               </div>
