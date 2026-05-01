@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react"
-import { Search, TrendingUp, TrendingDown, Loader2, Sparkles } from "lucide-react"
+import { useNavigate } from "@tanstack/react-router"
+import { Search, TrendingUp, TrendingDown, Loader2, Sparkles, ExternalLink } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
 import { toast } from "sonner"
@@ -37,6 +38,7 @@ export function StockSearchDropdown({ value, onChange }: StockSearchDropdownProp
   const containerRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const navigate = useNavigate()
 
   const doSearch = useCallback(async (q: string) => {
     if (abortRef.current) abortRef.current.abort()

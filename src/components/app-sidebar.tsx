@@ -10,6 +10,8 @@ import {
   Bell,
   BookOpen,
   LineChart,
+  Calendar,
+  Search,
 } from "lucide-react"
 import {
   Sidebar,
@@ -29,6 +31,7 @@ const navItems = [
   { title: "Wallet", icon: Wallet, to: "/wallet" as const, section: "main" },
   { title: "Analytics", icon: LineChart, to: "/analytics" as const, section: "main" },
   { title: "Watchlist", icon: Star, to: "/watchlist" as const, section: "tools" },
+  { title: "Calendar", icon: Calendar, to: "/calendar" as const, section: "tools" },
   { title: "Calculator", icon: Calculator, to: "/calculator" as const, section: "tools" },
   { title: "Alerts", icon: Bell, to: "/alerts" as const, section: "tools" },
   { title: "Journal", icon: BookOpen, to: "/journal" as const, section: "tools" },
