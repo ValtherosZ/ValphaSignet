@@ -44,7 +44,9 @@ async function fetchScreener(query: string, limit: number): Promise<ScreenerResu
   const cached = cache.get(cacheKey)
   if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.data
 
-  const isSymbolSearch = /^[A-Z]+$/.test(query.toUpperCase().trim())
+  const trimmed = query.trim()
+  const tickers = trimmed.split(",").map(s => s.trim().toUpperCase()).filter(s => /^[A-Z]{1,5}$/.test(s))
+  const isTickerLookup = tickers.length > 0 && tickers.every(t => /^[A-Z]{1,5}$/.test(t))
 
   const body: any = {
     markets: ["america"],
@@ -56,14 +58,12 @@ async function fetchScreener(query: string, limit: number): Promise<ScreenerResu
     ignore_unknown_fields: false,
   }
 
-  if (isSymbolSearch) {
-    body.filter = [
-      { left: "name", operation: "match", right: `^${query.toUpperCase()}` },
-      { left: "is_primary", operation: "equal", right: true },
-    ]
+  if (isTickerLookup) {
+    body.symbols.tickers = tickers.flatMap(t => [`NASDAQ:${t}`, `NYSE:${t}`, `AMEX:${t}`, `OTC:${t}`])
+    body.filter = [{ left: "is_primary", operation: "equal", right: true }]
   } else {
     body.filter = [
-      { left: "name", operation: "match", right: query },
+      { left: "name", operation: "match", right: trimmed },
       { left: "is_primary", operation: "equal", right: true },
     ]
   }

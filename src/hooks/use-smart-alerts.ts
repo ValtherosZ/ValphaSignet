@@ -144,39 +144,31 @@ export function useSmartAlerts() {
           }
         }
 
-        if (!hasFiredToday("near_52w_high", pos.symbol)) {
-          const yfQuote = await fetchYFQuote(pos.symbol)
-          const high52 = yfQuote?.fiftyTwoWeekHigh
-          if (high52 && high52 > 0) {
-            const distPct = ((high52 - price) / high52) * 100
-            if (distPct <= 3 && distPct >= -2) {
-              fireAlert({
-                type: "near_52w_high",
-                symbol: pos.symbol,
-                title: `${pos.symbol}: Near 52-Week High`,
-                message: `Price $${price.toFixed(2)} is ${distPct.toFixed(1)}% below 52-week high ($${high52.toFixed(2)}). Breakout potential.`,
-                severity: "info",
-                timestamp: now,
-              })
-            }
+        if (!hasFiredToday("near_52w_high", pos.symbol) && fund?.high52 != null && fund.high52 > 0) {
+          const distPct = ((fund.high52 - price) / fund.high52) * 100
+          if (distPct <= 3 && distPct >= -2) {
+            fireAlert({
+              type: "near_52w_high",
+              symbol: pos.symbol,
+              title: `${pos.symbol}: Near 52-Week High`,
+              message: `Price $${price.toFixed(2)} is ${distPct.toFixed(1)}% below 52-week high ($${fund.high52.toFixed(2)}). Breakout potential.`,
+              severity: "info",
+              timestamp: now,
+            })
           }
         }
 
-        if (!hasFiredToday("near_52w_low", pos.symbol)) {
-          const yfQuote = await fetchYFQuote(pos.symbol)
-          const low52 = yfQuote?.fiftyTwoWeekLow
-          if (low52 && low52 > 0) {
-            const distPct = ((price - low52) / low52) * 100
-            if (distPct <= 3 && distPct >= -2) {
-              fireAlert({
-                type: "near_52w_low",
-                symbol: pos.symbol,
-                title: `${pos.symbol}: Near 52-Week Low`,
-                message: `Price $${price.toFixed(2)} is ${distPct.toFixed(1)}% above 52-week low ($${low52.toFixed(2)}). Breakdown risk.`,
-                severity: "danger",
-                timestamp: now,
-              })
-            }
+        if (!hasFiredToday("near_52w_low", pos.symbol) && fund?.low52 != null && fund.low52 > 0) {
+          const distPct = ((price - fund.low52) / fund.low52) * 100
+          if (distPct <= 3 && distPct >= -2) {
+            fireAlert({
+              type: "near_52w_low",
+              symbol: pos.symbol,
+              title: `${pos.symbol}: Near 52-Week Low`,
+              message: `Price $${price.toFixed(2)} is ${distPct.toFixed(1)}% above 52-week low ($${fund.low52.toFixed(2)}). Breakdown risk.`,
+              severity: "danger",
+              timestamp: now,
+            })
           }
         }
       }
@@ -215,23 +207,4 @@ export function useSmartAlerts() {
       clearInterval(interval)
     }
   }, [positions.length, checkAlerts])
-}
-
-const yfCache = new Map<string, { data: any; ts: number }>()
-
-async function fetchYFQuote(symbol: string): Promise<any> {
-  const cached = yfCache.get(symbol)
-  if (cached && Date.now() - cached.ts < 300_000) return cached.data
-  try {
-    const res = await fetch(`/api/yf/quote?symbols=${symbol}`)
-    if (!res.ok) return null
-    const data = await res.json()
-    const quote = Array.isArray(data) ? data[0] : data?.[symbol]
-    if (quote) {
-      yfCache.set(symbol, { data: quote, ts: Date.now() })
-    }
-    return quote || null
-  } catch {
-    return null
-  }
 }
