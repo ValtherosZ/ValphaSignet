@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { Calendar, TrendingUp, TrendingDown, Minus } from "lucide-react"
+import { Calendar, TrendingUp, TrendingDown, Minus, ExternalLink, Newspaper } from "lucide-react"
 
 interface EarningsEvent {
   symbol: string
@@ -16,10 +16,29 @@ interface EarningsEvent {
   time: string
 }
 
+interface NewsItem {
+  headline: string
+  source: string
+  url: string
+  image: string
+  datetime: number
+  summary: string
+  related: string
+}
+
+function timeAgo(ts: number): string {
+  const diff = Date.now() / 1000 - ts
+  if (diff < 60) return "just now"
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
+  return `${Math.floor(diff / 86400)}d ago`
+}
+
 export function CalendarPage() {
   const [earnings, setEarnings] = useState<EarningsEvent[]>([])
   const [loading, setLoading] = useState(true)
   const [economic, setEconomic] = useState<Record<string, { name: string; value: string; date: string }>>({})
+  const [news, setNews] = useState<NewsItem[]>([])
 
   const load = useCallback(async () => {
     const today = new Date()
@@ -27,15 +46,19 @@ export function CalendarPage() {
     const to = new Date(today.getTime() + 30 * 86400000).toISOString().split("T")[0]
 
     try {
-      const [eRes, fredRes] = await Promise.allSettled([
+      const [eRes, fredRes, newsRes] = await Promise.allSettled([
         fetch(`/api/fmp/earnings-calendar?from=${from}&to=${to}`),
         fetch("/api/fred/dashboard"),
+        fetch("/api/market-news?limit=15"),
       ])
       if (eRes.status === "fulfilled" && eRes.value.ok) {
         setEarnings(await eRes.value.json())
       }
       if (fredRes.status === "fulfilled" && fredRes.value.ok) {
         setEconomic(await fredRes.value.json())
+      }
+      if (newsRes.status === "fulfilled" && newsRes.value.ok) {
+        setNews(await newsRes.value.json())
       }
     } catch {}
     setLoading(false)
@@ -76,7 +99,50 @@ export function CalendarPage() {
         </div>
       )}
 
-      <div>
+      {news.length > 0 && (
+        <div>
+          <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
+            <Newspaper className="h-5 w-5" />Market News
+          </h2>
+          <div className="grid gap-3">
+            {news.map((item, i) => (
+              <a
+                key={i}
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex gap-4 p-4 border rounded-lg hover:bg-accent transition-colors"
+              >
+                {item.image && (
+                  <img
+                    src={item.image}
+                    alt=""
+                    className="w-20 h-20 object-cover rounded-md shrink-0"
+                    loading="lazy"
+                    onError={(e) => { (e.target as HTMLImageElement).style.display = "none" }}
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-sm leading-snug mb-1">{item.headline}</div>
+                  <div className="text-xs text-muted-foreground line-clamp-2">{item.summary}</div>
+                  <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
+                    <Badge variant="outline" className="text-xs">{item.source}</Badge>
+                    <span>{timeAgo(item.datetime)}</span>
+                    {item.related && (
+                      <span className="text-muted-foreground">
+                        {item.related.split(",").slice(0, 3).map(s => s.trim()).join(", ")}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <ExternalLink className="h-4 w-4 text-muted-foreground shrink-0 mt-1" />
+              </a>
+            ))}
+          </div>
+        </div>
+       )}
+
+       <div>
         <h2 className="text-lg font-semibold mb-3">Earnings Calendar (Next 30 Days)</h2>
         {loading ? (
           <div className="text-center py-12 text-muted-foreground">Loading calendar...</div>

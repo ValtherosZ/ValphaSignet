@@ -197,7 +197,8 @@ async function fetchMovers(count: number): Promise<{ gainers: ScreenerResult[]; 
     ignore_unknown_fields: false,
     filter: [
       { left: "is_primary", operation: "equal", right: true },
-      { left: "market_cap_basic", operation: "egreater", right: 1e9 },
+      { left: "market_cap_basic", operation: "egreater", right: 2e9 },
+      { left: "close", operation: "egreater", right: 5 },
     ],
   }
 
