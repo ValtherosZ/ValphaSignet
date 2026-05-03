@@ -5,13 +5,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Plus, Trophy } from "lucide-react"
-import { useWalletData } from "@/hooks/use-wallet-data"
+import { useWalletData, signalWalletReload } from "@/hooks/use-wallet-data"
 import { useLivePrices } from "@/hooks/use-live-price"
+import { Skeleton } from "@/components/ui/skeleton"
 
 const COLORS = ["bg-blue-500", "bg-green-500", "bg-orange-500", "bg-purple-500", "bg-pink-500", "bg-cyan-500", "bg-yellow-500", "bg-red-500"]
 
 export function StrategyTracker() {
-  const { strategies, positions, closedTrades, reload } = useWalletData()
+  const { strategies, positions, closedTrades, loading } = useWalletData()
   const [createOpen, setCreateOpen] = useState(false)
 
   return (
@@ -25,11 +26,20 @@ export function StrategyTracker() {
           <DialogTrigger asChild>
             <Button size="sm" variant="outline"><Plus className="h-4 w-4 mr-2" />New Strategy</Button>
           </DialogTrigger>
-          <CreateStrategyDialog onClose={() => { setCreateOpen(false); reload() }} />
+          <CreateStrategyDialog onClose={() => { setCreateOpen(false); signalWalletReload() }} />
         </Dialog>
       </div>
 
-      {strategies.length === 0 ? (
+      {loading ? (
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <Card key={i}>
+              <CardHeader className="pb-3"><Skeleton className="h-5 w-24" /></CardHeader>
+              <CardContent className="space-y-2"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-full" /></CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : strategies.length === 0 ? (
         <div className="text-center py-8 text-muted-foreground">
           <p>No strategies defined.</p>
         </div>

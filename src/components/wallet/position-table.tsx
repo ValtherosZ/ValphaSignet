@@ -9,11 +9,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Plus, ArrowUpRight, ArrowDownRight, X } from "lucide-react"
 import { useWalletData, type WalletPosition } from "@/hooks/use-wallet-data"
+import { signalWalletReload } from "@/hooks/use-wallet-data"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
+import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "sonner"
 
 export function PositionTable() {
-  const { positions, strategies, livePrices, reload } = useWalletData()
+  const { positions, strategies, livePrices, loading } = useWalletData()
   const [addOpen, setAddOpen] = useState(false)
   const [closeTarget, setCloseTarget] = useState<WalletPosition | null>(null)
   const [editTarget, setEditTarget] = useState<WalletPosition | null>(null)
@@ -29,12 +31,18 @@ export function PositionTable() {
           <Dialog open={addOpen} onOpenChange={setAddOpen}>
             <Button size="sm" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4 mr-2" />Add Position</Button>
             <DialogContent>
-              <AddPositionForm strategies={strategies} onClose={() => { setAddOpen(false); reload() }} />
+              <AddPositionForm strategies={strategies} onClose={() => { setAddOpen(false); signalWalletReload() }} />
             </DialogContent>
           </Dialog>
         </CardHeader>
         <CardContent>
-          {positions.length === 0 ? (
+          {loading ? (
+            <div className="space-y-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="flex gap-4"><Skeleton className="h-4 w-16" /><Skeleton className="h-4 w-20" /><Skeleton className="h-4 w-16" /><Skeleton className="h-4 w-16" /><Skeleton className="h-4 w-12" /><Skeleton className="h-4 w-16" /><Skeleton className="h-4 w-16" /><Skeleton className="h-4 w-12" /><Skeleton className="h-4 w-20" /><Skeleton className="h-4 w-8" /></div>
+              ))}
+            </div>
+          ) : positions.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <p>No open positions yet.</p>
               <p className="text-sm mt-1">Click "Add Position" to start tracking a trade.</p>
@@ -168,7 +176,7 @@ export function PositionTable() {
 
       <Dialog open={!!closeTarget} onOpenChange={(open) => { if (!open) setCloseTarget(null) }}>
         {closeTarget && (
-          <ClosePositionDialog position={closeTarget} livePrice={livePrices[closeTarget.symbol] ?? closeTarget.average_cost} onClose={() => { setCloseTarget(null); reload() }} />
+          <ClosePositionDialog position={closeTarget} livePrice={livePrices[closeTarget.symbol] ?? closeTarget.average_cost} onClose={() => { setCloseTarget(null); signalWalletReload() }} />
         )}
       </Dialog>
 
@@ -177,7 +185,7 @@ export function PositionTable() {
           <EditPositionDialog
             position={editTarget}
             strategies={strategies}
-            onClose={() => { setEditTarget(null); reload() }}
+            onClose={() => { setEditTarget(null); signalWalletReload() }}
           />
         )}
       </Dialog>

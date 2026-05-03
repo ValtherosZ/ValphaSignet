@@ -118,7 +118,10 @@ export async function getWalletSettings(): Promise<WalletSettings | null> {
 }
 
 export async function updateCashBalance(delta: number) {
-  const current = await getWalletSettings()
+  let current = await getWalletSettings()
+  if (!current) {
+    current = await initWallet()
+  }
   if (!current) return
   const { error } = await supabase
     .from("wallet_settings")

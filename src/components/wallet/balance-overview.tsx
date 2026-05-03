@@ -1,9 +1,10 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DollarSign, TrendingUp, Wallet, PiggyBank } from "lucide-react"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useWalletData } from "@/hooks/use-wallet-data"
 
 export function BalanceOverview() {
-  const { positions, cash, closedTrades, livePrices } = useWalletData()
+  const { positions, cash, closedTrades, livePrices, loading } = useWalletData()
 
   const invested = positions.reduce((sum, p) => {
     const price = livePrices[p.symbol] ?? p.average_cost
@@ -50,6 +51,25 @@ export function BalanceOverview() {
       icon: TrendingUp,
     },
   ]
+
+  if (loading) {
+    return (
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        {cards.map((card) => (
+          <Card key={card.title}>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <Skeleton className="h-4 w-24" />
+              <card.icon className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <Skeleton className="h-8 w-32 mb-1" />
+              <Skeleton className="h-3 w-20" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    )
+  }
 
   return (
     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
