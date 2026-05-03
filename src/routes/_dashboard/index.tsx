@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
+import { useState, useEffect, useCallback } from "react"
 import { TrendingUp, DollarSign, Activity, Wallet, ArrowUpRight, ArrowDownRight } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -12,10 +13,57 @@ export const Route = createFileRoute("/_dashboard/")({
   component: DashboardPage,
 })
 
+interface SectorData {
+  sector: string
+  avgChangePercent: number
+  avgPe: number | null
+  totalMarketCap: number
+  stockCount: number
+  topStocks: { symbol: string; name: string; changePercent: number }[]
+}
+
+interface MoverStock {
+  symbol: string
+  name: string
+  price: number
+  change: number
+  changePercent: number
+  marketCap: number | null
+  pe: number | null
+}
+
+interface MarketData {
+  sectors: SectorData[]
+  gainers: MoverStock[]
+  losers: MoverStock[]
+}
+
+function useMarketData() {
+  const [data, setData] = useState<MarketData>({ sectors: [], gainers: [], losers: [] })
+  const [loading, setLoading] = useState(true)
+
+  const load = useCallback(async () => {
+    try {
+      const [sRes, mRes] = await Promise.allSettled([
+        fetch("/api/screener?mode=sectors"),
+        fetch("/api/screener?mode=movers&limit=5"),
+      ])
+      const sectors = sRes.status === "fulfilled" && sRes.value.ok ? (await sRes.value.json()).sectors || [] : []
+      const movers = mRes.status === "fulfilled" && mRes.value.ok ? await mRes.value.json() : { gainers: [], losers: [] }
+      setData({ sectors, gainers: movers.gainers || [], losers: movers.losers || [] })
+    } catch {}
+    setLoading(false)
+  }, [])
+
+  useEffect(() => { load() }, [load])
+  return { data, loading }
+}
+
 function DashboardPage() {
   const { positions, closedTrades, cash, loading, strategies } = useWalletData()
   const symbols = positions.map((p) => p.symbol)
   const livePrices = useLivePrices(symbols)
+  const { data: marketData, loading: marketLoading } = useMarketData()
 
   const invested = positions.reduce((sum, p) => sum + p.average_cost * p.quantity, 0)
   const unrealizedPnl = positions.reduce((sum, p) => {
@@ -132,6 +180,95 @@ function DashboardPage() {
           <TradingViewWidget />
         </CardContent>
       </Card>
+
+      {marketLoading ? (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2 space-y-3">
+            <Skeleton className="h-6 w-40" />
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <Skeleton key={i} className="h-24 rounded-lg" />
+              ))}
+            </div>
+          </div>
+          <div className="space-y-3">
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="h-64 rounded-lg" />
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2 space-y-3">
+            <h3 className="text-lg font-semibold">Sector Performance</h3>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+              {marketData.sectors.map((s) => (
+                <Card key={s.sector} className="overflow-hidden">
+                  <CardContent className="p-4">
+                    <div className="text-xs font-medium text-muted-foreground truncate mb-1">{s.sector}</div>
+                    <div className={`text-lg font-bold ${s.avgChangePercent >= 0 ? "text-green-600" : "text-red-600"}`}>
+                      {s.avgChangePercent >= 0 ? "+" : ""}{s.avgChangePercent.toFixed(2)}%
+                    </div>
+                    <div className="flex items-center justify-between mt-1">
+                      <span className="text-xs text-muted-foreground">
+                        P/E {s.avgPe != null ? s.avgPe.toFixed(1) : "—"}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {s.stockCount} stocks
+                      </span>
+                    </div>
+                    <div className="mt-2 pt-2 border-t">
+                      {s.topStocks.slice(0, 2).map((t) => (
+                        <div key={t.symbol} className="flex items-center justify-between text-xs">
+                          <span className="font-medium">{t.symbol}</span>
+                          <span className={t.changePercent >= 0 ? "text-green-600" : "text-red-600"}>
+                            {t.changePercent >= 0 ? "+" : ""}{t.changePercent.toFixed(1)}%
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-lg font-semibold mb-3">Top Gainers</h3>
+              <div className="space-y-2">
+                {marketData.gainers.map((s) => (
+                  <Link key={s.symbol} to={`/stock/${s.symbol}`} className="flex items-center justify-between p-2.5 rounded-lg hover:bg-accent transition-colors">
+                    <div className="min-w-0">
+                      <div className="font-medium text-sm">{s.symbol}</div>
+                      <div className="text-xs text-muted-foreground truncate">{s.name}</div>
+                    </div>
+                    <div className="text-right shrink-0 ml-2">
+                      <div className="text-sm font-medium">${s.price?.toFixed(2)}</div>
+                      <div className="text-xs text-green-600 font-medium">+{s.changePercent?.toFixed(1)}%</div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+            <div>
+              <h3 className="text-lg font-semibold mb-3">Top Losers</h3>
+              <div className="space-y-2">
+                {marketData.losers.map((s) => (
+                  <Link key={s.symbol} to={`/stock/${s.symbol}`} className="flex items-center justify-between p-2.5 rounded-lg hover:bg-accent transition-colors">
+                    <div className="min-w-0">
+                      <div className="font-medium text-sm">{s.symbol}</div>
+                      <div className="text-xs text-muted-foreground truncate">{s.name}</div>
+                    </div>
+                    <div className="text-right shrink-0 ml-2">
+                      <div className="text-sm font-medium">${s.price?.toFixed(2)}</div>
+                      <div className="text-xs text-red-600 font-medium">{s.changePercent?.toFixed(1)}%</div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>

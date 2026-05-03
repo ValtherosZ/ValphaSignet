@@ -39,6 +39,55 @@ interface ScreenerResult {
   low52: number | null
 }
 
+interface SectorAggregate {
+  sector: string
+  avgChangePercent: number
+  avgPe: number | null
+  totalMarketCap: number
+  stockCount: number
+  topStocks: { symbol: string; name: string; changePercent: number }[]
+}
+
+async function tvScan(body: any): Promise<any[]> {
+  const res = await fetch("https://scanner.tradingview.com/america/scan", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "https://www.tradingview.com",
+      Referer: "https://www.tradingview.com/",
+    },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) return []
+  const json = await res.json()
+  return json.data || []
+}
+
+function parseRow(row: any): ScreenerResult {
+  const d = row.d
+  const close = d[1] ?? 0
+  const change = d[8] ?? 0
+  const prevClose = close - change
+  return {
+    symbol: row.s?.split(":")[1] || row.s,
+    name: d[0] || row.s,
+    price: close,
+    change,
+    changePercent: prevClose !== 0 ? (change / prevClose) * 100 : 0,
+    volume: d[2] ?? 0,
+    marketCap: d[3] ?? null,
+    pe: d[4] ?? null,
+    pb: d[5] ?? null,
+    divYield: d[6] ?? null,
+    rsi: d[7] ?? null,
+    sector: d[9] ?? null,
+    industry: d[10] ?? null,
+    weekPerf: d[11] ?? null,
+    high52: d[12] ?? null,
+    low52: d[13] ?? null,
+  }
+}
+
 async function fetchScreener(query: string, limit: number): Promise<ScreenerResult[]> {
   const cacheKey = `${query}:${limit}`
   const cached = cache.get(cacheKey)
@@ -68,42 +117,99 @@ async function fetchScreener(query: string, limit: number): Promise<ScreenerResu
     ]
   }
 
-  const res = await fetch("https://scanner.tradingview.com/america/scan", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Origin: "https://www.tradingview.com",
-      Referer: "https://www.tradingview.com/",
-    },
-    body: JSON.stringify(body),
-  })
+  const rows = await tvScan(body)
+  const results = rows.map(parseRow)
+  cache.set(cacheKey, { data: results, ts: Date.now() })
+  return results
+}
 
-  if (!res.ok) return []
+async function fetchSectors(): Promise<SectorAggregate[]> {
+  const cacheKey = "__sectors__"
+  const cached = cache.get(cacheKey)
+  if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.data
 
-  const json = await res.json()
-  const results: ScreenerResult[] = (json.data || []).map((row: any) => {
-    const d = row.d
-    const close = d[1] ?? 0
-    const prevClose = d[8] !== undefined ? close - d[8] : close
-    return {
-      symbol: row.s?.split(":")[1] || row.s,
-      name: d[0] || row.s,
-      price: close,
-      change: d[8] ?? 0,
-      changePercent: prevClose !== 0 ? ((close - prevClose) / prevClose) * 100 : 0,
-      volume: d[2] ?? 0,
-      marketCap: d[3] ?? null,
-      pe: d[4] ?? null,
-      pb: d[5] ?? null,
-      divYield: d[6] ?? null,
-      rsi: d[7] ?? null,
-      sector: d[9] ?? null,
-      industry: d[10] ?? null,
-      weekPerf: d[11] ?? null,
-      high52: d[12] ?? null,
-      low52: d[13] ?? null,
+  const body: any = {
+    markets: ["america"],
+    symbols: { query: { types: [] }, tickers: [] },
+    options: { lang: "en" },
+    columns: COLUMNS,
+    sort: { sortBy: "market_cap_basic", sortOrder: "desc" },
+    range: [0, 150],
+    ignore_unknown_fields: false,
+    filter: [
+      { left: "is_primary", operation: "equal", right: true },
+      { left: "market_cap_basic", operation: "nempty" },
+      { left: "sector", operation: "nempty" },
+    ],
+  }
+
+  const rows = await tvScan(body)
+  const stocks = rows.map(parseRow)
+
+  const sectorMap = new Map<string, {
+    changes: number[]
+    pes: number[]
+    totalCap: number
+    count: number
+    stocks: { symbol: string; name: string; changePercent: number }[]
+  }>()
+
+  for (const s of stocks) {
+    if (!s.sector) continue
+    const sec = sectorMap.get(s.sector) || {
+      changes: [], pes: [], totalCap: 0, count: 0,
+      stocks: [],
     }
-  })
+    sec.changes.push(s.changePercent)
+    if (s.pe != null && s.pe > 0) sec.pes.push(s.pe)
+    sec.totalCap += s.marketCap || 0
+    sec.count++
+    if (sec.stocks.length < 3) {
+      sec.stocks.push({ symbol: s.symbol, name: s.name, changePercent: s.changePercent })
+    }
+    sectorMap.set(s.sector, sec)
+  }
+
+  const results: SectorAggregate[] = Array.from(sectorMap.entries()).map(([sector, d]) => ({
+    sector,
+    avgChangePercent: d.changes.reduce((a, b) => a + b, 0) / d.changes.length,
+    avgPe: d.pes.length > 0 ? d.pes.reduce((a, b) => a + b, 0) / d.pes.length : null,
+    totalMarketCap: d.totalCap,
+    stockCount: d.count,
+    topStocks: d.stocks,
+  })).sort((a, b) => b.totalMarketCap - a.totalMarketCap)
+
+  cache.set(cacheKey, { data: results, ts: Date.now() })
+  return results
+}
+
+async function fetchMovers(count: number): Promise<{ gainers: ScreenerResult[]; losers: ScreenerResult[] }> {
+  const cacheKey = `__movers__${count}`
+  const cached = cache.get(cacheKey)
+  if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.data
+
+  const base: any = {
+    markets: ["america"],
+    symbols: { query: { types: [] }, tickers: [] },
+    options: { lang: "en" },
+    columns: COLUMNS,
+    range: [0, count],
+    ignore_unknown_fields: false,
+    filter: [
+      { left: "is_primary", operation: "equal", right: true },
+      { left: "market_cap_basic", operation: "egreater", right: 1e9 },
+    ],
+  }
+
+  const [gainerRows, loserRows] = await Promise.all([
+    tvScan({ ...base, sort: { sortBy: "change", sortOrder: "desc" } }),
+    tvScan({ ...base, sort: { sortBy: "change", sortOrder: "asc" } }),
+  ])
+
+  const results = {
+    gainers: gainerRows.map(parseRow),
+    losers: loserRows.map(parseRow),
+  }
 
   cache.set(cacheKey, { data: results, ts: Date.now() })
   return results
@@ -114,17 +220,26 @@ export const Route = createFileRoute("/api/screener")({
     handlers: {
       GET: async ({ request }) => {
         const { searchParams } = new URL(request.url)
+        const mode = searchParams.get("mode")
         const query = (searchParams.get("q") || "").trim()
         const limit = Math.min(parseInt(searchParams.get("limit") || "10") || 10, 50)
 
-        if (!query || query.length < 1) {
-          return Response.json({ results: [] })
-        }
-
         try {
+          if (mode === "sectors") {
+            const sectors = await fetchSectors()
+            return Response.json({ sectors })
+          }
+          if (mode === "movers") {
+            const movers = await fetchMovers(limit)
+            return Response.json(movers)
+          }
+
+          if (!query || query.length < 1) {
+            return Response.json({ results: [] })
+          }
           const results = await fetchScreener(query, limit)
           return Response.json({ results })
-        } catch (err) {
+        } catch {
           return Response.json({ results: [], error: "Screener request failed" }, { status: 500 })
         }
       },
