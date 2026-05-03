@@ -87,8 +87,8 @@ export function useSmartAlerts() {
       const lp = livePricesRef.current
 
       for (const pos of positions) {
-        const price = lp[pos.symbol] ?? pos.average_cost
         const fund = fundamentals.get(pos.symbol)
+        const price = lp[pos.symbol] ?? fund?.price ?? pos.average_cost
 
         if (!hasFiredToday("rsi_oversold", pos.symbol) && fund?.rsi != null && fund.rsi < 30) {
           fireAlert({
@@ -178,13 +178,15 @@ export function useSmartAlerts() {
       }
 
       const totalPortfolioValue = cash + positions.reduce((sum, p) => {
-        const price = lp[p.symbol] ?? p.average_cost
+        const fund = fundamentals.get(p.symbol)
+        const price = lp[p.symbol] ?? fund?.price ?? p.average_cost
         return sum + price * p.quantity
       }, 0)
 
       for (const pos of positions) {
         if (totalPortfolioValue <= 0) continue
-        const price = lp[pos.symbol] ?? pos.average_cost
+        const fund = fundamentals.get(pos.symbol)
+        const price = lp[pos.symbol] ?? fund?.price ?? pos.average_cost
         const weight = (price * pos.quantity) / totalPortfolioValue
         if (weight > 0.4 && !hasFiredToday("concentration", pos.symbol)) {
           fireAlert({
