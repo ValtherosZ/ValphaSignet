@@ -38,6 +38,8 @@ export function useSmartAlerts() {
   const { positions, cash } = useWalletData()
   const symbols = positions.map((p) => p.symbol)
   const livePrices = useLivePrices(symbols)
+  const livePricesRef = useRef(livePrices)
+  livePricesRef.current = livePrices
   const checkingRef = useRef(false)
   const lastCheckRef = useRef(0)
 
@@ -82,8 +84,10 @@ export function useSmartAlerts() {
         } catch {}
       }
 
+      const lp = livePricesRef.current
+
       for (const pos of positions) {
-        const price = livePrices[pos.symbol] ?? pos.average_cost
+        const price = lp[pos.symbol] ?? pos.average_cost
         const fund = fundamentals.get(pos.symbol)
 
         if (!hasFiredToday("rsi_oversold", pos.symbol) && fund?.rsi != null && fund.rsi < 30) {
@@ -174,13 +178,13 @@ export function useSmartAlerts() {
       }
 
       const totalPortfolioValue = cash + positions.reduce((sum, p) => {
-        const price = livePrices[p.symbol] ?? p.average_cost
+        const price = lp[p.symbol] ?? p.average_cost
         return sum + price * p.quantity
       }, 0)
 
       for (const pos of positions) {
         if (totalPortfolioValue <= 0) continue
-        const price = livePrices[pos.symbol] ?? pos.average_cost
+        const price = lp[pos.symbol] ?? pos.average_cost
         const weight = (price * pos.quantity) / totalPortfolioValue
         if (weight > 0.4 && !hasFiredToday("concentration", pos.symbol)) {
           fireAlert({
@@ -196,7 +200,7 @@ export function useSmartAlerts() {
     } finally {
       checkingRef.current = false
     }
-  }, [positions, cash, livePrices, fireAlert])
+  }, [positions, cash, fireAlert])
 
   useEffect(() => {
     if (positions.length === 0) return
