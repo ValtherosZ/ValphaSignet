@@ -9,234 +9,229 @@ interface SmartAlert {
   title: string
   message: string
   severity: "warning" | "danger" | "info"
-  aiAnalysis?: string
   timestamp: number
 }
 
-const TITLE_MAP: Record<string, (symbol: string, detail: string) => string> = {
-  stop_loss_warning: (s) => `${s}: Stop-Loss Warning`,
-  take_profit_target: (s) => `${s}: Take-Profit Target`,
-  rsi_oversold: (s, d) => `${s}: RSI Oversold (${d})`,
-  rsi_overbought: (s, d) => `${s}: RSI Overbought (${d})`,
-  concentration_risk: (s, d) => `${s}: Concentration Risk (${d})`,
+const CHECK_INTERVAL = 60_000
+const ALERT_THROTTLE_MS = 5_000
+
+function todayKey(alertType: string, symbol: string): string {
+  const d = new Date().toISOString().slice(0, 10)
+  return `alert:${alertType}:${symbol}:${d}`
 }
 
-const CHECK_INTERVAL = 60_000
-const COOLDOWN_MS = 5 * 60 * 1000
-const SL_PROXIMITY_PCT = 0.05
-const TP_PROXIMITY_PCT = 0.03
+function hasFiredToday(alertType: string, symbol: string): boolean {
+  try {
+    return localStorage.getItem(todayKey(alertType, symbol)) !== null
+  } catch {
+    return false
+  }
+}
+
+function markFiredToday(alertType: string, symbol: string) {
+  try {
+    localStorage.setItem(todayKey(alertType, symbol), Date.now().toString())
+  } catch {}
+}
 
 export function useSmartAlerts() {
-  const { positions } = useWalletData()
+  const { positions, cash } = useWalletData()
   const symbols = positions.map((p) => p.symbol)
   const livePrices = useLivePrices(symbols)
-  const lastAlertRef = useRef<Map<string, number>>(new Map())
-  const alertsRef = useRef<SmartAlert[]>([])
   const checkingRef = useRef(false)
+  const lastCheckRef = useRef(0)
 
-  const getFundamentals = useCallback(async (symbol: string) => {
-    try {
-      const res = await fetch(`/api/screener?q=${symbol}&limit=1`)
-      if (!res.ok) return null
-      const data = await res.json()
-      return data.results?.[0] || null
-    } catch {
-      return null
-    }
+  const fireAlert = useCallback((alert: SmartAlert) => {
+    const toastFn = alert.severity === "danger" ? toast.error : alert.severity === "warning" ? toast.warning : toast.info
+    toastFn(alert.title, { description: alert.message, duration: 8000 })
+    markFiredToday(alert.type, alert.symbol)
+
+    fetch("/api/notifications", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: alert.type,
+        symbol: alert.symbol,
+        title: alert.title,
+        message: alert.message,
+        severity: alert.severity,
+      }),
+    }).catch(() => {})
   }, [])
-
-  const getAIAnalysis = useCallback(async (alert: SmartAlert, position: any) => {
-    try {
-      const fundamentals = await getFundamentals(alert.symbol)
-      const res = await fetch("/api/ai-analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "alert",
-          symbol: alert.symbol,
-          positions: positions.map((p) => ({
-            symbol: p.symbol,
-            quantity: p.quantity,
-            average_cost: p.average_cost,
-          })),
-          marketData: {
-            alertType: alert.type,
-            price: livePrices[alert.symbol] ?? position.average_cost,
-            stopLoss: position.stop_loss,
-            takeProfit: position.take_profit,
-            entryPrice: position.average_cost,
-            quantity: position.quantity,
-            pnl: (livePrices[alert.symbol] ?? position.average_cost) - position.average_cost,
-            pnlPct: ((livePrices[alert.symbol] ?? position.average_cost) - position.average_cost) / position.average_cost * 100,
-            rsi: fundamentals?.rsi,
-            pe: fundamentals?.pe,
-            marketCap: fundamentals?.marketCap,
-            sector: fundamentals?.sector,
-          },
-        }),
-      })
-      if (!res.ok) return null
-      const data = await res.json()
-      return data.analysis || null
-    } catch {
-      return null
-    }
-  }, [positions, livePrices, getFundamentals])
 
   const checkAlerts = useCallback(async () => {
     if (checkingRef.current) return
+    const now = Date.now()
+    if (now - lastCheckRef.current < ALERT_THROTTLE_MS) return
     checkingRef.current = true
+    lastCheckRef.current = now
 
     try {
-      const now = Date.now()
-      const newAlerts: SmartAlert[] = []
+      const fundamentals = new Map<string, Record<string, any>>()
+
+      const symbolsToFetch = [...new Set(positions.map((p) => p.symbol))]
+      if (symbolsToFetch.length > 0) {
+        try {
+          const res = await fetch(`/api/screener?q=${symbolsToFetch.join(",")}&limit=${symbolsToFetch.length}`)
+          if (res.ok) {
+            const data = await res.json()
+            for (const r of data.results || []) {
+              fundamentals.set(r.symbol.toUpperCase(), r)
+            }
+          }
+        } catch {}
+      }
 
       for (const pos of positions) {
-        const price = livePrices[pos.symbol]
-        if (!price) continue
+        const price = livePrices[pos.symbol] ?? pos.average_cost
+        const fund = fundamentals.get(pos.symbol)
 
-        const key = (alertType: string) => `${pos.symbol}:${alertType}`
-        const isCoolingDown = (alertType: string) => {
-          const last = lastAlertRef.current.get(key(alertType))
-          return last ? now - last < COOLDOWN_MS : false
+        if (!hasFiredToday("rsi_oversold", pos.symbol) && fund?.rsi != null && fund.rsi < 30) {
+          fireAlert({
+            type: "rsi_oversold",
+            symbol: pos.symbol,
+            title: `${pos.symbol}: RSI Oversold (${fund.rsi.toFixed(0)})`,
+            message: `RSI at ${fund.rsi.toFixed(0)} — below 30 threshold. Potential bounce area. Current price $${price.toFixed(2)}.`,
+            severity: "warning",
+            timestamp: now,
+          })
         }
 
-        if (pos.stop_loss) {
-          const distance = (price - pos.stop_loss) / pos.stop_loss
-          if (distance <= SL_PROXIMITY_PCT && distance > -0.5) {
-            if (!isCoolingDown("sl_warning")) {
-              const alert: SmartAlert = {
-                type: "stop_loss_warning",
-                symbol: pos.symbol,
-                title: TITLE_MAP.stop_loss_warning(pos.symbol, ""),
-                message: `${pos.symbol} at $${price.toFixed(2)}, stop-loss at $${pos.stop_loss.toFixed(2)} (${(distance * 100).toFixed(1)} away)`,
-                severity: distance <= 0 ? "danger" : "warning",
-                timestamp: now,
-              }
-              const ai = await getAIAnalysis(alert, pos)
-              alert.aiAnalysis = ai || undefined
-              newAlerts.push(alert)
-              lastAlertRef.current.set(key("sl_warning"), now)
-            }
+        if (!hasFiredToday("rsi_overbought", pos.symbol) && fund?.rsi != null && fund.rsi > 70) {
+          fireAlert({
+            type: "rsi_overbought",
+            symbol: pos.symbol,
+            title: `${pos.symbol}: RSI Overbought (${fund.rsi.toFixed(0)})`,
+            message: `RSI at ${fund.rsi.toFixed(0)} — above 70 threshold. Potential pullback. Current price $${price.toFixed(2)}.`,
+            severity: "warning",
+            timestamp: now,
+          })
+        }
+
+        if (!hasFiredToday("pe_extreme", pos.symbol) && fund?.pe != null) {
+          if (fund.pe > 50) {
+            fireAlert({
+              type: "pe_overvalued",
+              symbol: pos.symbol,
+              title: `${pos.symbol}: High P/E (${fund.pe.toFixed(1)})`,
+              message: `P/E ratio at ${fund.pe.toFixed(1)} — above 50. High valuation relative to earnings. Sector: ${fund.sector || "N/A"}.`,
+              severity: "info",
+              timestamp: now,
+            })
+          } else if (fund.pe > 0 && fund.pe < 5 && price > 5) {
+            fireAlert({
+              type: "pe_undervalued",
+              symbol: pos.symbol,
+              title: `${pos.symbol}: Low P/E (${fund.pe.toFixed(1)})`,
+              message: `P/E ratio at ${fund.pe.toFixed(1)} — below 5. Potentially undervalued or earnings distress.`,
+              severity: "info",
+              timestamp: now,
+            })
           }
         }
 
-        if (pos.take_profit) {
-          const distance = (pos.take_profit - price) / pos.take_profit
-          if (distance <= TP_PROXIMITY_PCT && distance > -0.5) {
-            if (!isCoolingDown("tp_target")) {
-              const alert: SmartAlert = {
-                type: "take_profit_target",
+        if (!hasFiredToday("big_move", pos.symbol) && fund?.changePercent != null) {
+          if (Math.abs(fund.changePercent) > 5) {
+            const dir = fund.changePercent > 0 ? "up" : "down"
+            fireAlert({
+              type: "big_move",
+              symbol: pos.symbol,
+              title: `${pos.symbol}: Big Move (${fund.changePercent >= 0 ? "+" : ""}${fund.changePercent.toFixed(1)}%)`,
+              message: `Price moved ${dir} ${Math.abs(fund.changePercent).toFixed(1)}% today to $${price.toFixed(2)}. High volatility.`,
+              severity: "warning",
+              timestamp: now,
+            })
+          }
+        }
+
+        if (!hasFiredToday("near_52w_high", pos.symbol)) {
+          const yfQuote = await fetchYFQuote(pos.symbol)
+          const high52 = yfQuote?.fiftyTwoWeekHigh
+          if (high52 && high52 > 0) {
+            const distPct = ((high52 - price) / high52) * 100
+            if (distPct <= 3 && distPct >= -2) {
+              fireAlert({
+                type: "near_52w_high",
                 symbol: pos.symbol,
-                title: TITLE_MAP.take_profit_target(pos.symbol, ""),
-                message: `${pos.symbol} at $${price.toFixed(2)}, take-profit at $${pos.take_profit.toFixed(2)} (${(distance * 100).toFixed(1)} away)`,
+                title: `${pos.symbol}: Near 52-Week High`,
+                message: `Price $${price.toFixed(2)} is ${distPct.toFixed(1)}% below 52-week high ($${high52.toFixed(2)}). Breakout potential.`,
                 severity: "info",
                 timestamp: now,
-              }
-              const ai = await getAIAnalysis(alert, pos)
-              alert.aiAnalysis = ai || undefined
-              newAlerts.push(alert)
-              lastAlertRef.current.set(key("tp_target"), now)
+              })
             }
           }
         }
 
-        const fundamentals = await getFundamentals(pos.symbol)
-        if (fundamentals?.rsi) {
-          if (fundamentals.rsi < 30 && !isCoolingDown("rsi_oversold")) {
-            const alert: SmartAlert = {
-              type: "rsi_oversold",
-              symbol: pos.symbol,
-              title: TITLE_MAP.rsi_oversold(pos.symbol, fundamentals.rsi.toFixed(0)),
-              message: `${pos.symbol} RSI at ${fundamentals.rsi.toFixed(0)}, below 30 threshold`,
-              severity: "warning",
-              timestamp: now,
+        if (!hasFiredToday("near_52w_low", pos.symbol)) {
+          const yfQuote = await fetchYFQuote(pos.symbol)
+          const low52 = yfQuote?.fiftyTwoWeekLow
+          if (low52 && low52 > 0) {
+            const distPct = ((price - low52) / low52) * 100
+            if (distPct <= 3 && distPct >= -2) {
+              fireAlert({
+                type: "near_52w_low",
+                symbol: pos.symbol,
+                title: `${pos.symbol}: Near 52-Week Low`,
+                message: `Price $${price.toFixed(2)} is ${distPct.toFixed(1)}% above 52-week low ($${low52.toFixed(2)}). Breakdown risk.`,
+                severity: "danger",
+                timestamp: now,
+              })
             }
-            const ai = await getAIAnalysis(alert, pos)
-            alert.aiAnalysis = ai || undefined
-            newAlerts.push(alert)
-            lastAlertRef.current.set(key("rsi_oversold"), now)
-          }
-          if (fundamentals.rsi > 70 && !isCoolingDown("rsi_overbought")) {
-            const alert: SmartAlert = {
-              type: "rsi_overbought",
-              symbol: pos.symbol,
-              title: TITLE_MAP.rsi_overbought(pos.symbol, fundamentals.rsi.toFixed(0)),
-              message: `${pos.symbol} RSI at ${fundamentals.rsi.toFixed(0)}, above 70 threshold`,
-              severity: "warning",
-              timestamp: now,
-            }
-            const ai = await getAIAnalysis(alert, pos)
-            alert.aiAnalysis = ai || undefined
-            newAlerts.push(alert)
-            lastAlertRef.current.set(key("rsi_overbought"), now)
           }
         }
       }
 
-      const totalValue = positions.reduce((sum, p) => {
+      const totalPortfolioValue = cash + positions.reduce((sum, p) => {
         const price = livePrices[p.symbol] ?? p.average_cost
         return sum + price * p.quantity
       }, 0)
 
       for (const pos of positions) {
+        if (totalPortfolioValue <= 0) continue
         const price = livePrices[pos.symbol] ?? pos.average_cost
-        const weight = (price * pos.quantity) / totalValue
-        if (weight > 0.4 && !lastAlertRef.current.has("_concentration:" + pos.symbol)) {
-          const alert: SmartAlert = {
+        const weight = (price * pos.quantity) / totalPortfolioValue
+        if (weight > 0.4 && !hasFiredToday("concentration", pos.symbol)) {
+          fireAlert({
             type: "concentration_risk",
             symbol: pos.symbol,
-            title: TITLE_MAP.concentration_risk(pos.symbol, (weight * 100).toFixed(0) + "%"),
-            message: `${pos.symbol} is ${(weight * 100).toFixed(0)}% of your portfolio ($${(price * pos.quantity).toFixed(0)})`,
+            title: `${pos.symbol}: Concentration Risk (${(weight * 100).toFixed(0)}%)`,
+            message: `${pos.symbol} is ${(weight * 100).toFixed(0)}% of your portfolio ($${(price * pos.quantity).toFixed(0)}). Consider diversifying.`,
             severity: "warning",
             timestamp: now,
-          }
-          const ai = await getAIAnalysis(alert, pos)
-          alert.aiAnalysis = ai || undefined
-          newAlerts.push(alert)
-          lastAlertRef.current.set("_concentration:" + pos.symbol, now)
-        }
-      }
-
-      for (const alert of newAlerts) {
-        alertsRef.current = [alert, ...alertsRef.current].slice(0, 50)
-        const toastFn = alert.severity === "danger" ? toast.error : alert.severity === "warning" ? toast.warning : toast.info
-        toastFn(alert.title, {
-          description: alert.aiAnalysis || alert.message,
-          duration: 8000,
-        })
-
-        try {
-          await fetch("/api/notifications", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              type: alert.type,
-              symbol: alert.symbol,
-              title: alert.title,
-              message: alert.message,
-              ai_analysis: alert.aiAnalysis,
-              severity: alert.severity,
-            }),
           })
-        } catch {}
+        }
       }
     } finally {
       checkingRef.current = false
     }
-  }, [positions, livePrices, getAIAnalysis, getFundamentals])
+  }, [positions, cash, livePrices, fireAlert])
 
   useEffect(() => {
     if (positions.length === 0) return
-    const timer = setTimeout(() => {
-      checkAlerts()
-    }, 5000)
+    const timer = setTimeout(checkAlerts, 5000)
     const interval = setInterval(checkAlerts, CHECK_INTERVAL)
     return () => {
       clearTimeout(timer)
       clearInterval(interval)
     }
   }, [positions.length, checkAlerts])
+}
 
-  return { alerts: alertsRef.current }
+const yfCache = new Map<string, { data: any; ts: number }>()
+
+async function fetchYFQuote(symbol: string): Promise<any> {
+  const cached = yfCache.get(symbol)
+  if (cached && Date.now() - cached.ts < 300_000) return cached.data
+  try {
+    const res = await fetch(`/api/yf/quote?symbols=${symbol}`)
+    if (!res.ok) return null
+    const data = await res.json()
+    const quote = Array.isArray(data) ? data[0] : data?.[symbol]
+    if (quote) {
+      yfCache.set(symbol, { data: quote, ts: Date.now() })
+    }
+    return quote || null
+  } catch {
+    return null
+  }
 }
