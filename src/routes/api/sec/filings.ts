@@ -8,9 +8,13 @@ export const Route = createFileRoute("/api/sec/filings")({
         const symbol = searchParams.get("symbol") || "AAPL"
         const form = searchParams.get("form") || undefined
         const limit = parseInt(searchParams.get("limit") || "10")
-        const { getFilings } = await import("@/lib/api/sec-edgar")
-        const data = await getFilings(symbol, form, limit)
-        return Response.json(data)
+        try {
+          const { getFilings } = await import("@/lib/api/sec-edgar")
+          const data = await getFilings(symbol, form, limit)
+          return Response.json(data)
+        } catch {
+          return Response.json([])
+        }
       },
     },
   },

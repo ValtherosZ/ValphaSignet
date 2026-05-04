@@ -6,9 +6,13 @@ export const Route = createFileRoute("/api/fmp/news")({
       GET: async ({ request }) => {
         const { searchParams } = new URL(request.url)
         const symbol = searchParams.get("symbol") || undefined
-        const { getFMPNews } = await import("@/lib/api/fmp")
-        const data = await getFMPNews(symbol)
-        return Response.json(data)
+        try {
+          const { getFMPNews } = await import("@/lib/api/fmp")
+          const data = await getFMPNews(symbol)
+          return Response.json(data)
+        } catch {
+          return Response.json([])
+        }
       },
     },
   },

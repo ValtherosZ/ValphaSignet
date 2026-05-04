@@ -6,9 +6,13 @@ export const Route = createFileRoute("/api/yf/news")({
       GET: async ({ request }) => {
         const { searchParams } = new URL(request.url)
         const symbol = searchParams.get("symbol") || "AAPL"
-        const { getNews } = await import("@/lib/api/yahoo-finance")
-        const data = await getNews(symbol)
-        return Response.json(data)
+        try {
+          const { getNews } = await import("@/lib/api/yahoo-finance")
+          const data = await getNews(symbol)
+          return Response.json(data)
+        } catch {
+          return Response.json([])
+        }
       },
     },
   },

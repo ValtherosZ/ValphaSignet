@@ -6,9 +6,13 @@ export const Route = createFileRoute("/api/fmp/insider-trading")({
       GET: async ({ request }) => {
         const { searchParams } = new URL(request.url)
         const symbol = searchParams.get("symbol") || "AAPL"
-        const { getInsiderTrading } = await import("@/lib/api/fmp")
-        const data = await getInsiderTrading(symbol)
-        return Response.json(data)
+        try {
+          const { getInsiderTrading } = await import("@/lib/api/fmp")
+          const data = await getInsiderTrading(symbol)
+          return Response.json(data)
+        } catch {
+          return Response.json([])
+        }
       },
     },
   },

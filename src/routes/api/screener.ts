@@ -5,6 +5,7 @@ const cache = new Map<string, { data: any; ts: number }>()
 
 const COLUMNS = [
   "name",
+  "description",
   "close",
   "volume",
   "market_cap_basic",
@@ -65,26 +66,26 @@ async function tvScan(body: any): Promise<any[]> {
 
 function parseRow(row: any): ScreenerResult {
   const d = row.d
-  const close = d[1] ?? 0
-  const change = d[8] ?? 0
+  const close = d[2] ?? 0
+  const change = d[9] ?? 0
   const prevClose = close - change
   return {
     symbol: row.s?.split(":")[1] || row.s,
-    name: d[0] || row.s,
+    name: d[1] || d[0] || row.s,
     price: close,
     change,
     changePercent: prevClose !== 0 ? (change / prevClose) * 100 : 0,
-    volume: d[2] ?? 0,
-    marketCap: d[3] ?? null,
-    pe: d[4] ?? null,
-    pb: d[5] ?? null,
-    divYield: d[6] ?? null,
-    rsi: d[7] ?? null,
-    sector: d[9] ?? null,
-    industry: d[10] ?? null,
-    weekPerf: d[11] ?? null,
-    high52: d[12] ?? null,
-    low52: d[13] ?? null,
+    volume: d[3] ?? 0,
+    marketCap: d[4] ?? null,
+    pe: d[5] ?? null,
+    pb: d[6] ?? null,
+    divYield: d[7] ?? null,
+    rsi: d[8] ?? null,
+    sector: d[10] ?? null,
+    industry: d[11] ?? null,
+    weekPerf: d[12] ?? null,
+    high52: d[13] ?? null,
+    low52: d[14] ?? null,
   }
 }
 
@@ -112,12 +113,19 @@ async function fetchScreener(query: string, limit: number): Promise<ScreenerResu
     body.filter = [{ left: "is_primary", operation: "equal", right: true }]
   } else {
     body.filter = [
-      { left: "name", operation: "match", right: trimmed },
+      { left: "description", operation: "match", right: trimmed },
       { left: "is_primary", operation: "equal", right: true },
     ]
   }
 
-  const rows = await tvScan(body)
+  let rows = await tvScan(body)
+  if (!isTickerLookup && rows.length === 0) {
+    body.filter = [
+      { left: "name", operation: "match", right: trimmed.toUpperCase() },
+      { left: "is_primary", operation: "equal", right: true },
+    ]
+    rows = await tvScan(body)
+  }
   const results = rows.map(parseRow)
   cache.set(cacheKey, { data: results, ts: Date.now() })
   return results

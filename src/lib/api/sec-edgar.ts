@@ -57,38 +57,115 @@ export async function getFilings(symbol: string, formType?: string, limit = 10):
   return results
 }
 
+export interface SECFactDataPoint {
+  value: number | null
+  end: string | null
+  fiscalYear: number | null
+  fiscalPeriod: string | null
+  form: string | null
+}
+
+export interface SECCompanyFact {
+  metric: string
+  label: string
+  unit: string
+  data: SECFactDataPoint[]
+}
+
+const METRIC_LABELS: Record<string, string> = {
+  Revenues: "Revenue",
+  RevenueFromContractWithCustomerExcludingAssessedTax: "Revenue (Contract)",
+  NetIncomeLoss: "Net Income",
+  EarningsPerShareBasic: "EPS (Basic)",
+  EarningsPerShareDiluted: "EPS (Diluted)",
+  TotalAssets: "Total Assets",
+  TotalLiabilities: "Total Liabilities",
+  StockholdersEquity: "Stockholders Equity",
+  OperatingIncomeLoss: "Operating Income",
+  GrossProfit: "Gross Profit",
+  CostOfRevenue: "Cost of Revenue",
+  ResearchAndDevelopmentExpense: "R&D Expense",
+  CashAndCashEquivalentsAtCarryingValue: "Cash",
+  LongTermDebt: "Long-Term Debt",
+  ShortTermDebt: "Short-Term Debt",
+  InterestExpense: "Interest Expense",
+  CommonStockSharesOutstanding: "Shares Outstanding",
+  DividendsPaid: "Dividends Paid",
+}
+
+const KEY_METRICS = [
+  "Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax",
+  "NetIncomeLoss", "EarningsPerShareBasic", "EarningsPerShareDiluted",
+  "TotalAssets", "TotalLiabilities", "StockholdersEquity",
+  "OperatingIncomeLoss", "GrossProfit", "CostOfRevenue",
+  "ResearchAndDevelopmentExpense", "CashAndCashEquivalentsAtCarryingValue",
+  "LongTermDebt", "ShortTermDebt", "InterestExpense",
+  "CommonStockSharesOutstanding", "DividendsPaid",
+]
+
+function extractFacts(units: any): SECCompanyFact[] {
+  const results: SECCompanyFact[] = []
+  for (const metric of KEY_METRICS) {
+    if (!units[metric]) continue
+    const entries = units[metric].units
+    const unitKey = Object.keys(entries)[0]
+    if (!unitKey) continue
+    const vals = entries[unitKey]
+    const filtered = vals
+      .filter((v: any) => v.form === "10-K" || v.form === "10-Q")
+      .slice(-8)
+    results.push({
+      metric,
+      label: METRIC_LABELS[metric] || metric,
+      unit: unitKey,
+      data: filtered.map((v: any) => ({
+        value: v.val ?? null,
+        end: v.end || null,
+        fiscalYear: v.fy ?? null,
+        fiscalPeriod: v.fp ?? null,
+        form: v.form || null,
+      })),
+    })
+  }
+  return results
+}
+
+export async function getCompanyFactsStructured(symbol: string): Promise<SECCompanyFact[]> {
+  const cik = await lookupCIK(symbol)
+  if (!cik) return []
+  const res = await fetch(`${SEC_BASE}/api/xbrl/companyfacts/CIK${cik}.json`, { headers })
+  if (!res.ok) return []
+  const data = await res.json()
+  const units = data.facts?.["us-gaep"] || data.facts?.["us-gaap"] || {}
+  return extractFacts(units)
+}
+
 export async function getCompanyFacts(symbol: string): Promise<Record<string, any>> {
   const cik = await lookupCIK(symbol)
   if (!cik) return {}
-
   const res = await fetch(`${SEC_BASE}/api/xbrl/companyfacts/CIK${cik}.json`, { headers })
   if (!res.ok) return {}
   const data = await res.json()
   const facts: Record<string, any> = {}
-
-  const units = data.facts?.["us-gaap"] || {}
-  const keyMetrics = [
-    "Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax",
-    "NetIncomeLoss", "EarningsPerShareBasic", "EarningsPerShareDiluted",
-    "TotalAssets", "TotalLiabilities", "StockholdersEquity",
-    "OperatingIncomeLoss", "GrossProfit", "CostOfRevenue",
-    "ResearchAndDevelopmentExpense", "CashAndCashEquivalentsAtCarryingValue",
-  ]
-
-  for (const metric of keyMetrics) {
-    if (units[metric]) {
-      const entries = units[metric].units
-      const unitKey = Object.keys(entries)[0]
-      if (unitKey) {
-        const vals = entries[unitKey]
-        const latest = vals.filter((v: any) => v.form === "10-K" || v.form === "10-Q").slice(-4)
-        facts[metric] = latest.map((v: any) => ({
-          value: v.val,
-          date: v.end || v.filed,
-          form: v.form,
-        }))
-      }
-    }
+  const units = data.facts?.["us-gaep"] || data.facts?.["us-gaap"] || {}
+  for (const metric of KEY_METRICS) {
+    if (!units[metric]) continue
+    const entries = units[metric].units
+    const unitKey = Object.keys(entries)[0]
+    if (!unitKey) continue
+    const vals = entries[unitKey]
+    const latest = vals.filter((v: any) => v.form === "10-K" || v.form === "10-Q").slice(-4)
+    facts[metric] = latest.map((v: any) => ({
+      value: v.val,
+      date: v.end || v.filed,
+      form: v.form,
+    }))
   }
   return facts
+}
+
+export function getLatestValue(facts: SECCompanyFact[], metric: string): number | null {
+  const fact = facts.find(f => f.metric === metric)
+  if (!fact || fact.data.length === 0) return null
+  return fact.data[fact.data.length - 1]?.value ?? null
 }

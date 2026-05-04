@@ -6,10 +6,17 @@ function getKey(): string {
 
 async function fmpFetch(path: string, params: Record<string, string> = {}): Promise<any> {
   const url = new URL(`${FMP_BASE}${path}`)
-  url.searchParams.set("apikey", getKey())
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
-  const res = await fetch(url.toString())
-  if (!res.ok) throw new Error(`FMP ${res.status}`)
+  const res = await fetch(url.toString(), {
+    headers: {
+      "User-Agent": "TradeHub/1.0",
+      "apikey": getKey(),
+    },
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => "")
+    throw new Error(`FMP ${res.status}: ${body.slice(0, 200)}`)
+  }
   return res.json()
 }
 

@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router"
 import { useState, useEffect, useCallback, useSyncExternalStore } from "react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Plus, Moon, Sun } from "lucide-react"
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
@@ -22,6 +23,16 @@ export const Route = createFileRoute("/_dashboard")({
 })
 
 const tickerSymbols = ["AAPL", "GOOGL", "MSFT", "TSLA", "NVDA", "AMD", "INTC"]
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60_000,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+})
 
 function useTradeDialogOpen() {
   return useSyncExternalStore(tradeDialog.subscribe, tradeDialog.getSnapshot, tradeDialog.getServerSnapshot)
@@ -62,6 +73,7 @@ function DashboardLayout() {
   }
 
   return (
+    <QueryClientProvider client={queryClient}>
     <SidebarProvider>
       <Toaster richColors position="top-right" />
       <AppSidebar />
@@ -97,5 +109,6 @@ function DashboardLayout() {
         </DialogContent>
       </Dialog>
     </SidebarProvider>
+    </QueryClientProvider>
   )
 }

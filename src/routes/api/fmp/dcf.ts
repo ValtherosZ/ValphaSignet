@@ -6,9 +6,13 @@ export const Route = createFileRoute("/api/fmp/dcf")({
       GET: async ({ request }) => {
         const { searchParams } = new URL(request.url)
         const symbol = searchParams.get("symbol") || "AAPL"
-        const { getDCF } = await import("@/lib/api/fmp")
-        const data = await getDCF(symbol)
-        return Response.json(data)
+        try {
+          const { getDCF } = await import("@/lib/api/fmp")
+          const data = await getDCF(symbol)
+          return Response.json(data)
+        } catch {
+          return Response.json(null)
+        }
       },
     },
   },
