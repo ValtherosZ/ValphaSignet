@@ -108,41 +108,42 @@ async function fetchScreener(query: string, limit: number): Promise<ScreenerResu
     ignore_unknown_fields: false,
   }
 
+  const knownAliases: Record<string, string[]> = {
+    "apple": ["AAPL"], "tesla": ["TSLA"], "google": ["GOOGL", "GOOG"],
+    "microsoft": ["MSFT"], "amazon": ["AMZN"], "meta": ["META"],
+    "nvidia": ["NVDA"], "netflix": ["NFLX"], "intel": ["INTC"],
+    "amd": ["AMD"], "disney": ["DIS"], "palantir": ["PLTR"],
+    "berkshire": ["BRK.B", "BRK.A"],
+  }
+
+  const alias = knownAliases[trimmed.toLowerCase()]
+  let rows: any[] = []
+
   if (isTickerLookup) {
     body.symbols.tickers = tickers.flatMap(t => [`NASDAQ:${t}`, `NYSE:${t}`, `AMEX:${t}`, `OTC:${t}`])
     body.filter = [{ left: "is_primary", operation: "equal", right: true }]
+    rows = await tvScan(body)
+  } else if (alias) {
+    body.symbols.tickers = alias.flatMap(t => [`NASDAQ:${t}`, `NYSE:${t}`, `AMEX:${t}`, `OTC:${t}`])
+    body.filter = [{ left: "is_primary", operation: "equal", right: true }]
+    rows = await tvScan(body)
   } else {
     body.filter = [
       { left: "description", operation: "match", right: trimmed.toLowerCase() },
       { left: "is_primary", operation: "equal", right: true },
     ]
-  }
-
-  let rows = await tvScan(body)
-  if (!isTickerLookup && rows.length === 0) {
-    const descBody = { ...body, filter: [
-      { left: "name", operation: "match", right: trimmed.toUpperCase() },
-      { left: "is_primary", operation: "equal", right: true },
-    ] }
-    rows = await tvScan(descBody)
-  }
-  if (!isTickerLookup && rows.length === 0 && trimmed.length <= 5) {
-    const tickerBody = { ...body, symbols: { query: { types: [] }, tickers: [`NASDAQ:${trimmed.toUpperCase()}`, `NYSE:${trimmed.toUpperCase()}`, `AMEX:${trimmed.toUpperCase()}`] }, filter: [{ left: "is_primary", operation: "equal", right: true }] }
-    rows = await tvScan(tickerBody)
-  }
-
-  if (!isTickerLookup && rows.length === 0) {
-    const knownAliases: Record<string, string[]> = {
-      "apple": ["AAPL"], "tesla": ["TSLA"], "google": ["GOOGL", "GOOG"],
-      "microsoft": ["MSFT"], "amazon": ["AMZN"], "meta": ["META"],
-      "nvidia": ["NVDA"], "netflix": ["NFLX"], "intel": ["INTC"],
-      "amd": ["AMD"], "disney": ["DIS"], "palantir": ["PLTR"],
-      "spacex": [""], "berkshire": ["BRK.B", "BRK.A"],
+    rows = await tvScan(body)
+    if (rows.length === 0) {
+      body.filter = [
+        { left: "name", operation: "match", right: trimmed.toUpperCase() },
+        { left: "is_primary", operation: "equal", right: true },
+      ]
+      rows = await tvScan(body)
     }
-    const alias = knownAliases[trimmed.toLowerCase()]
-    if (alias && alias[0]) {
-      const aliasBody = { ...body, symbols: { query: { types: [] }, tickers: alias.flatMap(t => [`NASDAQ:${t}`, `NYSE:${t}`, `AMEX:${t}`]) }, filter: [{ left: "is_primary", operation: "equal", right: true }] }
-      rows = await tvScan(aliasBody)
+    if (rows.length === 0 && trimmed.length <= 5) {
+      body.symbols.tickers = [`NASDAQ:${trimmed.toUpperCase()}`, `NYSE:${trimmed.toUpperCase()}`, `AMEX:${trimmed.toUpperCase()}`]
+      body.filter = [{ left: "is_primary", operation: "equal", right: true }]
+      rows = await tvScan(body)
     }
   }
   const results = rows.map(parseRow)
