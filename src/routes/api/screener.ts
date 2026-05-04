@@ -113,7 +113,7 @@ async function fetchScreener(query: string, limit: number): Promise<ScreenerResu
     body.filter = [{ left: "is_primary", operation: "equal", right: true }]
   } else {
     body.filter = [
-      { left: "description", operation: "match", right: trimmed },
+      { left: "description", operation: "match", right: trimmed.toLowerCase() },
       { left: "is_primary", operation: "equal", right: true },
     ]
   }
