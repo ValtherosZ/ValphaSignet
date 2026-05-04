@@ -50,18 +50,27 @@ interface SectorAggregate {
 }
 
 async function tvScan(body: any): Promise<any[]> {
-  const res = await fetch("https://scanner.tradingview.com/america/scan", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Origin: "https://www.tradingview.com",
-      Referer: "https://www.tradingview.com/",
-    },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) return []
-  const json = await res.json()
-  return json.data || []
+  try {
+    const res = await fetch("https://scanner.tradingview.com/america/scan", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://www.tradingview.com",
+        Referer: "https://www.tradingview.com/",
+      },
+      body: JSON.stringify(body),
+    })
+    if (!res.ok) return []
+    const json = await res.json()
+    if (json.error) {
+      console.error("TradingView error:", json.error, "for body:", JSON.stringify(body).slice(0, 200))
+      return []
+    }
+    return json.data || []
+  } catch (e) {
+    console.error("TradingView fetch error:", (e as Error).message)
+    return []
+  }
 }
 
 function parseRow(row: any): ScreenerResult {
@@ -89,6 +98,14 @@ function parseRow(row: any): ScreenerResult {
   }
 }
 
+const knownAliases: Record<string, string[]> = {
+  "apple": ["AAPL"], "tesla": ["TSLA"], "google": ["GOOGL", "GOOG"],
+  "microsoft": ["MSFT"], "amazon": ["AMZN"], "meta": ["META"],
+  "nvidia": ["NVDA"], "netflix": ["NFLX"], "intel": ["INTC"],
+  "amd": ["AMD"], "disney": ["DIS"], "palantir": ["PLTR"],
+  "berkshire": ["BRK.B", "BRK.A"],
+}
+
 async function fetchScreener(query: string, limit: number): Promise<ScreenerResult[]> {
   const cacheKey = `${query}:${limit}`
   const cached = cache.get(cacheKey)
@@ -108,14 +125,6 @@ async function fetchScreener(query: string, limit: number): Promise<ScreenerResu
     ignore_unknown_fields: false,
   }
 
-  const knownAliases: Record<string, string[]> = {
-    "apple": ["AAPL"], "tesla": ["TSLA"], "google": ["GOOGL", "GOOG"],
-    "microsoft": ["MSFT"], "amazon": ["AMZN"], "meta": ["META"],
-    "nvidia": ["NVDA"], "netflix": ["NFLX"], "intel": ["INTC"],
-    "amd": ["AMD"], "disney": ["DIS"], "palantir": ["PLTR"],
-    "berkshire": ["BRK.B", "BRK.A"],
-  }
-
   const alias = knownAliases[trimmed.toLowerCase()]
   let rows: any[] = []
 
@@ -124,9 +133,10 @@ async function fetchScreener(query: string, limit: number): Promise<ScreenerResu
     body.filter = [{ left: "is_primary", operation: "equal", right: true }]
     rows = await tvScan(body)
   } else if (alias) {
-    body.symbols.tickers = alias.flatMap(t => [`NASDAQ:${t}`, `NYSE:${t}`, `AMEX:${t}`, `OTC:${t}`])
-    body.filter = [{ left: "is_primary", operation: "equal", right: true }]
-    rows = await tvScan(body)
+    const aliasBody = JSON.parse(JSON.stringify(body))
+    aliasBody.symbols.tickers = alias.flatMap(t => [`NASDAQ:${t}`, `NYSE:${t}`, `AMEX:${t}`, `OTC:${t}`])
+    aliasBody.filter = [{ left: "is_primary", operation: "equal", right: true }]
+    rows = await tvScan(aliasBody)
   } else {
     body.filter = [
       { left: "description", operation: "match", right: trimmed.toLowerCase() },
@@ -267,7 +277,7 @@ export const Route = createFileRoute("/api/screener")({
             return Response.json({ results: [] })
           }
           const results = await fetchScreener(query, limit)
-          return Response.json({ results })
+          return Response.json({ results, _debug: { q: query, alias: !!knownAliases[query.trim().toLowerCase()] } })
         } catch {
           return Response.json({ results: [], error: "Screener request failed" }, { status: 500 })
         }
