@@ -125,18 +125,12 @@ async function fetchScreener(query: string, limit: number): Promise<ScreenerResu
     ignore_unknown_fields: false,
   }
 
-  const alias = knownAliases[trimmed.toLowerCase()]
   let rows: any[] = []
 
   if (isTickerLookup) {
     body.symbols.tickers = tickers.flatMap(t => [`NASDAQ:${t}`, `NYSE:${t}`, `AMEX:${t}`, `OTC:${t}`])
     body.filter = [{ left: "is_primary", operation: "equal", right: true }]
     rows = await tvScan(body)
-  } else if (alias) {
-    const aliasBody = JSON.parse(JSON.stringify(body))
-    aliasBody.symbols.tickers = alias.flatMap(t => [`NASDAQ:${t}`, `NYSE:${t}`, `AMEX:${t}`, `OTC:${t}`])
-    aliasBody.filter = [{ left: "is_primary", operation: "equal", right: true }]
-    rows = await tvScan(aliasBody)
   } else {
     body.filter = [
       { left: "description", operation: "match", right: trimmed.toLowerCase() },
@@ -260,7 +254,9 @@ export const Route = createFileRoute("/api/screener")({
       GET: async ({ request }) => {
         const { searchParams } = new URL(request.url)
         const mode = searchParams.get("mode")
-        const query = (searchParams.get("q") || "").trim()
+          let searchQuery = (searchParams.get("q") || "").trim()
+          const alias = knownAliases[searchQuery.toLowerCase()]
+          if (alias) searchQuery = alias[0]
         const limit = Math.min(parseInt(searchParams.get("limit") || "10") || 10, 50)
 
         try {
@@ -273,11 +269,11 @@ export const Route = createFileRoute("/api/screener")({
             return Response.json(movers)
           }
 
-          if (!query || query.length < 1) {
+          if (!searchQuery || searchQuery.length < 1) {
             return Response.json({ results: [] })
           }
-          const results = await fetchScreener(query, limit)
-          return Response.json({ results, _debug: { q: query, alias: !!knownAliases[query.trim().toLowerCase()] } })
+          const results = await fetchScreener(searchQuery, limit)
+          return Response.json({ results })
         } catch {
           return Response.json({ results: [], error: "Screener request failed" }, { status: 500 })
         }
