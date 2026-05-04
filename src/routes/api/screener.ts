@@ -120,11 +120,15 @@ async function fetchScreener(query: string, limit: number): Promise<ScreenerResu
 
   let rows = await tvScan(body)
   if (!isTickerLookup && rows.length === 0) {
-    body.filter = [
+    const descBody = { ...body, filter: [
       { left: "name", operation: "match", right: trimmed.toUpperCase() },
       { left: "is_primary", operation: "equal", right: true },
-    ]
-    rows = await tvScan(body)
+    ] }
+    rows = await tvScan(descBody)
+  }
+  if (!isTickerLookup && rows.length === 0 && trimmed.length <= 5) {
+    const tickerBody = { ...body, symbols: { query: { types: [] }, tickers: [`NASDAQ:${trimmed.toUpperCase()}`, `NYSE:${trimmed.toUpperCase()}`, `AMEX:${trimmed.toUpperCase()}`] }, filter: [{ left: "is_primary", operation: "equal", right: true }] }
+    rows = await tvScan(tickerBody)
   }
   const results = rows.map(parseRow)
   cache.set(cacheKey, { data: results, ts: Date.now() })
