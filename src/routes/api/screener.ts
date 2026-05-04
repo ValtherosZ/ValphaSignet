@@ -130,6 +130,21 @@ async function fetchScreener(query: string, limit: number): Promise<ScreenerResu
     const tickerBody = { ...body, symbols: { query: { types: [] }, tickers: [`NASDAQ:${trimmed.toUpperCase()}`, `NYSE:${trimmed.toUpperCase()}`, `AMEX:${trimmed.toUpperCase()}`] }, filter: [{ left: "is_primary", operation: "equal", right: true }] }
     rows = await tvScan(tickerBody)
   }
+
+  if (!isTickerLookup && rows.length === 0) {
+    const knownAliases: Record<string, string[]> = {
+      "apple": ["AAPL"], "tesla": ["TSLA"], "google": ["GOOGL", "GOOG"],
+      "microsoft": ["MSFT"], "amazon": ["AMZN"], "meta": ["META"],
+      "nvidia": ["NVDA"], "netflix": ["NFLX"], "intel": ["INTC"],
+      "amd": ["AMD"], "disney": ["DIS"], "palantir": ["PLTR"],
+      "spacex": [""], "berkshire": ["BRK.B", "BRK.A"],
+    }
+    const alias = knownAliases[trimmed.toLowerCase()]
+    if (alias && alias[0]) {
+      const aliasBody = { ...body, symbols: { query: { types: [] }, tickers: alias.flatMap(t => [`NASDAQ:${t}`, `NYSE:${t}`, `AMEX:${t}`]) }, filter: [{ left: "is_primary", operation: "equal", right: true }] }
+      rows = await tvScan(aliasBody)
+    }
+  }
   const results = rows.map(parseRow)
   cache.set(cacheKey, { data: results, ts: Date.now() })
   return results
