@@ -42,7 +42,7 @@ export function useLivePrices(symbols: string[]): Record<string, number> {
         }
         if (Object.keys(map).length > 0) setRestQuotes(map)
       } catch {}
-    }, 5000)
+    }, 1000)
 
     return () => clearTimeout(timer)
   }, [key, hasAllWS, memoized])

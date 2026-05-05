@@ -12,7 +12,7 @@ export const Route = createFileRoute("/api/ai-analyze")({
           marketData?: any
         }
 
-        const apiKey = process.env.GEMINI_API_KEY || import.meta.env.GEMINI_API_KEY || ""
+        const apiKey = process.env.GEMINI_API_KEY || ""
         if (!apiKey) {
           return Response.json({ error: "Gemini API key not configured" }, { status: 500 })
         }

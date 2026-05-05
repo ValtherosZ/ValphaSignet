@@ -3,7 +3,13 @@ import { createFileRoute } from "@tanstack/react-router"
 export const Route = createFileRoute("/api/assets")({
   server: {
     handlers: {
-      GET: async () => {
+      GET: async ({ request }) => {
+        const url = new URL(request.url)
+        if (url.searchParams.get("section") === "balances") {
+          const { getBalanceEntries } = await import("@/lib/db/account-balances")
+          const entries = await getBalanceEntries()
+          return Response.json({ entries })
+        }
         const { getActiveAssets, getClosedTrades, getStrategies, getWalletSettings, initWallet } = await import("@/lib/db/assets")
         let wallet = await getWalletSettings()
         if (!wallet) wallet = await initWallet()
@@ -23,47 +29,85 @@ export const Route = createFileRoute("/api/assets")({
         const body = await request.json()
 
         if (body.action === "close") {
-          const { closeAsset } = await import("@/lib/db/assets")
-          const trade = await closeAsset(body.id, body.exitPrice)
-          return Response.json(trade)
+          try {
+            const { closeAsset } = await import("@/lib/db/assets")
+            const trade = await closeAsset(body.id, body.exitPrice)
+            return Response.json(trade)
+          } catch (err: any) {
+            return Response.json({ error: err.message || "Failed to close position" }, { status: 500 })
+          }
         }
 
         if (body.action === "update") {
-          const { updateAsset } = await import("@/lib/db/assets")
-          const updated = await updateAsset(body.id, body.updates)
-          return Response.json(updated)
+          try {
+            const { updateAsset } = await import("@/lib/db/assets")
+            const updated = await updateAsset(body.id, body.updates)
+            return Response.json(updated)
+          } catch (err: any) {
+            return Response.json({ error: err.message || "Failed to update position" }, { status: 500 })
+          }
         }
 
         if (body.action === "createStrategy") {
-          const { addStrategy } = await import("@/lib/db/assets")
-          const strategy = await addStrategy({ name: body.name, description: body.description, color: body.color })
-          return Response.json(strategy)
+          try {
+            const { addStrategy } = await import("@/lib/db/assets")
+            const strategy = await addStrategy({ name: body.name, description: body.description, color: body.color })
+            return Response.json(strategy)
+          } catch (err: any) {
+            return Response.json({ error: err.message || "Failed to create strategy" }, { status: 500 })
+          }
         }
 
         if (body.action === "recalculateCash") {
-          const { getActiveAssets, getClosedTrades, getWalletSettings, updateCashBalance } = await import("@/lib/db/assets")
-          let wallet = await getWalletSettings()
-          if (!wallet) {
-            const { initWallet } = await import("@/lib/db/assets")
-            wallet = await initWallet()
+          try {
+            const { getActiveAssets, getClosedTrades, getWalletSettings } = await import("@/lib/db/assets")
+            let wallet = await getWalletSettings()
+            if (!wallet) {
+              const { initWallet } = await import("@/lib/db/assets")
+              wallet = await initWallet()
+            }
+            const activeAssets = await getActiveAssets()
+            const closed = await getClosedTrades()
+            const totalInvested = activeAssets.reduce((sum, a) => sum + a.average_cost * a.quantity, 0)
+            const realizedPnl = closed.reduce((sum, t) => sum + t.pnl, 0)
+            const correctCash = 50000 - totalInvested + realizedPnl
+            const { supabase } = await import("@/lib/db/supabase-client")
+            await supabase.from("wallet_settings").update({ cash_balance: correctCash }).eq("id", wallet!.id)
+            return Response.json({ previous: wallet!.cash_balance, corrected: correctCash })
+          } catch (err: any) {
+            return Response.json({ error: err.message || "Failed to recalculate" }, { status: 500 })
           }
-          const activeAssets = await getActiveAssets()
-          const closed = await getClosedTrades()
-          const totalInvested = activeAssets.reduce((sum, a) => sum + a.average_cost * a.quantity, 0)
-          const totalReturned = closed.reduce((sum, t) => sum + t.exit_price * t.quantity, 0)
-          const totalSpent = closed.reduce((sum, t) => sum + t.entry_price * t.quantity, 0) + totalInvested
-          const realizedPnl = closed.reduce((sum, t) => sum + t.pnl, 0)
-          const correctCash = 50000 - totalInvested + realizedPnl
-          const { supabase } = await import("@/lib/db/supabase-client")
-          await supabase.from("wallet_settings").update({ cash_balance: correctCash }).eq("id", wallet!.id)
-          return Response.json({ previous: wallet!.cash_balance, corrected: correctCash })
         }
 
-        const { addAsset, updateCashBalance } = await import("@/lib/db/assets")
-        const cost = body.average_cost * body.quantity
-        await updateCashBalance(-cost)
-        const asset = await addAsset(body)
-        return Response.json(asset)
+        if (body.action === "logBalance") {
+          try {
+            const { addBalanceEntry } = await import("@/lib/db/account-balances")
+            const entry = await addBalanceEntry(body.entry)
+            return Response.json(entry)
+          } catch (err: any) {
+            return Response.json({ error: err.message || "Failed to log balance" }, { status: 500 })
+          }
+        }
+
+        if (body.action === "deleteBalanceEntry") {
+          try {
+            const { deleteBalanceEntry } = await import("@/lib/db/account-balances")
+            await deleteBalanceEntry(body.id)
+            return Response.json({ success: true })
+          } catch (err: any) {
+            return Response.json({ error: err.message || "Failed to delete entry" }, { status: 500 })
+          }
+        }
+
+        try {
+          const { addOrMergeAsset, updateCashBalance } = await import("@/lib/db/assets")
+          const cost = body.average_cost * body.quantity
+          await updateCashBalance(-cost)
+          const asset = await addOrMergeAsset(body)
+          return Response.json(asset)
+        } catch (err: any) {
+          return Response.json({ error: err.message || "Failed to open position" }, { status: 500 })
+        }
       },
     },
   },

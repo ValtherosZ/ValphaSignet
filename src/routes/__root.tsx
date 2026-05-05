@@ -14,7 +14,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'TradeHub - Pro Trading Dashboard' },
+      { title: 'ValphaSignet - Pro Trading Dashboard' },
       { name: 'description', content: 'Real-time trading dashboard' },
     ],
     links: [

@@ -1,6 +1,6 @@
 const YF_BASE = "https://query1.finance.yahoo.com"
 
-const crumbCache: { crumb: string; cookie: string; ts: number } | null = null
+let crumbCache: { crumb: string; cookie: string; ts: number } | null = null
 
 async function getCrumb(): Promise<{ crumb: string; cookie: string }> {
   if (crumbCache && Date.now() - crumbCache.ts < 3600000) {
@@ -22,7 +22,7 @@ async function yfFetch(path: string, params: Record<string, string> = {}): Promi
 
   const res = await fetch(url.toString(), {
     headers: {
-      "User-Agent": "Mozilla/5.0 (TradeHub Dashboard)",
+      "User-Agent": "Mozilla/5.0 (ValphaSignet Dashboard)",
       Cookie: cookie,
     },
   })

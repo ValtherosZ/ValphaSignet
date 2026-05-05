@@ -27,9 +27,10 @@ interface ScreenerResult {
 interface StockSearchDropdownProps {
   value: string
   onChange: (v: string) => void
+  onStockSelect?: (result: { symbol: string; name: string; price: number }) => void
 }
 
-export function StockSearchDropdown({ value, onChange }: StockSearchDropdownProps) {
+export function StockSearchDropdown({ value, onChange, onStockSelect }: StockSearchDropdownProps) {
   const [results, setResults] = useState<ScreenerResult[]>([])
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState(false)
@@ -91,7 +92,11 @@ export function StockSearchDropdown({ value, onChange }: StockSearchDropdownProp
   const handleSelect = (result: ScreenerResult) => {
     setOpen(false)
     onChange("")
-    tradeDialog.openTradeDialog(result.symbol)
+    if (onStockSelect) {
+      onStockSelect(result)
+    } else {
+      tradeDialog.openTradeDialog(result.symbol)
+    }
   }
 
   const handleQuickAdd = async (e: React.MouseEvent, result: ScreenerResult) => {
@@ -112,10 +117,11 @@ export function StockSearchDropdown({ value, onChange }: StockSearchDropdownProp
         setOpen(false)
         onChange("")
       } else {
-        toast.error("Failed to add position")
+        const data = await res.json().catch(() => ({}))
+        toast.error(data.error || "Failed to add position")
       }
     } catch {
-      toast.error("Failed to add position")
+      toast.error("Network error — check your connection")
     }
   }
 

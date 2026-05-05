@@ -5,14 +5,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Plus, Trophy } from "lucide-react"
-import { useWalletData, signalWalletReload } from "@/hooks/use-wallet-data"
+import { useWalletContext, signalWalletReload } from "@/hooks/use-wallet-data"
 import { useLivePrices } from "@/hooks/use-live-price"
 import { Skeleton } from "@/components/ui/skeleton"
 
 const COLORS = ["bg-blue-500", "bg-green-500", "bg-orange-500", "bg-purple-500", "bg-pink-500", "bg-cyan-500", "bg-yellow-500", "bg-red-500"]
 
 export function StrategyTracker() {
-  const { strategies, positions, closedTrades, loading } = useWalletData()
+  const { strategies, positions, closedTrades, loading } = useWalletContext()
   const [createOpen, setCreateOpen] = useState(false)
 
   return (

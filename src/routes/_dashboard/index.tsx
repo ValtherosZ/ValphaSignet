@@ -60,17 +60,39 @@ function useMarketData() {
 }
 
 function DashboardPage() {
-  const { positions, closedTrades, cash, loading, strategies } = useWalletData()
+  const { positions, closedTrades, cash, loading, strategies, reload } = useWalletData()
   const symbols = positions.map((p) => p.symbol)
   const livePrices = useLivePrices(symbols)
   const { data: marketData, loading: marketLoading } = useMarketData()
+
+  const [latestBalance, setLatestBalance] = useState<number | null>(null)
+
+  useEffect(() => {
+    const onFocus = () => reload()
+    window.addEventListener("focus", onFocus)
+    return () => window.removeEventListener("focus", onFocus)
+  }, [reload])
+
+  useEffect(() => {
+    fetch("/api/assets?section=balances")
+      .then((r) => r.json())
+      .then((data) => {
+        const entries = data.entries ?? []
+        if (entries.length > 0) {
+          const sorted = [...entries].sort((a: any, b: any) => b.date.localeCompare(a.date))
+          setLatestBalance(sorted[0].balance)
+        }
+      })
+      .catch(() => {})
+  }, [loading])
 
   const invested = positions.reduce((sum, p) => sum + p.average_cost * p.quantity, 0)
   const unrealizedPnl = positions.reduce((sum, p) => {
     const price = livePrices[p.symbol] ?? p.average_cost
     return sum + (price - p.average_cost) * p.quantity
   }, 0)
-  const totalValue = cash + invested + unrealizedPnl
+  const calcTotal = cash + invested + unrealizedPnl
+  const totalValue = latestBalance ?? calcTotal
   const totalChangePercent = invested > 0 ? (unrealizedPnl / invested) * 100 : 0
 
   const profitableCount = positions.filter((p) => {
@@ -126,10 +148,17 @@ function DashboardPage() {
           <CardContent>
             <div className="text-2xl font-bold">${totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
             <p className="text-xs text-muted-foreground">
-              <span className={`flex items-center ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
-                {unrealizedPnl >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
-                {unrealizedPnl >= 0 ? "+" : ""}{totalChangePercent.toFixed(2)}% unrealized
-              </span>
+              {latestBalance != null ? (
+                <span className={`flex items-center ${totalChangePercent >= 0 ? "text-green-600" : "text-red-600"}`}>
+                  {totalChangePercent >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
+                  {totalChangePercent >= 0 ? "+" : ""}{totalChangePercent.toFixed(2)}% unrealized · from balance log
+                </span>
+              ) : (
+                <span className={`flex items-center ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+                  {unrealizedPnl >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
+                  {unrealizedPnl >= 0 ? "+" : ""}{totalChangePercent.toFixed(2)}% unrealized
+                </span>
+              )}
             </p>
           </CardContent>
         </Card>

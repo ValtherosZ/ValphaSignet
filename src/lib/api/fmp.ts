@@ -9,7 +9,7 @@ async function fmpFetch(path: string, params: Record<string, string> = {}): Prom
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
   const res = await fetch(url.toString(), {
     headers: {
-      "User-Agent": "TradeHub/1.0",
+      "User-Agent": "ValphaSignet/1.0",
       "apikey": getKey(),
     },
   })

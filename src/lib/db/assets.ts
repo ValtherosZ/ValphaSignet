@@ -42,6 +42,51 @@ export async function addAsset(asset: {
   return data
 }
 
+export async function addOrMergeAsset(asset: {
+  symbol: string
+  quantity: number
+  average_cost: number
+  asset_type?: string
+  strategy_id?: string
+  stop_loss?: number | null
+  take_profit?: number | null
+  name?: string
+}): Promise<Asset> {
+  const symbol = asset.symbol.toUpperCase()
+  const userId = getUserId()
+
+  const { data: existing } = await supabase
+    .from("assets")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("symbol", symbol)
+    .eq("is_active", true)
+    .maybeSingle()
+
+  if (existing) {
+    const totalQty = existing.quantity + asset.quantity
+    const totalCost = existing.average_cost * existing.quantity + asset.average_cost * asset.quantity
+    const newAvgCost = totalCost / totalQty
+
+    const { data, error } = await supabase
+      .from("assets")
+      .update({
+        quantity: totalQty,
+        average_cost: Math.round(newAvgCost * 10000) / 10000,
+        strategy_id: asset.strategy_id || existing.strategy_id,
+        stop_loss: asset.stop_loss ?? existing.stop_loss,
+        take_profit: asset.take_profit ?? existing.take_profit,
+      })
+      .eq("id", existing.id)
+      .select()
+      .single()
+    if (error) throw error
+    return data
+  }
+
+  return addAsset(asset)
+}
+
 export async function updateAsset(id: string, updates: Partial<Pick<Asset, "stop_loss" | "take_profit" | "quantity" | "average_cost" | "strategy_id" | "notes">>) {
   const { data, error } = await supabase.from("assets").update(updates).eq("id", id).select().single()
   if (error) throw error
@@ -72,7 +117,8 @@ export async function closeAsset(id: string, exitPrice: number): Promise<ClosedT
     .single()
   if (tradeError) throw tradeError
 
-  await supabase.from("assets").update({ is_active: false }).eq("id", id)
+  const { error: delError } = await supabase.from("assets").delete().eq("id", id)
+  if (delError) throw delError
   await updateCashBalance(pnl + exitPrice * asset.quantity)
 
   return trade

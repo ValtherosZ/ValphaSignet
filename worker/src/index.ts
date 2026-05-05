@@ -112,7 +112,7 @@ async function runCycle() {
 }
 
 async function main() {
-  console.log("TradeHub Worker starting...")
+  console.log("ValphaSignet Worker starting...")
   console.log(`Poll interval: ${POLL_INTERVAL / 1000}s`)
 
   await runCycle()

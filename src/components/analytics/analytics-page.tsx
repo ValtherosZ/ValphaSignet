@@ -19,6 +19,8 @@ interface ClosedTrade {
   closed_at: string
 }
 
+export const INITIAL_BALANCE = 50000
+
 export function AnalyticsPage() {
   const { positions, strategies, closedTrades, cash } = useWalletData()
   const symbols = positions.map((p) => p.symbol)
@@ -62,7 +64,7 @@ export function AnalyticsPage() {
 
     const investedValue = positions.reduce((sum, p) => sum + p.average_cost * p.quantity, 0)
     const totalEquity = cash + investedValue + unrealizedPnl
-    const totalReturn = ((totalEquity - 50000) / 50000) * 100
+    const totalReturn = ((totalEquity - INITIAL_BALANCE) / INITIAL_BALANCE) * 100
 
     const pnls = trades.map((t) => t.pnl)
     const avgPnl = totalPnl / trades.length
@@ -100,7 +102,7 @@ export function AnalyticsPage() {
     if (trades.length === 0) return []
 
     const sorted = [...trades].sort((a, b) => new Date(a.closed_at).getTime() - new Date(b.closed_at).getTime())
-    let equity = 50000
+    let equity = INITIAL_BALANCE
     return sorted.map((t) => {
       equity += t.pnl
       return {

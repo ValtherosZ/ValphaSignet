@@ -11,6 +11,7 @@ import {
   Calendar,
   ArrowUpRight,
   ArrowDownRight,
+  Landmark,
 } from "lucide-react"
 import {
   Sidebar,
@@ -31,11 +32,12 @@ const navItems = [
   { title: "Dashboard", icon: BarChart3, to: "/" as const, section: "main" },
   { title: "Wallet", icon: Wallet, to: "/wallet" as const, section: "main" },
   { title: "Analytics", icon: LineChart, to: "/analytics" as const, section: "main" },
+  { title: "Account Balance", icon: Landmark, to: "/account-balance" as const, section: "tools" },
   { title: "Calendar", icon: Calendar, to: "/calendar" as const, section: "tools" },
   { title: "Calculator", icon: Calculator, to: "/calculator" as const, section: "tools" },
   { title: "Alerts", icon: Bell, to: "/alerts" as const, section: "tools" },
   { title: "Monitor", icon: Radar, to: "/monitor" as const, section: "system" },
-  { title: "Settings", icon: Settings, to: "/" as const, section: "system" },
+  { title: "Settings", icon: Settings, to: "/settings" as const, section: "system" },
 ]
 
 function SidebarPositions() {
@@ -95,7 +97,7 @@ export function AppSidebar() {
             <TrendingUp className="h-4 w-4" />
           </div>
           <div className="flex flex-col">
-            <span className="text-sm font-semibold">TradeHub</span>
+            <span className="text-sm font-semibold">ValphaSignet</span>
             <span className="text-xs text-muted-foreground">Pro Trading</span>
           </div>
         </div>

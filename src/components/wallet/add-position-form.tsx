@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { toast } from "sonner"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
+import { StockSearchDropdown } from "@/components/stock-search-dropdown"
 
 interface AddPositionFormProps {
   strategies: { id: string; name: string }[]
@@ -13,6 +14,7 @@ interface AddPositionFormProps {
 
 export function AddPositionForm({ strategies, onClose }: AddPositionFormProps) {
   const [symbol, setSymbol] = useState("")
+  const [searchValue, setSearchValue] = useState("")
   const [entryPrice, setEntryPrice] = useState("")
   const [shares, setShares] = useState("")
   const [stopLoss, setStopLoss] = useState("")
@@ -54,13 +56,15 @@ export function AddPositionForm({ strategies, onClose }: AddPositionFormProps) {
         }),
       })
       if (res.ok) {
+        const data = await res.json()
         toast.success(`Opened ${symbol.toUpperCase()} position`)
         onClose()
       } else {
-        toast.error("Failed to open position")
+        const data = await res.json().catch(() => ({}))
+        toast.error(data.error || "Failed to open position")
       }
     } catch {
-      toast.error("Failed to open position")
+      toast.error("Network error — check your connection")
     } finally {
       setSaving(false)
     }
@@ -74,9 +78,34 @@ export function AddPositionForm({ strategies, onClose }: AddPositionFormProps) {
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
+          <div className="space-y-2 relative overflow-visible z-50">
             <label className="text-sm font-medium">Symbol</label>
-            <Input placeholder="AAPL" value={symbol} onChange={(e) => setSymbol(e.target.value)} />
+            <StockSearchDropdown
+              value={searchValue}
+              onChange={setSearchValue}
+              onStockSelect={(r) => {
+                setSymbol(r.symbol)
+                setEntryPrice(r.price.toString())
+              }}
+            />
+            {symbol ? (
+              <p className="text-xs text-muted-foreground">Selected: <span className="font-bold">{symbol}</span></p>
+            ) : (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span>or type manually:</span>
+                <input
+                  className="h-6 w-24 rounded border bg-transparent px-1.5 text-xs"
+                  placeholder="AAPL"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault()
+                      const v = (e.target as HTMLInputElement).value.trim().toUpperCase()
+                      if (v) setSymbol(v)
+                    }
+                  }}
+                />
+              </div>
+            )}
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium">Strategy</label>

@@ -6,12 +6,13 @@ export const Route = createFileRoute("/api/fmp/profile")({
       GET: async ({ request }) => {
         const { searchParams } = new URL(request.url)
         const symbol = searchParams.get("symbol") || "AAPL"
-        const { getCompanyProfile, getCompanyRating } = await import("@/lib/api/fmp")
-        const [profile, rating] = await Promise.allSettled([getCompanyProfile(symbol), getCompanyRating(symbol)])
-        return Response.json({
-          profile: profile.status === "fulfilled" ? profile.value : null,
-          rating: rating.status === "fulfilled" ? rating.value : null,
-        })
+        try {
+          const { getCompanyProfile } = await import("@/lib/api/fmp")
+          const data = await getCompanyProfile(symbol)
+          return Response.json(data)
+        } catch {
+          return Response.json(null)
+        }
       },
     },
   },

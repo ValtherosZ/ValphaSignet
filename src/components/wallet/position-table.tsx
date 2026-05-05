@@ -8,14 +8,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Plus, ArrowUpRight, ArrowDownRight, X } from "lucide-react"
-import { useWalletData, type WalletPosition } from "@/hooks/use-wallet-data"
+import { useWalletContext, type WalletPosition } from "@/hooks/use-wallet-data"
 import { signalWalletReload } from "@/hooks/use-wallet-data"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "sonner"
 
 export function PositionTable() {
-  const { positions, strategies, livePrices, loading } = useWalletData()
+  const { positions, strategies, livePrices, loading } = useWalletContext()
   const [addOpen, setAddOpen] = useState(false)
   const [closeTarget, setCloseTarget] = useState<WalletPosition | null>(null)
   const [editTarget, setEditTarget] = useState<WalletPosition | null>(null)

@@ -1,10 +1,10 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DollarSign, TrendingUp, Wallet, PiggyBank } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useWalletData } from "@/hooks/use-wallet-data"
+import { useWalletContext } from "@/hooks/use-wallet-data"
 
 export function BalanceOverview() {
-  const { positions, cash, closedTrades, livePrices, loading } = useWalletData()
+  const { positions, cash, closedTrades, livePrices, loading } = useWalletContext()
 
   const invested = positions.reduce((sum, p) => {
     const price = livePrices[p.symbol] ?? p.average_cost

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, createContext, useContext, type ReactNode } from "react"
 import { useLivePrices } from "@/hooks/use-live-price"
 
 let _reloadVersion = 0
@@ -47,6 +47,7 @@ export interface WalletClosedTrade {
   quantity: number
   pnl: number
   pnl_percent: number
+  closed_at: string
 }
 
 export interface WalletData {
@@ -99,4 +100,17 @@ export function useWalletData(): WalletData {
   const livePrices = useLivePrices(symbols)
 
   return { positions, strategies, closedTrades, cash, loading, reload, livePrices }
+}
+
+const WalletDataContext = createContext<WalletData | null>(null)
+
+export function WalletDataProvider({ children }: { children: ReactNode }) {
+  const data = useWalletData()
+  return <WalletDataContext.Provider value={data}>{children}</WalletDataContext.Provider>
+}
+
+export function useWalletContext(): WalletData {
+  const ctx = useContext(WalletDataContext)
+  if (!ctx) throw new Error("useWalletContext must be used within WalletDataProvider")
+  return ctx
 }

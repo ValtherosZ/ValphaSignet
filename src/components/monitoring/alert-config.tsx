@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -152,7 +152,7 @@ export function AlertRulesList() {
     }
   }
 
-  useState(() => { loadRules() })
+  useEffect(() => { loadRules() }, [])
 
   const toggleActive = async (id: string, isActive: boolean) => {
     await fetch("/api/alert-rules", {

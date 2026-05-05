@@ -18,6 +18,14 @@ import * as tradeDialog from "@/lib/store/trade-dialog-store"
 import * as themeStore from "@/lib/store/theme-store"
 import { Toaster, toast } from "sonner"
 
+function useTheme() {
+  return useSyncExternalStore(
+    themeStore.subscribeTheme,
+    themeStore.getTheme,
+    () => "dark" as const
+  )
+}
+
 export const Route = createFileRoute("/_dashboard")({
   component: DashboardLayout,
 })
@@ -42,6 +50,7 @@ function DashboardLayout() {
   const [searchQuery, setSearchQuery] = useState("")
   const [unreadCount, setUnreadCount] = useState(0)
   const dialogOpen = useTradeDialogOpen()
+  const theme = useTheme()
   const { strategies } = useWalletData()
   const {
     isDemo,
@@ -84,7 +93,7 @@ function DashboardLayout() {
             <StockSearchDropdown value={searchQuery} onChange={setSearchQuery} />
             <div className="ml-auto flex items-center gap-2">
               <Button variant="ghost" size="icon" onClick={() => themeStore.toggleTheme()}>
-                {themeStore.getTheme() === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </Button>
               {!portfolioLoading && <APIStatusIndicator isDemo={isDemo} error={portfolioError} loading={portfolioLoading} />}
               <NotificationPanel unreadCount={unreadCount} onUnreadChange={setUnreadCount} />

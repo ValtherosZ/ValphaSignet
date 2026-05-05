@@ -2,7 +2,7 @@ const SEC_BASE = "https://data.sec.gov"
 const SEC_SEARCH = "https://efts.sec.gov/LATEST"
 
 const headers = {
-  "User-Agent": "TradeHub Dashboard contact@tradehub.dev",
+  "User-Agent": "ValphaSignet Dashboard contact@valphasignet.dev",
   "Accept": "application/json",
 }
 

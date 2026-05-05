@@ -130,6 +130,17 @@ export interface HealthScoreBreakdown {
   status: HealthStatus
 }
 
+export interface BalanceEntry {
+  id: string
+  user_id: string
+  date: string
+  balance: number
+  type: "deposit" | "withdrawal" | "trade_pnl" | "manual" | "adjustment"
+  amount: number | null
+  note: string | null
+  created_at: string
+}
+
 export interface Database {
   public: {
     Tables: {
@@ -141,6 +152,7 @@ export interface Database {
       alert_rules: { Row: AlertRule; Insert: Omit<AlertRule, "id" | "created_at" | "updated_at" | "trigger_count">; Update: Partial<Omit<AlertRule, "id" | "created_at">> }
       notifications: { Row: Notification; Insert: Omit<Notification, "id" | "created_at">; Update: Partial<Omit<Notification, "id" | "created_at">> }
       wallet_settings: { Row: WalletSettings; Insert: Omit<WalletSettings, "id" | "updated_at">; Update: Partial<Omit<WalletSettings, "id" | "updated_at">> }
+      balance_entries: { Row: BalanceEntry; Insert: Omit<BalanceEntry, "id" | "created_at">; Update: Partial<Omit<BalanceEntry, "id" | "created_at">> }
     }
   }
 }
