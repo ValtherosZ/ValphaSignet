@@ -2,10 +2,15 @@ import { useState, useEffect, useCallback, useMemo } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { TrendingUp, TrendingDown, Target, Award, Clock, BarChart3, Activity, DollarSign } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { TrendingUp, TrendingDown, Target, Award, Clock, BarChart3, Activity, DollarSign, Brain, MessageSquare, ClipboardList, Globe } from "lucide-react"
 import { useWalletData } from "@/hooks/use-wallet-data"
 import { useLivePrices } from "@/hooks/use-live-price"
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar } from "recharts"
+import { HealthScoreCard } from "@/components/ai-insights/health-score-card"
+import { AIChat } from "@/components/ai-insights/ai-chat"
+import { TradeReview } from "@/components/ai-insights/trade-review"
+import { MarketOutlook } from "@/components/ai-insights/market-outlook"
 
 interface ClosedTrade {
   id: string
@@ -126,11 +131,28 @@ export function AnalyticsPage() {
     return Object.values(map)
   }, [closedTrades, strategies])
 
+  const [aiTab, setAiTab] = useState<string | null>(null)
+
+  const portfolioSummary = useMemo(() => [
+    `Positions: ${positions.length}`,
+    `Cash: $${cash.toFixed(2)}`,
+    `Closed Trades: ${closedTrades.length}`,
+    `Realized P&L: $${closedTrades.reduce((s, t) => s + t.pnl, 0).toFixed(2)}`,
+    positions.map((p) => `${p.symbol}: ${p.quantity}x @ $${p.average_cost.toFixed(2)}`).join(", "),
+  ].join("\n"), [positions, closedTrades, cash])
+
   if (loading) {
     return <div className="text-center py-12 text-muted-foreground">Loading analytics...</div>
   }
 
   const trades = closedTrades as ClosedTrade[]
+
+  const aiTabs = [
+    { id: "health", label: "Health Score", icon: TrendingUp },
+    { id: "chat", label: "AI Chat", icon: MessageSquare },
+    { id: "trades", label: "Trade Review", icon: ClipboardList },
+    { id: "market", label: "Market Outlook", icon: Globe },
+  ] as const
 
   return (
     <div className="space-y-6">
@@ -244,6 +266,50 @@ export function AnalyticsPage() {
           </CardContent>
         </Card>
       )}
+
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold flex items-center gap-2">
+            <Brain className="h-5 w-5 text-primary" />
+            AI Insights
+          </h2>
+          <div className="flex gap-1">
+            {aiTabs.map((tab) => (
+              <Button
+                key={tab.id}
+                variant={aiTab === tab.id ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setAiTab(tab.id)}
+                className="gap-1.5"
+              >
+                <tab.icon className="h-3.5 w-3.5" />
+                {tab.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        {aiTab === null && (
+          <Card>
+            <CardContent className="flex flex-col items-center gap-4 py-8">
+              <Brain className="h-10 w-10 text-primary" />
+              <p className="text-muted-foreground">Select a tab above to get AI-powered insights</p>
+            </CardContent>
+          </Card>
+        )}
+        {aiTab === "health" && positions.length > 0 && (
+          <HealthScoreCard positions={positions} closedTrades={closedTrades} cash={cash} />
+        )}
+        {aiTab === "chat" && (
+          <AIChat portfolioSummary={portfolioSummary} />
+        )}
+        {aiTab === "trades" && closedTrades.length > 0 && (
+          <TradeReview closedTrades={closedTrades} />
+        )}
+        {aiTab === "market" && positions.length > 0 && (
+          <MarketOutlook positions={positions} />
+        )}
+      </div>
 
       {trades.length > 0 && (
         <Card>
