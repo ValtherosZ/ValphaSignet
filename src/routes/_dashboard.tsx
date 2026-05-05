@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Plus, Moon, Sun } from "lucide-react"
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
-import { RealTimeTicker } from "@/components/real-time-ticker"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { APIStatusIndicator } from "@/components/api-status-indicator"
@@ -26,27 +25,16 @@ function useTheme() {
   )
 }
 
-export const Route = createFileRoute("/_dashboard")({
-  component: DashboardLayout,
-})
-
-const tickerSymbols = ["AAPL", "GOOGL", "MSFT", "TSLA", "NVDA", "AMD", "INTC"]
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 5 * 60_000,
-      retry: 1,
-      refetchOnWindowFocus: false,
-    },
-  },
-})
-
 function useTradeDialogOpen() {
   return useSyncExternalStore(tradeDialog.subscribe, tradeDialog.getSnapshot, tradeDialog.getServerSnapshot)
 }
 
+export const Route = createFileRoute("/_dashboard")({
+  component: DashboardLayout,
+})
+
 function DashboardLayout() {
+  const [queryClient] = useState(() => new QueryClient())
   const [searchQuery, setSearchQuery] = useState("")
   const [unreadCount, setUnreadCount] = useState(0)
   const dialogOpen = useTradeDialogOpen()
@@ -104,8 +92,6 @@ function DashboardLayout() {
             </div>
           </div>
         </header>
-
-        <RealTimeTicker symbols={tickerSymbols} />
 
         <main className="flex-1 overflow-auto p-6">
           <Outlet />
