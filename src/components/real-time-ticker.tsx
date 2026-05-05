@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react"
 import { Badge } from "@/components/ui/badge"
-import { ArrowUpRight, ArrowDownRight, Wifi, WifiOff, Loader2 } from "lucide-react"
+import { ArrowUpRight, ArrowDownRight, Wifi, WifiOff } from "lucide-react"
 import { unifiedMarketDataAPI } from "@/lib/api/unified-market-data"
 import { useRealTimeUpdates } from "@/hooks/use-market-data"
 
@@ -17,7 +17,7 @@ interface TickerItem {
 
 export function RealTimeTicker({ symbols }: TickerProps) {
   const [tickerData, setTickerData] = useState<TickerItem[]>([])
-  const { prices, connected, error: wsError } = useRealTimeUpdates(symbols)
+  const { prices, connected } = useRealTimeUpdates(symbols)
   const initializedRef = useRef(false)
 
   useEffect(() => {
@@ -61,22 +61,16 @@ export function RealTimeTicker({ symbols }: TickerProps) {
     )
   }, [prices])
 
-  const isReconnecting = wsError === "Reconnecting..."
-
   return (
     <div className="bg-muted/50 border-y py-2">
       <div className="flex items-center gap-4 px-4">
         <div className="flex items-center gap-2">
           {connected ? (
             <Wifi className="h-4 w-4 text-green-500" />
-          ) : isReconnecting ? (
-            <Loader2 className="h-4 w-4 text-yellow-500 animate-spin" />
           ) : (
             <WifiOff className="h-4 w-4 text-yellow-500" />
           )}
-          <span className="text-sm font-medium">
-            {connected ? "Live" : isReconnecting ? "Connecting..." : "Demo"}
-          </span>
+          <span className="text-sm font-medium">{connected ? "Live" : "Polling"}</span>
           {connected && <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />}
         </div>
 

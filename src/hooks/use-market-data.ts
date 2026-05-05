@@ -5,9 +5,7 @@ import {
   type MarketIndex,
   type PortfolioHolding,
 } from "@/lib/api/unified-market-data"
-import { finnhubWS } from "@/lib/api/finnhub-ws"
 
-const WS_FALLBACK_DELAY = 10_000
 const POLL_INTERVAL = 60_000
 
 export function useStockQuote(symbol: string) {
@@ -120,68 +118,35 @@ export function useRealTimeUpdates(symbols: string[]) {
   const [prices, setPrices] = useState<Record<string, { price: number; timestamp: number }>>({})
   const [connected, setConnected] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const fallbackIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const symbolsKey = symbols.join(",")
-  const wsStartedRef = useRef(false)
-  const connectedRef = useRef(false)
 
   useEffect(() => {
-    const key = import.meta.env.VITE_FINNHUB_API_KEY || ""
-    if (!key || key === "demo") {
-      setError("No Finnhub API key - using demo data")
-      return
-    }
-
-    if (!wsStartedRef.current) {
-      wsStartedRef.current = true
-      finnhubWS.connect(key)
-    }
-
     const currentSymbols = symbolsKey.split(",").filter(Boolean)
-    currentSymbols.forEach((s) => finnhubWS.subscribe(s))
+    if (currentSymbols.length === 0) return
 
-    const unsubTrade = finnhubWS.onTrade((trade) => {
-      setPrices((prev) => ({
-        ...prev,
-        [trade.symbol]: { price: trade.price, timestamp: trade.timestamp },
-      }))
-      setError(null)
-    })
+    let cancelled = false
 
-    const unsubStatus = finnhubWS.onStatusChange((status) => {
-      const isConnected = status === "connected"
-      connectedRef.current = isConnected
-      setConnected(isConnected)
-      setError(isConnected ? null : status === "reconnecting" ? "Reconnecting..." : null)
-    })
-
-    fallbackTimerRef.current = setTimeout(() => {
-      if (connectedRef.current) return
-      const poll = async () => {
-        try {
-          const map = await unifiedMarketDataAPI.getQuotes(currentSymbols)
-          const updates: Record<string, { price: number; timestamp: number }> = {}
-          map.forEach((q, s) => {
-            updates[s] = { price: q.price, timestamp: Date.now() }
-          })
-          if (Object.keys(updates).length > 0) {
-            setPrices((prev) => ({ ...prev, ...updates }))
-            setError(null)
-          }
-        } catch {}
+    const poll = async () => {
+      try {
+        const map = await unifiedMarketDataAPI.getQuotes(currentSymbols)
+        if (cancelled) return
+        const updates: Record<string, { price: number; timestamp: number }> = {}
+        map.forEach((q, s) => {
+          updates[s] = { price: q.price, timestamp: Date.now() }
+        })
+        if (Object.keys(updates).length > 0) {
+          setPrices((prev) => ({ ...prev, ...updates }))
+          setConnected(true)
+          setError(null)
+        }
+      } catch {
+        if (!cancelled) setError("Failed to fetch prices")
       }
-      poll()
-      fallbackIntervalRef.current = setInterval(poll, POLL_INTERVAL)
-    }, WS_FALLBACK_DELAY)
-
-    return () => {
-      currentSymbols.forEach((s) => finnhubWS.unsubscribe(s))
-      unsubTrade()
-      unsubStatus()
-      if (fallbackTimerRef.current) clearTimeout(fallbackTimerRef.current)
-      if (fallbackIntervalRef.current) clearInterval(fallbackIntervalRef.current)
     }
+
+    poll()
+    const interval = setInterval(poll, POLL_INTERVAL)
+    return () => { cancelled = true; clearInterval(interval) }
   }, [symbolsKey])
 
   return { prices, connected, error }
