@@ -39,7 +39,7 @@ function DashboardLayout() {
   const [unreadCount, setUnreadCount] = useState(0)
   const dialogOpen = useTradeDialogOpen()
   const theme = useTheme()
-  const { strategies } = useWalletData()
+  const { strategies, cash } = useWalletData()
   const {
     isDemo,
     error: portfolioError,
@@ -100,7 +100,7 @@ function DashboardLayout() {
 
       <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open) tradeDialog.closeTradeDialog() }}>
         <DialogContent>
-          <AddPositionForm strategies={strategies} onClose={handleDialogClose} />
+          <AddPositionForm strategies={strategies} cash={cash ?? 0} onClose={handleDialogClose} />
         </DialogContent>
       </Dialog>
     </SidebarProvider>

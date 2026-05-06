@@ -58,6 +58,51 @@ export const Route = createFileRoute("/api/assets")({
           }
         }
 
+        if (body.action === "updateStrategy") {
+          try {
+            const { updateStrategy } = await import("@/lib/db/assets")
+            const strategy = await updateStrategy(body.id, body.updates)
+            return Response.json(strategy)
+          } catch (err: any) {
+            return Response.json({ error: err.message || "Failed to update strategy" }, { status: 500 })
+          }
+        }
+
+        if (body.action === "deleteStrategy") {
+          try {
+            const { deleteStrategy } = await import("@/lib/db/assets")
+            await deleteStrategy(body.id)
+            return Response.json({ success: true })
+          } catch (err: any) {
+            return Response.json({ error: err.message || "Failed to delete strategy" }, { status: 500 })
+          }
+        }
+
+        if (body.action === "adjustCash") {
+          try {
+            const { updateCashBalance } = await import("@/lib/db/assets")
+            await updateCashBalance(body.delta)
+            return Response.json({ success: true })
+          } catch (err: any) {
+            return Response.json({ error: err.message || "Failed to adjust cash" }, { status: 500 })
+          }
+        }
+
+        if (body.action === "setCash") {
+          try {
+            const { getWalletSettings, initWallet } = await import("@/lib/db/assets")
+            let wallet = await getWalletSettings()
+            if (!wallet) wallet = await initWallet()
+            if (!wallet) return Response.json({ error: "No wallet" }, { status: 500 })
+            const { supabase } = await import("@/lib/db/supabase-client")
+            const { error } = await supabase.from("wallet_settings").update({ cash_balance: body.amount }).eq("id", wallet.id)
+            if (error) throw error
+            return Response.json({ success: true, cash: body.amount })
+          } catch (err: any) {
+            return Response.json({ error: err.message || "Failed to set cash" }, { status: 500 })
+          }
+        }
+
         if (body.action === "deleteTrade") {
           try {
             const { deleteClosedTrade } = await import("@/lib/db/assets")

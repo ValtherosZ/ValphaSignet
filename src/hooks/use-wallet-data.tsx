@@ -56,6 +56,7 @@ export interface WalletData {
   closedTrades: WalletClosedTrade[]
   cash: number
   loading: boolean
+  error: string | null
   reload: () => void
   livePrices: Record<string, number>
 }
@@ -66,11 +67,16 @@ export function useWalletData(): WalletData {
   const [closedTrades, setClosedTrades] = useState<WalletClosedTrade[]>([])
   const [cash, setCash] = useState(50000)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
+      setError(null)
       const res = await fetch("/api/assets")
-      if (!res.ok) return
+      if (!res.ok) {
+        setError(`Failed to load wallet data (${res.status})`)
+        return
+      }
       const data = await res.json()
       setPositions(data.positions || [])
       setStrategies(data.strategies || [])
@@ -78,6 +84,7 @@ export function useWalletData(): WalletData {
       setCash(data.cash ?? 50000)
     } catch (err) {
       console.error("Failed to load wallet:", err)
+      setError("Network error — check your connection")
     } finally {
       setLoading(false)
     }
@@ -99,7 +106,7 @@ export function useWalletData(): WalletData {
   const symbols = positions.map((p) => p.symbol)
   const livePrices = useLivePrices(symbols)
 
-  return { positions, strategies, closedTrades, cash, loading, reload, livePrices }
+  return { positions, strategies, closedTrades, cash, loading, error, reload, livePrices }
 }
 
 const WalletDataContext = createContext<WalletData | null>(null)

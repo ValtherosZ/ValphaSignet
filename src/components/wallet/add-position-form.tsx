@@ -4,23 +4,26 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { toast } from "sonner"
+import { AlertCircle } from "lucide-react"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
 import { StockSearchDropdown } from "@/components/stock-search-dropdown"
 
 interface AddPositionFormProps {
   strategies: { id: string; name: string }[]
+  cash: number
   onClose: () => void
 }
 
-export function AddPositionForm({ strategies, onClose }: AddPositionFormProps) {
+export function AddPositionForm({ strategies, cash = 0, onClose }: AddPositionFormProps) {
   const [symbol, setSymbol] = useState("")
   const [searchValue, setSearchValue] = useState("")
   const [entryPrice, setEntryPrice] = useState("")
-  const [shares, setShares] = useState("")
+  const [amount, setAmount] = useState("")
   const [stopLoss, setStopLoss] = useState("")
   const [takeProfit, setTakeProfit] = useState("")
   const [strategyId, setStrategyId] = useState(strategies[0]?.id ?? "")
   const [saving, setSaving] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
 
   useEffect(() => {
     const prefill = tradeDialog.consumePrefillSymbol()
@@ -38,9 +41,21 @@ export function AddPositionForm({ strategies, onClose }: AddPositionFormProps) {
     }
   }, [])
 
+  const price = parseFloat(entryPrice) || 0
+  const investAmount = parseFloat(amount) || 0
+  const exceedsBalance = investAmount > cash && investAmount > 0
+
+  const errors = submitted ? {
+    symbol: !symbol.trim() ? "Symbol is required" : "",
+    entryPrice: !entryPrice ? "Entry price is required" : parseFloat(entryPrice) <= 0 ? "Must be greater than 0" : "",
+    amount: !amount ? "Amount is required" : investAmount <= 0 ? "Must be greater than 0" : exceedsBalance ? `Insufficient balance — need $${investAmount.toFixed(2)}, have $${cash.toFixed(2)}` : "",
+  } : { symbol: "", entryPrice: "", amount: "" }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!symbol || !entryPrice || !shares) return
+    setSubmitted(true)
+    if (!symbol.trim() || !entryPrice || price <= 0 || !amount || investAmount <= 0) return
+    if (exceedsBalance) return
     setSaving(true)
     try {
       const res = await fetch("/api/assets", {
@@ -48,16 +63,15 @@ export function AddPositionForm({ strategies, onClose }: AddPositionFormProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           symbol: symbol.toUpperCase(),
-          average_cost: parseFloat(entryPrice),
-          quantity: parseInt(shares),
+          average_cost: investAmount,
+          quantity: 1,
           stop_loss: stopLoss ? parseFloat(stopLoss) : null,
           take_profit: takeProfit ? parseFloat(takeProfit) : null,
           strategy_id: strategyId || null,
         }),
       })
       if (res.ok) {
-        const data = await res.json()
-        toast.success(`Opened ${symbol.toUpperCase()} position`)
+        toast.success(`Opened ${symbol.toUpperCase()} — $${investAmount.toFixed(2)} @ $${price.toFixed(2)}`)
         onClose()
       } else {
         const data = await res.json().catch(() => ({}))
@@ -106,6 +120,7 @@ export function AddPositionForm({ strategies, onClose }: AddPositionFormProps) {
                 />
               </div>
             )}
+            {errors.symbol && <p className="text-xs text-destructive">{errors.symbol}</p>}
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium">Strategy</label>
@@ -120,11 +135,27 @@ export function AddPositionForm({ strategies, onClose }: AddPositionFormProps) {
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium">Entry Price</label>
-            <Input type="number" step="0.01" placeholder="150.00" value={entryPrice} onChange={(e) => setEntryPrice(e.target.value)} />
+            <Input
+              type="number"
+              step="0.01"
+              placeholder="Current price"
+              value={entryPrice}
+              onChange={(e) => setEntryPrice(e.target.value)}
+              className={errors.entryPrice ? "border-destructive" : ""}
+            />
+            {errors.entryPrice && <p className="text-xs text-destructive">{errors.entryPrice}</p>}
           </div>
           <div className="space-y-2">
-            <label className="text-sm font-medium">Shares</label>
-            <Input type="number" placeholder="100" value={shares} onChange={(e) => setShares(e.target.value)} />
+            <label className="text-sm font-medium">Amount (USD)</label>
+            <Input
+              type="number"
+              step="0.01"
+              placeholder="1000"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className={errors.amount ? "border-destructive" : ""}
+            />
+            {errors.amount && <p className="text-xs text-destructive">{errors.amount}</p>}
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium">Stop Loss</label>
@@ -135,9 +166,23 @@ export function AddPositionForm({ strategies, onClose }: AddPositionFormProps) {
             <Input type="number" step="0.01" placeholder="Optional" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} />
           </div>
         </div>
+
+        {investAmount > 0 && (
+          <div className={`flex items-center justify-between rounded-lg border px-3 py-2 text-sm ${exceedsBalance ? "border-destructive/50 bg-destructive/5" : "border-border"}`}>
+            <div className="flex items-center gap-2">
+              {exceedsBalance && <AlertCircle className="h-4 w-4 text-destructive" />}
+              <span className="text-muted-foreground">Total Cost</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className={`font-bold ${exceedsBalance ? "text-destructive" : ""}`}>${investAmount.toFixed(2)}</span>
+              <span className="text-xs text-muted-foreground">of ${cash.toFixed(2)} available</span>
+            </div>
+          </div>
+        )}
+
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={saving}>Open Position</Button>
+          <Button type="submit" disabled={saving || exceedsBalance || investAmount <= 0}>Open Position</Button>
         </DialogFooter>
       </form>
     </>

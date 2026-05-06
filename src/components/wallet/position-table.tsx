@@ -15,10 +15,20 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "sonner"
 
 export function PositionTable() {
-  const { positions, strategies, livePrices, loading } = useWalletContext()
+  const { positions, strategies, livePrices, loading, cash } = useWalletContext()
   const [addOpen, setAddOpen] = useState(false)
   const [closeTarget, setCloseTarget] = useState<WalletPosition | null>(null)
   const [editTarget, setEditTarget] = useState<WalletPosition | null>(null)
+
+  const totalPnL = positions.reduce((sum, pos) => {
+    const currentPrice = livePrices[pos.symbol] ?? pos.average_cost
+    return sum + (currentPrice - pos.average_cost) * pos.quantity
+  }, 0)
+
+  const totalValue = positions.reduce((sum, pos) => {
+    const currentPrice = livePrices[pos.symbol] ?? pos.average_cost
+    return sum + currentPrice * pos.quantity
+  }, 0)
 
   return (
     <TooltipProvider>
@@ -31,7 +41,7 @@ export function PositionTable() {
           <Dialog open={addOpen} onOpenChange={setAddOpen}>
             <Button size="sm" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4 mr-2" />Add Position</Button>
             <DialogContent>
-              <AddPositionForm strategies={strategies} onClose={() => { setAddOpen(false); signalWalletReload() }} />
+              <AddPositionForm strategies={strategies} cash={cash} onClose={() => { setAddOpen(false); signalWalletReload() }} />
             </DialogContent>
           </Dialog>
         </CardHeader>
@@ -64,7 +74,7 @@ export function PositionTable() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {positions.map((pos) => {
+                {positions.map((pos, idx) => {
                   const currentPrice = livePrices[pos.symbol] ?? pos.average_cost
                   const pnl = (currentPrice - pos.average_cost) * pos.quantity
                   const pnlPct = ((currentPrice - pos.average_cost) / pos.average_cost) * 100
@@ -74,7 +84,7 @@ export function PositionTable() {
                   const tpGain = pos.take_profit ? Math.abs(pos.take_profit - pos.average_cost) * pos.quantity : null
 
                   return (
-                    <TableRow key={pos.id}>
+                    <TableRow key={pos.id} className={idx % 2 === 1 ? "bg-muted/30" : ""}>
                       <TableCell className="font-medium">{pos.symbol}</TableCell>
                       <TableCell>
                         {strategy && (
@@ -168,6 +178,23 @@ export function PositionTable() {
                     </TableRow>
                   )
                 })}
+                <TableRow className="border-t-2 bg-muted/20 font-medium">
+                  <TableCell>Total ({positions.length})</TableCell>
+                  <TableCell></TableCell>
+                  <TableCell></TableCell>
+                  <TableCell>${totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
+                  <TableCell>{positions.reduce((s, p) => s + p.quantity, 0)}</TableCell>
+                  <TableCell></TableCell>
+                  <TableCell></TableCell>
+                  <TableCell></TableCell>
+                  <TableCell>
+                    <div className={`flex items-center ${totalPnL >= 0 ? "text-green-600" : "text-red-600"}`}>
+                      {totalPnL >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
+                      ${Math.abs(totalPnL).toFixed(2)}
+                    </div>
+                  </TableCell>
+                  <TableCell></TableCell>
+                </TableRow>
               </TableBody>
             </Table>
           )}
@@ -204,10 +231,10 @@ function calcRR(entry: number, sl: number | null, tp: number | null): number | n
 function ClosePositionDialog({ position, livePrice, onClose }: { position: WalletPosition; livePrice: number; onClose: () => void }) {
   const pnl = (livePrice - position.average_cost) * position.quantity
   const pnlPct = ((livePrice - position.average_cost) / position.average_cost) * 100
-  const [closing, setClossing] = useState(false)
+  const [closing, setClosing] = useState(false)
 
   const handleClose = async () => {
-    setClossing(true)
+    setClosing(true)
     try {
       await fetch("/api/assets", {
         method: "POST",
@@ -216,7 +243,7 @@ function ClosePositionDialog({ position, livePrice, onClose }: { position: Walle
       })
       onClose()
     } finally {
-      setClossing(false)
+      setClosing(false)
     }
   }
 

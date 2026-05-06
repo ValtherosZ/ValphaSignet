@@ -1,17 +1,12 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { DollarSign, TrendingUp, Wallet, PiggyBank } from "lucide-react"
+import { Card, CardContent } from "@/components/ui/card"
+import { DollarSign, TrendingUp, Wallet, TrendingDown, PiggyBank } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useWalletContext } from "@/hooks/use-wallet-data"
 
 export function BalanceOverview() {
   const { positions, cash, closedTrades, livePrices, loading } = useWalletContext()
 
-  const invested = positions.reduce((sum, p) => {
-    const price = livePrices[p.symbol] ?? p.average_cost
-    return sum + price * p.quantity
-  }, 0)
-
-  const totalBalance = cash + invested
+  const costBasis = positions.reduce((sum, p) => sum + p.average_cost * p.quantity, 0)
 
   const unrealizedPnL = positions.reduce((sum, p) => {
     const price = livePrices[p.symbol] ?? p.average_cost
@@ -24,44 +19,51 @@ export function BalanceOverview() {
   const cards = [
     {
       title: "Total Balance",
-      value: `$${totalBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      value: `$${cash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       sub: `${totalPnL >= 0 ? "+" : ""}$${totalPnL.toFixed(2)} total P&L`,
-      color: totalPnL >= 0 ? "text-green-600" : "text-red-600",
+      valueColor: totalPnL >= 0 ? "text-green-600" : "text-red-600",
+      gradient: "from-blue-500/5 to-transparent border-blue-500/20",
+      iconColor: "text-blue-600",
       icon: DollarSign,
     },
     {
-      title: "Available Cash",
-      value: `$${cash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      sub: "Ready to deploy",
-      color: "text-muted-foreground",
-      icon: Wallet,
-    },
-    {
       title: "Invested",
-      value: `$${invested.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      value: `$${costBasis.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       sub: `${positions.length} open position${positions.length !== 1 ? "s" : ""}`,
-      color: "text-muted-foreground",
+      valueColor: "text-foreground",
+      gradient: "from-purple-500/5 to-transparent border-purple-500/20",
+      iconColor: "text-purple-600",
       icon: PiggyBank,
     },
     {
       title: "Unrealized P&L",
       value: `${unrealizedPnL >= 0 ? "+" : ""}$${unrealizedPnL.toFixed(2)}`,
       sub: "Based on live prices",
-      color: unrealizedPnL >= 0 ? "text-green-600" : "text-red-600",
-      icon: TrendingUp,
+      valueColor: unrealizedPnL >= 0 ? "text-green-600" : "text-red-600",
+      gradient: unrealizedPnL >= 0
+        ? "from-green-500/5 to-transparent border-green-500/20"
+        : "from-red-500/5 to-transparent border-red-500/20",
+      iconColor: unrealizedPnL >= 0 ? "text-green-600" : "text-red-500",
+      icon: unrealizedPnL >= 0 ? TrendingUp : TrendingDown,
+    },
+    {
+      title: "Available Cash",
+      value: `$${cash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      sub: "Ready to deploy",
+      valueColor: "text-foreground",
+      gradient: "from-emerald-500/5 to-transparent border-emerald-500/20",
+      iconColor: "text-emerald-600",
+      icon: Wallet,
     },
   ]
 
   if (loading) {
     return (
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {cards.map((card) => (
-          <Card key={card.title}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <Skeleton className="h-4 w-24" />
-              <card.icon className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Card key={i}>
+            <CardContent className="pt-6">
+              <Skeleton className="h-4 w-24 mb-2" />
               <Skeleton className="h-8 w-32 mb-1" />
               <Skeleton className="h-3 w-20" />
             </CardContent>
@@ -74,14 +76,14 @@ export function BalanceOverview() {
   return (
     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
       {cards.map((card) => (
-        <Card key={card.title}>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">{card.title}</CardTitle>
-            <card.icon className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className={`text-2xl font-bold ${card.color}`}>{card.value}</div>
-            <p className="text-xs text-muted-foreground">{card.sub}</p>
+        <Card key={card.title} className={`bg-gradient-to-br ${card.gradient}`}>
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-2 text-sm">
+              <card.icon className={`h-4 w-4 ${card.iconColor}`} />
+              <span className="text-muted-foreground">{card.title}</span>
+            </div>
+            <div className={`text-2xl font-bold mt-1 ${card.valueColor}`}>{card.value}</div>
+            <p className="text-xs text-muted-foreground mt-1">{card.sub}</p>
           </CardContent>
         </Card>
       ))}

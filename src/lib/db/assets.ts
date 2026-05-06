@@ -161,6 +161,12 @@ export async function deleteStrategy(id: string) {
   if (error) throw error
 }
 
+export async function updateStrategy(id: string, updates: { name?: string; description?: string; color?: string }) {
+  const { data, error } = await supabase.from("strategies").update(updates).eq("id", id).select().single()
+  if (error) throw error
+  return data
+}
+
 export async function getWalletSettings(): Promise<WalletSettings | null> {
   const { data, error } = await supabase.from("wallet_settings").select("*").eq("user_id", getUserId()).single()
   if (error && error.code === "PGRST116") return null
