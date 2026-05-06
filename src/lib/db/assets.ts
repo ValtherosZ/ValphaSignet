@@ -124,6 +124,11 @@ export async function closeAsset(id: string, exitPrice: number): Promise<ClosedT
   return trade
 }
 
+export async function deleteClosedTrade(id: string): Promise<void> {
+  const { error } = await supabase.from("closed_trades").delete().eq("id", id)
+  if (error) throw error
+}
+
 export async function getClosedTrades(limit = 50): Promise<ClosedTrade[]> {
   const { data, error } = await supabase
     .from("closed_trades")

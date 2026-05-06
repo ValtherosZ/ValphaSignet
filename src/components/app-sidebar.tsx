@@ -12,6 +12,7 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   Landmark,
+  History,
 } from "lucide-react"
 import {
   Sidebar,
@@ -32,6 +33,7 @@ const navItems = [
   { title: "Dashboard", icon: BarChart3, to: "/" as const, section: "main" },
   { title: "Wallet", icon: Wallet, to: "/wallet" as const, section: "main" },
   { title: "Analytics", icon: LineChart, to: "/analytics" as const, section: "main" },
+  { title: "Trade History", icon: History, to: "/trade-history" as const, section: "main" },
   { title: "Calendar", icon: Calendar, to: "/calendar" as const, section: "tools" },
   { title: "Calculator", icon: Calculator, to: "/calculator" as const, section: "tools" },
   { title: "Alerts", icon: Bell, to: "/alerts" as const, section: "tools" },

@@ -58,6 +58,16 @@ export const Route = createFileRoute("/api/assets")({
           }
         }
 
+        if (body.action === "deleteTrade") {
+          try {
+            const { deleteClosedTrade } = await import("@/lib/db/assets")
+            await deleteClosedTrade(body.id)
+            return Response.json({ success: true })
+          } catch (err: any) {
+            return Response.json({ error: err.message || "Failed to delete trade" }, { status: 500 })
+          }
+        }
+
         if (body.action === "recalculateCash") {
           try {
             const { getActiveAssets, getClosedTrades, getWalletSettings } = await import("@/lib/db/assets")
