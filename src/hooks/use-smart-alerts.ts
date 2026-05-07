@@ -15,23 +15,36 @@ interface SmartAlert {
 
 const CHECK_INTERVAL = 60_000
 const ALERT_THROTTLE_MS = 5_000
+const firedCache = new Map<string, number>()
+const FIRE_COOLDOWN_MS = 6 * 60 * 60 * 1000
 
 function todayKey(alertType: string, symbol: string): string {
-  const d = new Date().toISOString().slice(0, 10)
-  return `alert:${alertType}:${symbol}:${d}`
+  return `${alertType}:${symbol}`
 }
 
 function hasFiredToday(alertType: string, symbol: string): boolean {
+  const key = todayKey(alertType, symbol)
+  const lastFired = firedCache.get(key)
+  if (lastFired && Date.now() - lastFired < FIRE_COOLDOWN_MS) return true
   try {
-    return localStorage.getItem(todayKey(alertType, symbol)) !== null
-  } catch {
-    return false
-  }
+    const lsVal = localStorage.getItem(`alert:${alertType}:${symbol}:${new Date().toISOString().slice(0, 10)}`)
+    if (lsVal) {
+      const ts = parseInt(lsVal, 10)
+      if (Date.now() - ts < FIRE_COOLDOWN_MS) {
+        firedCache.set(key, ts)
+        return true
+      }
+    }
+  } catch {}
+  return false
 }
 
 function markFiredToday(alertType: string, symbol: string) {
+  const key = todayKey(alertType, symbol)
+  const now = Date.now()
+  firedCache.set(key, now)
   try {
-    localStorage.setItem(todayKey(alertType, symbol), Date.now().toString())
+    localStorage.setItem(`alert:${alertType}:${symbol}:${new Date().toISOString().slice(0, 10)}`, now.toString())
   } catch {}
 }
 
