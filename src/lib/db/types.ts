@@ -112,6 +112,9 @@ export interface Notification {
   current_value: number | null
   threshold_value: number | null
   is_read: boolean
+  type: string
+  severity: string
+  action_url: string | null
   created_at: string
 }
 

@@ -148,7 +148,8 @@ export function useAlertEngine() {
 
         const metricLabel = rule.metric === "price" ? "Price" : rule.metric
         const title = `${rule.symbol} ${metricLabel} Alert`
-        const message = `${rule.symbol} ${rule.metric} is now ${currentValue.toFixed(2)} (${rule.operator.replace("gt", ">").replace("lt", "<").replace("gte", ">=").replace("lte", "<=").replace("eq", "=")} ${rule.threshold})`
+        const operatorSymbol = rule.operator.replace("gt", ">").replace("lt", "<").replace("gte", ">=").replace("lte", "<=").replace("eq", "=").replace("crosses_above", "crossed above").replace("crosses_below", "crossed below")
+        const message = `${rule.symbol} ${rule.metric === "price" ? "price" : rule.metric} is now ${currentValue.toFixed(2)} (${operatorSymbol} ${rule.threshold}). Alert rule triggered.`
 
         toast.warning(title, { description: message, duration: 8000 })
 
@@ -160,6 +161,9 @@ export function useAlertEngine() {
           metric: rule.metric,
           current_value: currentValue,
           threshold_value: rule.threshold,
+          type: "price_alert",
+          severity: "warning",
+          action_url: `/stock/${rule.symbol}`,
         }).catch(() => {})
 
         await markRuleTriggered(rule.id, rule.trigger_count).catch(() => {})

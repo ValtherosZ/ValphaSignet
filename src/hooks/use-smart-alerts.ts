@@ -9,6 +9,7 @@ interface SmartAlert {
   title: string
   message: string
   severity: "warning" | "danger" | "info"
+  action_url: string
   timestamp: number
 }
 
@@ -57,6 +58,7 @@ export function useSmartAlerts() {
         title: alert.title,
         message: alert.message,
         severity: alert.severity,
+        action_url: alert.action_url,
       }),
     }).catch(() => {})
   }, [])
@@ -95,8 +97,9 @@ export function useSmartAlerts() {
             type: "rsi_oversold",
             symbol: pos.symbol,
             title: `${pos.symbol}: RSI Oversold (${fund.rsi.toFixed(0)})`,
-            message: `RSI at ${fund.rsi.toFixed(0)} — below 30 threshold. Potential bounce area. Current price $${price.toFixed(2)}.`,
+            message: `RSI at ${fund.rsi.toFixed(0)} — oversold zone. Potential bounce area. If RSI drops below 20, may not have bottomed yet. Current price $${price.toFixed(2)}. Consider scaling in with small position.`,
             severity: "warning",
+            action_url: `/stock/${pos.symbol}`,
             timestamp: now,
           })
         }
@@ -106,8 +109,9 @@ export function useSmartAlerts() {
             type: "rsi_overbought",
             symbol: pos.symbol,
             title: `${pos.symbol}: RSI Overbought (${fund.rsi.toFixed(0)})`,
-            message: `RSI at ${fund.rsi.toFixed(0)} — above 70 threshold. Potential pullback. Current price $${price.toFixed(2)}.`,
+            message: `RSI at ${fund.rsi.toFixed(0)} — overbought zone. Pullback likely. Consider trailing stop to lock in gains. Current price $${price.toFixed(2)}.`,
             severity: "warning",
+            action_url: `/stock/${pos.symbol}`,
             timestamp: now,
           })
         }
@@ -118,8 +122,9 @@ export function useSmartAlerts() {
               type: "pe_overvalued",
               symbol: pos.symbol,
               title: `${pos.symbol}: High P/E (${fund.pe.toFixed(1)})`,
-              message: `P/E ratio at ${fund.pe.toFixed(1)} — above 50. High valuation relative to earnings. Sector: ${fund.sector || "N/A"}.`,
+              message: `P/E at ${fund.pe.toFixed(1)} — well above market avg (~20-25). High valuation relative to earnings. Sector: ${fund.sector || "N/A"}. Ensure growth justifies the premium.`,
               severity: "info",
+              action_url: `/stock/${pos.symbol}`,
               timestamp: now,
             })
           } else if (fund.pe > 0 && fund.pe < 5 && price > 5) {
@@ -127,8 +132,9 @@ export function useSmartAlerts() {
               type: "pe_undervalued",
               symbol: pos.symbol,
               title: `${pos.symbol}: Low P/E (${fund.pe.toFixed(1)})`,
-              message: `P/E ratio at ${fund.pe.toFixed(1)} — below 5. Potentially undervalued or earnings distress.`,
+              message: `P/E at ${fund.pe.toFixed(1)} — well below market avg. Potentially undervalued, or could signal earnings distress. Verify fundamentals before adding.`,
               severity: "info",
+              action_url: `/stock/${pos.symbol}`,
               timestamp: now,
             })
           }
@@ -141,8 +147,9 @@ export function useSmartAlerts() {
               type: "big_move",
               symbol: pos.symbol,
               title: `${pos.symbol}: Big Move (${fund.changePercent >= 0 ? "+" : ""}${fund.changePercent.toFixed(1)}%)`,
-              message: `Price moved ${dir} ${Math.abs(fund.changePercent).toFixed(1)}% today to $${price.toFixed(2)}. High volatility.`,
-              severity: "warning",
+              message: `Price moved ${dir} ${Math.abs(fund.changePercent).toFixed(1)}% today to $${price.toFixed(2)}. High volatility — check volume and news for confirmation. ${fund.changePercent > 0 ? "Watch for follow-through buying." : "Assess if this is panic selling or fundamental change."}`,
+              severity: "danger",
+              action_url: `/stock/${pos.symbol}`,
               timestamp: now,
             })
           }
@@ -155,8 +162,9 @@ export function useSmartAlerts() {
               type: "near_52w_high",
               symbol: pos.symbol,
               title: `${pos.symbol}: Near 52-Week High`,
-              message: `Price $${price.toFixed(2)} is ${distPct.toFixed(1)}% below 52-week high ($${fund.high52.toFixed(2)}). Breakout potential.`,
+              message: `Price $${price.toFixed(2)} is ${Math.abs(distPct).toFixed(1)}% ${distPct >= 0 ? "below" : "above"} 52-week high ($${fund.high52.toFixed(2)}). ${distPct >= 0 ? "Breakout potential if volume confirms." : "Already broke out — watch for support at new highs."}`,
               severity: "info",
+              action_url: `/stock/${pos.symbol}`,
               timestamp: now,
             })
           }
@@ -169,8 +177,9 @@ export function useSmartAlerts() {
               type: "near_52w_low",
               symbol: pos.symbol,
               title: `${pos.symbol}: Near 52-Week Low`,
-              message: `Price $${price.toFixed(2)} is ${distPct.toFixed(1)}% above 52-week low ($${fund.low52.toFixed(2)}). Breakdown risk.`,
+              message: `Price $${price.toFixed(2)} is ${Math.abs(distPct).toFixed(1)}% ${distPct >= 0 ? "above" : "below"} 52-week low ($${fund.low52.toFixed(2)}). ${distPct >= 0 ? "Breakdown risk — consider tightening stop-loss." : "Already broke down — reassess position thesis."}`,
               severity: "danger",
+              action_url: `/stock/${pos.symbol}`,
               timestamp: now,
             })
           }
@@ -193,8 +202,9 @@ export function useSmartAlerts() {
             type: "concentration_risk",
             symbol: pos.symbol,
             title: `${pos.symbol}: Concentration Risk (${(weight * 100).toFixed(0)}%)`,
-            message: `${pos.symbol} is ${(weight * 100).toFixed(0)}% of your portfolio ($${(price * pos.quantity).toFixed(0)}). Consider diversifying.`,
+            message: `${pos.symbol} is ${(weight * 100).toFixed(0)}% of your portfolio ($${(price * pos.quantity).toFixed(0)}). Recommended max: <20% per position. Consider taking partial profits or adding other positions to diversify.`,
             severity: "warning",
+            action_url: "/wallet",
             timestamp: now,
           })
         }

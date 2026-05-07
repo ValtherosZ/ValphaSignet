@@ -20,6 +20,7 @@ export const Route = createFileRoute("/api/notifications")({
           message: body.message || "",
           aiAnalysis: body.ai_analysis || null,
           severity: body.severity || "info",
+          action_url: body.action_url || null,
         })
         return Response.json(notification)
       },

@@ -109,6 +109,9 @@ export async function createNotification(n: {
   metric: AlertMetric
   current_value?: number
   threshold_value?: number
+  type?: string
+  severity?: string
+  action_url?: string | null
 }): Promise<Notification> {
   const { data, error } = await supabase
     .from("notifications")
@@ -122,6 +125,9 @@ export async function createNotification(n: {
       current_value: n.current_value ?? null,
       threshold_value: n.threshold_value ?? null,
       is_read: false,
+      type: n.type || "smart",
+      severity: n.severity || "info",
+      action_url: n.action_url ?? null,
     })
     .select()
     .single()
@@ -136,6 +142,7 @@ export async function insertSmartNotification(n: {
   message: string
   aiAnalysis: string | null
   severity: string
+  action_url?: string | null
 }): Promise<Notification> {
   const metricMap: Record<string, AlertMetric> = {
     stop_loss_warning: "price",
@@ -157,6 +164,9 @@ export async function insertSmartNotification(n: {
       current_value: null,
       threshold_value: null,
       is_read: false,
+      type: "smart_alert",
+      severity: n.severity || "info",
+      action_url: n.action_url ?? null,
     })
     .select()
     .single()

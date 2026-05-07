@@ -49,9 +49,10 @@ interface AlertDashboardProps {
   compact?: boolean
   defaultSymbol?: string
   defaultMetric?: string
+  positionSymbols?: string[]
 }
 
-export function AlertDashboard({ compact, defaultSymbol, defaultMetric }: AlertDashboardProps) {
+export function AlertDashboard({ compact, defaultSymbol, defaultMetric, positionSymbols }: AlertDashboardProps) {
   const [rules, setRules] = useState<AlertRule[]>([])
   const [loading, setLoading] = useState(true)
   const [addOpen, setAddOpen] = useState(false)
@@ -156,6 +157,7 @@ export function AlertDashboard({ compact, defaultSymbol, defaultMetric }: AlertD
         onCreated={load}
         defaultSymbol={defaultSymbol}
         defaultMetric={defaultMetric}
+        positionSymbols={positionSymbols}
       />
 
       <EditAlertDialog
@@ -225,12 +227,13 @@ function AlertRuleCard({ rule, onToggle, onDelete, onEdit }: {
   )
 }
 
-function CreateAlertDialog({ open, onOpenChange, onCreated, defaultSymbol, defaultMetric }: {
+function CreateAlertDialog({ open, onOpenChange, onCreated, defaultSymbol, defaultMetric, positionSymbols }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onCreated: () => void
   defaultSymbol?: string
   defaultMetric?: string
+  positionSymbols?: string[]
 }) {
   const [selectedSymbol, setSelectedSymbol] = useState(defaultSymbol ?? "")
   const [searchValue, setSearchValue] = useState("")
@@ -330,6 +333,23 @@ function CreateAlertDialog({ open, onOpenChange, onCreated, defaultSymbol, defau
                 }}
               />
             </div>
+            {positionSymbols && positionSymbols.length > 0 && !selectedSymbol && (
+              <div className="space-y-1.5">
+                <p className="text-xs text-muted-foreground">From your portfolio:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {positionSymbols.map((sym) => (
+                    <Badge
+                      key={sym}
+                      variant="outline"
+                      className="cursor-pointer hover:bg-accent transition-colors"
+                      onClick={() => setSelectedSymbol(sym)}
+                    >
+                      {sym}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">

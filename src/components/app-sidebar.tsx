@@ -7,6 +7,7 @@ import {
   Radar,
   Calculator,
   Bell,
+  BellRing,
   LineChart,
   Calendar,
   ArrowUpRight,
@@ -37,6 +38,7 @@ const navItems = [
   { title: "Calendar", icon: Calendar, to: "/calendar" as const, section: "tools" },
   { title: "Calculator", icon: Calculator, to: "/calculator" as const, section: "tools" },
   { title: "Alerts", icon: Bell, to: "/alerts" as const, section: "tools" },
+  { title: "Notifications", icon: BellRing, to: "/notifications" as const, section: "tools" },
   { title: "Monitor", icon: Radar, to: "/monitor" as const, section: "system" },
   { title: "Settings", icon: Settings, to: "/settings" as const, section: "system" },
 ]
