@@ -1,12 +1,13 @@
 import { useState, useEffect, useCallback } from "react"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
-import { Bell, Plus, Trash2, ToggleLeft, ToggleRight } from "lucide-react"
+import { Bell, Plus, Trash2, Pencil, ToggleLeft, ToggleRight, Loader2 } from "lucide-react"
 import { toast } from "sonner"
+import { StockSearchDropdown } from "@/components/stock-search-dropdown"
 
 interface AlertRule {
   id: string
@@ -18,6 +19,7 @@ interface AlertRule {
   is_active: boolean
   cooldown_minutes: number
   last_triggered_at: string | null
+  last_evaluated_value: number | null
   trigger_count: number
   created_at: string
 }
@@ -43,10 +45,17 @@ const OPERATOR_LABELS: Record<string, string> = {
   crosses_below: "Crosses Below",
 }
 
-export function AlertsPage() {
+interface AlertDashboardProps {
+  compact?: boolean
+  defaultSymbol?: string
+  defaultMetric?: string
+}
+
+export function AlertDashboard({ compact, defaultSymbol, defaultMetric }: AlertDashboardProps) {
   const [rules, setRules] = useState<AlertRule[]>([])
   const [loading, setLoading] = useState(true)
   const [addOpen, setAddOpen] = useState(false)
+  const [editTarget, setEditTarget] = useState<AlertRule | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -59,41 +68,67 @@ export function AlertsPage() {
   useEffect(() => { load() }, [load])
 
   const handleToggle = async (rule: AlertRule) => {
-    try {
-      await fetch("/api/alert-rules", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: rule.id, updates: { is_active: !rule.is_active } }),
-      })
-      load()
-    } catch {}
+    await fetch("/api/alert-rules", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: rule.id, updates: { is_active: !rule.is_active } }),
+    })
+    setRules((prev) => prev.map((r) => r.id === rule.id ? { ...r, is_active: !r.is_active } : r))
   }
 
   const handleDelete = async (id: string) => {
-    try {
-      await fetch(`/api/alert-rules?id=${id}`, { method: "DELETE" })
-      toast.success("Alert deleted")
-      load()
-    } catch {}
+    await fetch(`/api/alert-rules?id=${id}`, { method: "DELETE" })
+    toast.success("Alert deleted")
+    setRules((prev) => prev.filter((r) => r.id !== id))
+  }
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        {!compact && (
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-bold flex items-center gap-2">
+                <Bell className="h-6 w-6" />Price Alerts
+              </h1>
+              <p className="text-muted-foreground text-sm">Get notified when stocks hit your targets</p>
+            </div>
+          </div>
+        )}
+        <div className="text-center py-8 text-muted-foreground">
+          <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2" />
+          Loading alerts...
+        </div>
+      </div>
+    )
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Bell className="h-6 w-6" />Price Alerts
-          </h1>
-          <p className="text-muted-foreground text-sm">Get notified when stocks hit your targets</p>
+      {!compact && (
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold flex items-center gap-2">
+              <Bell className="h-6 w-6" />Price Alerts
+            </h1>
+            <p className="text-muted-foreground text-sm">Get notified when stocks hit your targets</p>
+          </div>
+          <Button onClick={() => setAddOpen(true)}>
+            <Plus className="h-4 w-4 mr-2" />New Alert
+          </Button>
         </div>
-        <Button onClick={() => setAddOpen(true)}>
-          <Plus className="h-4 w-4 mr-2" />New Alert
-        </Button>
-      </div>
+      )}
 
-      {loading ? (
-        <div className="text-center py-12 text-muted-foreground">Loading alerts...</div>
-      ) : rules.length === 0 ? (
+      {compact && (
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-semibold">Alert Rules</h3>
+          <Button size="sm" variant="outline" onClick={() => setAddOpen(true)}>
+            <Plus className="h-4 w-4 mr-2" />New Alert
+          </Button>
+        </div>
+      )}
+
+      {rules.length === 0 ? (
         <Card>
           <CardContent className="text-center py-12 text-muted-foreground">
             <Bell className="h-12 w-12 mx-auto mb-4 opacity-50" />
@@ -102,71 +137,132 @@ export function AlertsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4">
+        <div className="grid gap-3">
           {rules.map((rule) => (
-            <Card key={rule.id} className={!rule.is_active ? "opacity-60" : ""}>
-              <CardContent className="pt-6">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <span className="font-bold text-lg">{rule.symbol}</span>
-                    <Badge variant="outline">{METRIC_LABELS[rule.metric] || rule.metric}</Badge>
-                    <span className="text-sm">{OPERATOR_LABELS[rule.operator] || rule.operator}</span>
-                    <span className="font-semibold">${rule.threshold.toLocaleString()}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {rule.trigger_count > 0 && (
-                      <Badge variant="secondary" className="text-xs">
-                        Triggered {rule.trigger_count}x
-                      </Badge>
-                    )}
-                    <Button variant="ghost" size="icon" onClick={() => handleToggle(rule)}>
-                      {rule.is_active ? (
-                        <ToggleRight className="h-5 w-5 text-green-500" />
-                      ) : (
-                        <ToggleLeft className="h-5 w-5 text-muted-foreground" />
-                      )}
-                    </Button>
-                    <Button variant="ghost" size="icon" onClick={() => handleDelete(rule.id)}>
-                      <Trash2 className="h-4 w-4 text-muted-foreground" />
-                    </Button>
-                  </div>
-                </div>
-                {rule.last_triggered_at && (
-                  <div className="text-xs text-muted-foreground mt-2">
-                    Last triggered: {new Date(rule.last_triggered_at).toLocaleString()}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <AlertRuleCard
+              key={rule.id}
+              rule={rule}
+              onToggle={handleToggle}
+              onDelete={handleDelete}
+              onEdit={setEditTarget}
+            />
           ))}
         </div>
       )}
 
-      <NewAlertDialog open={addOpen} onOpenChange={setAddOpen} onCreated={load} />
+      <CreateAlertDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        onCreated={load}
+        defaultSymbol={defaultSymbol}
+        defaultMetric={defaultMetric}
+      />
+
+      <EditAlertDialog
+        rule={editTarget}
+        onClose={() => setEditTarget(null)}
+        onSaved={load}
+      />
     </div>
   )
 }
 
-function NewAlertDialog({ open, onOpenChange, onCreated }: {
+export function AlertsPage() {
+  return <AlertDashboard />
+}
+
+function AlertRuleCard({ rule, onToggle, onDelete, onEdit }: {
+  rule: AlertRule
+  onToggle: (rule: AlertRule) => void
+  onDelete: (id: string) => void
+  onEdit: (rule: AlertRule) => void
+}) {
+  return (
+    <Card className={!rule.is_active ? "opacity-60" : ""}>
+      <CardContent className="pt-4 pb-4">
+        <div className="flex items-center justify-between">
+          <div
+            className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
+            onClick={() => onEdit(rule)}
+          >
+            <span className="font-bold text-lg">{rule.symbol}</span>
+            <Badge variant="outline">{METRIC_LABELS[rule.metric] || rule.metric}</Badge>
+            <span className="text-sm text-muted-foreground">{OPERATOR_LABELS[rule.operator] || rule.operator}</span>
+            <span className="font-semibold">${rule.threshold.toLocaleString()}</span>
+            {rule.last_evaluated_value !== null && (
+              <span className="text-xs text-muted-foreground">
+                (now: {rule.metric === "price" ? "$" : ""}{rule.last_evaluated_value.toFixed(2)})
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1">
+            {rule.trigger_count > 0 && (
+              <Badge variant="secondary" className="text-xs mr-1">
+                Triggered {rule.trigger_count}x
+              </Badge>
+            )}
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onEdit(rule)}>
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onToggle(rule)}>
+              {rule.is_active
+                ? <ToggleRight className="h-5 w-5 text-green-500" />
+                : <ToggleLeft className="h-5 w-5 text-muted-foreground" />
+              }
+            </Button>
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onDelete(rule.id)}>
+              <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
+            </Button>
+          </div>
+        </div>
+        {rule.last_triggered_at && (
+          <div className="text-xs text-muted-foreground mt-1.5 ml-0.5">
+            Last triggered: {new Date(rule.last_triggered_at).toLocaleString("en-US")}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function CreateAlertDialog({ open, onOpenChange, onCreated, defaultSymbol, defaultMetric }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onCreated: () => void
+  defaultSymbol?: string
+  defaultMetric?: string
 }) {
-  const [symbol, setSymbol] = useState("")
-  const [metric, setMetric] = useState("price")
+  const [selectedSymbol, setSelectedSymbol] = useState(defaultSymbol ?? "")
+  const [searchValue, setSearchValue] = useState("")
+  const [metric, setMetric] = useState(defaultMetric ?? "price")
   const [operator, setOperator] = useState("gt")
   const [threshold, setThreshold] = useState("")
   const [saving, setSaving] = useState(false)
 
+  useEffect(() => {
+    if (defaultSymbol) setSelectedSymbol(defaultSymbol)
+    if (defaultMetric) setMetric(defaultMetric)
+  }, [defaultSymbol, defaultMetric])
+
+  useEffect(() => {
+    if (!open) {
+      setSelectedSymbol("")
+      setSearchValue("")
+      setMetric("price")
+      setOperator("gt")
+      setThreshold("")
+    }
+  }, [open])
+
   const handleSave = async () => {
-    if (!symbol || !threshold) return
+    if (!selectedSymbol || !threshold) return
     setSaving(true)
     try {
       const res = await fetch("/api/alert-rules", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          symbol: symbol.toUpperCase(),
+          symbol: selectedSymbol.toUpperCase(),
           metric,
           operator,
           threshold: parseFloat(threshold),
@@ -175,9 +271,7 @@ function NewAlertDialog({ open, onOpenChange, onCreated }: {
         }),
       })
       if (res.ok) {
-        toast.success(`Alert set for ${symbol.toUpperCase()}`)
-        setSymbol("")
-        setThreshold("")
+        toast.success(`Alert set for ${selectedSymbol.toUpperCase()}`)
         onOpenChange(false)
         onCreated()
       } else {
@@ -185,8 +279,9 @@ function NewAlertDialog({ open, onOpenChange, onCreated }: {
       }
     } catch {
       toast.error("Failed to create alert")
+    } finally {
+      setSaving(false)
     }
-    setSaving(false)
   }
 
   return (
@@ -199,7 +294,42 @@ function NewAlertDialog({ open, onOpenChange, onCreated }: {
         <div className="space-y-4 py-4">
           <div className="space-y-2">
             <label className="text-sm font-medium">Symbol</label>
-            <Input placeholder="AAPL" value={symbol} onChange={(e) => setSymbol(e.target.value.toUpperCase())} />
+            {selectedSymbol ? (
+              <div className="flex items-center gap-2">
+                <Badge variant="default" className="text-sm">{selectedSymbol}</Badge>
+                <button
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => { setSelectedSymbol(""); setSearchValue("") }}
+                >
+                  Change
+                </button>
+              </div>
+            ) : (
+              <div className="relative z-50">
+                <StockSearchDropdown
+                  value={searchValue}
+                  onChange={setSearchValue}
+                  onStockSelect={(r) => {
+                    setSelectedSymbol(r.symbol)
+                    setSearchValue("")
+                  }}
+                />
+              </div>
+            )}
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span>or type manually:</span>
+              <input
+                className="h-6 w-24 rounded border bg-transparent px-1.5 text-xs"
+                placeholder="AAPL"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault()
+                    const v = (e.target as HTMLInputElement).value.trim().toUpperCase()
+                    if (v) setSelectedSymbol(v)
+                  }
+                }}
+              />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -230,12 +360,127 @@ function NewAlertDialog({ open, onOpenChange, onCreated }: {
             <Input type="number" step="0.01" placeholder="e.g. 200.00" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
           </div>
           <div className="text-sm text-muted-foreground bg-muted p-3 rounded-lg">
-            Alert: <strong>{symbol || "???"}</strong> {METRIC_LABELS[metric]} {OPERATOR_LABELS[operator].toLowerCase()} <strong>{threshold ? `$${threshold}` : "???"}</strong>
+            Alert: <strong>{selectedSymbol || "???"}</strong> {METRIC_LABELS[metric]} {OPERATOR_LABELS[operator].toLowerCase()} <strong>{threshold ? (metric === "price" || metric === "market_cap" ? `$${threshold}` : threshold) : "???"}</strong>
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={handleSave} disabled={saving || !symbol || !threshold}>Create Alert</Button>
+          <Button onClick={handleSave} disabled={saving || !selectedSymbol || !threshold}>Create Alert</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function EditAlertDialog({ rule, onClose, onSaved }: {
+  rule: AlertRule | null
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [metric, setMetric] = useState("")
+  const [operator, setOperator] = useState("")
+  const [threshold, setThreshold] = useState("")
+  const [cooldown, setCooldown] = useState("")
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (rule) {
+      setMetric(rule.metric)
+      setOperator(rule.operator)
+      setThreshold(rule.threshold.toString())
+      setCooldown(rule.cooldown_minutes.toString())
+    }
+  }, [rule])
+
+  if (!rule) return null
+
+  const handleSave = async () => {
+    if (!threshold) return
+    setSaving(true)
+    try {
+      const res = await fetch("/api/alert-rules", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: rule.id,
+          updates: {
+            metric,
+            operator,
+            threshold: parseFloat(threshold),
+            cooldown_minutes: parseInt(cooldown) || 60,
+          },
+        }),
+      })
+      if (res.ok) {
+        toast.success(`Alert for ${rule.symbol} updated`)
+        onClose()
+        onSaved()
+      } else {
+        toast.error("Failed to update alert")
+      }
+    } catch {
+      toast.error("Failed to update alert")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={!!rule} onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit Alert — {rule.symbol}</DialogTitle>
+          <DialogDescription>Update alert conditions</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-4">
+          <div className="flex justify-between text-sm">
+            <span className="text-muted-foreground">Symbol</span>
+            <span className="font-bold">{rule.symbol}</span>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Metric</label>
+              <Select value={metric} onValueChange={setMetric}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {Object.entries(METRIC_LABELS).map(([k, v]) => (
+                    <SelectItem key={k} value={k}>{v}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Condition</label>
+              <Select value={operator} onValueChange={setOperator}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {Object.entries(OPERATOR_LABELS).map(([k, v]) => (
+                    <SelectItem key={k} value={k}>{v}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Threshold</label>
+              <Input type="number" step="0.01" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Cooldown (min)</label>
+              <Input type="number" step="1" value={cooldown} onChange={(e) => setCooldown(e.target.value)} />
+            </div>
+          </div>
+          {rule.last_evaluated_value !== null && (
+            <div className="flex justify-between text-sm bg-muted p-3 rounded-lg">
+              <span className="text-muted-foreground">Current Value</span>
+              <span className="font-medium">{rule.metric === "price" ? "$" : ""}{rule.last_evaluated_value.toFixed(2)}</span>
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleSave} disabled={saving || !threshold}>Save Changes</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

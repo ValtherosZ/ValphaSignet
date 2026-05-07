@@ -95,6 +95,7 @@ export interface AlertRule {
   is_active: boolean
   cooldown_minutes: number
   last_triggered_at: string | null
+  last_evaluated_value: number | null
   trigger_count: number
   created_at: string
   updated_at: string

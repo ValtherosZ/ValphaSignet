@@ -12,6 +12,7 @@ import { NotificationPanel } from "@/components/notification-panel"
 import { usePortfolioData } from "@/hooks/use-market-data"
 import { useWalletData, signalWalletReload } from "@/hooks/use-wallet-data"
 import { useSmartAlerts } from "@/hooks/use-smart-alerts"
+import { useAlertEngine } from "@/hooks/use-alert-engine"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
 import * as themeStore from "@/lib/store/theme-store"
@@ -47,6 +48,7 @@ function DashboardLayout() {
   } = usePortfolioData()
 
   useSmartAlerts()
+  useAlertEngine()
 
   const loadUnread = useCallback(async () => {
     try {

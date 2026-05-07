@@ -59,19 +59,23 @@ export async function deleteAlertRule(id: string) {
   if (error) throw error
 }
 
-export async function markRuleTriggered(id: string) {
+export async function markRuleTriggered(id: string, currentTriggerCount: number) {
   const { error } = await supabase
     .from("alert_rules")
     .update({
       last_triggered_at: new Date().toISOString(),
-      trigger_count: supabase.rpc ? undefined : undefined,
+      trigger_count: currentTriggerCount + 1,
     })
     .eq("id", id)
   if (error) throw error
+}
 
-  await supabase.rpc("increment_trigger_count", { rule_id: id }).catch(() => {
-    return supabase.from("alert_rules").update({ trigger_count: 1 }).eq("id", id)
-  })
+export async function updateEvaluatedValue(id: string, value: number) {
+  const { error } = await supabase
+    .from("alert_rules")
+    .update({ last_evaluated_value: value })
+    .eq("id", id)
+  if (error) throw error
 }
 
 export async function getUnreadNotifications(limit = 20): Promise<Notification[]> {

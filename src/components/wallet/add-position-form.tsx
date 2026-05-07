@@ -43,20 +43,20 @@ export function AddPositionForm({ strategies, cash = 0, onClose }: AddPositionFo
 
   const price = parseFloat(entryPrice) || 0
   const investAmount = parseFloat(amount) || 0
-  const shares = price > 0 ? Math.floor(investAmount / price) : 0
-  const actualCost = shares * price
-  const exceedsBalance = actualCost > cash && actualCost > 0
+  const shares = price > 0 ? investAmount / price : 0
+  const actualCost = investAmount
+  const exceedsBalance = investAmount > cash && investAmount > 0
 
   const errors = submitted ? {
     symbol: !symbol.trim() ? "Symbol is required" : "",
     entryPrice: !entryPrice ? "Entry price is required" : price <= 0 ? "Must be greater than 0" : "",
-    amount: !amount ? "Amount is required" : investAmount <= 0 ? "Must be greater than 0" : shares < 1 ? "Not enough to buy 1 share ($" + price.toFixed(2) + " needed)" : exceedsBalance ? `Insufficient balance — need $${actualCost.toFixed(2)}, have $${cash.toFixed(2)}` : "",
+    amount: !amount ? "Amount is required" : investAmount <= 0 ? "Must be greater than 0" : exceedsBalance ? `Insufficient balance — need $${investAmount.toFixed(2)}, have $${cash.toFixed(2)}` : "",
   } : { symbol: "", entryPrice: "", amount: "" }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSubmitted(true)
-    if (!symbol.trim() || !entryPrice || price <= 0 || !amount || investAmount <= 0 || shares < 1) return
+    if (!symbol.trim() || !entryPrice || price <= 0 || !amount || investAmount <= 0) return
     if (exceedsBalance) return
     setSaving(true)
     try {
@@ -66,14 +66,14 @@ export function AddPositionForm({ strategies, cash = 0, onClose }: AddPositionFo
         body: JSON.stringify({
           symbol: symbol.toUpperCase(),
           average_cost: price,
-          quantity: shares,
+          quantity: parseFloat(shares.toFixed(6)),
           stop_loss: stopLoss ? parseFloat(stopLoss) : null,
           take_profit: takeProfit ? parseFloat(takeProfit) : null,
           strategy_id: strategyId || null,
         }),
       })
       if (res.ok) {
-        toast.success(`Opened ${symbol.toUpperCase()} — ${shares} shares @ $${price.toFixed(2)} = $${actualCost.toFixed(2)}`)
+        toast.success(`Opened ${symbol.toUpperCase()} — ${shares.toFixed(4)} shares @ $${price.toFixed(2)} = $${investAmount.toFixed(2)}`)
         onClose()
       } else {
         const data = await res.json().catch(() => ({}))
@@ -170,17 +170,13 @@ export function AddPositionForm({ strategies, cash = 0, onClose }: AddPositionFo
         </div>
 
         {investAmount > 0 && price > 0 && (
-          <div className={`flex items-center justify-between rounded-lg border px-3 py-2 text-sm ${exceedsBalance ? "border-destructive/50 bg-destructive/5" : shares < 1 ? "border-amber-500/50 bg-amber-500/5" : "border-border"}`}>
+          <div className={`flex items-center justify-between rounded-lg border px-3 py-2 text-sm ${exceedsBalance ? "border-destructive/50 bg-destructive/5" : "border-border"}`}>
             <div className="flex items-center gap-2">
               {exceedsBalance && <AlertCircle className="h-4 w-4 text-destructive" />}
-              <span className="text-muted-foreground">
-                {shares >= 1 ? `${shares} shares × $${price.toFixed(2)}` : "Insufficient for 1 share"}
-              </span>
+              <span className="text-muted-foreground">{shares.toFixed(4)} shares × $${price.toFixed(2)}</span>
             </div>
             <div className="flex items-center gap-3">
-              <span className={`font-bold ${exceedsBalance ? "text-destructive" : shares < 1 ? "text-amber-600" : ""}`}>
-                ${actualCost.toFixed(2)}
-              </span>
+              <span className={`font-bold ${exceedsBalance ? "text-destructive" : ""}`}>${investAmount.toFixed(2)}</span>
               <span className="text-xs text-muted-foreground">of ${cash.toFixed(2)} available</span>
             </div>
           </div>
@@ -188,7 +184,7 @@ export function AddPositionForm({ strategies, cash = 0, onClose }: AddPositionFo
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={saving || exceedsBalance || shares < 1 || investAmount <= 0}>Open Position</Button>
+          <Button type="submit" disabled={saving || exceedsBalance || investAmount <= 0}>Open Position</Button>
         </DialogFooter>
       </form>
     </>
