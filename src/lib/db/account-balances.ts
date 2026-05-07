@@ -1,11 +1,11 @@
 import { supabase, getUserId } from "./supabase-client"
 import type { BalanceEntry } from "./types"
 
-export async function getBalanceEntries(limit = 100): Promise<BalanceEntry[]> {
+export async function getBalanceEntries(limit = 100, userId?: string): Promise<BalanceEntry[]> {
   const { data, error } = await supabase
     .from("balance_entries")
     .select("*")
-    .eq("user_id", getUserId())
+    .eq("user_id", getUserId(userId))
     .order("date", { ascending: false })
     .limit(limit)
   if (error) throw error
@@ -18,11 +18,11 @@ export async function addBalanceEntry(entry: {
   type: BalanceEntry["type"]
   amount?: number | null
   note?: string | null
-}): Promise<BalanceEntry> {
+}, userId?: string): Promise<BalanceEntry> {
   const { data, error } = await supabase
     .from("balance_entries")
     .insert({
-      user_id: getUserId(),
+      user_id: getUserId(userId),
       date: entry.date,
       balance: entry.balance,
       type: entry.type,

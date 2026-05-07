@@ -2,6 +2,7 @@ import { createFileRoute, Outlet } from "@tanstack/react-router"
 import { useState, useEffect, useCallback, useSyncExternalStore } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Plus, Moon, Sun } from "lucide-react"
+import { UserButton, useAuth } from "@clerk/tanstack-start"
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
 import { Button } from "@/components/ui/button"
@@ -35,6 +36,7 @@ export const Route = createFileRoute("/_dashboard")({
 })
 
 function DashboardLayout() {
+  const { isSignedIn, isLoaded, userId } = useAuth()
   const [queryClient] = useState(() => new QueryClient())
   const [searchQuery, setSearchQuery] = useState("")
   const [unreadCount, setUnreadCount] = useState(0)
@@ -71,6 +73,22 @@ function DashboardLayout() {
     signalWalletReload()
   }
 
+  useEffect(() => {
+    if (isLoaded && !isSignedIn) {
+      window.location.href = "/login"
+    }
+  }, [isLoaded, isSignedIn])
+
+  if (!isLoaded) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+      </div>
+    )
+  }
+
+  if (!isSignedIn) return null
+
   return (
     <QueryClientProvider client={queryClient}>
     <SidebarProvider>
@@ -85,8 +103,9 @@ function DashboardLayout() {
               <Button variant="ghost" size="icon" onClick={() => themeStore.toggleTheme()}>
                 {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </Button>
-              {!portfolioLoading && <APIStatusIndicator isDemo={isDemo} error={portfolioError} loading={portfolioLoading} />}
+              <APIStatusIndicator isDemo={isDemo} error={portfolioError} loading={portfolioLoading} />
               <NotificationPanel unreadCount={unreadCount} onUnreadChange={setUnreadCount} />
+              <UserButton afterSignOutUrl="/login" />
               <Button onClick={() => tradeDialog.openTradeDialog()}>
                 <Plus className="h-4 w-4 mr-2" />
                 New Trade

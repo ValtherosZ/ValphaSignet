@@ -37,9 +37,10 @@ export function useStockQuote(symbol: string) {
 
 export function useMultipleQuotes(symbols: string[]) {
   const [quotes, setQuotes] = useState<StockQuote[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isDemo, setIsDemo] = useState(false)
+  const hasFetched = useRef(false)
 
   const symbolsRef = useRef<string[]>([])
   const symbolsString = symbols.join(",")
@@ -48,13 +49,19 @@ export function useMultipleQuotes(symbols: string[]) {
     if (symbolsToFetch.length === 0) return
 
     try {
-      setLoading(true)
+      if (!hasFetched.current) setLoading(true)
       const result = await unifiedMarketDataAPI.getMultipleQuotesWithStatus(symbolsToFetch)
       if (result.data) {
         setQuotes(result.data)
       }
-      setError(result.isDemo ? result.error : null)
-      setIsDemo(result.isDemo)
+      if (result.isDemo) {
+        setIsDemo(true)
+        setError(null)
+      } else {
+        setIsDemo(false)
+        setError(null)
+      }
+      hasFetched.current = true
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch quotes")
       const demoQuotes = symbolsToFetch.map((symbol) => unifiedMarketDataAPI.getDemoQuote(symbol))

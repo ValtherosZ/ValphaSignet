@@ -1,21 +1,21 @@
 import { supabase, getUserId } from "./supabase-client"
 import type { AlertRule, Notification, AlertMetric, AlertOperator, AlertChannel } from "./types"
 
-export async function getActiveAlertRules(): Promise<AlertRule[]> {
+export async function getActiveAlertRules(userId?: string): Promise<AlertRule[]> {
   const { data, error } = await supabase
     .from("alert_rules")
     .select("*")
-    .eq("user_id", getUserId())
+    .eq("user_id", getUserId(userId))
     .eq("is_active", true)
   if (error) throw error
   return data || []
 }
 
-export async function getAllAlertRules(): Promise<AlertRule[]> {
+export async function getAllAlertRules(userId?: string): Promise<AlertRule[]> {
   const { data, error } = await supabase
     .from("alert_rules")
     .select("*")
-    .eq("user_id", getUserId())
+    .eq("user_id", getUserId(userId))
     .order("created_at", { ascending: false })
   if (error) throw error
   return data || []
@@ -28,11 +28,11 @@ export async function createAlertRule(rule: {
   threshold: number
   channels?: AlertChannel[]
   cooldown_minutes?: number
-}): Promise<AlertRule> {
+}, userId?: string): Promise<AlertRule> {
   const { data, error } = await supabase
     .from("alert_rules")
     .insert({
-      user_id: getUserId(),
+      user_id: getUserId(userId),
       symbol: rule.symbol.toUpperCase(),
       metric: rule.metric,
       operator: rule.operator,
@@ -78,11 +78,11 @@ export async function updateEvaluatedValue(id: string, value: number) {
   if (error) throw error
 }
 
-export async function getUnreadNotifications(limit = 20): Promise<Notification[]> {
+export async function getUnreadNotifications(limit = 20, userId?: string): Promise<Notification[]> {
   const { data, error } = await supabase
     .from("notifications")
     .select("*")
-    .eq("user_id", getUserId())
+    .eq("user_id", getUserId(userId))
     .eq("is_read", false)
     .order("created_at", { ascending: false })
     .limit(limit)
@@ -90,11 +90,11 @@ export async function getUnreadNotifications(limit = 20): Promise<Notification[]
   return data || []
 }
 
-export async function getAllNotifications(limit = 50): Promise<Notification[]> {
+export async function getAllNotifications(limit = 50, userId?: string): Promise<Notification[]> {
   const { data, error } = await supabase
     .from("notifications")
     .select("*")
-    .eq("user_id", getUserId())
+    .eq("user_id", getUserId(userId))
     .order("created_at", { ascending: false })
     .limit(limit)
   if (error) throw error
@@ -112,11 +112,11 @@ export async function createNotification(n: {
   type?: string
   severity?: string
   action_url?: string | null
-}): Promise<Notification> {
+}, userId?: string): Promise<Notification> {
   const { data, error } = await supabase
     .from("notifications")
     .insert({
-      user_id: getUserId(),
+      user_id: getUserId(userId),
       alert_rule_id: n.alert_rule_id || null,
       symbol: n.symbol,
       title: n.title,
@@ -143,7 +143,7 @@ export async function insertSmartNotification(n: {
   aiAnalysis: string | null
   severity: string
   action_url?: string | null
-}): Promise<Notification> {
+}, userId?: string): Promise<Notification> {
   const metricMap: Record<string, AlertMetric> = {
     stop_loss_warning: "price",
     take_profit_target: "price",
@@ -155,7 +155,7 @@ export async function insertSmartNotification(n: {
   const { data, error } = await supabase
     .from("notifications")
     .insert({
-      user_id: getUserId(),
+      user_id: getUserId(userId),
       alert_rule_id: null,
       symbol: n.symbol,
       title: n.title,
@@ -179,7 +179,7 @@ export async function markNotificationRead(id: string) {
   if (error) throw error
 }
 
-export async function markAllNotificationsRead() {
-  const { error } = await supabase.from("notifications").update({ is_read: true }).eq("user_id", getUserId()).eq("is_read", false)
+export async function markAllNotificationsRead(userId?: string) {
+  const { error } = await supabase.from("notifications").update({ is_read: true }).eq("user_id", getUserId(userId)).eq("is_read", false)
   if (error) throw error
 }

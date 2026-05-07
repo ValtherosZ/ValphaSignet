@@ -17,7 +17,7 @@ export function APIStatusIndicator({ isDemo, error, loading }: APIStatusIndicato
     )
   }
 
-  if (error) {
+  if (error && !isDemo) {
     return (
       <Badge variant="destructive" className="gap-1" title={error}>
         <AlertCircle className="h-3 w-3" />

@@ -70,12 +70,12 @@ export class UnifiedMarketDataAPI {
 
   async getMultipleQuotesWithStatus(symbols: string[]): Promise<APIResponse<StockQuote[]>> {
     const map = await this.getQuotes(symbols)
-    if (map.size === symbols.length) {
-      return { data: symbols.map((s) => map.get(s)!), error: null, isDemo: false }
+    if (map.size === 0) {
+      return { data: symbols.map((s) => this.getDemoQuote(s)), error: "All symbols failed", isDemo: true }
     }
     const results = symbols.map((s) => map.get(s) || this.getDemoQuote(s))
     const missing = symbols.filter((s) => !map.has(s))
-    return { data: results, error: missing.length > 0 ? `Demo fallback for: ${missing.join(", ")}` : null, isDemo: map.size < symbols.length }
+    return { data: results, error: null, isDemo: false }
   }
 
   async getQuote(symbol: string): Promise<StockQuote> {

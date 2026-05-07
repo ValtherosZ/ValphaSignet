@@ -1,11 +1,11 @@
 import { supabase, getUserId } from "./supabase-client"
 import type { Asset, ClosedTrade, Strategy, WalletSettings } from "./types"
 
-export async function getActiveAssets(): Promise<Asset[]> {
+export async function getActiveAssets(userId?: string): Promise<Asset[]> {
   const { data, error } = await supabase
     .from("assets")
     .select("*")
-    .eq("user_id", getUserId())
+    .eq("user_id", getUserId(userId))
     .eq("is_active", true)
     .order("created_at", { ascending: false })
   if (error) throw error
@@ -21,11 +21,11 @@ export async function addAsset(asset: {
   stop_loss?: number | null
   take_profit?: number | null
   name?: string
-}): Promise<Asset> {
+}, userId?: string): Promise<Asset> {
   const { data, error } = await supabase
     .from("assets")
     .insert({
-      user_id: getUserId(),
+      user_id: getUserId(userId),
       symbol: asset.symbol.toUpperCase(),
       name: asset.name || asset.symbol.toUpperCase(),
       quantity: asset.quantity,
@@ -51,14 +51,14 @@ export async function addOrMergeAsset(asset: {
   stop_loss?: number | null
   take_profit?: number | null
   name?: string
-}): Promise<Asset> {
+}, userId?: string): Promise<Asset> {
   const symbol = asset.symbol.toUpperCase()
-  const userId = getUserId()
+  const uid = getUserId(userId)
 
   const { data: existing } = await supabase
     .from("assets")
     .select("*")
-    .eq("user_id", userId)
+    .eq("user_id", uid)
     .eq("symbol", symbol)
     .eq("is_active", true)
     .maybeSingle()
@@ -84,7 +84,7 @@ export async function addOrMergeAsset(asset: {
     return data
   }
 
-  return addAsset(asset)
+  return addAsset(asset, userId)
 }
 
 export async function updateAsset(id: string, updates: Partial<Pick<Asset, "stop_loss" | "take_profit" | "quantity" | "average_cost" | "strategy_id" | "notes">>) {
@@ -93,7 +93,7 @@ export async function updateAsset(id: string, updates: Partial<Pick<Asset, "stop
   return data
 }
 
-export async function closeAsset(id: string, exitPrice: number): Promise<ClosedTrade> {
+export async function closeAsset(id: string, exitPrice: number, userId?: string): Promise<ClosedTrade> {
   const { data: asset } = await supabase.from("assets").select("*").eq("id", id).single()
   if (!asset) throw new Error("Asset not found")
 
@@ -103,7 +103,7 @@ export async function closeAsset(id: string, exitPrice: number): Promise<ClosedT
   const { data: trade, error: tradeError } = await supabase
     .from("closed_trades")
     .insert({
-      user_id: getUserId(),
+      user_id: getUserId(userId),
       asset_id: asset.id,
       symbol: asset.symbol,
       strategy_id: asset.strategy_id,
@@ -119,7 +119,7 @@ export async function closeAsset(id: string, exitPrice: number): Promise<ClosedT
 
   const { error: delError } = await supabase.from("assets").delete().eq("id", id)
   if (delError) throw delError
-  await updateCashBalance(pnl + exitPrice * asset.quantity)
+  await updateCashBalance(pnl + exitPrice * asset.quantity, userId)
 
   return trade
 }
@@ -129,27 +129,27 @@ export async function deleteClosedTrade(id: string): Promise<void> {
   if (error) throw error
 }
 
-export async function getClosedTrades(limit = 50): Promise<ClosedTrade[]> {
+export async function getClosedTrades(limit = 50, userId?: string): Promise<ClosedTrade[]> {
   const { data, error } = await supabase
     .from("closed_trades")
     .select("*")
-    .eq("user_id", getUserId())
+    .eq("user_id", getUserId(userId))
     .order("closed_at", { ascending: false })
     .limit(limit)
   if (error) throw error
   return data
 }
 
-export async function getStrategies(): Promise<Strategy[]> {
-  const { data, error } = await supabase.from("strategies").select("*").eq("user_id", getUserId())
+export async function getStrategies(userId?: string): Promise<Strategy[]> {
+  const { data, error } = await supabase.from("strategies").select("*").eq("user_id", getUserId(userId))
   if (error) throw error
   return data
 }
 
-export async function addStrategy(s: { name: string; description?: string; color?: string }): Promise<Strategy> {
+export async function addStrategy(s: { name: string; description?: string; color?: string }, userId?: string): Promise<Strategy> {
   const { data, error } = await supabase
     .from("strategies")
-    .insert({ user_id: getUserId(), name: s.name, description: s.description || null, color: s.color || "bg-blue-500" })
+    .insert({ user_id: getUserId(userId), name: s.name, description: s.description || null, color: s.color || "bg-blue-500" })
     .select()
     .single()
   if (error) throw error
@@ -167,17 +167,17 @@ export async function updateStrategy(id: string, updates: { name?: string; descr
   return data
 }
 
-export async function getWalletSettings(): Promise<WalletSettings | null> {
-  const { data, error } = await supabase.from("wallet_settings").select("*").eq("user_id", getUserId()).single()
+export async function getWalletSettings(userId?: string): Promise<WalletSettings | null> {
+  const { data, error } = await supabase.from("wallet_settings").select("*").eq("user_id", getUserId(userId)).single()
   if (error && error.code === "PGRST116") return null
   if (error) throw error
   return data
 }
 
-export async function updateCashBalance(delta: number) {
-  let current = await getWalletSettings()
+export async function updateCashBalance(delta: number, userId?: string) {
+  let current = await getWalletSettings(userId)
   if (!current) {
-    current = await initWallet()
+    current = await initWallet(50000, userId)
   }
   if (!current) return
   const { error } = await supabase
@@ -187,12 +187,12 @@ export async function updateCashBalance(delta: number) {
   if (error) throw error
 }
 
-export async function initWallet(cash = 50000) {
-  const existing = await getWalletSettings()
+export async function initWallet(cash = 50000, userId?: string) {
+  const existing = await getWalletSettings(userId)
   if (existing) return existing
   const { data, error } = await supabase
     .from("wallet_settings")
-    .insert({ user_id: getUserId(), cash_balance: cash, currency: "USD" })
+    .insert({ user_id: getUserId(userId), cash_balance: cash, currency: "USD" })
     .select()
     .single()
   if (error) throw error
