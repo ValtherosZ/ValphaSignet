@@ -16,21 +16,33 @@ interface SmartAlert {
 const CHECK_INTERVAL = 60_000
 const ALERT_THROTTLE_MS = 5_000
 const firedCache = new Map<string, number>()
-const FIRE_COOLDOWN_MS = 6 * 60 * 60 * 1000
 
-function todayKey(alertType: string, symbol: string): string {
-  return `${alertType}:${symbol}`
+const COOLDOWNS: Record<string, number> = {
+  concentration_risk: 24 * 60 * 60 * 1000,
+  rsi_oversold: 24 * 60 * 60 * 1000,
+  rsi_overbought: 24 * 60 * 60 * 1000,
+  pe_overvalued: 24 * 60 * 60 * 1000,
+  pe_undervalued: 24 * 60 * 60 * 1000,
+  big_move: 4 * 60 * 60 * 1000,
+  near_52w_high: 24 * 60 * 60 * 1000,
+  near_52w_low: 24 * 60 * 60 * 1000,
+}
+const DEFAULT_COOLDOWN = 24 * 60 * 60 * 1000
+
+function getCooldown(alertType: string): number {
+  return COOLDOWNS[alertType] || DEFAULT_COOLDOWN
 }
 
-function hasFiredToday(alertType: string, symbol: string): boolean {
-  const key = todayKey(alertType, symbol)
+function hasFiredRecently(alertType: string, symbol: string): boolean {
+  const key = `${alertType}:${symbol}`
+  const cooldown = getCooldown(alertType)
   const lastFired = firedCache.get(key)
-  if (lastFired && Date.now() - lastFired < FIRE_COOLDOWN_MS) return true
+  if (lastFired && Date.now() - lastFired < cooldown) return true
   try {
-    const lsVal = localStorage.getItem(`alert:${alertType}:${symbol}:${new Date().toISOString().slice(0, 10)}`)
+    const lsVal = localStorage.getItem(`alert:${alertType}:${symbol}`)
     if (lsVal) {
       const ts = parseInt(lsVal, 10)
-      if (Date.now() - ts < FIRE_COOLDOWN_MS) {
+      if (Date.now() - ts < cooldown) {
         firedCache.set(key, ts)
         return true
       }
@@ -39,12 +51,12 @@ function hasFiredToday(alertType: string, symbol: string): boolean {
   return false
 }
 
-function markFiredToday(alertType: string, symbol: string) {
-  const key = todayKey(alertType, symbol)
+function markFired(alertType: string, symbol: string) {
+  const key = `${alertType}:${symbol}`
   const now = Date.now()
   firedCache.set(key, now)
   try {
-    localStorage.setItem(`alert:${alertType}:${symbol}:${new Date().toISOString().slice(0, 10)}`, now.toString())
+    localStorage.setItem(`alert:${alertType}:${symbol}`, now.toString())
   } catch {}
 }
 
@@ -60,7 +72,7 @@ export function useSmartAlerts() {
   const fireAlert = useCallback((alert: SmartAlert) => {
     const toastFn = alert.severity === "danger" ? toast.error : alert.severity === "warning" ? toast.warning : toast.info
     toastFn(alert.title, { description: alert.message, duration: 8000 })
-    markFiredToday(alert.type, alert.symbol)
+    markFired(alert.type, alert.symbol)
 
     fetch("/api/notifications", {
       method: "POST",
@@ -105,7 +117,7 @@ export function useSmartAlerts() {
         const fund = fundamentals.get(pos.symbol)
         const price = lp[pos.symbol] ?? fund?.price ?? pos.average_cost
 
-        if (!hasFiredToday("rsi_oversold", pos.symbol) && fund?.rsi != null && fund.rsi < 30) {
+        if (!hasFiredRecently("rsi_oversold", pos.symbol) && fund?.rsi != null && fund.rsi < 30) {
           fireAlert({
             type: "rsi_oversold",
             symbol: pos.symbol,
@@ -117,7 +129,7 @@ export function useSmartAlerts() {
           })
         }
 
-        if (!hasFiredToday("rsi_overbought", pos.symbol) && fund?.rsi != null && fund.rsi > 70) {
+        if (!hasFiredRecently("rsi_overbought", pos.symbol) && fund?.rsi != null && fund.rsi > 70) {
           fireAlert({
             type: "rsi_overbought",
             symbol: pos.symbol,
@@ -129,46 +141,44 @@ export function useSmartAlerts() {
           })
         }
 
-        if (!hasFiredToday("pe_extreme", pos.symbol) && fund?.pe != null) {
-          if (fund.pe > 50) {
-            fireAlert({
-              type: "pe_overvalued",
-              symbol: pos.symbol,
-              title: `${pos.symbol}: High P/E (${fund.pe.toFixed(1)})`,
-              message: `P/E at ${fund.pe.toFixed(1)} — well above market avg (~20-25). High valuation relative to earnings. Sector: ${fund.sector || "N/A"}. Ensure growth justifies the premium.`,
-              severity: "info",
-              action_url: `/stock/${pos.symbol}`,
-              timestamp: now,
-            })
-          } else if (fund.pe > 0 && fund.pe < 5 && price > 5) {
-            fireAlert({
-              type: "pe_undervalued",
-              symbol: pos.symbol,
-              title: `${pos.symbol}: Low P/E (${fund.pe.toFixed(1)})`,
-              message: `P/E at ${fund.pe.toFixed(1)} — well below market avg. Potentially undervalued, or could signal earnings distress. Verify fundamentals before adding.`,
-              severity: "info",
-              action_url: `/stock/${pos.symbol}`,
-              timestamp: now,
-            })
-          }
+        if (!hasFiredRecently("pe_overvalued", pos.symbol) && fund?.pe != null && fund.pe > 50) {
+          fireAlert({
+            type: "pe_overvalued",
+            symbol: pos.symbol,
+            title: `${pos.symbol}: High P/E (${fund.pe.toFixed(1)})`,
+            message: `P/E at ${fund.pe.toFixed(1)} — well above market avg (~20-25). High valuation relative to earnings. Sector: ${fund.sector || "N/A"}. Ensure growth justifies the premium.`,
+            severity: "info",
+            action_url: `/stock/${pos.symbol}`,
+            timestamp: now,
+          })
         }
 
-        if (!hasFiredToday("big_move", pos.symbol) && fund?.changePercent != null) {
-          if (Math.abs(fund.changePercent) > 5) {
-            const dir = fund.changePercent > 0 ? "up" : "down"
-            fireAlert({
-              type: "big_move",
-              symbol: pos.symbol,
-              title: `${pos.symbol}: Big Move (${fund.changePercent >= 0 ? "+" : ""}${fund.changePercent.toFixed(1)}%)`,
-              message: `Price moved ${dir} ${Math.abs(fund.changePercent).toFixed(1)}% today to $${price.toFixed(2)}. High volatility — check volume and news for confirmation. ${fund.changePercent > 0 ? "Watch for follow-through buying." : "Assess if this is panic selling or fundamental change."}`,
-              severity: "danger",
-              action_url: `/stock/${pos.symbol}`,
-              timestamp: now,
-            })
-          }
+        if (!hasFiredRecently("pe_undervalued", pos.symbol) && fund?.pe != null && fund.pe > 0 && fund.pe < 5 && price > 5) {
+          fireAlert({
+            type: "pe_undervalued",
+            symbol: pos.symbol,
+            title: `${pos.symbol}: Low P/E (${fund.pe.toFixed(1)})`,
+            message: `P/E at ${fund.pe.toFixed(1)} — well below market avg. Potentially undervalued, or could signal earnings distress. Verify fundamentals before adding.`,
+            severity: "info",
+            action_url: `/stock/${pos.symbol}`,
+            timestamp: now,
+          })
         }
 
-        if (!hasFiredToday("near_52w_high", pos.symbol) && fund?.high52 != null && fund.high52 > 0) {
+        if (!hasFiredRecently("big_move", pos.symbol) && fund?.changePercent != null && Math.abs(fund.changePercent) > 5) {
+          const dir = fund.changePercent > 0 ? "up" : "down"
+          fireAlert({
+            type: "big_move",
+            symbol: pos.symbol,
+            title: `${pos.symbol}: Big Move (${fund.changePercent >= 0 ? "+" : ""}${fund.changePercent.toFixed(1)}%)`,
+            message: `Price moved ${dir} ${Math.abs(fund.changePercent).toFixed(1)}% today to $${price.toFixed(2)}. High volatility — check volume and news for confirmation. ${fund.changePercent > 0 ? "Watch for follow-through buying." : "Assess if this is panic selling or fundamental change."}`,
+            severity: "danger",
+            action_url: `/stock/${pos.symbol}`,
+            timestamp: now,
+          })
+        }
+
+        if (!hasFiredRecently("near_52w_high", pos.symbol) && fund?.high52 != null && fund.high52 > 0) {
           const distPct = ((fund.high52 - price) / fund.high52) * 100
           if (distPct <= 3 && distPct >= -2) {
             fireAlert({
@@ -183,7 +193,7 @@ export function useSmartAlerts() {
           }
         }
 
-        if (!hasFiredToday("near_52w_low", pos.symbol) && fund?.low52 != null && fund.low52 > 0) {
+        if (!hasFiredRecently("near_52w_low", pos.symbol) && fund?.low52 != null && fund.low52 > 0) {
           const distPct = ((price - fund.low52) / fund.low52) * 100
           if (distPct <= 3 && distPct >= -2) {
             fireAlert({
@@ -199,27 +209,29 @@ export function useSmartAlerts() {
         }
       }
 
-      const totalPortfolioValue = cash + positions.reduce((sum, p) => {
-        const fund = fundamentals.get(p.symbol)
-        const price = lp[p.symbol] ?? fund?.price ?? p.average_cost
-        return sum + price * p.quantity
-      }, 0)
+      if (positions.length >= 3) {
+        const totalPortfolioValue = cash + positions.reduce((sum, p) => {
+          const fund = fundamentals.get(p.symbol)
+          const price = lp[p.symbol] ?? fund?.price ?? p.average_cost
+          return sum + price * p.quantity
+        }, 0)
 
-      for (const pos of positions) {
-        if (totalPortfolioValue <= 0) continue
-        const fund = fundamentals.get(pos.symbol)
-        const price = lp[pos.symbol] ?? fund?.price ?? pos.average_cost
-        const weight = (price * pos.quantity) / totalPortfolioValue
-        if (weight > 0.4 && !hasFiredToday("concentration", pos.symbol)) {
-          fireAlert({
-            type: "concentration_risk",
-            symbol: pos.symbol,
-            title: `${pos.symbol}: Concentration Risk (${(weight * 100).toFixed(0)}%)`,
-            message: `${pos.symbol} is ${(weight * 100).toFixed(0)}% of your portfolio ($${(price * pos.quantity).toFixed(0)}). Recommended max: <20% per position. Consider taking partial profits or adding other positions to diversify.`,
-            severity: "warning",
-            action_url: "/wallet",
-            timestamp: now,
-          })
+        for (const pos of positions) {
+          if (totalPortfolioValue <= 0) continue
+          const fund = fundamentals.get(pos.symbol)
+          const price = lp[pos.symbol] ?? fund?.price ?? pos.average_cost
+          const weight = (price * pos.quantity) / totalPortfolioValue
+          if (weight > 0.6 && !hasFiredRecently("concentration_risk", pos.symbol)) {
+            fireAlert({
+              type: "concentration_risk",
+              symbol: pos.symbol,
+              title: `${pos.symbol}: Concentration Risk (${(weight * 100).toFixed(0)}%)`,
+              message: `${pos.symbol} is ${(weight * 100).toFixed(0)}% of your portfolio ($${(price * pos.quantity).toFixed(0)}). Recommended max: <20% per position. Consider taking partial profits or adding other positions to diversify.`,
+              severity: "warning",
+              action_url: "/wallet",
+              timestamp: now,
+            })
+          }
         }
       }
     } finally {
