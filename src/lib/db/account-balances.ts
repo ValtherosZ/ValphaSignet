@@ -1,11 +1,11 @@
-import { supabase, getUserId } from "./supabase-client"
+import { supabase, requireUserId } from "./supabase-client"
 import type { BalanceEntry } from "./types"
 
 export async function getBalanceEntries(limit = 100, userId?: string): Promise<BalanceEntry[]> {
   const { data, error } = await supabase
     .from("balance_entries")
     .select("*")
-    .eq("user_id", getUserId(userId))
+    .eq("user_id", requireUserId(userId))
     .order("date", { ascending: false })
     .limit(limit)
   if (error) throw error
@@ -22,7 +22,7 @@ export async function addBalanceEntry(entry: {
   const { data, error } = await supabase
     .from("balance_entries")
     .insert({
-      user_id: getUserId(userId),
+      user_id: requireUserId(userId),
       date: entry.date,
       balance: entry.balance,
       type: entry.type,
@@ -35,7 +35,11 @@ export async function addBalanceEntry(entry: {
   return data
 }
 
-export async function deleteBalanceEntry(id: string): Promise<void> {
-  const { error } = await supabase.from("balance_entries").delete().eq("id", id)
+export async function deleteBalanceEntry(id: string, userId?: string): Promise<void> {
+  const { error } = await supabase
+    .from("balance_entries")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", requireUserId(userId))
   if (error) throw error
 }

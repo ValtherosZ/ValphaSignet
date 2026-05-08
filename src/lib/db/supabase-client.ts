@@ -10,10 +10,9 @@ if (!supabaseUrl || !supabaseKey) {
   console.warn("[ValphaSignet] Supabase credentials missing — database features disabled")
 }
 
-const DEFAULT_USER_ID = "00000000-0000-0000-0000-000000000000"
-
 export const supabase = createClient<Database>(supabaseUrl, supabaseKey)
 
-export function getUserId(userId?: string): string {
-  return userId || DEFAULT_USER_ID
+export function requireUserId(userId: string | undefined): string {
+  if (!userId) throw new Error("Unauthorized: userId is required")
+  return userId
 }

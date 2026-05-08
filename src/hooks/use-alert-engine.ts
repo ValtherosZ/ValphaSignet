@@ -67,6 +67,7 @@ function markFiredToday(ruleId: string) {
 export function useAlertEngine() {
   const checkingRef = useRef(false)
   const lastCheckRef = useRef(0)
+  const evaluatedCacheRef = useRef<Map<string, number>>(new Map())
 
   const checkRules = useCallback(async () => {
     if (checkingRef.current) return
@@ -76,11 +77,13 @@ export function useAlertEngine() {
     lastCheckRef.current = now
 
     try {
-      const { getActiveAlertRules } = await import("@/lib/db/alert-rules")
-      const rules = await getActiveAlertRules()
-      if (rules.length === 0) return
+      const rulesRes = await fetch("/api/alert-rules")
+      if (!rulesRes.ok) return
+      const rules: AlertRule[] = await rulesRes.json()
+      const activeRules = rules.filter((r) => r.is_active)
+      if (activeRules.length === 0) return
 
-      const symbols = [...new Set(rules.map((r) => r.symbol.toUpperCase()))]
+      const symbols = [...new Set(activeRules.map((r) => r.symbol.toUpperCase()))]
 
       const quotesRes = await fetch(`/api/quotes?symbols=${symbols.join(",")}`)
       if (!quotesRes.ok) return
@@ -99,7 +102,7 @@ export function useAlertEngine() {
 
       const triggers: AlertTriggerEvent[] = []
 
-      for (const rule of rules) {
+      for (const rule of activeRules) {
         const quote = quotes[rule.symbol.toUpperCase()]
         const fund = fundamentalsMap.get(rule.symbol.toUpperCase())
 
@@ -122,18 +125,17 @@ export function useAlertEngine() {
           currentValue = null
         }
 
-        const { updateEvaluatedValue } = await import("@/lib/db/alert-rules")
-
         if (currentValue === null) continue
+
+        const lastEvaluated = evaluatedCacheRef.current.get(rule.id) ?? rule.last_evaluated_value
+        evaluatedCacheRef.current.set(rule.id, currentValue)
 
         const triggered = evaluateCondition(
           rule.operator,
           currentValue,
           rule.threshold,
-          rule.last_evaluated_value
+          lastEvaluated
         )
-
-        await updateEvaluatedValue(rule.id, currentValue).catch(() => {})
 
         if (triggered && !isInCooldown(rule) && !hasFiredToday(rule.id)) {
           triggers.push({ rule, currentValue, timestamp: now })
@@ -143,9 +145,6 @@ export function useAlertEngine() {
       for (const event of triggers) {
         const { rule, currentValue, timestamp } = event
 
-        const { createNotification } = await import("@/lib/db/alert-rules")
-        const { markRuleTriggered } = await import("@/lib/db/alert-rules")
-
         const metricLabel = rule.metric === "price" ? "Price" : rule.metric
         const title = `${rule.symbol} ${metricLabel} Alert`
         const operatorSymbol = rule.operator.replace("gt", ">").replace("lt", "<").replace("gte", ">=").replace("lte", "<=").replace("eq", "=").replace("crosses_above", "crossed above").replace("crosses_below", "crossed below")
@@ -153,20 +152,31 @@ export function useAlertEngine() {
 
         toast.warning(title, { description: message, duration: 8000 })
 
-        await createNotification({
-          alert_rule_id: rule.id,
-          symbol: rule.symbol,
-          title,
-          message,
-          metric: rule.metric,
-          current_value: currentValue,
-          threshold_value: rule.threshold,
-          type: "price_alert",
-          severity: "warning",
-          action_url: `/stock/${rule.symbol}`,
+        await fetch("/api/notifications", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "price_alert",
+            symbol: rule.symbol,
+            title,
+            message,
+            ai_analysis: null,
+            severity: "warning",
+            action_url: `/stock/${rule.symbol}`,
+          }),
         }).catch(() => {})
 
-        await markRuleTriggered(rule.id, rule.trigger_count).catch(() => {})
+        await fetch("/api/alert-rules", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: rule.id,
+            updates: {
+              last_triggered_at: new Date().toISOString(),
+              trigger_count: rule.trigger_count + 1,
+            },
+          }),
+        }).catch(() => {})
 
         markFiredToday(rule.id)
       }

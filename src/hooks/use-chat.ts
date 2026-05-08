@@ -13,6 +13,9 @@ export function useChat({ api, body }: { api: string; body: Record<string, unkno
   const abortRef = useRef<AbortController | null>(null)
   const bodyRef = useRef(body)
   bodyRef.current = body
+  const streamBufferRef = useRef("")
+  const streamTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const messagesRef = useRef<Message[]>([])
 
   const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setInput(e.target.value)
@@ -25,10 +28,12 @@ export function useChat({ api, body }: { api: string; body: Record<string, unkno
       if (!userMessage || isLoading) return
 
       const newMessages: Message[] = [...messages, { role: "user", content: userMessage }]
+      messagesRef.current = newMessages
       setMessages(newMessages)
       setInput("")
       setIsLoading(true)
       setError(null)
+      streamBufferRef.current = ""
 
       try {
         abortRef.current = new AbortController()
@@ -48,8 +53,17 @@ export function useChat({ api, body }: { api: string; body: Record<string, unkno
         if (!reader) throw new Error("No response body")
 
         const decoder = new TextDecoder()
-        let assistantContent = ""
-        setMessages([...newMessages, { role: "assistant", content: "" }])
+        const baseMessages = [...newMessages, { role: "assistant" as const, content: "" }]
+        messagesRef.current = baseMessages
+        setMessages(baseMessages)
+
+        streamTimerRef.current = setInterval(() => {
+          if (streamBufferRef.current) {
+            const updated = [...newMessages, { role: "assistant" as const, content: streamBufferRef.current }]
+            messagesRef.current = updated
+            setMessages(updated)
+          }
+        }, 50)
 
         while (true) {
           const { done, value } = await reader.read()
@@ -60,19 +74,29 @@ export function useChat({ api, body }: { api: string; body: Record<string, unkno
             if (line.startsWith("0:")) {
               try {
                 const text = JSON.parse(line.slice(2))
-                assistantContent += text
-                setMessages([...newMessages, { role: "assistant", content: assistantContent }])
+                streamBufferRef.current += text
               } catch {}
             }
           }
         }
 
-        if (!assistantContent) {
-          const text = await res.text()
-          assistantContent = text
-          setMessages([...newMessages, { role: "assistant", content: assistantContent }])
+        if (streamTimerRef.current) {
+          clearInterval(streamTimerRef.current)
+          streamTimerRef.current = null
         }
+
+        if (!streamBufferRef.current) {
+          const text = await res.text()
+          streamBufferRef.current = text
+        }
+        const finalMessages = [...newMessages, { role: "assistant" as const, content: streamBufferRef.current }]
+        messagesRef.current = finalMessages
+        setMessages(finalMessages)
       } catch (err: any) {
+        if (streamTimerRef.current) {
+          clearInterval(streamTimerRef.current)
+          streamTimerRef.current = null
+        }
         if (err.name !== "AbortError") {
           setError(err)
         }

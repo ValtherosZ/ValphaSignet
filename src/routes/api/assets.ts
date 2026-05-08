@@ -4,8 +4,8 @@ export const Route = createFileRoute("/api/assets")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const { getAuthUserId } = await import("@/lib/auth")
-        const userId = await getAuthUserId(request)
+        const { requireAuth } = await import("@/lib/auth")
+        const userId = await requireAuth(request)
         const url = new URL(request.url)
         if (url.searchParams.get("section") === "balances") {
           const { getBalanceEntries } = await import("@/lib/db/account-balances")
@@ -28,8 +28,8 @@ export const Route = createFileRoute("/api/assets")({
         })
       },
       POST: async ({ request }) => {
-        const { getAuthUserId } = await import("@/lib/auth")
-        const userId = await getAuthUserId(request)
+        const { requireAuth } = await import("@/lib/auth")
+        const userId = await requireAuth(request)
         const body = await request.json()
 
         if (body.action === "close") {
@@ -45,7 +45,7 @@ export const Route = createFileRoute("/api/assets")({
         if (body.action === "update") {
           try {
             const { updateAsset } = await import("@/lib/db/assets")
-            const updated = await updateAsset(body.id, body.updates)
+            const updated = await updateAsset(body.id, body.updates, userId)
             return Response.json(updated)
           } catch (err: any) {
             return Response.json({ error: err.message || "Failed to update position" }, { status: 500 })
@@ -65,7 +65,7 @@ export const Route = createFileRoute("/api/assets")({
         if (body.action === "updateStrategy") {
           try {
             const { updateStrategy } = await import("@/lib/db/assets")
-            const strategy = await updateStrategy(body.id, body.updates)
+            const strategy = await updateStrategy(body.id, body.updates, userId)
             return Response.json(strategy)
           } catch (err: any) {
             return Response.json({ error: err.message || "Failed to update strategy" }, { status: 500 })
@@ -75,7 +75,7 @@ export const Route = createFileRoute("/api/assets")({
         if (body.action === "deleteStrategy") {
           try {
             const { deleteStrategy } = await import("@/lib/db/assets")
-            await deleteStrategy(body.id)
+            await deleteStrategy(body.id, userId)
             return Response.json({ success: true })
           } catch (err: any) {
             return Response.json({ error: err.message || "Failed to delete strategy" }, { status: 500 })
@@ -99,7 +99,7 @@ export const Route = createFileRoute("/api/assets")({
             if (!wallet) wallet = await initWallet(50000, userId)
             if (!wallet) return Response.json({ error: "No wallet" }, { status: 500 })
             const { supabase } = await import("@/lib/db/supabase-client")
-            const { error } = await supabase.from("wallet_settings").update({ cash_balance: body.amount }).eq("id", wallet.id)
+            const { error } = await supabase.from("wallet_settings").update({ cash_balance: body.amount }).eq("id", wallet.id).eq("user_id", userId)
             if (error) throw error
             return Response.json({ success: true, cash: body.amount })
           } catch (err: any) {
@@ -110,7 +110,7 @@ export const Route = createFileRoute("/api/assets")({
         if (body.action === "deleteTrade") {
           try {
             const { deleteClosedTrade } = await import("@/lib/db/assets")
-            await deleteClosedTrade(body.id)
+            await deleteClosedTrade(body.id, userId)
             return Response.json({ success: true })
           } catch (err: any) {
             return Response.json({ error: err.message || "Failed to delete trade" }, { status: 500 })
@@ -131,7 +131,7 @@ export const Route = createFileRoute("/api/assets")({
             const realizedPnl = closed.reduce((sum, t) => sum + t.pnl, 0)
             const correctCash = 50000 - totalInvested + realizedPnl
             const { supabase } = await import("@/lib/db/supabase-client")
-            await supabase.from("wallet_settings").update({ cash_balance: correctCash }).eq("id", wallet!.id)
+            await supabase.from("wallet_settings").update({ cash_balance: correctCash }).eq("id", wallet!.id).eq("user_id", userId)
             return Response.json({ previous: wallet!.cash_balance, corrected: correctCash })
           } catch (err: any) {
             return Response.json({ error: err.message || "Failed to recalculate" }, { status: 500 })
@@ -151,7 +151,7 @@ export const Route = createFileRoute("/api/assets")({
         if (body.action === "deleteBalanceEntry") {
           try {
             const { deleteBalanceEntry } = await import("@/lib/db/account-balances")
-            await deleteBalanceEntry(body.id)
+            await deleteBalanceEntry(body.id, userId)
             return Response.json({ success: true })
           } catch (err: any) {
             return Response.json({ error: err.message || "Failed to delete entry" }, { status: 500 })

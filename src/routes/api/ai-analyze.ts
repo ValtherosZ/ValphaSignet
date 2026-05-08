@@ -6,6 +6,8 @@ export const Route = createFileRoute("/api/ai-analyze")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const { requireAuth } = await import("@/lib/auth")
+        await requireAuth(request)
         const body = await request.json()
         const { type, symbol, positions, marketData, closedTrades, balanceHistory } = body as {
           type: "alert" | "analysis" | "health_score" | "trade_review" | "market_outlook"

@@ -75,9 +75,15 @@ function DashboardLayout() {
 
   useEffect(() => {
     if (isLoaded && !isSignedIn) {
+      queryClient.clear()
+      try {
+        Object.keys(localStorage)
+          .filter((k) => k.startsWith("alert-fired:") || k.startsWith("alert:"))
+          .forEach((k) => localStorage.removeItem(k))
+      } catch {}
       window.location.href = "/login"
     }
-  }, [isLoaded, isSignedIn])
+  }, [isLoaded, isSignedIn, queryClient])
 
   if (!isLoaded) {
     return (

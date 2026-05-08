@@ -1,11 +1,11 @@
-import { supabase, getUserId } from "./supabase-client"
+import { supabase, requireUserId } from "./supabase-client"
 import type { Asset, ClosedTrade, Strategy, WalletSettings } from "./types"
 
 export async function getActiveAssets(userId?: string): Promise<Asset[]> {
   const { data, error } = await supabase
     .from("assets")
     .select("*")
-    .eq("user_id", getUserId(userId))
+    .eq("user_id", requireUserId(userId))
     .eq("is_active", true)
     .order("created_at", { ascending: false })
   if (error) throw error
@@ -25,7 +25,7 @@ export async function addAsset(asset: {
   const { data, error } = await supabase
     .from("assets")
     .insert({
-      user_id: getUserId(userId),
+      user_id: requireUserId(userId),
       symbol: asset.symbol.toUpperCase(),
       name: asset.name || asset.symbol.toUpperCase(),
       quantity: asset.quantity,
@@ -53,7 +53,7 @@ export async function addOrMergeAsset(asset: {
   name?: string
 }, userId?: string): Promise<Asset> {
   const symbol = asset.symbol.toUpperCase()
-  const uid = getUserId(userId)
+  const uid = requireUserId(userId)
 
   const { data: existing } = await supabase
     .from("assets")
@@ -78,6 +78,7 @@ export async function addOrMergeAsset(asset: {
         take_profit: asset.take_profit ?? existing.take_profit,
       })
       .eq("id", existing.id)
+      .eq("user_id", uid)
       .select()
       .single()
     if (error) throw error
@@ -87,14 +88,21 @@ export async function addOrMergeAsset(asset: {
   return addAsset(asset, userId)
 }
 
-export async function updateAsset(id: string, updates: Partial<Pick<Asset, "stop_loss" | "take_profit" | "quantity" | "average_cost" | "strategy_id" | "notes">>) {
-  const { data, error } = await supabase.from("assets").update(updates).eq("id", id).select().single()
+export async function updateAsset(id: string, updates: Partial<Pick<Asset, "stop_loss" | "take_profit" | "quantity" | "average_cost" | "strategy_id" | "notes">>, userId?: string) {
+  const { data, error } = await supabase
+    .from("assets")
+    .update(updates)
+    .eq("id", id)
+    .eq("user_id", requireUserId(userId))
+    .select()
+    .single()
   if (error) throw error
   return data
 }
 
 export async function closeAsset(id: string, exitPrice: number, userId?: string): Promise<ClosedTrade> {
-  const { data: asset } = await supabase.from("assets").select("*").eq("id", id).single()
+  const uid = requireUserId(userId)
+  const { data: asset } = await supabase.from("assets").select("*").eq("id", id).eq("user_id", uid).single()
   if (!asset) throw new Error("Asset not found")
 
   const pnl = (exitPrice - asset.average_cost) * asset.quantity
@@ -103,7 +111,7 @@ export async function closeAsset(id: string, exitPrice: number, userId?: string)
   const { data: trade, error: tradeError } = await supabase
     .from("closed_trades")
     .insert({
-      user_id: getUserId(userId),
+      user_id: uid,
       asset_id: asset.id,
       symbol: asset.symbol,
       strategy_id: asset.strategy_id,
@@ -117,15 +125,15 @@ export async function closeAsset(id: string, exitPrice: number, userId?: string)
     .single()
   if (tradeError) throw tradeError
 
-  const { error: delError } = await supabase.from("assets").delete().eq("id", id)
+  const { error: delError } = await supabase.from("assets").update({ is_active: false }).eq("id", id).eq("user_id", uid)
   if (delError) throw delError
   await updateCashBalance(pnl + exitPrice * asset.quantity, userId)
 
   return trade
 }
 
-export async function deleteClosedTrade(id: string): Promise<void> {
-  const { error } = await supabase.from("closed_trades").delete().eq("id", id)
+export async function deleteClosedTrade(id: string, userId?: string): Promise<void> {
+  const { error } = await supabase.from("closed_trades").delete().eq("id", id).eq("user_id", requireUserId(userId))
   if (error) throw error
 }
 
@@ -133,7 +141,7 @@ export async function getClosedTrades(limit = 50, userId?: string): Promise<Clos
   const { data, error } = await supabase
     .from("closed_trades")
     .select("*")
-    .eq("user_id", getUserId(userId))
+    .eq("user_id", requireUserId(userId))
     .order("closed_at", { ascending: false })
     .limit(limit)
   if (error) throw error
@@ -141,7 +149,7 @@ export async function getClosedTrades(limit = 50, userId?: string): Promise<Clos
 }
 
 export async function getStrategies(userId?: string): Promise<Strategy[]> {
-  const { data, error } = await supabase.from("strategies").select("*").eq("user_id", getUserId(userId))
+  const { data, error } = await supabase.from("strategies").select("*").eq("user_id", requireUserId(userId))
   if (error) throw error
   return data
 }
@@ -149,26 +157,32 @@ export async function getStrategies(userId?: string): Promise<Strategy[]> {
 export async function addStrategy(s: { name: string; description?: string; color?: string }, userId?: string): Promise<Strategy> {
   const { data, error } = await supabase
     .from("strategies")
-    .insert({ user_id: getUserId(userId), name: s.name, description: s.description || null, color: s.color || "bg-blue-500" })
+    .insert({ user_id: requireUserId(userId), name: s.name, description: s.description || null, color: s.color || "bg-blue-500" })
     .select()
     .single()
   if (error) throw error
   return data
 }
 
-export async function deleteStrategy(id: string) {
-  const { error } = await supabase.from("strategies").delete().eq("id", id)
+export async function deleteStrategy(id: string, userId?: string) {
+  const { error } = await supabase.from("strategies").delete().eq("id", id).eq("user_id", requireUserId(userId))
   if (error) throw error
 }
 
-export async function updateStrategy(id: string, updates: { name?: string; description?: string; color?: string }) {
-  const { data, error } = await supabase.from("strategies").update(updates).eq("id", id).select().single()
+export async function updateStrategy(id: string, updates: { name?: string; description?: string; color?: string }, userId?: string) {
+  const { data, error } = await supabase
+    .from("strategies")
+    .update(updates)
+    .eq("id", id)
+    .eq("user_id", requireUserId(userId))
+    .select()
+    .single()
   if (error) throw error
   return data
 }
 
 export async function getWalletSettings(userId?: string): Promise<WalletSettings | null> {
-  const { data, error } = await supabase.from("wallet_settings").select("*").eq("user_id", getUserId(userId)).single()
+  const { data, error } = await supabase.from("wallet_settings").select("*").eq("user_id", requireUserId(userId)).single()
   if (error && error.code === "PGRST116") return null
   if (error) throw error
   return data
@@ -184,6 +198,7 @@ export async function updateCashBalance(delta: number, userId?: string) {
     .from("wallet_settings")
     .update({ cash_balance: current.cash_balance + delta })
     .eq("id", current.id)
+    .eq("user_id", requireUserId(userId))
   if (error) throw error
 }
 
@@ -192,7 +207,7 @@ export async function initWallet(cash = 50000, userId?: string) {
   if (existing) return existing
   const { data, error } = await supabase
     .from("wallet_settings")
-    .insert({ user_id: getUserId(userId), cash_balance: cash, currency: "USD" })
+    .insert({ user_id: requireUserId(userId), cash_balance: cash, currency: "USD" })
     .select()
     .single()
   if (error) throw error

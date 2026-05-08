@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/sidebar"
 import { useWalletData } from "@/hooks/use-wallet-data"
 import { useLivePrices } from "@/hooks/use-live-price"
+import { useUser } from "@clerk/tanstack-start"
 
 const navItems = [
   { title: "Dashboard", icon: BarChart3, to: "/" as const, section: "main" },
@@ -91,6 +92,7 @@ function SidebarPositions() {
 export function AppSidebar() {
   const router = useRouterState()
   const pathname = router.location.pathname
+  const { user } = useUser()
 
   return (
     <Sidebar>
@@ -164,8 +166,8 @@ export function AppSidebar() {
           <div className="flex items-center gap-3">
             <div className="h-8 w-8 rounded-full bg-gradient-to-r from-blue-500 to-purple-600" />
             <div className="flex-1">
-              <p className="text-sm font-medium">John Trader</p>
-              <p className="text-xs text-muted-foreground">Premium Account</p>
+              <p className="text-sm font-medium">{user?.fullName || user?.username || "Trader"}</p>
+              <p className="text-xs text-muted-foreground">{user?.emailAddresses?.[0]?.emailAddress || user?.phoneNumbers?.[0]?.phoneNumber || ""}</p>
             </div>
           </div>
         </div>

@@ -6,6 +6,8 @@ export const Route = createFileRoute("/api/ai-chat")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const { requireAuth } = await import("@/lib/auth")
+        await requireAuth(request)
         const body = await request.json()
         const { messages, portfolio } = body as {
           messages: { role: "user" | "assistant"; content: string }[]
