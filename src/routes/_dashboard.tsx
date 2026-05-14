@@ -40,6 +40,7 @@ export const Route = createFileRoute("/_dashboard")({
 
 function DashboardLayout() {
   const { isSignedIn, isLoaded, userId } = useAuth()
+  if (userId) setCachedUserId(userId)
   const queryClient = useQueryClient()
   const [searchQuery, setSearchQuery] = useState("")
   const [unreadCount, setUnreadCount] = useState(0)
@@ -54,10 +55,6 @@ function DashboardLayout() {
 
   useSmartAlerts()
   useAlertEngine()
-
-  useEffect(() => {
-    setCachedUserId(userId ?? null)
-  }, [userId])
 
   const loadUnread = useCallback(async () => {
     try {
