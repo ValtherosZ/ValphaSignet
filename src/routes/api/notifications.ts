@@ -4,8 +4,8 @@ export const Route = createFileRoute("/api/notifications")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const { requireAuth } = await import("@/lib/auth")
-        const userId = await requireAuth(request)
+        const { getAuthUserId } = await import("@/lib/auth")
+        const userId = await getAuthUserId(request)
         const { searchParams } = new URL(request.url)
         const unreadOnly = searchParams.get("unread") === "true"
         const { getUnreadNotifications, getAllNotifications } = await import("@/lib/db/alert-rules")
@@ -13,8 +13,8 @@ export const Route = createFileRoute("/api/notifications")({
         return Response.json(data)
       },
       POST: async ({ request }) => {
-        const { requireAuth } = await import("@/lib/auth")
-        const userId = await requireAuth(request)
+        const { getAuthUserId } = await import("@/lib/auth")
+        const userId = await getAuthUserId(request)
         const body = await request.json()
         const { insertSmartNotification } = await import("@/lib/db/alert-rules")
         const notification = await insertSmartNotification({
@@ -29,8 +29,8 @@ export const Route = createFileRoute("/api/notifications")({
         return Response.json(notification)
       },
       PUT: async ({ request }) => {
-        const { requireAuth } = await import("@/lib/auth")
-        const userId = await requireAuth(request)
+        const { getAuthUserId } = await import("@/lib/auth")
+        const userId = await getAuthUserId(request)
         const body = await request.json()
         if (body.markAllRead) {
           const { markAllNotificationsRead } = await import("@/lib/db/alert-rules")

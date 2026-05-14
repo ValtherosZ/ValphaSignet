@@ -5,9 +5,12 @@ import {
   createRootRoute,
 } from '@tanstack/react-router'
 import { ClerkProvider } from '@clerk/tanstack-start'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { getQueryClient } from '@/lib/queries/client'
 import type { ReactNode } from 'react'
 import '@fontsource-variable/geist'
 import '@fontsource-variable/geist-mono'
+import '@/lib/auth-fetch'
 import appCss from './globals.css?url'
 
 export const Route = createRootRoute({
@@ -20,36 +23,40 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: 'stylesheet', href: appCss },
+      { rel: 'icon', href: '/logo.png' },
     ],
   }),
   component: RootComponent,
 })
 
 function RootComponent() {
+  const queryClient = getQueryClient()
   return (
-    <RootDocument>
+    <RootDocument queryClient={queryClient}>
       <Outlet />
     </RootDocument>
   )
 }
 
-function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
+function RootDocument({ children, queryClient }: Readonly<{ children: ReactNode; queryClient: ReturnType<typeof getQueryClient> }>) {
   return (
     <ClerkProvider publishableKey={import.meta.env.VITE_CLERK_PUBLISHABLE_KEY}>
-      <html lang="en" className="dark" suppressHydrationWarning>
-        <head>
-          <HeadContent />
-          <script
-            dangerouslySetInnerHTML={{
-              __html: `(function(){try{var t=localStorage.getItem('theme');if(t==='light')document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark')}catch(e){}})()`,
-            }}
-          />
-        </head>
-        <body className="font-sans">
-          {children}
-          <Scripts />
-        </body>
-      </html>
+      <QueryClientProvider client={queryClient}>
+        <html lang="en" className="dark" suppressHydrationWarning>
+          <head>
+            <HeadContent />
+            <script
+              dangerouslySetInnerHTML={{
+                __html: `(function(){try{var t=localStorage.getItem('theme');if(t==='light')document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark')}catch(e){}})()`,
+              }}
+            />
+          </head>
+          <body className="font-sans">
+            {children}
+            <Scripts />
+          </body>
+        </html>
+      </QueryClientProvider>
     </ClerkProvider>
   )
 }

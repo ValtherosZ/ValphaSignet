@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router"
 import { useState, useEffect, useCallback, useSyncExternalStore } from "react"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { useQueryClient, useQuery } from "@tanstack/react-query"
 import { Plus, Moon, Sun } from "lucide-react"
 import { UserButton, useAuth } from "@clerk/tanstack-start"
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
@@ -10,13 +10,16 @@ import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { APIStatusIndicator } from "@/components/api-status-indicator"
 import { StockSearchDropdown } from "@/components/stock-search-dropdown"
 import { NotificationPanel } from "@/components/notification-panel"
-import { usePortfolioData } from "@/hooks/use-market-data"
+import { usePortfolioWithQuotes } from "@/lib/queries/portfolio"
 import { useWalletData, signalWalletReload } from "@/hooks/use-wallet-data"
 import { useSmartAlerts } from "@/hooks/use-smart-alerts"
 import { useAlertEngine } from "@/hooks/use-alert-engine"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
 import * as themeStore from "@/lib/store/theme-store"
+import { setCachedUserId } from "@/lib/auth-fetch"
+import { queryKeys } from "@/lib/queries/keys"
+import { fetchPortfolioAssets } from "@/lib/server/portfolio"
 import { Toaster, toast } from "sonner"
 
 function useTheme() {
@@ -37,7 +40,7 @@ export const Route = createFileRoute("/_dashboard")({
 
 function DashboardLayout() {
   const { isSignedIn, isLoaded, userId } = useAuth()
-  const [queryClient] = useState(() => new QueryClient())
+  const queryClient = useQueryClient()
   const [searchQuery, setSearchQuery] = useState("")
   const [unreadCount, setUnreadCount] = useState(0)
   const dialogOpen = useTradeDialogOpen()
@@ -47,10 +50,14 @@ function DashboardLayout() {
     isDemo,
     error: portfolioError,
     loading: portfolioLoading,
-  } = usePortfolioData()
+  } = usePortfolioWithQuotes()
 
   useSmartAlerts()
   useAlertEngine()
+
+  useEffect(() => {
+    setCachedUserId(userId ?? null)
+  }, [userId])
 
   const loadUnread = useCallback(async () => {
     try {
@@ -96,31 +103,34 @@ function DashboardLayout() {
   if (!isSignedIn) return null
 
   return (
-    <QueryClientProvider client={queryClient}>
     <SidebarProvider>
       <Toaster richColors position="top-right" />
       <AppSidebar />
       <div className="flex flex-1 flex-col">
-        <header className="flex h-16 items-center gap-4 border-b bg-background px-6">
+        <header className="flex h-14 md:h-16 items-center gap-2 md:gap-4 border-b bg-background px-3 md:px-6">
           <SidebarTrigger />
-          <div className="flex flex-1 items-center gap-4">
-            <StockSearchDropdown value={searchQuery} onChange={setSearchQuery} />
-            <div className="ml-auto flex items-center gap-2">
+          <div className="flex flex-1 items-center gap-2 md:gap-4">
+            <div className="max-w-[160px] md:max-w-none flex-1">
+              <StockSearchDropdown value={searchQuery} onChange={setSearchQuery} />
+            </div>
+            <div className="ml-auto flex items-center gap-1 md:gap-2">
               <Button variant="ghost" size="icon" onClick={() => themeStore.toggleTheme()}>
                 {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </Button>
-              <APIStatusIndicator isDemo={isDemo} error={portfolioError} loading={portfolioLoading} />
+              <div className="hidden md:block">
+                <APIStatusIndicator isDemo={isDemo} error={portfolioError} loading={portfolioLoading} />
+              </div>
               <NotificationPanel unreadCount={unreadCount} onUnreadChange={setUnreadCount} />
               <UserButton afterSignOutUrl="/login" />
-              <Button onClick={() => tradeDialog.openTradeDialog()}>
-                <Plus className="h-4 w-4 mr-2" />
-                New Trade
+              <Button onClick={() => tradeDialog.openTradeDialog()} size="sm">
+                <Plus className="h-4 w-4 sm:mr-2" />
+                <span className="hidden sm:inline">New Trade</span>
               </Button>
             </div>
           </div>
         </header>
 
-        <main className="flex-1 overflow-auto p-6">
+        <main className="flex-1 overflow-auto p-3 md:p-6">
           <Outlet />
         </main>
       </div>
@@ -131,6 +141,5 @@ function DashboardLayout() {
         </DialogContent>
       </Dialog>
     </SidebarProvider>
-    </QueryClientProvider>
   )
 }

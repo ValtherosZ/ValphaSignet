@@ -4,8 +4,8 @@ export const Route = createFileRoute("/api/assets")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const { requireAuth } = await import("@/lib/auth")
-        const userId = await requireAuth(request)
+        const { getAuthUserId } = await import("@/lib/auth")
+        const userId = await getAuthUserId(request)
         const url = new URL(request.url)
         if (url.searchParams.get("section") === "balances") {
           const { getBalanceEntries } = await import("@/lib/db/account-balances")
@@ -28,8 +28,8 @@ export const Route = createFileRoute("/api/assets")({
         })
       },
       POST: async ({ request }) => {
-        const { requireAuth } = await import("@/lib/auth")
-        const userId = await requireAuth(request)
+        const { getAuthUserId } = await import("@/lib/auth")
+        const userId = await getAuthUserId(request)
         const body = await request.json()
 
         if (body.action === "close") {

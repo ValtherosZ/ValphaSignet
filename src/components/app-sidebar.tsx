@@ -38,9 +38,7 @@ const navItems = [
   { title: "Trade History", icon: History, to: "/trade-history" as const, section: "main" },
   { title: "Calendar", icon: Calendar, to: "/calendar" as const, section: "tools" },
   { title: "Calculator", icon: Calculator, to: "/calculator" as const, section: "tools" },
-  { title: "Alerts", icon: Bell, to: "/alerts" as const, section: "tools" },
   { title: "Notifications", icon: BellRing, to: "/notifications" as const, section: "tools" },
-  { title: "Monitor", icon: Radar, to: "/monitor" as const, section: "system" },
   { title: "Settings", icon: Settings, to: "/settings" as const, section: "system" },
 ]
 
@@ -98,9 +96,7 @@ export function AppSidebar() {
     <Sidebar>
       <SidebarHeader>
         <div className="flex items-center gap-2 px-4 py-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <TrendingUp className="h-4 w-4" />
-          </div>
+          <img src="/logo.png" alt="ValphaSignet" className="h-8 w-8 rounded-lg object-cover" />
           <div className="flex flex-col">
             <span className="text-sm font-semibold">ValphaSignet</span>
             <span className="text-xs text-muted-foreground">Pro Trading</span>
