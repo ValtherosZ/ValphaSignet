@@ -1,12 +1,18 @@
 import { useQuery } from "@tanstack/react-query"
 import { queryKeys } from "@/lib/queries/keys"
-import { fetchPortfolioAssets } from "@/lib/server/portfolio"
+
+async function fetchPortfolio() {
+  const res = await fetch("/api/assets")
+  if (!res.ok) throw new Error(`Failed to fetch portfolio: ${res.status}`)
+  return res.json()
+}
 
 export function usePortfolio() {
   return useQuery({
     queryKey: queryKeys.portfolio.assets(),
-    queryFn: () => fetchPortfolioAssets(),
+    queryFn: fetchPortfolio,
     staleTime: 10_000,
+    retry: 2,
   })
 }
 
