@@ -7,14 +7,9 @@ export const Route = createFileRoute("/api/quotes")({
         const { searchParams } = new URL(request.url)
         const symbols = searchParams.get("symbols")?.split(",").filter(Boolean) || []
 
-        const FINNHUB_KEY = process.env.FINNHUB_API_KEY || "demo"
-
-        if (FINNHUB_KEY === "demo" || symbols.length === 0) {
-          return Response.json({})
-        }
+        if (symbols.length === 0) return Response.json({})
 
         const { getCachedQuotes, upsertCachedQuotes } = await import("@/lib/db/cached-quotes")
-
         const cached = await getCachedQuotes(symbols)
 
         const staleSymbols = symbols.filter((s) => !cached.has(s))
@@ -34,48 +29,93 @@ export const Route = createFileRoute("/api/quotes")({
           }
         }
 
-        if (staleSymbols.length > 0) {
-          const freshQuotes: Array<{
-            symbol: string
-            price: number
-            change: number
-            changePercent: number
-            high: number
-            low: number
-            open: number
-            previousClose: number
-          }> = []
+        if (staleSymbols.length === 0) return Response.json(results)
 
-          await Promise.allSettled(
-            staleSymbols.map(async (symbol) => {
-              try {
-                const res = await fetch(
-                  `https://finnhub.io/api/v1/quote?symbol=${symbol}&token=${FINNHUB_KEY}`,
-                )
-                if (res.ok) {
-                  const d = await res.json()
-                  if (d.c) {
-                    const quote = {
-                      symbol,
-                      price: d.c,
-                      change: d.d,
-                      changePercent: d.dp,
-                      high: d.h,
-                      low: d.l,
-                      open: d.o,
-                      previousClose: d.pc,
-                    }
-                    results[symbol] = quote
-                    freshQuotes.push(quote)
-                  }
-                }
-              } catch {}
-            }),
-          )
+        const freshQuotes: Array<{
+          symbol: string
+          price: number
+          change: number
+          changePercent: number
+          high: number
+          low: number
+          open: number
+          previousClose: number
+        }> = []
 
-          if (freshQuotes.length > 0) {
-            await upsertCachedQuotes(freshQuotes).catch(() => {})
+        const missingAfterYahoo: string[] = []
+
+        try {
+          const { getQuote } = await import("@/lib/api/yahoo-finance")
+          const yfData = await getQuote(staleSymbols)
+
+          for (const q of yfData) {
+            const sym = q.symbol
+            if (!staleSymbols.includes(sym) && !staleSymbols.includes(q.shortName)) continue
+            const matchSymbol = staleSymbols.find((s) => s === sym) || sym
+            const price = q.regularMarketPrice ?? q.regularMarketOpen ?? 0
+            if (price > 0) {
+              const quote = {
+                symbol: matchSymbol,
+                price,
+                change: q.regularMarketChange ?? 0,
+                changePercent: q.regularMarketChangePercent ?? 0,
+                high: q.regularMarketDayHigh ?? price,
+                low: q.regularMarketDayLow ?? price,
+                open: q.regularMarketOpen ?? price,
+                previousClose: q.regularMarketPreviousClose ?? price,
+              }
+              results[matchSymbol] = quote
+              freshQuotes.push(quote)
+            }
           }
+
+          const foundSymbols = new Set(yfData.map((q: any) => {
+            const matchSymbol = staleSymbols.find((s) => s === q.symbol)
+            return matchSymbol || q.symbol
+          }))
+          for (const s of staleSymbols) {
+            if (!foundSymbols.has(s) && !results[s]) {
+              missingAfterYahoo.push(s)
+            }
+          }
+        } catch {
+          missingAfterYahoo.push(...staleSymbols)
+        }
+
+        if (missingAfterYahoo.length > 0) {
+          const FINNHUB_KEY = process.env.FINNHUB_API_KEY || "demo"
+          if (FINNHUB_KEY !== "demo") {
+            await Promise.allSettled(
+              missingAfterYahoo.map(async (symbol) => {
+                try {
+                  const res = await fetch(
+                    `https://finnhub.io/api/v1/quote?symbol=${symbol}&token=${FINNHUB_KEY}`,
+                  )
+                  if (res.ok) {
+                    const d = await res.json()
+                    if (d.c) {
+                      const quote = {
+                        symbol,
+                        price: d.c,
+                        change: d.d,
+                        changePercent: d.dp,
+                        high: d.h,
+                        low: d.l,
+                        open: d.o,
+                        previousClose: d.pc,
+                      }
+                      results[symbol] = quote
+                      freshQuotes.push(quote)
+                    }
+                  }
+                } catch {}
+              }),
+            )
+          }
+        }
+
+        if (freshQuotes.length > 0) {
+          await upsertCachedQuotes(freshQuotes).catch(() => {})
         }
 
         return Response.json(results)
