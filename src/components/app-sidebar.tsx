@@ -65,11 +65,11 @@ function SidebarPositions() {
                 className="flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-accent transition-colors"
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-medium text-sm">{pos.symbol}</span>
-                  <span className="text-xs text-muted-foreground">{pos.quantity}</span>
+                  <span className="font-medium text-xs sm:text-sm">{pos.symbol}</span>
+                  <span className="text-[10px] sm:text-xs text-muted-foreground">{pos.quantity}</span>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
-                  <span className={`text-xs font-medium ${pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+                  <span className={`text-[10px] sm:text-xs font-medium ${pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
                     {pnl >= 0 ? "+" : ""}{pnlPct.toFixed(1)}%
                   </span>
                   {pnl >= 0 ? (
