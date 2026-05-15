@@ -9,7 +9,7 @@ import { TradingViewWidget } from "@/components/trading-view-widget"
 import { useWalletData } from "@/hooks/use-wallet-data"
 import { useLivePrices } from "@/hooks/use-live-price"
 
-export const Route = createFileRoute("/_dashboard/")({
+export const Route = createFileRoute("/_dashboard/dashboard")({
   component: DashboardPage,
 })
 

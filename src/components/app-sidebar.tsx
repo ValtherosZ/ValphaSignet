@@ -32,7 +32,7 @@ import { useLivePrices } from "@/hooks/use-live-price"
 import { useUser } from "@clerk/tanstack-start"
 
 const navItems = [
-  { title: "Dashboard", icon: BarChart3, to: "/" as const, section: "main" },
+  { title: "Dashboard", icon: BarChart3, to: "/dashboard" as const, section: "main" },
   { title: "Wallet", icon: Wallet, to: "/wallet" as const, section: "main" },
   { title: "Analytics", icon: LineChart, to: "/analytics" as const, section: "main" },
   { title: "Trade History", icon: History, to: "/trade-history" as const, section: "main" },
@@ -110,7 +110,7 @@ export function AppSidebar() {
             <SidebarMenu>
               {navItems.filter((i) => i.section === "main").map((item) => (
                 <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild isActive={pathname === item.to || (item.to === "/" && pathname === "/")}>
+                  <SidebarMenuButton asChild isActive={pathname === item.to}>
                     <Link to={item.to}>
                       <item.icon className="h-4 w-4" />
                       <span>{item.title}</span>
