@@ -1,12 +1,23 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, lazy, Suspense } from "react"
 import { Link } from "@tanstack/react-router"
+import { motion } from "framer-motion"
 import { Button } from "@/components/ui/button"
+
+const HeroBackground = lazy(() =>
+  import("@/components/landing/hero-background").then((m) => ({ default: m.HeroBackground })),
+)
 
 export function HeroSection() {
   const containerRef = useRef<HTMLDivElement>(null)
   const [mounted, setMounted] = useState(false)
+  const [show3D, setShow3D] = useState(false)
 
   useEffect(() => { setMounted(true) }, [])
+
+  useEffect(() => {
+    const timer = setTimeout(() => setShow3D(true), 300)
+    return () => clearTimeout(timer)
+  }, [])
 
   useEffect(() => {
     if (!mounted || !containerRef.current) return
@@ -35,43 +46,81 @@ export function HeroSection() {
   }, [mounted])
 
   return (
-    <section className="pt-24 pb-16 md:pt-32 md:pb-24 bg-white">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6">
+    <section className="relative pt-24 pb-16 md:pt-32 md:pb-24 bg-white overflow-hidden">
+      {show3D && (
+        <Suspense fallback={null}>
+          <HeroBackground />
+        </Suspense>
+      )}
+
+      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6">
         <div className="max-w-2xl mb-10">
-          <div className="inline-flex items-center gap-2 mb-4 px-3 py-1 rounded-full bg-amber-50 border border-amber-200">
-            <span className="h-2 w-2 rounded-full bg-amber-400" />
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
+            className="inline-flex items-center gap-2 mb-4 px-3 py-1 rounded-full bg-amber-50 border border-amber-200"
+          >
+            <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
             <span className="text-xs font-medium text-amber-700">Live Market Data</span>
-          </div>
-          <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-gray-900 tracking-tight leading-tight mb-6">
+          </motion.div>
+
+          <motion.h1
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.1 }}
+            className="text-4xl md:text-5xl lg:text-6xl font-bold text-gray-900 tracking-tight leading-tight mb-6"
+          >
             Smarter Trading{" "}
             <span className="text-emerald-500">Starts Here</span>
-          </h1>
-          <p className="text-lg md:text-xl text-gray-500 mb-8 leading-relaxed">
+          </motion.h1>
+
+          <motion.p
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.2 }}
+            className="text-lg md:text-xl text-gray-500 mb-8 leading-relaxed"
+          >
             Track stocks, set custom alerts, and analyze markets in real-time
             with a professional-grade dashboard.
-          </p>
-          <div className="flex items-center gap-3">
+          </motion.p>
+
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.3 }}
+            className="flex items-center gap-3"
+          >
             <Link to="/signup">
-              <Button
-                size="lg"
-                className="bg-emerald-500 hover:bg-emerald-600 text-white text-base px-6 h-11 rounded-lg"
-              >
-                Get Started Free
-              </Button>
+              <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
+                <Button
+                  size="lg"
+                  className="bg-emerald-500 hover:bg-emerald-600 text-white text-base px-6 h-11 rounded-lg shadow-md shadow-emerald-500/20"
+                >
+                  Get Started Free
+                </Button>
+              </motion.div>
             </Link>
             <a href="#features">
-              <Button
-                variant="outline"
-                size="lg"
-                className="text-gray-600 text-base px-6 h-11 rounded-lg border-gray-200 hover:bg-gray-50"
-              >
-                Learn More
-              </Button>
+              <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="text-gray-600 text-base px-6 h-11 rounded-lg border-gray-200 hover:bg-gray-50"
+                >
+                  Learn More
+                </Button>
+              </motion.div>
             </a>
-          </div>
+          </motion.div>
         </div>
 
-        <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, delay: 0.4 }}
+          className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm"
+        >
           {mounted ? (
             <div className="tradingview-widget-container" style={{ height: "420px", width: "100%" }}>
               <div ref={containerRef} style={{ height: "calc(100% - 32px)", width: "100%" }} />
@@ -86,7 +135,7 @@ export function HeroSection() {
               <span className="text-gray-400 text-sm">Loading chart...</span>
             </div>
           )}
-        </div>
+        </motion.div>
       </div>
     </section>
   )

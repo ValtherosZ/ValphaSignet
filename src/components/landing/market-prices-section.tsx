@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react"
+import { motion } from "framer-motion"
 
 interface StockQuote {
   symbol: string
@@ -54,7 +55,14 @@ export function MarketPricesSection() {
   }
 
   return (
-    <section id="prices" className="bg-white py-20 md:py-28">
+    <motion.section
+      id="prices"
+      initial={{ opacity: 0 }}
+      whileInView={{ opacity: 1 }}
+      viewport={{ once: true, margin: "-100px" }}
+      transition={{ duration: 0.5 }}
+      className="bg-white py-20 md:py-28"
+    >
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between mb-10 gap-2">
           <div>
@@ -66,9 +74,13 @@ export function MarketPricesSection() {
             </p>
           </div>
           {lastUpdated && (
-            <span className="text-xs text-gray-400 shrink-0">
+            <motion.span
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="text-xs text-gray-400 shrink-0"
+            >
               Updated {formatTime(lastUpdated)}
-            </span>
+            </motion.span>
           )}
         </div>
 
@@ -77,35 +89,39 @@ export function MarketPricesSection() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-gray-100">
-                  <th className="text-left text-xs font-medium text-gray-400 uppercase tracking-wider px-4 py-3">
-                    Symbol
-                  </th>
-                  <th className="text-right text-xs font-medium text-gray-400 uppercase tracking-wider px-4 py-3">
-                    Price
-                  </th>
-                  <th className="text-right text-xs font-medium text-gray-400 uppercase tracking-wider px-4 py-3">
-                    Change
-                  </th>
-                  <th className="text-right text-xs font-medium text-gray-400 uppercase tracking-wider px-4 py-3 hidden sm:table-cell">
-                    Change %
-                  </th>
+                  <th className="text-left text-xs font-medium text-gray-400 uppercase tracking-wider px-4 py-3">Symbol</th>
+                  <th className="text-right text-xs font-medium text-gray-400 uppercase tracking-wider px-4 py-3">Price</th>
+                  <th className="text-right text-xs font-medium text-gray-400 uppercase tracking-wider px-4 py-3">Change</th>
+                  <th className="text-right text-xs font-medium text-gray-400 uppercase tracking-wider px-4 py-3 hidden sm:table-cell">Change %</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
-                  SYMBOLS.map((s) => (
-                    <tr key={s} className="border-b border-gray-50 last:border-0">
+                  SYMBOLS.map((s, i) => (
+                    <motion.tr
+                      key={s}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ delay: i * 0.05 }}
+                      className="border-b border-gray-50 last:border-0"
+                    >
                       <td className="px-4 py-3 text-sm text-gray-900 font-medium">{s}</td>
                       <td className="px-4 py-3 text-right text-sm text-gray-300">—</td>
                       <td className="px-4 py-3 text-right text-sm text-gray-300">—</td>
                       <td className="px-4 py-3 text-right text-sm text-gray-300 hidden sm:table-cell">—</td>
-                    </tr>
+                    </motion.tr>
                   ))
                 ) : quotes.length > 0 ? (
-                  quotes.map((q) => {
+                  quotes.map((q, i) => {
                     const positive = q.change >= 0
                     return (
-                      <tr key={q.symbol} className="border-b border-gray-50 last:border-0 hover:bg-gray-50 transition-colors">
+                      <motion.tr
+                        key={q.symbol}
+                        initial={{ opacity: 0, x: -8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.3, delay: i * 0.06 }}
+                        className="border-b border-gray-50 last:border-0 hover:bg-gray-50 transition-colors"
+                      >
                         <td className="px-4 py-3 text-sm text-gray-900 font-medium">{q.symbol}</td>
                         <td className="px-4 py-3 text-right text-sm text-gray-900 font-medium">
                           ${q.price?.toFixed(2)}
@@ -116,7 +132,7 @@ export function MarketPricesSection() {
                         <td className={`px-4 py-3 text-right text-sm font-medium hidden sm:table-cell ${positive ? "text-emerald-500" : "text-red-500"}`}>
                           {positive ? "+" : ""}{q.changePercent?.toFixed(2)}%
                         </td>
-                      </tr>
+                      </motion.tr>
                     )
                   })
                 ) : (
@@ -131,6 +147,6 @@ export function MarketPricesSection() {
           </div>
         </div>
       </div>
-    </section>
+    </motion.section>
   )
 }

@@ -1,8 +1,15 @@
 import { Link } from "@tanstack/react-router"
+import { motion } from "framer-motion"
 
 export function LandingFooter() {
   return (
-    <footer className="bg-gray-900 py-12">
+    <motion.footer
+      initial={{ opacity: 0 }}
+      whileInView={{ opacity: 1 }}
+      viewport={{ once: true, margin: "-50px" }}
+      transition={{ duration: 0.5 }}
+      className="bg-gray-900 py-12"
+    >
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-10">
           <div>
@@ -57,6 +64,6 @@ export function LandingFooter() {
           </div>
         </div>
       </div>
-    </footer>
+    </motion.footer>
   )
 }
