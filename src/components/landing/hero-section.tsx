@@ -1,23 +1,13 @@
-import { useEffect, useRef, useState, lazy, Suspense } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { motion } from "framer-motion"
 import { Button } from "@/components/ui/button"
 
-const HeroBackground = lazy(() =>
-  import("@/components/landing/hero-background").then((m) => ({ default: m.HeroBackground })),
-)
-
 export function HeroSection() {
   const containerRef = useRef<HTMLDivElement>(null)
   const [mounted, setMounted] = useState(false)
-  const [show3D, setShow3D] = useState(false)
 
   useEffect(() => { setMounted(true) }, [])
-
-  useEffect(() => {
-    const timer = setTimeout(() => setShow3D(true), 300)
-    return () => clearTimeout(timer)
-  }, [])
 
   useEffect(() => {
     if (!mounted || !containerRef.current) return
@@ -47,11 +37,34 @@ export function HeroSection() {
 
   return (
     <section className="relative pt-24 pb-16 md:pt-32 md:pb-24 bg-white overflow-hidden">
-      {show3D && (
-        <Suspense fallback={null}>
-          <HeroBackground />
-        </Suspense>
-      )}
+      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
+        <motion.div
+          animate={{
+            x: [0, 30, -20, 0],
+            y: [0, -25, 15, 0],
+            scale: [1, 1.05, 0.95, 1],
+          }}
+          transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}
+          className="absolute -top-40 -left-40 w-[500px] h-[500px] rounded-full bg-emerald-400/15 blur-[100px]"
+        />
+        <motion.div
+          animate={{
+            x: [0, -25, 20, 0],
+            y: [0, 20, -15, 0],
+            scale: [1, 0.95, 1.08, 1],
+          }}
+          transition={{ duration: 24, repeat: Infinity, ease: "easeInOut" }}
+          className="absolute -top-20 right-0 w-[400px] h-[400px] rounded-full bg-amber-400/12 blur-[100px]"
+        />
+        <motion.div
+          animate={{
+            x: [0, 15, -10, 0],
+            y: [0, -10, 20, 0],
+          }}
+          transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
+          className="absolute top-1/2 left-1/3 w-[300px] h-[300px] rounded-full bg-emerald-300/10 blur-[80px]"
+        />
+      </div>
 
       <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6">
         <div className="max-w-2xl mb-10">
