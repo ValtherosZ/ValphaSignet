@@ -2,16 +2,29 @@ const YF_BASE = "https://query1.finance.yahoo.com"
 
 let crumbCache: { crumb: string; cookie: string; ts: number } | null = null
 
-async function getCrumb(): Promise<{ crumb: string; cookie: string }> {
-  if (crumbCache && Date.now() - crumbCache.ts < 3600000) {
-    return { crumb: crumbCache.crumb, cookie: crumbCache.cookie }
-  }
+async function fetchCrumb(): Promise<{ crumb: string; cookie: string }> {
   const res = await fetch(`${YF_BASE}/`, { redirect: "follow" })
   const cookie = res.headers.getSetCookie?.().join("; ") || ""
   const html = await res.text()
   const crumbMatch = html.match(/"CrumbStore":\{"crumb":"([^"]+)"\}/)
   const crumb = crumbMatch?.[1] || ""
   return { crumb, cookie }
+}
+
+async function getCrumb(): Promise<{ crumb: string; cookie: string }> {
+  if (crumbCache && Date.now() - crumbCache.ts < 3600000 && crumbCache.crumb) {
+    return { crumb: crumbCache.crumb, cookie: crumbCache.cookie }
+  }
+
+  let result = await fetchCrumb()
+
+  if (!result.crumb) {
+    await new Promise((r) => setTimeout(r, 500))
+    result = await fetchCrumb()
+  }
+
+  crumbCache = { ...result, ts: Date.now() }
+  return result
 }
 
 async function yfFetch(path: string, params: Record<string, string> = {}): Promise<any> {
@@ -26,7 +39,10 @@ async function yfFetch(path: string, params: Record<string, string> = {}): Promi
       Cookie: cookie,
     },
   })
-  if (!res.ok) throw new Error(`Yahoo Finance ${res.status}: ${await res.text().catch(() => "")}`)
+  if (!res.ok) {
+    crumbCache = null
+    throw new Error(`Yahoo Finance ${res.status}: ${await res.text().catch(() => "")}`)
+  }
   return res.json()
 }
 
@@ -56,8 +72,14 @@ export async function getHistory(symbol: string, range = "1y", interval = "1d"):
 }
 
 export async function getQuote(symbols: string[]): Promise<any[]> {
-  const data = await yfFetch("/v7/finance/quote", { symbols: symbols.join(",") })
-  return data?.quoteResponse?.result || []
+  try {
+    const data = await yfFetch("/v7/finance/quote", { symbols: symbols.join(",") })
+    return data?.quoteResponse?.result || []
+  } catch (e) {
+    console.error("[yahoo-finance] getQuote error:", (e as Error).message)
+    crumbCache = null
+    return []
+  }
 }
 
 export async function getRecommendations(symbol: string): Promise<any[]> {

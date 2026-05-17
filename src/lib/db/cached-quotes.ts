@@ -14,9 +14,49 @@ interface CachedQuote {
   updated_at: string
 }
 
+type QuoteInput = {
+  symbol: string
+  price: number
+  change: number
+  changePercent: number
+  high: number
+  low: number
+  open: number
+  previousClose: number
+}
+
+const memoryCache = new Map<string, { data: Map<string, CachedQuote>; ts: number }>()
+
+function getMemoryKey(symbols: string[]): string {
+  return [...symbols].sort().join(",")
+}
+
+function getMemoryCached(symbols: string[]): Map<string, CachedQuote> | null {
+  const key = getMemoryKey(symbols)
+  const entry = memoryCache.get(key)
+  if (!entry) return null
+  if (Date.now() - entry.ts > CACHE_TTL * 1000) {
+    memoryCache.delete(key)
+    return null
+  }
+  return entry.data
+}
+
+function setMemoryCache(symbols: string[], data: Map<string, CachedQuote>) {
+  const key = getMemoryKey(symbols)
+  memoryCache.set(key, { data, ts: Date.now() })
+  if (memoryCache.size > 50) {
+    const oldest = [...memoryCache.entries()].sort((a, b) => a[1].ts - b[1].ts)[0]
+    if (oldest) memoryCache.delete(oldest[0])
+  }
+}
+
 export async function getCachedQuotes(symbols: string[]): Promise<Map<string, CachedQuote>> {
   const map = new Map<string, CachedQuote>()
   if (symbols.length === 0) return map
+
+  const memHit = getMemoryCached(symbols)
+  if (memHit) return memHit
 
   const cutoff = new Date(Date.now() - CACHE_TTL_SECONDS * 1000).toISOString()
   const { data, error } = await supabase
@@ -30,21 +70,15 @@ export async function getCachedQuotes(symbols: string[]): Promise<Map<string, Ca
       map.set(row.symbol, row as CachedQuote)
     }
   }
+
+  if (map.size > 0) {
+    setMemoryCache(symbols, map)
+  }
+
   return map
 }
 
-export async function upsertCachedQuotes(
-  quotes: Array<{
-    symbol: string
-    price: number
-    change: number
-    changePercent: number
-    high: number
-    low: number
-    open: number
-    previousClose: number
-  }>,
-) {
+export async function upsertCachedQuotes(quotes: QuoteInput[]) {
   if (quotes.length === 0) return
 
   const rows = quotes.map((q) => ({
@@ -61,4 +95,21 @@ export async function upsertCachedQuotes(
 
   const { error } = await supabase.from("cached_quotes").upsert(rows, { onConflict: "symbol" })
   if (error) console.error("[cached-quotes] upsert error:", error.message)
+
+  const symbols = quotes.map((q) => q.symbol)
+  const map = new Map<string, CachedQuote>()
+  for (const q of quotes) {
+    map.set(q.symbol, {
+      symbol: q.symbol,
+      price: q.price,
+      change: q.change,
+      change_percent: q.changePercent,
+      high: q.high,
+      low: q.low,
+      open: q.open,
+      previous_close: q.previousClose,
+      updated_at: new Date().toISOString(),
+    })
+  }
+  setMemoryCache(symbols, map)
 }

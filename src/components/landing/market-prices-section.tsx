@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, useRef } from "react"
 
 interface StockQuote {
   symbol: string
@@ -12,34 +12,65 @@ const SYMBOLS = ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "TSLA", "META", "JPM"]
 export function MarketPricesSection() {
   const [quotes, setQuotes] = useState<StockQuote[]>([])
   const [loading, setLoading] = useState(true)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const mountedRef = useRef(true)
 
   useEffect(() => {
+    mountedRef.current = true
+    let staleData: StockQuote[] = []
+
     async function fetchPrices() {
       try {
         const res = await fetch(`/api/quotes?symbols=${SYMBOLS.join(",")}`)
         if (!res.ok) return
         const data = await res.json()
         const list = SYMBOLS.map((s) => data[s]).filter(Boolean) as StockQuote[]
-        setQuotes(list)
+        if (list.length > 0) {
+          staleData = list
+          if (mountedRef.current) {
+            setQuotes(list)
+            setLastUpdated(new Date())
+          }
+        }
       } catch {
+        if (staleData.length > 0 && mountedRef.current) {
+          setQuotes(staleData)
+        }
       } finally {
-        setLoading(false)
+        if (mountedRef.current) setLoading(false)
       }
     }
+
     fetchPrices()
     const interval = setInterval(fetchPrices, 30_000)
-    return () => clearInterval(interval)
+    return () => {
+      mountedRef.current = false
+      clearInterval(interval)
+    }
   }, [])
+
+  function formatTime(d: Date) {
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+  }
 
   return (
     <section id="prices" className="bg-white py-20 md:py-28">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
-        <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-2">
-          Live Market Prices
-        </h2>
-        <p className="text-gray-400 mb-10">
-          Real-time quotes powered by market data feeds.
-        </p>
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between mb-10 gap-2">
+          <div>
+            <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-2">
+              Live Market Prices
+            </h2>
+            <p className="text-gray-400">
+              Real-time quotes powered by market data feeds.
+            </p>
+          </div>
+          {lastUpdated && (
+            <span className="text-xs text-gray-400 shrink-0">
+              Updated {formatTime(lastUpdated)}
+            </span>
+          )}
+        </div>
 
         <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
           <div className="overflow-x-auto">
