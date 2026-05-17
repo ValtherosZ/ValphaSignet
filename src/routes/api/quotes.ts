@@ -1,5 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router"
 
+const finnhubCalls: number[] = []
+const FINNHUB_RATE_LIMIT = 55
+
+function canCallFinnhub(): boolean {
+  const now = Date.now()
+  while (finnhubCalls.length > 0 && now - finnhubCalls[0] > 60_000) {
+    finnhubCalls.shift()
+  }
+  return finnhubCalls.length < FINNHUB_RATE_LIMIT
+}
+
+function recordFinnhubCall() {
+  finnhubCalls.push(Date.now())
+}
+
 export const Route = createFileRoute("/api/quotes")({
   server: {
     handlers: {
@@ -82,11 +97,14 @@ export const Route = createFileRoute("/api/quotes")({
           missingAfterYahoo.push(...staleSymbols)
         }
 
-        if (missingAfterYahoo.length > 0) {
+        if (missingAfterYahoo.length > 0 && canCallFinnhub()) {
           const FINNHUB_KEY = process.env.FINNHUB_API_KEY || "demo"
           if (FINNHUB_KEY !== "demo") {
+            const symbolsToFetch = missingAfterYahoo.slice(0, Math.min(missingAfterYahoo.length, FINNHUB_RATE_LIMIT - finnhubCalls.length))
             await Promise.allSettled(
-              missingAfterYahoo.map(async (symbol) => {
+              symbolsToFetch.map(async (symbol) => {
+                if (!canCallFinnhub()) return
+                recordFinnhubCall()
                 try {
                   const res = await fetch(
                     `https://finnhub.io/api/v1/quote?symbol=${symbol}&token=${FINNHUB_KEY}`,

@@ -1,6 +1,6 @@
 import { supabase } from "./supabase-client"
 
-const CACHE_TTL_SECONDS = 30
+const CACHE_TTL_SECONDS = 60
 
 interface CachedQuote {
   symbol: string
@@ -65,14 +65,26 @@ export async function getCachedQuotes(symbols: string[]): Promise<Map<string, Ca
     .in("symbol", symbols)
     .gt("updated_at", cutoff)
 
-  if (!error && data) {
+  if (!error && data && data.length > 0) {
     for (const row of data) {
       map.set(row.symbol, row as CachedQuote)
     }
+    setMemoryCache(symbols, map)
+    return map
   }
 
-  if (map.size > 0) {
-    setMemoryCache(symbols, map)
+  const { data: staleData } = await supabase
+    .from("cached_quotes")
+    .select("*")
+    .in("symbol", symbols)
+    .order("updated_at", { ascending: false })
+
+  if (staleData && staleData.length > 0) {
+    for (const row of staleData) {
+      if (!map.has(row.symbol)) {
+        map.set(row.symbol, row as CachedQuote)
+      }
+    }
   }
 
   return map
