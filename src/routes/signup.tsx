@@ -9,8 +9,8 @@ function SignUpPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background">
       <SignUp
-        fallbackRedirectUrl="/"
-        forceRedirectUrl="/"
+        fallbackRedirectUrl="/dashboard"
+        forceRedirectUrl="/dashboard"
         signInUrl="/login"
       />
     </div>
