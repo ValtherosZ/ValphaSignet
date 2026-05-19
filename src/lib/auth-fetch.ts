@@ -11,7 +11,7 @@ export function getCachedUserId(): string | null {
 if (typeof window !== "undefined") {
   const originalFetch = window.fetch
   window.fetch = function (input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    if (typeof input === "string" && input.startsWith("/api/")) {
+    if (typeof input === "string" && !input.startsWith("http")) {
       const headers = new Headers(init?.headers)
       if (_cachedUserId) {
         headers.set("x-clerk-user-id", _cachedUserId)
