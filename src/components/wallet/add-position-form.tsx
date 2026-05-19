@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { AlertCircle } from "lucide-react"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
 import { StockSearchDropdown } from "@/components/stock-search-dropdown"
+import { addPosition } from "@/lib/server/mutations"
 
 interface AddPositionFormProps {
   strategies: { id: string; name: string }[]
@@ -60,27 +61,20 @@ export function AddPositionForm({ strategies, cash = 0, onClose }: AddPositionFo
     if (exceedsBalance) return
     setSaving(true)
     try {
-      const res = await fetch("/api/assets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      await (addPosition as any)({
+        data: {
           symbol: symbol.toUpperCase(),
           average_cost: price,
           quantity: parseFloat(shares.toFixed(6)),
           stop_loss: stopLoss ? parseFloat(stopLoss) : null,
           take_profit: takeProfit ? parseFloat(takeProfit) : null,
           strategy_id: strategyId || null,
-        }),
+        },
       })
-      if (res.ok) {
-        toast.success(`Opened ${symbol.toUpperCase()} — ${shares.toFixed(4)} shares @ $${price.toFixed(2)} = $${investAmount.toFixed(2)}`)
-        onClose()
-      } else {
-        const data = await res.json().catch(() => ({}))
-        toast.error(data.error || "Failed to open position")
-      }
-    } catch {
-      toast.error("Network error — check your connection")
+      toast.success(`Opened ${symbol.toUpperCase()} — ${shares.toFixed(4)} shares @ $${price.toFixed(2)} = $${investAmount.toFixed(2)}`)
+      onClose()
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to open position")
     } finally {
       setSaving(false)
     }

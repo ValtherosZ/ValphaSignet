@@ -4,6 +4,7 @@ import { Search, TrendingUp, TrendingDown, Loader2, Sparkles, ExternalLink, Plus
 import { Input } from "@/components/ui/input"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
 import { toast } from "sonner"
+import { addPosition } from "@/lib/server/mutations"
 
 interface ScreenerResult {
   symbol: string
@@ -102,26 +103,19 @@ export function StockSearchDropdown({ value, onChange, onStockSelect }: StockSea
   const handleQuickAdd = async (e: React.MouseEvent, result: ScreenerResult) => {
     e.stopPropagation()
     try {
-      const res = await fetch("/api/assets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      await (addPosition as any)({
+        data: {
           symbol: result.symbol.toUpperCase(),
           name: result.name,
           average_cost: result.price,
           quantity: 1,
-        }),
+        },
       })
-      if (res.ok) {
-        toast.success(`Added ${result.symbol} @ $${result.price.toFixed(2)}`)
-        setOpen(false)
-        onChange("")
-      } else {
-        const data = await res.json().catch(() => ({}))
-        toast.error(data.error || "Failed to add position")
-      }
-    } catch {
-      toast.error("Network error — check your connection")
+      toast.success(`Added ${result.symbol} @ $${result.price.toFixed(2)}`)
+      setOpen(false)
+      onChange("")
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to add position")
     }
   }
 

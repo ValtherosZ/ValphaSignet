@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client"
+import { supabaseAdmin } from "./supabase-client"
 
 const CACHE_TTL_SECONDS = 60
 
@@ -59,7 +59,7 @@ export async function getCachedQuotes(symbols: string[]): Promise<Map<string, Ca
   if (memHit) return memHit
 
   const cutoff = new Date(Date.now() - CACHE_TTL_SECONDS * 1000).toISOString()
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("cached_quotes")
     .select("*")
     .in("symbol", symbols)
@@ -73,7 +73,7 @@ export async function getCachedQuotes(symbols: string[]): Promise<Map<string, Ca
     return map
   }
 
-  const { data: staleData } = await supabase
+  const { data: staleData } = await supabaseAdmin
     .from("cached_quotes")
     .select("*")
     .in("symbol", symbols)
@@ -105,7 +105,7 @@ export async function upsertCachedQuotes(quotes: QuoteInput[]) {
     updated_at: new Date().toISOString(),
   }))
 
-  const { error } = await supabase.from("cached_quotes").upsert(rows, { onConflict: "symbol" })
+  const { error } = await supabaseAdmin.from("cached_quotes").upsert(rows, { onConflict: "symbol" })
   if (error) console.error("[cached-quotes] upsert error:", error.message)
 
   const symbols = quotes.map((q) => q.symbol)

@@ -1,8 +1,8 @@
-import { supabase, requireUserId } from "./supabase-client"
+import { supabaseAdmin, requireUserId } from "./supabase-client"
 import type { AlertRule, Notification, AlertMetric, AlertOperator, AlertChannel } from "./types"
 
 export async function getActiveAlertRules(userId?: string): Promise<AlertRule[]> {
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("alert_rules")
     .select("*")
     .eq("user_id", requireUserId(userId))
@@ -12,7 +12,7 @@ export async function getActiveAlertRules(userId?: string): Promise<AlertRule[]>
 }
 
 export async function getAllAlertRules(userId?: string): Promise<AlertRule[]> {
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("alert_rules")
     .select("*")
     .eq("user_id", requireUserId(userId))
@@ -29,7 +29,7 @@ export async function createAlertRule(rule: {
   channels?: AlertChannel[]
   cooldown_minutes?: number
 }, userId?: string): Promise<AlertRule> {
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("alert_rules")
     .insert({
       user_id: requireUserId(userId),
@@ -49,7 +49,7 @@ export async function createAlertRule(rule: {
 }
 
 export async function updateAlertRule(id: string, updates: Partial<Pick<AlertRule, "is_active" | "threshold" | "operator" | "channels" | "cooldown_minutes">>, userId?: string) {
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("alert_rules")
     .update(updates)
     .eq("id", id)
@@ -61,7 +61,7 @@ export async function updateAlertRule(id: string, updates: Partial<Pick<AlertRul
 }
 
 export async function deleteAlertRule(id: string, userId?: string) {
-  const { error } = await supabase
+  const { error } = await supabaseAdmin
     .from("alert_rules")
     .delete()
     .eq("id", id)
@@ -70,7 +70,7 @@ export async function deleteAlertRule(id: string, userId?: string) {
 }
 
 export async function markRuleTriggered(id: string, currentTriggerCount: number, userId?: string) {
-  const { error } = await supabase
+  const { error } = await supabaseAdmin
     .from("alert_rules")
     .update({
       last_triggered_at: new Date().toISOString(),
@@ -82,7 +82,7 @@ export async function markRuleTriggered(id: string, currentTriggerCount: number,
 }
 
 export async function updateEvaluatedValue(id: string, value: number, userId?: string) {
-  const { error } = await supabase
+  const { error } = await supabaseAdmin
     .from("alert_rules")
     .update({ last_evaluated_value: value })
     .eq("id", id)
@@ -91,7 +91,7 @@ export async function updateEvaluatedValue(id: string, value: number, userId?: s
 }
 
 export async function getUnreadNotifications(limit = 20, userId?: string): Promise<Notification[]> {
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("notifications")
     .select("*")
     .eq("user_id", requireUserId(userId))
@@ -103,7 +103,7 @@ export async function getUnreadNotifications(limit = 20, userId?: string): Promi
 }
 
 export async function getAllNotifications(limit = 50, userId?: string): Promise<Notification[]> {
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("notifications")
     .select("*")
     .eq("user_id", requireUserId(userId))
@@ -125,7 +125,7 @@ export async function createNotification(n: {
   severity?: string
   action_url?: string | null
 }, userId?: string): Promise<Notification> {
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("notifications")
     .insert({
       user_id: requireUserId(userId),
@@ -164,7 +164,7 @@ export async function insertSmartNotification(n: {
     concentration_risk: "price",
     smart: "price",
   }
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("notifications")
     .insert({
       user_id: requireUserId(userId),
@@ -187,7 +187,7 @@ export async function insertSmartNotification(n: {
 }
 
 export async function markNotificationRead(id: string, userId?: string) {
-  const { error } = await supabase
+  const { error } = await supabaseAdmin
     .from("notifications")
     .update({ is_read: true })
     .eq("id", id)
@@ -196,7 +196,7 @@ export async function markNotificationRead(id: string, userId?: string) {
 }
 
 export async function markAllNotificationsRead(userId?: string) {
-  const { error } = await supabase
+  const { error } = await supabaseAdmin
     .from("notifications")
     .update({ is_read: true })
     .eq("user_id", requireUserId(userId))

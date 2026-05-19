@@ -1,11 +1,11 @@
-import { supabase } from "./supabase-client"
+import { supabaseAdmin } from "./supabase-client"
 import type { FundamentalData, PriceHistory } from "./types"
 
 export async function getLatestFundamentals(symbols: string[]): Promise<Map<string, FundamentalData>> {
   const map = new Map<string, FundamentalData>()
   if (symbols.length === 0) return map
 
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("fundamental_data")
     .select("*")
     .in("symbol", symbols)
@@ -21,7 +21,7 @@ export async function getLatestFundamentals(symbols: string[]): Promise<Map<stri
 }
 
 export async function getFundamentalHistory(symbol: string, limit = 30): Promise<FundamentalData[]> {
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("fundamental_data")
     .select("*")
     .eq("symbol", symbol)
@@ -32,13 +32,13 @@ export async function getFundamentalHistory(symbol: string, limit = 30): Promise
 }
 
 export async function insertFundamental(row: Omit<FundamentalData, "id" | "recorded_at">) {
-  const { error } = await supabase.from("fundamental_data").insert(row)
+  const { error } = await supabaseAdmin.from("fundamental_data").insert(row)
   if (error) throw error
 }
 
 export async function getSparkline(symbol: string, hours = 24): Promise<PriceHistory[]> {
   const since = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString()
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("price_history")
     .select("*")
     .eq("symbol", symbol)
@@ -51,7 +51,7 @@ export async function getSparkline(symbol: string, hours = 24): Promise<PriceHis
 export async function getMultiSparklines(symbols: string[], hours = 24): Promise<Map<string, PriceHistory[]>> {
   const map = new Map<string, PriceHistory[]>()
   const since = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString()
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from("price_history")
     .select("*")
     .in("symbol", symbols)
@@ -67,12 +67,12 @@ export async function getMultiSparklines(symbols: string[], hours = 24): Promise
 }
 
 export async function insertPriceHistory(row: Omit<PriceHistory, "id" | "recorded_at">) {
-  const { error } = await supabase.from("price_history").insert(row)
+  const { error } = await supabaseAdmin.from("price_history").insert(row)
   if (error) throw error
 }
 
 export async function insertPriceHistoryBatch(rows: Omit<PriceHistory, "id" | "recorded_at">[]) {
   if (rows.length === 0) return
-  const { error } = await supabase.from("price_history").insert(rows)
+  const { error } = await supabaseAdmin.from("price_history").insert(rows)
   if (error) throw error
 }

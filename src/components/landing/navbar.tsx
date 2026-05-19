@@ -46,7 +46,7 @@ export function LandingNavbar() {
           </div>
 
           <button
-            className="md:hidden text-gray-500 hover:text-gray-900"
+            className="md:hidden text-gray-500 hover:text-gray-900 cursor-pointer"
             onClick={() => setMobileOpen(!mobileOpen)}
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -63,9 +63,9 @@ export function LandingNavbar() {
               className="md:hidden overflow-hidden border-t border-gray-100"
             >
               <div className="pb-4 space-y-2 pt-4">
-                <a href="#features" onClick={() => setMobileOpen(false)} className="block text-sm text-gray-500 py-2">Features</a>
-                <a href="#prices" onClick={() => setMobileOpen(false)} className="block text-sm text-gray-500 py-2">Prices</a>
-                <Link to="/login" className="block text-sm text-gray-500 py-2">Sign In</Link>
+                <a href="#features" onClick={() => setMobileOpen(false)} className="block text-sm text-gray-500 py-2 cursor-pointer hover:text-gray-900 transition-colors">Features</a>
+                <a href="#prices" onClick={() => setMobileOpen(false)} className="block text-sm text-gray-500 py-2 cursor-pointer hover:text-gray-900 transition-colors">Prices</a>
+                <Link to="/login" className="block text-sm text-gray-500 py-2 cursor-pointer hover:text-gray-900 transition-colors">Sign In</Link>
                 <Link to="/signup">
                   <Button className="w-full bg-emerald-500 hover:bg-emerald-600 text-white mt-2">Get Started</Button>
                 </Link>

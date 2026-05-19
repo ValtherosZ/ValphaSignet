@@ -13,6 +13,7 @@ import { signalWalletReload } from "@/hooks/use-wallet-data"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "sonner"
+import { closePosition, updatePosition } from "@/lib/server/mutations"
 
 export function PositionTable() {
   const { positions, strategies, livePrices, loading, cash } = useWalletContext()
@@ -236,12 +237,10 @@ function ClosePositionDialog({ position, livePrice, onClose }: { position: Walle
   const handleClose = async () => {
     setClosing(true)
     try {
-      await fetch("/api/assets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "close", id: position.id, exitPrice: livePrice }),
-      })
+      await (closePosition as any)({ data: { id: position.id, exitPrice: livePrice } })
       onClose()
+    } catch {
+      toast.error("Failed to close position")
     } finally {
       setClosing(false)
     }
@@ -287,11 +286,8 @@ function EditPositionDialog({ position, strategies, onClose }: { position: Walle
   const handleSave = async () => {
     setSaving(true)
     try {
-      const res = await fetch("/api/assets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "update",
+      await (updatePosition as any)({
+        data: {
           id: position.id,
           updates: {
             average_cost: parseFloat(entryPrice) || position.average_cost,
@@ -301,14 +297,10 @@ function EditPositionDialog({ position, strategies, onClose }: { position: Walle
             take_profit: tp ? parseFloat(tp) : null,
             notes: notes || null,
           },
-        }),
+        },
       })
-      if (res.ok) {
-        toast.success(`${position.symbol} position updated`)
-        onClose()
-      } else {
-        toast.error("Failed to update position")
-      }
+      toast.success(`${position.symbol} position updated`)
+      onClose()
     } catch {
       toast.error("Failed to update position")
     } finally {

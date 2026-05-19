@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -51,8 +52,54 @@ const dateRanges: { value: DateRange; label: string }[] = [
 
 const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#06b6d4", "#84cc16"]
 
+function AnalyticsSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <Skeleton className="h-8 w-48 mb-1" />
+          <Skeleton className="h-4 w-64" />
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="flex bg-muted rounded-lg p-0.5 gap-0.5">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-7 w-12 rounded" />
+            ))}
+          </div>
+          <Skeleton className="h-7 w-24" />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Card key={i}>
+            <CardContent className="pt-6">
+              <Skeleton className="h-4 w-24 mb-2" />
+              <Skeleton className="h-8 w-32 mb-1" />
+              <Skeleton className="h-3 w-20" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Card key={i}>
+            <CardContent className="pt-6">
+              <Skeleton className="h-4 w-24 mb-2" />
+              <Skeleton className="h-8 w-32 mb-1" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <Card>
+        <CardHeader><Skeleton className="h-6 w-32" /></CardHeader>
+        <CardContent><Skeleton className="h-[300px]" /></CardContent>
+      </Card>
+    </div>
+  )
+}
+
 export function AnalyticsPage() {
-  const { positions, strategies, closedTrades, cash } = useWalletData()
+  const { positions, strategies, closedTrades, cash, loading } = useWalletData()
   const symbols = positions.map((p) => p.symbol)
   const livePrices = useLivePrices(symbols)
   const [dateRange, setDateRange] = useState<DateRange>("ALL")
@@ -195,6 +242,17 @@ export function AnalyticsPage() {
   ] as const
 
   const trades = filteredTrades
+  const investedValue = positions.reduce((sum, p) => sum + p.average_cost * p.quantity, 0)
+  const unrealizedPnl = positions.reduce((sum, p) => {
+    const price = livePrices[p.symbol] ?? p.average_cost
+    return sum + (price - p.average_cost) * p.quantity
+  }, 0)
+  const totalEquity = cash + investedValue + unrealizedPnl
+  const totalReturn = ((totalEquity - INITIAL_BALANCE) / INITIAL_BALANCE) * 100
+
+  if (loading) {
+    return <AnalyticsSkeleton />
+  }
 
   return (
     <div className="space-y-6">
@@ -212,14 +270,14 @@ export function AnalyticsPage() {
                 key={r.value}
                 variant={dateRange === r.value ? "default" : "ghost"}
                 size="sm"
-                className="h-7 px-2.5 text-xs"
+                className="h-7 px-2.5 text-xs cursor-pointer"
                 onClick={() => setDateRange(r.value)}
               >
                 {r.label}
               </Button>
             ))}
           </div>
-          <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={filteredTrades.length === 0}>
+          <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={filteredTrades.length === 0} className="cursor-pointer">
             <Download className="h-3.5 w-3.5 mr-1.5" />
             Export CSV
           </Button>
@@ -230,110 +288,138 @@ export function AnalyticsPage() {
         <Card className="bg-gradient-to-br from-blue-500/5 to-transparent border-blue-500/20">
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 text-sm text-blue-600"><DollarSign className="h-4 w-4" />Total Return</div>
-            <div className={`text-2xl font-bold ${stats.totalReturn >= 0 ? "text-green-600" : "text-red-600"}`}>
-              {stats.totalReturn >= 0 ? "+" : ""}{stats.totalReturn.toFixed(1)}%
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-emerald-500/5 to-transparent border-emerald-500/20">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-sm text-emerald-600"><Target className="h-4 w-4" />Win Rate</div>
-            <div className="text-2xl font-bold">{stats.winRate.toFixed(0)}%</div>
-            <div className="text-xs text-muted-foreground">{stats.totalTrades} trades</div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-red-500/5 to-transparent border-red-500/20">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-sm text-red-500"><TrendingDown className="h-4 w-4" />Max Drawdown</div>
-            <div className="text-2xl font-bold text-red-500">${stats.maxDrawdown.toFixed(2)}</div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-purple-500/5 to-transparent border-purple-500/20">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-sm text-purple-600"><Activity className="h-4 w-4" />Sharpe Ratio</div>
-            <div className="text-2xl font-bold">{stats.sharpeRatio.toFixed(2)}</div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-sm text-muted-foreground">Total P&L (Realized)</div>
-            <div className={`text-xl font-bold ${stats.totalPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
-              {stats.totalPnl >= 0 ? "+" : ""}${stats.totalPnl.toFixed(2)}
+            <div className={`text-2xl font-bold ${totalReturn >= 0 ? "text-green-600" : "text-red-600"}`}>
+              {totalReturn >= 0 ? "+" : ""}{totalReturn.toFixed(1)}%
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
             <div className="text-sm text-muted-foreground">Unrealized P&L</div>
-            <div className={`text-xl font-bold ${stats.unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
-              ${stats.unrealizedPnl.toFixed(2)}
+            <div className={`text-xl font-bold ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+              {unrealizedPnl >= 0 ? "+" : ""}${unrealizedPnl.toFixed(2)}
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
-            <div className="text-sm text-muted-foreground">Avg Win</div>
-            <div className="text-xl font-bold text-green-600">${stats.avgWin.toFixed(2)}</div>
+            <div className="text-sm text-muted-foreground">Invested</div>
+            <div className="text-xl font-bold">${investedValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <div className="text-xs text-muted-foreground">{positions.length} position{positions.length !== 1 ? "s" : ""}</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
-            <div className="text-sm text-muted-foreground">Avg Loss</div>
-            <div className="text-xl font-bold text-red-500">${stats.avgLoss.toFixed(2)}</div>
+            <div className="text-sm text-muted-foreground">Cash</div>
+            <div className="text-xl font-bold">${cash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
           </CardContent>
         </Card>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card className="border-amber-500/20">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-sm text-amber-600"><Trophy className="h-4 w-4" />Profit Factor</div>
-            <div className="text-2xl font-bold">
-              {stats.profitFactor === Infinity ? "∞" : stats.profitFactor.toFixed(2)}
-            </div>
-          </CardContent>
-        </Card>
+      {filteredTrades.length === 0 ? (
         <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground"><TrendingUp className="h-4 w-4 text-green-600" />Best Trade</div>
-            {stats.bestTrade ? (
-              <>
-                <div className="text-lg font-bold text-green-600">+${stats.bestTrade.pnl.toFixed(2)}</div>
-                <div className="text-xs text-muted-foreground">{stats.bestTrade.symbol}</div>
-              </>
-            ) : <div className="text-lg font-bold text-muted-foreground">--</div>}
+          <CardContent className="text-center py-12 text-muted-foreground">
+            <BarChart3 className="h-12 w-12 mx-auto mb-4 opacity-50" />
+            <p className="text-lg font-medium">No closed trades yet</p>
+            <p className="text-sm mt-1">Trade metrics will appear here once you close positions.</p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground"><AlertTriangle className="h-4 w-4 text-red-500" />Worst Trade</div>
-            {stats.worstTrade ? (
-              <>
-                <div className="text-lg font-bold text-red-500">${stats.worstTrade.pnl.toFixed(2)}</div>
-                <div className="text-xs text-muted-foreground">{stats.worstTrade.symbol}</div>
-              </>
-            ) : <div className="text-lg font-bold text-muted-foreground">--</div>}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground"><Flame className="h-4 w-4 text-orange-500" />Streak</div>
-            <div className="flex gap-3">
-              <div>
-                <div className="text-lg font-bold text-green-600">{stats.maxConsecutiveWins}W</div>
-                <div className="text-xs text-muted-foreground">Best</div>
-              </div>
-              <div>
-                <div className="text-lg font-bold text-red-500">{stats.maxConsecutiveLosses}L</div>
-                <div className="text-xs text-muted-foreground">Worst</div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <Card className="bg-gradient-to-br from-emerald-500/5 to-transparent border-emerald-500/20">
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 text-sm text-emerald-600"><Target className="h-4 w-4" />Win Rate</div>
+                <div className="text-2xl font-bold">{stats.winRate.toFixed(0)}%</div>
+                <div className="text-xs text-muted-foreground">{stats.totalTrades} trades</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-gradient-to-br from-red-500/5 to-transparent border-red-500/20">
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 text-sm text-red-500"><TrendingDown className="h-4 w-4" />Max Drawdown</div>
+                <div className="text-2xl font-bold text-red-500">${stats.maxDrawdown.toFixed(2)}</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-gradient-to-br from-purple-500/5 to-transparent border-purple-500/20">
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 text-sm text-purple-600"><Activity className="h-4 w-4" />Sharpe Ratio</div>
+                <div className="text-2xl font-bold">{stats.sharpeRatio.toFixed(2)}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-6">
+                <div className="text-sm text-muted-foreground">Total P&L (Realized)</div>
+                <div className={`text-xl font-bold ${stats.totalPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+                  {stats.totalPnl >= 0 ? "+" : ""}${stats.totalPnl.toFixed(2)}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <Card>
+              <CardContent className="pt-6">
+                <div className="text-sm text-muted-foreground">Avg Win</div>
+                <div className="text-xl font-bold text-green-600">${stats.avgWin.toFixed(2)}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-6">
+                <div className="text-sm text-muted-foreground">Avg Loss</div>
+                <div className="text-xl font-bold text-red-500">${stats.avgLoss.toFixed(2)}</div>
+              </CardContent>
+            </Card>
+            <Card className="border-amber-500/20">
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 text-sm text-amber-600"><Trophy className="h-4 w-4" />Profit Factor</div>
+                <div className="text-2xl font-bold">
+                  {stats.profitFactor === Infinity ? "∞" : stats.profitFactor.toFixed(2)}
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground"><TrendingUp className="h-4 w-4 text-green-600" />Best Trade</div>
+                {stats.bestTrade ? (
+                  <>
+                    <div className="text-lg font-bold text-green-600">+${stats.bestTrade.pnl.toFixed(2)}</div>
+                    <div className="text-xs text-muted-foreground">{stats.bestTrade.symbol}</div>
+                  </>
+                ) : <div className="text-lg font-bold text-muted-foreground">--</div>}
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <Card>
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground"><AlertTriangle className="h-4 w-4 text-red-500" />Worst Trade</div>
+                {stats.worstTrade ? (
+                  <>
+                    <div className="text-lg font-bold text-red-500">${stats.worstTrade.pnl.toFixed(2)}</div>
+                    <div className="text-xs text-muted-foreground">{stats.worstTrade.symbol}</div>
+                  </>
+                ) : <div className="text-lg font-bold text-muted-foreground">--</div>}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground"><Flame className="h-4 w-4 text-orange-500" />Streak</div>
+                <div className="flex gap-3">
+                  <div>
+                    <div className="text-lg font-bold text-green-600">{stats.maxConsecutiveWins}W</div>
+                    <div className="text-xs text-muted-foreground">Best</div>
+                  </div>
+                  <div>
+                    <div className="text-lg font-bold text-red-500">{stats.maxConsecutiveLosses}L</div>
+                    <div className="text-xs text-muted-foreground">Worst</div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      )}
 
       {equityData.length > 0 && (
         <Card>
@@ -383,7 +469,7 @@ export function AnalyticsPage() {
                         <Cell key={i} fill={entry.fill} stroke="hsl(var(--card))" />
                       ))}
                     </Pie>
-                    <Tooltip                     formatter={(value: any, name: any) => [`${value} trades`, String(name)]} />
+                    <Tooltip formatter={(value: any, name: any) => [`${value} trades`, String(name)]} />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
@@ -444,7 +530,7 @@ export function AnalyticsPage() {
                 variant={aiTab === tab.id ? "default" : "ghost"}
                 size="sm"
                 onClick={() => setAiTab(tab.id)}
-                className="gap-1.5"
+                className="gap-1.5 cursor-pointer"
               >
                 <tab.icon className="h-3.5 w-3.5" />
                 {tab.label}
@@ -526,12 +612,12 @@ export function AnalyticsPage() {
         </Card>
       )}
 
-      {trades.length === 0 && (
+      {trades.length === 0 && filteredTrades.length === 0 && allTrades.length === 0 && (
         <Card>
           <CardContent className="text-center py-12 text-muted-foreground">
             <BarChart3 className="h-12 w-12 mx-auto mb-4 opacity-50" />
-            <p>No closed trades in this period.</p>
-            <p className="text-sm mt-1">Try a different date range or close some positions.</p>
+            <p>No closed trades yet.</p>
+            <p className="text-sm mt-1">Close some positions to see trade analytics here.</p>
           </CardContent>
         </Card>
       )}

@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react"
 import { motion } from "framer-motion"
+import { Skeleton } from "@/components/ui/skeleton"
 
 interface StockQuote {
   symbol: string
@@ -106,9 +107,9 @@ export function MarketPricesSection() {
                       className="border-b border-gray-50 last:border-0"
                     >
                       <td className="px-4 py-3 text-sm text-gray-900 font-medium">{s}</td>
-                      <td className="px-4 py-3 text-right text-sm text-gray-300">—</td>
-                      <td className="px-4 py-3 text-right text-sm text-gray-300">—</td>
-                      <td className="px-4 py-3 text-right text-sm text-gray-300 hidden sm:table-cell">—</td>
+                      <td className="px-4 py-3 text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
+                      <td className="px-4 py-3 text-right"><Skeleton className="h-4 w-12 ml-auto" /></td>
+                      <td className="px-4 py-3 text-right hidden sm:table-cell"><Skeleton className="h-4 w-12 ml-auto" /></td>
                     </motion.tr>
                   ))
                 ) : quotes.length > 0 ? (
