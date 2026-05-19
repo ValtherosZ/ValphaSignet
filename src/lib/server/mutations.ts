@@ -79,10 +79,10 @@ const logBalanceSchema = z.object({
 })
 
 export const addPosition = createServerFn({ method: "POST" }).handler(
-  // @ts-expect-error — TanStack Start passes request at runtime
-  async ({ request }: { request: Request }) => {
+  // @ts-expect-error
+  async ({ request, data }: { request: Request; data: unknown }) => {
     const userId = await getAuthUserId(request)
-    const body = addPositionSchema.parse(await request.json())
+    const body = addPositionSchema.parse(data)
     const { addOrMergeAsset, updateCashBalance } = await import("@/lib/db/assets")
     const cost = body.average_cost * body.quantity
     await updateCashBalance(-cost, userId)
@@ -92,9 +92,9 @@ export const addPosition = createServerFn({ method: "POST" }).handler(
 
 export const closePosition = createServerFn({ method: "POST" }).handler(
   // @ts-expect-error
-  async ({ request }: { request: Request }) => {
+  async ({ request, data }: { request: Request; data: unknown }) => {
     const userId = await getAuthUserId(request)
-    const body = closePositionSchema.parse(await request.json())
+    const body = closePositionSchema.parse(data)
     const { closeAsset } = await import("@/lib/db/assets")
     return closeAsset(body.id, body.exitPrice, userId)
   },
@@ -102,9 +102,9 @@ export const closePosition = createServerFn({ method: "POST" }).handler(
 
 export const updatePosition = createServerFn({ method: "POST" }).handler(
   // @ts-expect-error
-  async ({ request }: { request: Request }) => {
+  async ({ request, data }: { request: Request; data: unknown }) => {
     const userId = await getAuthUserId(request)
-    const body = updatePositionSchema.parse(await request.json())
+    const body = updatePositionSchema.parse(data)
     const { updateAsset } = await import("@/lib/db/assets")
     return updateAsset(body.id, body.updates, userId)
   },
@@ -112,9 +112,9 @@ export const updatePosition = createServerFn({ method: "POST" }).handler(
 
 export const adjustCash = createServerFn({ method: "POST" }).handler(
   // @ts-expect-error
-  async ({ request }: { request: Request }) => {
+  async ({ request, data }: { request: Request; data: unknown }) => {
     const userId = await getAuthUserId(request)
-    const body = adjustCashSchema.parse(await request.json())
+    const body = adjustCashSchema.parse(data)
     const { updateCashBalance } = await import("@/lib/db/assets")
     await updateCashBalance(body.delta, userId)
     return { success: true }
@@ -123,15 +123,15 @@ export const adjustCash = createServerFn({ method: "POST" }).handler(
 
 export const setCash = createServerFn({ method: "POST" }).handler(
   // @ts-expect-error
-  async ({ request }: { request: Request }) => {
+  async ({ request, data }: { request: Request; data: unknown }) => {
     const userId = await getAuthUserId(request)
-    const body = setCashSchema.parse(await request.json())
+    const body = setCashSchema.parse(data)
     const { getWalletSettings, initWallet } = await import("@/lib/db/assets")
     let wallet = await getWalletSettings(userId)
     if (!wallet) wallet = await initWallet(50000, userId)
     if (!wallet) throw new Error("No wallet")
-    const { supabase } = await import("@/lib/db/supabase-client")
-    const { error } = await (supabase as any).from("wallet_settings").update({ cash_balance: body.amount }).eq("id", wallet.id)
+    const { supabaseAdmin } = await import("@/lib/db/supabase-client")
+    const { error } = await supabaseAdmin.from("wallet_settings").update({ cash_balance: body.amount }).eq("id", wallet.id)
     if (error) throw error
     return { success: true, cash: body.amount }
   },
@@ -139,9 +139,9 @@ export const setCash = createServerFn({ method: "POST" }).handler(
 
 export const addStrategyFn = createServerFn({ method: "POST" }).handler(
   // @ts-expect-error
-  async ({ request }: { request: Request }) => {
+  async ({ request, data }: { request: Request; data: unknown }) => {
     const userId = await getAuthUserId(request)
-    const body = addStrategySchema.parse(await request.json())
+    const body = addStrategySchema.parse(data)
     const { addStrategy } = await import("@/lib/db/assets")
     return addStrategy(body, userId)
   },
@@ -149,9 +149,9 @@ export const addStrategyFn = createServerFn({ method: "POST" }).handler(
 
 export const updateStrategyFn = createServerFn({ method: "POST" }).handler(
   // @ts-expect-error
-  async ({ request }: { request: Request }) => {
+  async ({ request, data }: { request: Request; data: unknown }) => {
     const userId = await getAuthUserId(request)
-    const body = updateStrategySchema.parse(await request.json())
+    const body = updateStrategySchema.parse(data)
     const { updateStrategy } = await import("@/lib/db/assets")
     return updateStrategy(body.id, body.updates, userId)
   },
@@ -159,9 +159,9 @@ export const updateStrategyFn = createServerFn({ method: "POST" }).handler(
 
 export const deleteStrategyFn = createServerFn({ method: "POST" }).handler(
   // @ts-expect-error
-  async ({ request }: { request: Request }) => {
+  async ({ request, data }: { request: Request; data: unknown }) => {
     const userId = await getAuthUserId(request)
-    const body = deleteStrategySchema.parse(await request.json())
+    const body = deleteStrategySchema.parse(data)
     const { deleteStrategy } = await import("@/lib/db/assets")
     await deleteStrategy(body.id, userId)
     return { success: true }
@@ -170,9 +170,9 @@ export const deleteStrategyFn = createServerFn({ method: "POST" }).handler(
 
 export const createAlertRuleFn = createServerFn({ method: "POST" }).handler(
   // @ts-expect-error
-  async ({ request }: { request: Request }) => {
+  async ({ request, data }: { request: Request; data: unknown }) => {
     const userId = await getAuthUserId(request)
-    const body = createAlertRuleSchema.parse(await request.json())
+    const body = createAlertRuleSchema.parse(data)
     const { createAlertRule } = await import("@/lib/db/alert-rules")
     return createAlertRule(body, userId)
   },
@@ -180,9 +180,9 @@ export const createAlertRuleFn = createServerFn({ method: "POST" }).handler(
 
 export const markNotificationReadFn = createServerFn({ method: "POST" }).handler(
   // @ts-expect-error
-  async ({ request }: { request: Request }) => {
+  async ({ request, data }: { request: Request; data: unknown }) => {
     const userId = await getAuthUserId(request)
-    const body = markNotificationReadSchema.parse(await request.json())
+    const body = markNotificationReadSchema.parse(data)
     const { markNotificationRead } = await import("@/lib/db/alert-rules")
     await markNotificationRead(body.id, userId)
     return { ok: true }
@@ -191,9 +191,9 @@ export const markNotificationReadFn = createServerFn({ method: "POST" }).handler
 
 export const logBalance = createServerFn({ method: "POST" }).handler(
   // @ts-expect-error
-  async ({ request }: { request: Request }) => {
+  async ({ request, data }: { request: Request; data: unknown }) => {
     const userId = await getAuthUserId(request)
-    const body = logBalanceSchema.parse(await request.json())
+    const body = logBalanceSchema.parse(data)
     const { addBalanceEntry } = await import("@/lib/db/account-balances")
     return addBalanceEntry(body, userId)
   },
