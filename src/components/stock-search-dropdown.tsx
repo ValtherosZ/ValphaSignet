@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
 import { toast } from "sonner"
 import { addPosition } from "@/lib/server/mutations"
+import { serverFnHeaders } from "@/hooks/use-wallet-data"
 
 interface ScreenerResult {
   symbol: string
@@ -104,6 +105,7 @@ export function StockSearchDropdown({ value, onChange, onStockSelect }: StockSea
     e.stopPropagation()
     try {
       await (addPosition as any)({
+        headers: serverFnHeaders(),
         data: {
           symbol: result.symbol.toUpperCase(),
           name: result.name,

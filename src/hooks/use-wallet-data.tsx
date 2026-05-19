@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useLivePrices } from "@/hooks/use-live-price"
 import { queryKeys } from "@/lib/queries/keys"
+import { getCachedUserId } from "@/lib/auth-fetch"
 
 export interface WalletPosition {
   id: string
@@ -55,6 +56,13 @@ export function invalidatePortfolio() {
   if (queryClient) {
     queryClient.invalidateQueries({ queryKey: queryKeys.portfolio.assets() })
   }
+}
+
+export function serverFnHeaders() {
+  const userId = getCachedUserId()
+  const headers: Record<string, string> = {}
+  if (userId) headers["x-clerk-user-id"] = userId
+  return headers
 }
 
 export function useWalletData(): WalletData {

@@ -8,6 +8,7 @@ import { AlertCircle } from "lucide-react"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
 import { StockSearchDropdown } from "@/components/stock-search-dropdown"
 import { addPosition } from "@/lib/server/mutations"
+import { serverFnHeaders } from "@/hooks/use-wallet-data"
 
 interface AddPositionFormProps {
   strategies: { id: string; name: string }[]
@@ -62,6 +63,7 @@ export function AddPositionForm({ strategies, cash = 0, onClose }: AddPositionFo
     setSaving(true)
     try {
       await (addPosition as any)({
+        headers: serverFnHeaders(),
         data: {
           symbol: symbol.toUpperCase(),
           average_cost: price,

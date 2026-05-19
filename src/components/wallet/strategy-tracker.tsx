@@ -10,6 +10,7 @@ import { useLivePrices } from "@/hooks/use-live-price"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "sonner"
 import { addStrategyFn, updateStrategyFn, deleteStrategyFn } from "@/lib/server/mutations"
+import { serverFnHeaders } from "@/hooks/use-wallet-data"
 
 const COLORS = ["bg-blue-500", "bg-green-500", "bg-orange-500", "bg-purple-500", "bg-pink-500", "bg-cyan-500", "bg-yellow-500", "bg-red-500"]
 
@@ -200,7 +201,7 @@ function CreateStrategyDialog({ onClose }: { onClose: () => void }) {
         <Button onClick={async () => {
           if (!name.trim()) return
           try {
-            await (addStrategyFn as any)({ data: { name: name.trim(), description, color } })
+            await (addStrategyFn as any)({ headers: serverFnHeaders(), data: { name: name.trim(), description, color } })
             onClose()
           } catch (err: any) {
             toast.error(err?.message || "Failed to create strategy")
@@ -247,6 +248,7 @@ function EditStrategyDialog({ strategy, onClose }: { strategy: WalletStrategy; o
           setSaving(true)
           try {
             await (updateStrategyFn as any)({
+              headers: serverFnHeaders(),
               data: {
                 id: strategy.id,
                 updates: { name: name.trim(), description: description || undefined, color },
@@ -288,7 +290,7 @@ function DeleteStrategyDialog({ strategy, positions, onClose }: { strategy: Wall
         <Button variant="destructive" disabled={deleting} onClick={async () => {
           setDeleting(true)
           try {
-            await (deleteStrategyFn as any)({ data: { id: strategy.id } })
+            await (deleteStrategyFn as any)({ headers: serverFnHeaders(), data: { id: strategy.id } })
             toast.success(`Strategy "${strategy.name}" deleted`)
             onClose()
           } catch {

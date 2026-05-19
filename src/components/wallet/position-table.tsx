@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Plus, ArrowUpRight, ArrowDownRight, X } from "lucide-react"
 import { useWalletContext, type WalletPosition } from "@/hooks/use-wallet-data"
 import { invalidatePortfolio } from "@/hooks/use-wallet-data"
+import { serverFnHeaders } from "@/hooks/use-wallet-data"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "sonner"
@@ -237,7 +238,7 @@ function ClosePositionDialog({ position, livePrice, onClose }: { position: Walle
   const handleClose = async () => {
     setClosing(true)
     try {
-      await (closePosition as any)({ data: { id: position.id, exitPrice: livePrice } })
+      await (closePosition as any)({ headers: serverFnHeaders(), data: { id: position.id, exitPrice: livePrice } })
       onClose()
     } catch {
       toast.error("Failed to close position")
@@ -287,6 +288,7 @@ function EditPositionDialog({ position, strategies, onClose }: { position: Walle
     setSaving(true)
     try {
       await (updatePosition as any)({
+        headers: serverFnHeaders(),
         data: {
           id: position.id,
           updates: {
