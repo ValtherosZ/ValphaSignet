@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router"
 import { useState, useEffect, useCallback, useSyncExternalStore } from "react"
-import { useQueryClient, useQuery } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { Plus, Moon, Sun } from "lucide-react"
 import { UserButton, useAuth } from "@clerk/tanstack-start"
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
@@ -11,7 +11,7 @@ import { APIStatusIndicator } from "@/components/api-status-indicator"
 import { StockSearchDropdown } from "@/components/stock-search-dropdown"
 import { NotificationPanel } from "@/components/notification-panel"
 import { usePortfolioWithQuotes } from "@/lib/queries/portfolio"
-import { useWalletData, signalWalletReload } from "@/hooks/use-wallet-data"
+import { useWalletData, invalidatePortfolio } from "@/hooks/use-wallet-data"
 import { useSmartAlerts } from "@/hooks/use-smart-alerts"
 import { useAlertEngine } from "@/hooks/use-alert-engine"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
@@ -20,7 +20,7 @@ import * as themeStore from "@/lib/store/theme-store"
 import { setCachedUserId } from "@/lib/auth-fetch"
 import { queryKeys } from "@/lib/queries/keys"
 import { fetchPortfolioAssets } from "@/lib/server/portfolio"
-import { Toaster, toast } from "sonner"
+import { Toaster } from "sonner"
 
 function useTheme() {
   return useSyncExternalStore(
@@ -35,6 +35,14 @@ function useTradeDialogOpen() {
 }
 
 export const Route = createFileRoute("/_dashboard")({
+  loader: async () => {
+    const { getQueryClient } = await import("@/lib/queries/client")
+    const queryClient = getQueryClient()
+    try {
+      const data = await (fetchPortfolioAssets as any)()
+      queryClient.setQueryData(queryKeys.portfolio.assets(), data)
+    } catch {}
+  },
   component: DashboardLayout,
 })
 
@@ -74,7 +82,7 @@ function DashboardLayout() {
 
   const handleDialogClose = () => {
     tradeDialog.closeTradeDialog()
-    signalWalletReload()
+    invalidatePortfolio()
   }
 
   useEffect(() => {

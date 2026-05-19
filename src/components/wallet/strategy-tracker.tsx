@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Plus, Trophy, Pencil, Trash2 } from "lucide-react"
-import { useWalletContext, signalWalletReload, type WalletStrategy } from "@/hooks/use-wallet-data"
+import { useWalletContext, invalidatePortfolio, type WalletStrategy } from "@/hooks/use-wallet-data"
 import { useLivePrices } from "@/hooks/use-live-price"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "sonner"
@@ -29,7 +29,7 @@ export function StrategyTracker() {
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4 mr-2" />New Strategy</Button>
           <DialogContent>
-            <CreateStrategyDialog onClose={() => { setCreateOpen(false); signalWalletReload() }} />
+            <CreateStrategyDialog onClose={() => { setCreateOpen(false); invalidatePortfolio() }} />
           </DialogContent>
         </Dialog>
       </div>
@@ -67,7 +67,7 @@ export function StrategyTracker() {
           <DialogContent>
             <EditStrategyDialog
               strategy={editTarget}
-              onClose={() => { setEditTarget(null); signalWalletReload() }}
+              onClose={() => { setEditTarget(null); invalidatePortfolio() }}
             />
           </DialogContent>
         )}
@@ -79,7 +79,7 @@ export function StrategyTracker() {
             <DeleteStrategyDialog
               strategy={deleteTarget}
               positions={positions}
-              onClose={() => { setDeleteTarget(null); signalWalletReload() }}
+              onClose={() => { setDeleteTarget(null); invalidatePortfolio() }}
             />
           </DialogContent>
         )}

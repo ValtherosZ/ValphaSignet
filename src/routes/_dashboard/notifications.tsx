@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { useState, useEffect, useCallback } from "react"
+import { useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
-import { Bell, Check, TrendingUp, AlertTriangle, AlertCircle, Trash2, Loader2 } from "lucide-react"
+import { Bell, Check, TrendingUp, AlertTriangle, AlertCircle, Loader2 } from "lucide-react"
 import { toast } from "sonner"
+import { queryKeys } from "@/lib/queries/keys"
 
 interface Notification {
   id: string
@@ -44,25 +46,25 @@ export const Route = createFileRoute("/_dashboard/notifications")({
 })
 
 function NotificationsPage() {
-  const [notifications, setNotifications] = useState<Notification[]>([])
-  const [loading, setLoading] = useState(true)
+  const queryClient = useQueryClient()
+  const { data: notifications = [], isLoading: loading } = useQuery({
+    queryKey: queryKeys.notifications.allItems(),
+    queryFn: async () => {
+      const res = await fetch("/api/notifications")
+      if (!res.ok) return []
+      return res.json()
+    },
+    staleTime: 30_000,
+  })
   const [typeFilter, setTypeFilter] = useState("all")
   const [severityFilter, setSeverityFilter] = useState("all")
   const [searchSymbol, setSearchSymbol] = useState("")
   const navigate = useNavigate()
 
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch("/api/notifications")
-      if (res.ok) setNotifications(await res.json())
-    } catch {}
-    setLoading(false)
-  }, [])
-
-  useEffect(() => { load() }, [load])
-
   const markRead = async (id: string) => {
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)))
+    queryClient.setQueryData(queryKeys.notifications.allItems(), (old: any[] | undefined) =>
+      (old || []).map((n) => (n.id === id ? { ...n, is_read: true } : n))
+    )
     await fetch("/api/notifications", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -71,7 +73,9 @@ function NotificationsPage() {
   }
 
   const markAllRead = async () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })))
+    queryClient.setQueryData(queryKeys.notifications.allItems(), (old: any[] | undefined) =>
+      (old || []).map((n) => ({ ...n, is_read: true }))
+    )
     await fetch("/api/notifications", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },

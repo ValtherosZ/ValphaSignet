@@ -8,7 +8,7 @@ import { BalanceOverview } from "@/components/wallet/balance-overview"
 import { AllocationChart } from "@/components/wallet/allocation-chart"
 import { PositionTable } from "@/components/wallet/position-table"
 import { StrategyTracker } from "@/components/wallet/strategy-tracker"
-import { WalletDataProvider, useWalletContext, signalWalletReload } from "@/hooks/use-wallet-data"
+import { useWalletContext, invalidatePortfolio } from "@/hooks/use-wallet-data"
 import { toast } from "sonner"
 
 export const Route = createFileRoute("/_dashboard/wallet")({
@@ -16,11 +16,7 @@ export const Route = createFileRoute("/_dashboard/wallet")({
 })
 
 function WalletPage() {
-  return (
-    <WalletDataProvider>
-      <WalletContent />
-    </WalletDataProvider>
-  )
+  return <WalletContent />
 }
 
 function WalletContent() {
@@ -91,13 +87,13 @@ function WalletContent() {
 
       <Dialog open={adjustCashOpen} onOpenChange={setAdjustCashOpen}>
         <DialogContent>
-          <AdjustCashDialog currentCash={cash} onClose={() => { setAdjustCashOpen(false); signalWalletReload() }} />
+          <AdjustCashDialog currentCash={cash} onClose={() => { setAdjustCashOpen(false); invalidatePortfolio() }} />
         </DialogContent>
       </Dialog>
 
       <Dialog open={setCashOpen} onOpenChange={setSetCashOpen}>
         <DialogContent>
-          <SetCashDialog currentCash={cash} onClose={() => { setSetCashOpen(false); signalWalletReload() }} />
+          <SetCashDialog currentCash={cash} onClose={() => { setSetCashOpen(false); invalidatePortfolio() }} />
         </DialogContent>
       </Dialog>
     </div>

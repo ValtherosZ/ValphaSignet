@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Plus, ArrowUpRight, ArrowDownRight, X } from "lucide-react"
 import { useWalletContext, type WalletPosition } from "@/hooks/use-wallet-data"
-import { signalWalletReload } from "@/hooks/use-wallet-data"
+import { invalidatePortfolio } from "@/hooks/use-wallet-data"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "sonner"
@@ -42,7 +42,7 @@ export function PositionTable() {
           <Dialog open={addOpen} onOpenChange={setAddOpen}>
             <Button size="sm" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4 mr-2" />Add Position</Button>
             <DialogContent>
-              <AddPositionForm strategies={strategies} cash={cash} onClose={() => { setAddOpen(false); signalWalletReload() }} />
+              <AddPositionForm strategies={strategies} cash={cash} onClose={() => { setAddOpen(false); invalidatePortfolio() }} />
             </DialogContent>
           </Dialog>
         </CardHeader>
@@ -204,7 +204,7 @@ export function PositionTable() {
 
       <Dialog open={!!closeTarget} onOpenChange={(open) => { if (!open) setCloseTarget(null) }}>
         {closeTarget && (
-          <ClosePositionDialog position={closeTarget} livePrice={livePrices[closeTarget.symbol] ?? closeTarget.average_cost} onClose={() => { setCloseTarget(null); signalWalletReload() }} />
+          <ClosePositionDialog position={closeTarget} livePrice={livePrices[closeTarget.symbol] ?? closeTarget.average_cost} onClose={() => { setCloseTarget(null); invalidatePortfolio() }} />
         )}
       </Dialog>
 
@@ -213,7 +213,7 @@ export function PositionTable() {
           <EditPositionDialog
             position={editTarget}
             strategies={strategies}
-            onClose={() => { setEditTarget(null); signalWalletReload() }}
+            onClose={() => { setEditTarget(null); invalidatePortfolio() }}
           />
         )}
       </Dialog>

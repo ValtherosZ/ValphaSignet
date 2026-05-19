@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from "react"
+import { useMemo } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
@@ -7,6 +8,7 @@ import { DollarSign, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight, Tra
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts"
 import { LogBalanceDialog } from "./log-balance-dialog"
 import type { BalanceEntry } from "@/lib/db/types"
+import { queryKeys } from "@/lib/queries/keys"
 
 const TYPE_COLORS: Record<string, string> = {
   deposit: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300",
@@ -21,25 +23,17 @@ function fmt(n: number) {
 }
 
 export function BalanceTrackerPage() {
-  const [entries, setEntries] = useState<BalanceEntry[]>([])
-  const [loading, setLoading] = useState(true)
-
-  const load = useCallback(async () => {
-    try {
+  const queryClient = useQueryClient()
+  const { data: entries = [], isLoading: loading } = useQuery({
+    queryKey: queryKeys.portfolio.balanceEntries(),
+    queryFn: async () => {
       const res = await fetch("/api/assets?section=balances")
       if (!res.ok) throw new Error("Failed to load")
       const data = await res.json()
-      setEntries(data.entries ?? [])
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    load()
-  }, [load])
+      return (data.entries ?? []) as BalanceEntry[]
+    },
+    staleTime: 30_000,
+  })
 
   async function handleDelete(id: string) {
     if (!confirm("Delete this entry?")) return
@@ -49,7 +43,7 @@ export function BalanceTrackerPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "deleteBalanceEntry", id }),
       })
-      load()
+      queryClient.invalidateQueries({ queryKey: queryKeys.portfolio.balanceEntries() })
     } catch (err) {
       console.error(err)
     }
@@ -119,7 +113,7 @@ export function BalanceTrackerPage() {
           <h1 className="text-3xl font-bold tracking-tight">Account Balance</h1>
           <p className="text-muted-foreground">Track your account balance over time</p>
         </div>
-        <LogBalanceDialog onSaved={load} />
+        <LogBalanceDialog onSaved={() => queryClient.invalidateQueries({ queryKey: queryKeys.portfolio.balanceEntries() })} />
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">

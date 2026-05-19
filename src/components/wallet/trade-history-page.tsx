@@ -6,8 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ArrowUpRight, ArrowDownRight, Trash2, History, Minus, X } from "lucide-react"
-import { useWalletContext, type WalletClosedTrade } from "@/hooks/use-wallet-data"
-import { signalWalletReload } from "@/hooks/use-wallet-data"
+import { useWalletContext, invalidatePortfolio, type WalletClosedTrade } from "@/hooks/use-wallet-data"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "sonner"
 import { format } from "date-fns"
@@ -46,7 +45,7 @@ export function TradeHistoryPage() {
       )
       const deleted = results.filter((r) => r.status === "fulfilled").length
       toast.success(`Deleted ${deleted} scratch trades`)
-      signalWalletReload()
+      invalidatePortfolio()
     } catch {
       toast.error("Failed to delete scratch trades")
     } finally {
@@ -229,7 +228,7 @@ export function TradeHistoryPage() {
 
       <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
         {deleteTarget && (
-          <DeleteTradeDialog trade={deleteTarget} onClose={() => { setDeleteTarget(null); signalWalletReload() }} />
+          <DeleteTradeDialog trade={deleteTarget} onClose={() => { setDeleteTarget(null); invalidatePortfolio() }} />
         )}
       </Dialog>
     </div>

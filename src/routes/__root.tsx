@@ -31,6 +31,9 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   const queryClient = getQueryClient()
+  if (typeof window !== "undefined") {
+    (window as any).__queryClient = queryClient
+  }
   return (
     <RootDocument queryClient={queryClient}>
       <Outlet />

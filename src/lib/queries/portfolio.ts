@@ -11,7 +11,7 @@ export function usePortfolio() {
   return useQuery({
     queryKey: queryKeys.portfolio.assets(),
     queryFn: fetchPortfolio,
-    staleTime: 10_000,
+    staleTime: 30_000,
     retry: 2,
   })
 }

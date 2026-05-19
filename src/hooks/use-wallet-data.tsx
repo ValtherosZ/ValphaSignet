@@ -1,23 +1,6 @@
-import { useState, useEffect, useCallback, createContext, useContext, type ReactNode } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useLivePrices } from "@/hooks/use-live-price"
-
-let _reloadVersion = 0
-const _reloadListeners = new Set<() => void>()
-
-export function signalWalletReload() {
-  _reloadVersion++
-  for (const l of Array.from(_reloadListeners)) l()
-}
-
-function useReloadVersion() {
-  const [v, setV] = useState(_reloadVersion)
-  useEffect(() => {
-    const handler = () => setV(_reloadVersion)
-    _reloadListeners.add(handler)
-    return () => { _reloadListeners.delete(handler) }
-  }, [])
-  return v
-}
+import { queryKeys } from "@/lib/queries/keys"
 
 export interface WalletPosition {
   id: string
@@ -61,63 +44,53 @@ export interface WalletData {
   livePrices: Record<string, number>
 }
 
+async function fetchPortfolio() {
+  const res = await fetch("/api/assets")
+  if (!res.ok) throw new Error(`Failed to load wallet data (${res.status})`)
+  return res.json()
+}
+
+export function invalidatePortfolio() {
+  const queryClient = (window as any).__queryClient
+  if (queryClient) {
+    queryClient.invalidateQueries({ queryKey: queryKeys.portfolio.assets() })
+  }
+}
+
 export function useWalletData(): WalletData {
-  const [positions, setPositions] = useState<WalletPosition[]>([])
-  const [strategies, setStrategies] = useState<WalletStrategy[]>([])
-  const [closedTrades, setClosedTrades] = useState<WalletClosedTrade[]>([])
-  const [cash, setCash] = useState(50000)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const queryClient = useQueryClient()
 
-  const load = useCallback(async () => {
-    try {
-      setError(null)
-      const res = await fetch("/api/assets")
-      if (!res.ok) {
-        setError(`Failed to load wallet data (${res.status})`)
-        return
-      }
-      const data = await res.json()
-      setPositions(data.positions || [])
-      setStrategies(data.strategies || [])
-      setClosedTrades(data.closedTrades || [])
-      setCash(data.cash ?? 50000)
-    } catch (err) {
-      console.error("Failed to load wallet:", err)
-      setError("Network error — check your connection")
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const query = useQuery({
+    queryKey: queryKeys.portfolio.assets(),
+    queryFn: fetchPortfolio,
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+    retry: 1,
+  })
 
-  const reload = useCallback(async () => {
-    setLoading(true)
-    await load()
-  }, [load])
-
-  const reloadVer = useReloadVersion()
-
-  useEffect(() => {
-    load()
-    const interval = setInterval(load, 30000)
-    return () => clearInterval(interval)
-  }, [load, reloadVer])
+  const data = query.data
+  const positions: WalletPosition[] = data?.positions || []
+  const strategies: WalletStrategy[] = data?.strategies || []
+  const closedTrades: WalletClosedTrade[] = data?.closedTrades || []
+  const cash: number = data?.cash ?? 50000
 
   const symbols = positions.map((p) => p.symbol)
   const livePrices = useLivePrices(symbols)
 
-  return { positions, strategies, closedTrades, cash, loading, error, reload, livePrices }
-}
-
-const WalletDataContext = createContext<WalletData | null>(null)
-
-export function WalletDataProvider({ children }: { children: ReactNode }) {
-  const data = useWalletData()
-  return <WalletDataContext.Provider value={data}>{children}</WalletDataContext.Provider>
+  return {
+    positions,
+    strategies,
+    closedTrades,
+    cash,
+    loading: query.isLoading,
+    error: query.error?.message || null,
+    reload: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.portfolio.assets() })
+    },
+    livePrices,
+  }
 }
 
 export function useWalletContext(): WalletData {
-  const ctx = useContext(WalletDataContext)
-  if (!ctx) throw new Error("useWalletContext must be used within WalletDataProvider")
-  return ctx
+  return useWalletData()
 }
