@@ -2,7 +2,6 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TrendingUp, TrendingDown, ArrowLeft } from "lucide-react"
-import { Link } from "@tanstack/react-router"
 
 interface CompanyHeaderProps {
   symbol: string
@@ -19,7 +18,7 @@ export function CompanyHeader({ symbol, companyName, latestClose, change = 0, ch
     return (
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <Link to="/"><Button variant="ghost" size="icon"><ArrowLeft className="h-4 w-4" /></Button></Link>
+          <Button variant="ghost" size="icon" onClick={() => window.history.back()}><ArrowLeft className="h-4 w-4" /></Button>
           <div>
             <Skeleton className="h-8 w-48 mb-2" />
             <Skeleton className="h-6 w-32" />
