@@ -5,8 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Plus, Trophy, Pencil, Trash2 } from "lucide-react"
-import { useWalletContext, invalidatePortfolio, type WalletStrategy } from "@/hooks/use-wallet-data"
-import { useLivePrices } from "@/hooks/use-live-price"
+import { useWalletContext, invalidatePortfolio, useLivePricesFromContext, type WalletStrategy } from "@/hooks/use-wallet-data"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "sonner"
 import { addStrategyFn, updateStrategyFn, deleteStrategyFn } from "@/lib/server/mutations"
@@ -104,8 +103,7 @@ function StrategyCard({ strategy, positions, closedTrades, onEdit, onDelete }: {
   const avgReturn = total > 0 ? stratTrades.reduce((s, t) => s + t.pnl_percent, 0) / total : 0
   const realizedPnL = stratTrades.reduce((s, t) => s + t.pnl, 0)
 
-  const symbols = stratPositions.map((p) => p.symbol)
-  const livePrices = useLivePrices(symbols)
+  const livePrices = useLivePricesFromContext()
   const unrealizedPnL = stratPositions.reduce((s, p) => {
     const price = livePrices[p.symbol] ?? p.average_cost
     return s + (price - p.average_cost) * p.quantity

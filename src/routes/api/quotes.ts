@@ -15,6 +15,12 @@ function recordFinnhubCall() {
   finnhubCalls.push(Date.now())
 }
 
+function normalizeSymbol(s: string): string {
+  return s.replace(/\.[A-Z]+$/, "").toUpperCase()
+}
+
+const MAX_STALE_MS = 5 * 60 * 1000
+
 export const Route = createFileRoute("/api/quotes")({
   server: {
     handlers: {
@@ -25,13 +31,12 @@ export const Route = createFileRoute("/api/quotes")({
         if (symbols.length === 0) return Response.json({})
 
         const { getCachedQuotes, upsertCachedQuotes } = await import("@/lib/db/cached-quotes")
-        const cached = await getCachedQuotes(symbols)
+        const { fresh, stale } = await getCachedQuotes(symbols)
 
-        const staleSymbols = symbols.filter((s) => !cached.has(s))
-
+        const now = Date.now()
         const results: Record<string, any> = {}
 
-        for (const [sym, q] of cached) {
+        for (const [sym, q] of fresh) {
           results[sym] = {
             symbol: sym,
             price: q.price,
@@ -43,6 +48,27 @@ export const Route = createFileRoute("/api/quotes")({
             previousClose: q.previous_close,
           }
         }
+
+        for (const [sym, q] of stale) {
+          if (!results[sym]) {
+            const age = now - new Date(q.updated_at).getTime()
+            if (age < MAX_STALE_MS) {
+              results[sym] = {
+                symbol: sym,
+                price: q.price,
+                change: q.change,
+                changePercent: q.change_percent,
+                high: q.high,
+                low: q.low,
+                open: q.open,
+                previousClose: q.previous_close,
+              }
+            }
+          }
+        }
+
+        const freshSymbols = new Set(fresh.keys())
+        const staleSymbols = symbols.filter((s) => !freshSymbols.has(s))
 
         if (staleSymbols.length === 0) return Response.json(results)
 
@@ -65,8 +91,8 @@ export const Route = createFileRoute("/api/quotes")({
 
           for (const q of yfData) {
             const sym = q.symbol
-            if (!staleSymbols.includes(sym) && !staleSymbols.includes(q.shortName)) continue
-            const matchSymbol = staleSymbols.find((s) => s === sym) || sym
+            const matchSymbol = staleSymbols.find((s) => normalizeSymbol(s) === normalizeSymbol(sym))
+            if (!matchSymbol) continue
             const price = q.regularMarketPrice ?? q.regularMarketOpen ?? 0
             if (price > 0) {
               const quote = {
@@ -84,10 +110,11 @@ export const Route = createFileRoute("/api/quotes")({
             }
           }
 
-          const foundSymbols = new Set(yfData.map((q: any) => {
-            const matchSymbol = staleSymbols.find((s) => s === q.symbol)
-            return matchSymbol || q.symbol
-          }))
+          const foundSymbols = new Set(
+            yfData
+              .map((q: any) => staleSymbols.find((s) => normalizeSymbol(s) === normalizeSymbol(q.symbol)))
+              .filter(Boolean) as string[]
+          )
           for (const s of staleSymbols) {
             if (!foundSymbols.has(s) && !results[s]) {
               missingAfterYahoo.push(s)
@@ -105,6 +132,7 @@ export const Route = createFileRoute("/api/quotes")({
               symbolsToFetch.map(async (symbol) => {
                 if (!canCallFinnhub()) return
                 recordFinnhubCall()
+                if (!canCallFinnhub()) return
                 try {
                   const res = await fetch(
                     `https://finnhub.io/api/v1/quote?symbol=${symbol}&token=${FINNHUB_KEY}`,
@@ -134,6 +162,15 @@ export const Route = createFileRoute("/api/quotes")({
 
         if (freshQuotes.length > 0) {
           await upsertCachedQuotes(freshQuotes).catch(() => {})
+        }
+
+        const warnings: string[] = []
+        for (const s of symbols) {
+          if (!results[s]) warnings.push(s)
+        }
+
+        if (warnings.length > 0) {
+          (results as any)._warnings = warnings
         }
 
         return Response.json(results)

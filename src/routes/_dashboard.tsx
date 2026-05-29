@@ -11,7 +11,7 @@ import { APIStatusIndicator } from "@/components/api-status-indicator"
 import { StockSearchDropdown } from "@/components/stock-search-dropdown"
 import { NotificationPanel } from "@/components/notification-panel"
 import { useQuotes } from "@/lib/queries/portfolio"
-import { useWalletData, invalidatePortfolio } from "@/hooks/use-wallet-data"
+import { useWalletData, invalidatePortfolio, QuotesContext } from "@/hooks/use-wallet-data"
 import { useSmartAlerts } from "@/hooks/use-smart-alerts"
 import { useAlertEngine } from "@/hooks/use-alert-engine"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
@@ -54,6 +54,22 @@ export const Route = createFileRoute("/_dashboard")({
       }
     } catch {}
   },
+  errorComponent: ({ error }) => {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background p-4">
+        <div className="text-center space-y-4 max-w-md">
+          <h2 className="text-2xl font-bold">Something went wrong</h2>
+          <p className="text-muted-foreground text-sm">{error?.message || "An unexpected error occurred"}</p>
+          <button
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+          >
+            Reload Page
+          </button>
+        </div>
+      </div>
+    )
+  },
   component: DashboardLayout,
 })
 
@@ -71,6 +87,23 @@ function DashboardLayout() {
   const isDemo = !quotesQuery.isLoading && symbols.length > 0 && Object.keys(quotesQuery.data || {}).length === 0
   const portfolioError = walletError || (quotesQuery.error?.message ?? null)
   const portfolioLoading = walletLoading
+
+  const livePrices = useMemo(() => {
+    const result: Record<string, number> = {}
+    const quotesData = quotesQuery.data
+    if (quotesData) {
+      for (const [sym, q] of Object.entries(quotesData)) {
+        if (sym.startsWith("_")) continue
+        if ((q as any)?.price != null) result[sym] = (q as any).price
+      }
+    }
+    return result
+  }, [quotesQuery.data])
+
+  const quoteWarnings = useMemo(() => {
+    const w = (quotesQuery.data as any)?._warnings
+    return Array.isArray(w) ? w : []
+  }, [quotesQuery.data])
 
   useSmartAlerts()
   useAlertEngine()
@@ -119,6 +152,7 @@ function DashboardLayout() {
   if (!isSignedIn) return null
 
   return (
+    <QuotesContext.Provider value={livePrices}>
     <SidebarProvider>
       <Toaster richColors position="top-right" />
       <AppSidebar />
@@ -134,7 +168,7 @@ function DashboardLayout() {
                 {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </Button>
               <div className="hidden md:block">
-                <APIStatusIndicator isDemo={isDemo} error={portfolioError} loading={portfolioLoading} />
+                <APIStatusIndicator isDemo={isDemo} error={portfolioError} loading={portfolioLoading} warnings={quoteWarnings} />
               </div>
               <NotificationPanel unreadCount={unreadCount} onUnreadChange={setUnreadCount} />
               <UserButton afterSignOutUrl="/login" />
@@ -157,5 +191,6 @@ function DashboardLayout() {
         </DialogContent>
       </Dialog>
     </SidebarProvider>
+    </QuotesContext.Provider>
   )
 }

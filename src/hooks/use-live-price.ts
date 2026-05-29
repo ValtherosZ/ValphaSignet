@@ -11,7 +11,7 @@ export function useLivePrices(symbols: string[]): Record<string, number> {
   const result: Record<string, number> = {}
   if (data) {
     for (const [sym, q] of Object.entries(data)) {
-      if ((q as any)?.price) result[sym] = (q as any).price
+      if ((q as any)?.price != null) result[sym] = (q as any).price
     }
   }
   return result

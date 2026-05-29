@@ -6,8 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TradingViewWidget } from "@/components/trading-view-widget"
-import { useWalletData } from "@/hooks/use-wallet-data"
-import { useLivePrices } from "@/hooks/use-live-price"
+import { useWalletData, useLivePricesFromContext } from "@/hooks/use-wallet-data"
 
 export const Route = createFileRoute("/_dashboard/dashboard")({
   component: DashboardPage,
@@ -61,9 +60,11 @@ function useMarketData() {
 
 function DashboardPage() {
   const { positions, closedTrades, cash, loading, strategies, reload } = useWalletData()
-  const symbols = positions.map((p) => p.symbol)
-  const livePrices = useLivePrices(symbols)
+  const livePrices = useLivePricesFromContext()
   const { data: marketData, loading: marketLoading } = useMarketData()
+  const sectors = marketData?.sectors || []
+  const gainers = marketData?.gainers || []
+  const losers = marketData?.losers || []
 
   useEffect(() => {
     const onFocus = () => reload()
@@ -210,7 +211,7 @@ function DashboardPage() {
           <div className="lg:col-span-2 space-y-3">
             <h3 className="text-lg font-semibold">Sector Performance</h3>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-              {marketData.sectors.map((s) => (
+              {sectors.map((s: any) => (
                 <Card key={s.sector} className="overflow-hidden">
                   <CardContent className="p-4">
                     <div className="text-xs font-medium text-muted-foreground truncate mb-1">{s.sector}</div>
@@ -244,7 +245,7 @@ function DashboardPage() {
             <div>
               <h3 className="text-lg font-semibold mb-3">Top Gainers</h3>
               <div className="space-y-2">
-                {marketData.gainers.map((s) => (
+                {gainers.map((s: any) => (
                   <Link key={s.symbol} to={`/stock/${s.symbol}`} className="flex items-center justify-between p-2.5 rounded-lg hover:bg-accent transition-colors">
                     <div className="min-w-0">
                       <div className="font-medium text-sm">{s.symbol}</div>
@@ -261,7 +262,7 @@ function DashboardPage() {
             <div>
               <h3 className="text-lg font-semibold mb-3">Top Losers</h3>
               <div className="space-y-2">
-                {marketData.losers.map((s) => (
+                {losers.map((s: any) => (
                   <Link key={s.symbol} to={`/stock/${s.symbol}`} className="flex items-center justify-between p-2.5 rounded-lg hover:bg-accent transition-colors">
                     <div className="min-w-0">
                       <div className="font-medium text-sm">{s.symbol}</div>

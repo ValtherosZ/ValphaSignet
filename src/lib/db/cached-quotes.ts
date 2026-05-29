@@ -51,12 +51,18 @@ function setMemoryCache(symbols: string[], data: Map<string, CachedQuote>) {
   }
 }
 
-export async function getCachedQuotes(symbols: string[]): Promise<Map<string, CachedQuote>> {
-  const map = new Map<string, CachedQuote>()
-  if (symbols.length === 0) return map
+export interface CachedQuotesResult {
+  fresh: Map<string, CachedQuote>
+  stale: Map<string, CachedQuote>
+}
+
+export async function getCachedQuotes(symbols: string[]): Promise<CachedQuotesResult> {
+  const fresh = new Map<string, CachedQuote>()
+  const stale = new Map<string, CachedQuote>()
+  if (symbols.length === 0) return { fresh, stale }
 
   const memHit = getMemoryCached(symbols)
-  if (memHit) return memHit
+  if (memHit) return { fresh: memHit, stale }
 
   const cutoff = new Date(Date.now() - CACHE_TTL_SECONDS * 1000).toISOString()
   const { data, error } = await supabaseAdmin
@@ -67,27 +73,33 @@ export async function getCachedQuotes(symbols: string[]): Promise<Map<string, Ca
 
   if (!error && data && data.length > 0) {
     for (const row of data) {
-      map.set(row.symbol, row as CachedQuote)
+      fresh.set(row.symbol, row as CachedQuote)
     }
-    setMemoryCache(symbols, map)
-    return map
   }
 
-  const { data: staleData } = await supabaseAdmin
-    .from("cached_quotes")
-    .select("*")
-    .in("symbol", symbols)
-    .order("updated_at", { ascending: false })
+  const freshSymbols = new Set(fresh.keys())
+  const missingSymbols = symbols.filter((s) => !freshSymbols.has(s))
+  if (missingSymbols.length > 0) {
+    const { data: staleData } = await supabaseAdmin
+      .from("cached_quotes")
+      .select("*")
+      .in("symbol", missingSymbols)
+      .order("updated_at", { ascending: false })
 
-  if (staleData && staleData.length > 0) {
-    for (const row of staleData) {
-      if (!map.has(row.symbol)) {
-        map.set(row.symbol, row as CachedQuote)
+    if (staleData && staleData.length > 0) {
+      for (const row of staleData) {
+        if (!fresh.has(row.symbol) && !stale.has(row.symbol)) {
+          stale.set(row.symbol, row as CachedQuote)
+        }
       }
     }
   }
 
-  return map
+  if (fresh.size > 0) {
+    setMemoryCache(symbols, fresh)
+  }
+
+  return { fresh, stale }
 }
 
 export async function upsertCachedQuotes(quotes: QuoteInput[]) {
@@ -124,4 +136,23 @@ export async function upsertCachedQuotes(quotes: QuoteInput[]) {
     })
   }
   setMemoryCache(symbols, map)
+
+  const updatedSymbols = new Set(symbols)
+  for (const [key, entry] of memoryCache) {
+    if (Date.now() - entry.ts > CACHE_TTL * 1000) {
+      memoryCache.delete(key)
+      continue
+    }
+    const cachedSymbols = key.split(",")
+    if (cachedSymbols.some((s) => updatedSymbols.has(s))) {
+      for (const sym of updatedSymbols) {
+        if (!entry.data.has(sym) && map.has(sym)) {
+          entry.data.set(sym, map.get(sym)!)
+        } else if (entry.data.has(sym) && map.has(sym)) {
+          entry.data.set(sym, map.get(sym)!)
+        }
+      }
+      entry.ts = Date.now()
+    }
+  }
 }

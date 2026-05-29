@@ -5,8 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { TrendingUp, TrendingDown, Target, BarChart3, Activity, DollarSign, Brain, MessageSquare, ClipboardList, Globe, Download, Trophy, Flame, AlertTriangle, PieChart as PieIcon } from "lucide-react"
-import { useWalletData } from "@/hooks/use-wallet-data"
-import { useLivePrices } from "@/hooks/use-live-price"
+import { useWalletData, useLivePricesFromContext } from "@/hooks/use-wallet-data"
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar, Cell, PieChart, Pie, ReferenceLine } from "recharts"
 import { HealthScoreCard } from "@/components/ai-insights/health-score-card"
 import { AIChat } from "@/components/ai-insights/ai-chat"
@@ -100,8 +99,7 @@ function AnalyticsSkeleton() {
 
 export function AnalyticsPage() {
   const { positions, strategies, closedTrades, cash, loading } = useWalletData()
-  const symbols = positions.map((p) => p.symbol)
-  const livePrices = useLivePrices(symbols)
+  const livePrices = useLivePricesFromContext()
   const [dateRange, setDateRange] = useState<DateRange>("ALL")
   const [aiTab, setAiTab] = useState<string | null>(null)
 

@@ -1,7 +1,15 @@
+import { createContext, useContext } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useLivePrices } from "@/hooks/use-live-price"
 import { queryKeys } from "@/lib/queries/keys"
 import { getCachedUserId } from "@/lib/auth-fetch"
+
+const QuotesContext = createContext<Record<string, number>>({})
+
+export function useLivePricesFromContext(): Record<string, number> {
+  return useContext(QuotesContext)
+}
+
+export { QuotesContext }
 
 export interface WalletPosition {
   id: string
@@ -82,8 +90,7 @@ export function useWalletData(): WalletData {
   const closedTrades: WalletClosedTrade[] = data?.closedTrades || []
   const cash: number = data?.cash ?? 50000
 
-  const symbols = positions.map((p) => p.symbol)
-  const livePrices = useLivePrices(symbols)
+  const livePrices = useLivePricesFromContext()
 
   return {
     positions,

@@ -27,8 +27,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { useWalletData } from "@/hooks/use-wallet-data"
-import { useLivePrices } from "@/hooks/use-live-price"
+import { useWalletData, useLivePricesFromContext } from "@/hooks/use-wallet-data"
 import { useUser } from "@clerk/tanstack-start"
 
 const navItems = [
@@ -44,8 +43,7 @@ const navItems = [
 
 function SidebarPositions() {
   const { positions, loading } = useWalletData()
-  const symbols = positions.map((p) => p.symbol)
-  const livePrices = useLivePrices(symbols)
+  const livePrices = useLivePricesFromContext()
 
   if (loading || positions.length === 0) return null
 

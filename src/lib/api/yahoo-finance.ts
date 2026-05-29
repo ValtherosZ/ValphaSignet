@@ -23,20 +23,30 @@ async function getCrumb(): Promise<{ crumb: string; cookie: string }> {
     result = await fetchCrumb()
   }
 
+  if (!result.crumb) {
+    crumbCache = null
+    throw new Error("Yahoo Finance: failed to obtain crumb")
+  }
+
   crumbCache = { ...result, ts: Date.now() }
   return result
 }
 
 async function yfFetch(path: string, params: Record<string, string> = {}): Promise<any> {
-  const { crumb, cookie } = await getCrumb()
+  let crumb = ""
+  let cookie = ""
+  try {
+    const c = await getCrumb()
+    crumb = c.crumb
+    cookie = c.cookie
+  } catch {}
   const url = new URL(`${YF_BASE}${path}`)
   if (crumb) url.searchParams.set("crumb", crumb)
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
-
   const res = await fetch(url.toString(), {
     headers: {
-      "User-Agent": "Mozilla/5.0 (ValphaSignet Dashboard)",
-      Cookie: cookie,
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      ...(cookie ? { Cookie: cookie } : {}),
     },
   })
   if (!res.ok) {
@@ -55,20 +65,59 @@ export interface OHLCVCandle {
   volume: number
 }
 
-export async function getHistory(symbol: string, range = "1y", interval = "1d"): Promise<OHLCVCandle[]> {
-  const data = await yfFetch("/v8/finance/chart/" + symbol, { range, interval })
-  const result = data?.chart?.result?.[0]
-  if (!result) return []
-  const timestamps: number[] = result.timestamp || []
-  const q = result.indicators?.quote?.[0] || {}
-  return timestamps.map((t, i) => ({
+const RANGE_MAP: Record<string, { resolution: string; days: number }> = {
+  "5d": { resolution: "15", days: 5 },
+  "1mo": { resolution: "60", days: 30 },
+  "3mo": { resolution: "D", days: 90 },
+  "6mo": { resolution: "D", days: 180 },
+  "1y": { resolution: "D", days: 365 },
+  "5y": { resolution: "W", days: 1825 },
+}
+
+async function getHistoryFinnhub(symbol: string, range = "1y"): Promise<OHLCVCandle[]> {
+  const key = typeof process !== "undefined" ? process.env.FINNHUB_API_KEY : ""
+  if (!key) return []
+  const cfg = RANGE_MAP[range] || RANGE_MAP["1y"]
+  const to = Math.floor(Date.now() / 1000)
+  const from = Math.floor((Date.now() - cfg.days * 86400000) / 1000)
+  const res = await fetch(
+    `https://finnhub.io/api/v1/stock/candle?symbol=${encodeURIComponent(symbol)}&resolution=${cfg.resolution}&from=${from}&to=${to}&token=${key}`
+  )
+  if (!res.ok) return []
+  const data = await res.json()
+  if (data.s !== "ok" || !data.t) return []
+  return data.t.map((t: number, i: number) => ({
     date: new Date(t * 1000).toISOString().split("T")[0],
-    open: q.open?.[i] ?? 0,
-    high: q.high?.[i] ?? 0,
-    low: q.low?.[i] ?? 0,
-    close: q.close?.[i] ?? 0,
-    volume: q.volume?.[i] ?? 0,
+    open: data.o?.[i] ?? 0,
+    high: data.h?.[i] ?? 0,
+    low: data.l?.[i] ?? 0,
+    close: data.c?.[i] ?? 0,
+    volume: data.v?.[i] ?? 0,
   }))
+}
+
+export async function getHistory(symbol: string, range = "1y", interval = "1d"): Promise<OHLCVCandle[]> {
+  try {
+    const data = await yfFetch("/v8/finance/chart/" + symbol, { range, interval })
+    const result = data?.chart?.result?.[0]
+    if (!result) return []
+    const timestamps: number[] = result.timestamp || []
+    const q = result.indicators?.quote?.[0] || {}
+    const candles = timestamps.map((t, i) => ({
+      date: new Date(t * 1000).toISOString().split("T")[0],
+      open: q.open?.[i] ?? 0,
+      high: q.high?.[i] ?? 0,
+      low: q.low?.[i] ?? 0,
+      close: q.close?.[i] ?? 0,
+      volume: q.volume?.[i] ?? 0,
+    }))
+    if (candles.length > 0) return candles
+  } catch {}
+  try {
+    const candles = await getHistoryFinnhub(symbol, range)
+    if (candles.length > 0) return candles
+  } catch {}
+  return []
 }
 
 export async function getQuote(symbols: string[]): Promise<any[]> {
@@ -83,8 +132,12 @@ export async function getQuote(symbols: string[]): Promise<any[]> {
 }
 
 export async function getRecommendations(symbol: string): Promise<any[]> {
-  const data = await yfFetch("/v6/finance/recommendationsbysymbol/" + symbol)
-  return data?.finance?.result?.[0]?.recommendedSymbols || []
+  try {
+    const data = await yfFetch("/v6/finance/recommendationsbysymbol/" + symbol)
+    return data?.finance?.result?.[0]?.recommendedSymbols || []
+  } catch {
+    return []
+  }
 }
 
 export async function getEarnings(symbol: string): Promise<any> {
@@ -97,13 +150,21 @@ export async function getEarnings(symbol: string): Promise<any> {
 }
 
 export async function getNews(symbol: string): Promise<any[]> {
-  const data = await yfFetch("/v2/finance/news", { s: symbol })
-  return data?.data?.items?.slice(0, 10) || []
+  try {
+    const data = await yfFetch("/v2/finance/news", { s: symbol })
+    return data?.data?.items?.slice(0, 10) || []
+  } catch {
+    return []
+  }
 }
 
 export async function getFinancials(symbol: string): Promise<any> {
-  const data = await yfFetch("/v10/finance/quoteSummary/" + symbol, {
-    modules: "financialData,earningsHistory,incomeStatementHistory,balanceSheetHistory,defaultKeyStatistics",
-  })
-  return data?.quoteSummary?.result?.[0] || {}
+  try {
+    const data = await yfFetch("/v10/finance/quoteSummary/" + symbol, {
+      modules: "financialData,earningsHistory,incomeStatementHistory,balanceSheetHistory,defaultKeyStatistics",
+    })
+    return data?.quoteSummary?.result?.[0] || {}
+  } catch {
+    return {}
+  }
 }
