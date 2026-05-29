@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router"
-import { useState, useEffect, useCallback, useSyncExternalStore } from "react"
+import { useState, useEffect, useCallback, useSyncExternalStore, useMemo } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { Plus, Moon, Sun } from "lucide-react"
 import { UserButton, useAuth } from "@clerk/tanstack-start"
@@ -10,7 +10,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { APIStatusIndicator } from "@/components/api-status-indicator"
 import { StockSearchDropdown } from "@/components/stock-search-dropdown"
 import { NotificationPanel } from "@/components/notification-panel"
-import { usePortfolioWithQuotes } from "@/lib/queries/portfolio"
+import { useQuotes } from "@/lib/queries/portfolio"
 import { useWalletData, invalidatePortfolio } from "@/hooks/use-wallet-data"
 import { useSmartAlerts } from "@/hooks/use-smart-alerts"
 import { useAlertEngine } from "@/hooks/use-alert-engine"
@@ -41,6 +41,17 @@ export const Route = createFileRoute("/_dashboard")({
     try {
       const data = await (fetchPortfolioAssets as any)()
       queryClient.setQueryData(queryKeys.portfolio.assets(), data)
+      const symbols = (data?.positions || []).map((p: any) => p.symbol).sort()
+      if (symbols.length > 0) {
+        await queryClient.prefetchQuery({
+          queryKey: queryKeys.quotes.bySymbols(symbols),
+          queryFn: async () => {
+            const res = await fetch(`/api/quotes?symbols=${symbols.join(",")}`)
+            if (!res.ok) return {}
+            return res.json()
+          },
+        })
+      }
     } catch {}
   },
   component: DashboardLayout,
@@ -54,12 +65,12 @@ function DashboardLayout() {
   const [unreadCount, setUnreadCount] = useState(0)
   const dialogOpen = useTradeDialogOpen()
   const theme = useTheme()
-  const { strategies, cash } = useWalletData()
-  const {
-    isDemo,
-    error: portfolioError,
-    loading: portfolioLoading,
-  } = usePortfolioWithQuotes()
+  const { strategies, cash, positions, loading: walletLoading, error: walletError } = useWalletData()
+  const symbols = useMemo(() => positions.map((p) => p.symbol), [positions])
+  const quotesQuery = useQuotes(symbols)
+  const isDemo = !quotesQuery.isLoading && symbols.length > 0 && Object.keys(quotesQuery.data || {}).length === 0
+  const portfolioError = walletError || (quotesQuery.error?.message ?? null)
+  const portfolioLoading = walletLoading
 
   useSmartAlerts()
   useAlertEngine()
