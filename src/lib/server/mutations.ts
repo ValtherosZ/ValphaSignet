@@ -7,7 +7,7 @@ const addPositionSchema = z.object({
   quantity: z.number().positive(),
   average_cost: z.number().positive(),
   asset_type: z.string().optional(),
-  strategy_id: z.string().optional(),
+  strategy_id: z.string().nullable().optional(),
   stop_loss: z.number().nullable().optional(),
   take_profit: z.number().nullable().optional(),
   name: z.string().optional(),
@@ -25,7 +25,7 @@ const updatePositionSchema = z.object({
     take_profit: z.number().nullable().optional(),
     quantity: z.number().positive().optional(),
     average_cost: z.number().positive().optional(),
-    strategy_id: z.string().optional(),
+    strategy_id: z.string().nullable().optional(),
     notes: z.string().nullable().optional(),
   }),
 })

@@ -104,6 +104,9 @@ const knownAliases: Record<string, string[]> = {
   "nvidia": ["NVDA"], "netflix": ["NFLX"], "intel": ["INTC"],
   "amd": ["AMD"], "disney": ["DIS"], "palantir": ["PLTR"],
   "berkshire": ["BRK.B", "BRK.A"],
+  "tsmc": ["TSM"], "taiwan semiconductor": ["TSM"],
+  "asml": ["ASML"], "alibaba": ["BABA"], "sony": ["SONY"],
+  "toyota": ["TM"], "sap": ["SAP"], "nio": ["NIO"],
 }
 
 async function fetchScreener(query: string, limit: number): Promise<ScreenerResult[]> {
@@ -131,6 +134,10 @@ async function fetchScreener(query: string, limit: number): Promise<ScreenerResu
     body.symbols.tickers = tickers.flatMap(t => [`NASDAQ:${t}`, `NYSE:${t}`, `AMEX:${t}`, `OTC:${t}`])
     body.filter = [{ left: "is_primary", operation: "equal", right: true }]
     rows = await tvScan(body)
+    if (rows.length === 0) {
+      delete body.filter
+      rows = await tvScan(body)
+    }
   } else {
     body.filter = [
       { left: "description", operation: "match", right: trimmed.toLowerCase() },
