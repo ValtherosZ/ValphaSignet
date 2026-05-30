@@ -70,7 +70,6 @@ export const Route = createFileRoute("/api/cron/warm")({
                 console.error("[cron/warm] cache write failed:", e?.message || e),
               )
               freshCount += freshQuotes.length
-              failedCount = Math.max(0, failedCount - freshQuotes.length)
             }
           }
 

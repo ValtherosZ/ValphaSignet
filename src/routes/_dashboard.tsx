@@ -84,7 +84,6 @@ function DashboardLayout() {
   const { strategies, cash, positions, loading: walletLoading, error: walletError } = useWalletData()
   const symbols = useMemo(() => positions.map((p) => p.symbol), [positions])
   const quotesQuery = useQuotes(symbols)
-  const realQuoteKeys = Object.keys(quotesQuery.data || {}).filter(k => !k.startsWith("_"))
   const freshQuoteKeys = Object.entries(quotesQuery.data || {}).filter(([k, q]) => !k.startsWith("_") && !(q as any)?._stale).map(([k]) => k)
 
   const livePrices = useMemo(() => {

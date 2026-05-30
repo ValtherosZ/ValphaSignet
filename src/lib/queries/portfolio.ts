@@ -65,7 +65,7 @@ export function usePortfolioWithQuotes() {
     totalChangePercent,
     loading: portfolio.isLoading,
     error: portfolio.error?.message || null,
-    isDemo: Object.keys(quotes.data || {}).length === 0 && symbols.length > 0 && !quotes.isLoading,
+    isDemo: Object.keys(quotes.data || {}).filter(k => !k.startsWith("_")).length === 0 && symbols.length > 0 && !quotes.isLoading,
     refetch: () => { portfolio.refetch(); quotes.refetch() },
   }
 }

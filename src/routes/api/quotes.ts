@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router"
 
 const FINNHUB_TIMEOUT = 3000
 const YAHOO_TIMEOUT = 5000
-const MAX_STALE_MS = 5 * 60 * 1000
 const STALE_GRACE_MS = 20 * 60 * 1000
 const FINNHUB_RATE_LIMIT = 55
 const IS_DEV = typeof process !== "undefined" && process.env.NODE_ENV === "development"
@@ -17,10 +16,6 @@ function canCallFinnhub(): boolean {
 
 function recordFinnhubCall() {
   finnhubCalls.push(Date.now())
-}
-
-function normalizeSymbol(s: string): string {
-  return s.replace(/\.[A-Z]+$/, "").toUpperCase()
 }
 
 function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
@@ -176,7 +171,8 @@ export const Route = createFileRoute("/api/quotes")({
 
         const symbolsLog = IS_DEV ? symbols.join(",") : `${symbols.length} symbols`
         const warningsLog = IS_DEV ? warnings.join(",") : `${warnings.length} items`
-        console.log(`[quotes] ${symbolsLog} | Cache: ${cachedFresh.size}F/${symbols.length - cachedFresh.size - missing.length}S | Finnhub: ${finnhubResult.found.size}/${missing.length} (${finnhubResult.ms}ms) | Yahoo: ${yahooResult.found.size}/${finnhubResult.failed.length} (${yahooResult.reason}) | Warnings: [${warningsLog}]`)
+        const staleCount = symbols.filter(s => results[s]?._stale).length
+        console.log(`[quotes] ${symbolsLog} | Cache: ${cachedFresh.size}F/${staleCount}S | Finnhub: ${finnhubResult.found.size}/${missing.length} (${finnhubResult.ms}ms) | Yahoo: ${yahooResult.found.size}/${finnhubResult.failed.length} (${yahooResult.reason}) | Warnings: [${warningsLog}]`)
 
         return Response.json(results)
       },
