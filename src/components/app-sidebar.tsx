@@ -27,7 +27,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { useWalletData, useLivePricesFromContext } from "@/hooks/use-wallet-data"
+import { useWalletData, useLivePricesFromContext, useStaleSymbols } from "@/hooks/use-wallet-data"
 import { useUser } from "@clerk/tanstack-start"
 
 const navItems = [
@@ -44,6 +44,7 @@ const navItems = [
 function SidebarPositions() {
   const { positions, loading } = useWalletData()
   const livePrices = useLivePricesFromContext()
+  const staleSymbols = useStaleSymbols()
 
   if (loading || positions.length === 0) return null
 
@@ -53,6 +54,7 @@ function SidebarPositions() {
       <SidebarGroupContent>
         <div className="space-y-1 px-2">
           {positions.map((pos) => {
+            const isStale = staleSymbols.includes(pos.symbol)
             const price = livePrices[pos.symbol] ?? pos.average_cost
             const pnl = (price - pos.average_cost) * pos.quantity
             const pnlPct = ((price - pos.average_cost) / pos.average_cost) * 100
@@ -65,8 +67,13 @@ function SidebarPositions() {
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="font-medium text-xs sm:text-sm">{pos.symbol}</span>
                   <span className="text-[10px] sm:text-xs text-muted-foreground">{pos.quantity}</span>
+                  {isStale && (
+                    <span className="text-[9px] bg-orange-500/20 text-orange-600 dark:text-orange-400 px-1 rounded font-medium">
+                      STALE
+                    </span>
+                  )}
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className={`flex items-center gap-1 shrink-0 ${isStale ? "opacity-60" : ""}`}>
                   <span className={`text-[10px] sm:text-xs font-medium ${pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
                     {pnl >= 0 ? "+" : ""}{pnlPct.toFixed(1)}%
                   </span>

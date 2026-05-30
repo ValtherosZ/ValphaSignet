@@ -11,7 +11,7 @@ import { APIStatusIndicator } from "@/components/api-status-indicator"
 import { StockSearchDropdown } from "@/components/stock-search-dropdown"
 import { NotificationPanel } from "@/components/notification-panel"
 import { useQuotes } from "@/lib/queries/portfolio"
-import { useWalletData, invalidatePortfolio, QuotesContext } from "@/hooks/use-wallet-data"
+import { useWalletData, invalidatePortfolio, QuotesContext, StaleSymbolsContext } from "@/hooks/use-wallet-data"
 import { useSmartAlerts } from "@/hooks/use-smart-alerts"
 import { useAlertEngine } from "@/hooks/use-alert-engine"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
@@ -84,7 +84,9 @@ function DashboardLayout() {
   const { strategies, cash, positions, loading: walletLoading, error: walletError } = useWalletData()
   const symbols = useMemo(() => positions.map((p) => p.symbol), [positions])
   const quotesQuery = useQuotes(symbols)
-  const isDemo = !quotesQuery.isLoading && symbols.length > 0 && Object.keys(quotesQuery.data || {}).length === 0
+  const realQuoteKeys = Object.keys(quotesQuery.data || {}).filter(k => !k.startsWith("_"))
+  const isDemo = quotesQuery.isSuccess && symbols.length > 0 && realQuoteKeys.length === 0
+  const isUpdating = quotesQuery.isFetching && quotesQuery.isSuccess
   const portfolioError = walletError || (quotesQuery.error?.message ?? null)
   const portfolioLoading = walletLoading
 
@@ -104,6 +106,16 @@ function DashboardLayout() {
     const w = (quotesQuery.data as any)?._warnings
     return Array.isArray(w) ? w : []
   }, [quotesQuery.data])
+
+  const staleSymbols = useMemo(() => {
+    const live = new Set(Object.keys(livePrices))
+    return symbols.filter(s => !live.has(s))
+  }, [symbols, livePrices])
+
+  const handleRetry = useCallback(() => {
+    quotesQuery.refetch()
+    invalidatePortfolio()
+  }, [quotesQuery])
 
   useSmartAlerts()
   useAlertEngine()
@@ -153,6 +165,7 @@ function DashboardLayout() {
 
   return (
     <QuotesContext.Provider value={livePrices}>
+    <StaleSymbolsContext.Provider value={staleSymbols}>
     <SidebarProvider>
       <Toaster richColors position="top-right" />
       <AppSidebar />
@@ -168,7 +181,7 @@ function DashboardLayout() {
                 {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </Button>
               <div className="hidden md:block">
-                <APIStatusIndicator isDemo={isDemo} error={portfolioError} loading={portfolioLoading} warnings={quoteWarnings} />
+                <APIStatusIndicator isDemo={isDemo} isUpdating={isUpdating} error={portfolioError} loading={portfolioLoading} warnings={quoteWarnings} onRetry={handleRetry} />
               </div>
               <NotificationPanel unreadCount={unreadCount} onUnreadChange={setUnreadCount} />
               <UserButton afterSignOutUrl="/login" />
@@ -191,6 +204,7 @@ function DashboardLayout() {
         </DialogContent>
       </Dialog>
     </SidebarProvider>
+    </StaleSymbolsContext.Provider>
     </QuotesContext.Provider>
   )
 }

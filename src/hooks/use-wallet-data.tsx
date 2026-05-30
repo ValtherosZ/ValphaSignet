@@ -4,12 +4,17 @@ import { queryKeys } from "@/lib/queries/keys"
 import { getCachedUserId } from "@/lib/auth-fetch"
 
 const QuotesContext = createContext<Record<string, number>>({})
+const StaleSymbolsContext = createContext<string[]>([])
 
 export function useLivePricesFromContext(): Record<string, number> {
   return useContext(QuotesContext)
 }
 
-export { QuotesContext }
+export function useStaleSymbols(): string[] {
+  return useContext(StaleSymbolsContext)
+}
+
+export { QuotesContext, StaleSymbolsContext }
 
 export interface WalletPosition {
   id: string

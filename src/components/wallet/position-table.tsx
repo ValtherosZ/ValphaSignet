@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Plus, ArrowUpRight, ArrowDownRight, X } from "lucide-react"
-import { useWalletContext, type WalletPosition } from "@/hooks/use-wallet-data"
+import { useWalletContext, type WalletPosition, useStaleSymbols } from "@/hooks/use-wallet-data"
 import { invalidatePortfolio } from "@/hooks/use-wallet-data"
 import { serverFnHeaders } from "@/hooks/use-wallet-data"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
@@ -18,6 +18,7 @@ import { closePosition, updatePosition } from "@/lib/server/mutations"
 
 export function PositionTable() {
   const { positions, strategies, livePrices, loading, cash } = useWalletContext()
+  const staleSymbols = useStaleSymbols()
   const [addOpen, setAddOpen] = useState(false)
   const [closeTarget, setCloseTarget] = useState<WalletPosition | null>(null)
   const [editTarget, setEditTarget] = useState<WalletPosition | null>(null)
@@ -77,6 +78,7 @@ export function PositionTable() {
               </TableHeader>
               <TableBody>
                 {positions.map((pos, idx) => {
+                  const isStale = staleSymbols.includes(pos.symbol)
                   const currentPrice = livePrices[pos.symbol] ?? pos.average_cost
                   const pnl = (currentPrice - pos.average_cost) * pos.quantity
                   const pnlPct = ((currentPrice - pos.average_cost) / pos.average_cost) * 100
@@ -86,8 +88,15 @@ export function PositionTable() {
                   const tpGain = pos.take_profit ? Math.abs(pos.take_profit - pos.average_cost) * pos.quantity : null
 
                   return (
-                    <TableRow key={pos.id} className={idx % 2 === 1 ? "bg-muted/30" : ""}>
-                      <TableCell className="font-medium">{pos.symbol}</TableCell>
+                    <TableRow key={pos.id} className={`${isStale ? "opacity-60" : ""} ${idx % 2 === 1 ? "bg-muted/30" : ""}`}>
+                      <TableCell className="font-medium">
+                        {pos.symbol}
+                        {isStale && (
+                          <span className="ml-1.5 text-[9px] bg-orange-500/20 text-orange-600 dark:text-orange-400 px-1 rounded font-medium">
+                            STALE
+                          </span>
+                        )}
+                      </TableCell>
                       <TableCell>
                         {strategy && (
                           <Badge variant="outline" className="gap-1">

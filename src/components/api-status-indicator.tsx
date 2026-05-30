@@ -1,29 +1,54 @@
 import { Badge } from "@/components/ui/badge"
-import { AlertCircle, CheckCircle, Clock, AlertTriangle } from "lucide-react"
+import { AlertCircle, CheckCircle, AlertTriangle, RefreshCw, Loader2, WifiOff } from "lucide-react"
 
 interface APIStatusIndicatorProps {
   isDemo: boolean
+  isUpdating: boolean
   error: string | null
   loading: boolean
   warnings?: string[]
+  onRetry?: () => void
 }
 
-export function APIStatusIndicator({ isDemo, error, loading, warnings }: APIStatusIndicatorProps) {
+export function APIStatusIndicator({ isDemo, isUpdating, error, loading, warnings, onRetry }: APIStatusIndicatorProps) {
   if (loading) {
     return (
       <Badge variant="outline" className="gap-1">
-        <Clock className="h-3 w-3" />
+        <Loader2 className="h-3 w-3 animate-spin" />
         Loading...
       </Badge>
     )
   }
 
-  if (error && !isDemo) {
+  if (isDemo) {
     return (
-      <Badge variant="destructive" className="gap-1" title={error}>
-        <AlertCircle className="h-3 w-3" />
-        API Error
-      </Badge>
+      <div className="flex items-center gap-1.5">
+        <Badge variant="secondary" className="gap-1 opacity-80">
+          <WifiOff className="h-3 w-3" />
+          Offline Mode
+        </Badge>
+        {onRetry && (
+          <button onClick={onRetry} className="p-1 rounded hover:bg-accent transition-colors" title="Retry fetching live data">
+            <RefreshCw className="h-3 w-3 text-muted-foreground" />
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex items-center gap-1.5">
+        <Badge variant="destructive" className="gap-1" title={error}>
+          <AlertCircle className="h-3 w-3" />
+          Connection Error
+        </Badge>
+        {onRetry && (
+          <button onClick={onRetry} className="p-1 rounded hover:bg-accent transition-colors" title="Retry connection">
+            <RefreshCw className="h-3 w-3 text-muted-foreground" />
+          </button>
+        )}
+      </div>
     )
   }
 
@@ -36,19 +61,11 @@ export function APIStatusIndicator({ isDemo, error, loading, warnings }: APIStat
     )
   }
 
-  if (isDemo) {
-    return (
-      <Badge variant="secondary" className="gap-1">
-        <AlertCircle className="h-3 w-3" />
-        Demo Data
-      </Badge>
-    )
-  }
-
   return (
     <Badge variant="default" className="gap-1">
       <CheckCircle className="h-3 w-3" />
       Live Data
+      {isUpdating && <Loader2 className="h-3 w-3 animate-spin ml-0.5 opacity-60" />}
     </Badge>
   )
 }
