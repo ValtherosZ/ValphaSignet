@@ -85,10 +85,10 @@ function DashboardLayout() {
   const symbols = useMemo(() => positions.map((p) => p.symbol), [positions])
   const quotesQuery = useQuotes(symbols)
   const realQuoteKeys = Object.keys(quotesQuery.data || {}).filter(k => !k.startsWith("_"))
-  const isDemo = quotesQuery.isSuccess && symbols.length > 0 && realQuoteKeys.length === 0
+  const isDemo = (quotesQuery.isSuccess || quotesQuery.isError) && !quotesQuery.isFetching && symbols.length > 0 && realQuoteKeys.length === 0
   const isUpdating = quotesQuery.isFetching && quotesQuery.isSuccess
   const portfolioError = walletError || (quotesQuery.error?.message ?? null)
-  const portfolioLoading = walletLoading
+  const portfolioLoading = walletLoading || (symbols.length > 0 && !quotesQuery.isSuccess && !quotesQuery.isError)
 
   const livePrices = useMemo(() => {
     const result: Record<string, number> = {}

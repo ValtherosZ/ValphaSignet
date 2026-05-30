@@ -7,6 +7,7 @@ export function makeQueryClient() {
         staleTime: 30_000,
         gcTime: 300_000,
         refetchOnWindowFocus: false,
+        refetchOnReconnect: true,
         retry: 1,
       },
     },

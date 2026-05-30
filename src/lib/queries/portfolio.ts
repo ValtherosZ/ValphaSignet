@@ -19,7 +19,7 @@ export function usePortfolio() {
 async function fetchQuotesForSymbols(symbols: string[]): Promise<Record<string, any>> {
   if (symbols.length === 0) return {}
   const res = await fetch(`/api/quotes?symbols=${symbols.join(",")}`)
-  if (!res.ok) return {}
+  if (!res.ok) throw new Error(`Quotes fetch failed: ${res.status}`)
   return res.json()
 }
 
@@ -30,6 +30,7 @@ export function useQuotes(symbols: string[]) {
     enabled: symbols.length > 0,
     staleTime: 30_000,
     refetchInterval: 30_000,
+    retry: 2,
   })
 }
 
