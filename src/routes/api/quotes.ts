@@ -147,7 +147,7 @@ export const Route = createFileRoute("/api/quotes")({
         if (allFresh) return Response.json(results)
 
         // Symbols needing API fetch: anything not fresh (stale entries get replaced with fresh)
-        const missing = symbols.filter((s) => !freshSymbolSet.has(s))
+        const missing = symbols.filter((s) => !cachedFresh.has(s))
         const freshQuotes: QuoteResult[] = []
 
         let finnhubResult = { found: new Map<string, QuoteResult>(), failed: [...missing], ms: 0 }
