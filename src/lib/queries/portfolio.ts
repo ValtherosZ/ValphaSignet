@@ -31,6 +31,7 @@ export function useQuotes(symbols: string[]) {
     staleTime: 30_000,
     refetchInterval: 30_000,
     retry: 2,
+    placeholderData: (prev) => prev,
   })
 }
 

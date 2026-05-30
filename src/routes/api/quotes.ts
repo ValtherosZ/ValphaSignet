@@ -115,12 +115,17 @@ export const Route = createFileRoute("/api/quotes")({
         const symbols = searchParams.get("symbols")?.split(",").filter(Boolean) || []
         if (symbols.length === 0) return Response.json({})
 
-        try {
-          const { getCachedQuotes, upsertCachedQuotes } = await import("@/lib/db/cached-quotes")
-          const { fresh, stale } = await getCachedQuotes(symbols)
+        const results: Record<string, any> = {}
+        const now = Date.now()
+        let cachedFresh = new Map<string, any>()
+        let upsertFn: ((q: any[]) => Promise<void>) | null = null
 
-          const results: Record<string, any> = {}
-          const now = Date.now()
+        // Phase 1: Cache lookup (isolated — errors don't abort)
+        try {
+          const mod = await import("@/lib/db/cached-quotes")
+          upsertFn = mod.upsertCachedQuotes
+          const { fresh, stale } = await mod.getCachedQuotes(symbols)
+          cachedFresh = fresh
 
           for (const [sym, q] of fresh) {
             results[sym] = { symbol: sym, price: q.price, change: q.change, changePercent: q.change_percent, high: q.high, low: q.low, open: q.open, previousClose: q.previous_close }
@@ -133,39 +138,55 @@ export const Route = createFileRoute("/api/quotes")({
               }
             }
           }
+        } catch (e: any) {
+          console.error("[quotes] cache lookup failed:", e?.message || e)
+        }
 
-          const freshSymbols = new Set(fresh.keys())
+        // Phase 2: Early return if all symbols covered by cache
+        const allCovered = symbols.every((s) => results[s])
+        if (allCovered) {
+          const freshSymbols = new Set(cachedFresh.keys())
           const missing = symbols.filter((s) => !freshSymbols.has(s))
           if (missing.length === 0) return Response.json(results)
-
-          const freshQuotes: QuoteResult[] = []
-
-          // Finnhub primary
-          const FINNHUB_KEY = process.env.FINNHUB_API_KEY || ""
-          const finnhub = await tryFinnhub(missing, FINNHUB_KEY)
-          for (const [sym, q] of finnhub.found) { results[sym] = q; freshQuotes.push(q) }
-
-          // Yahoo fallback
-          const yahoo = await tryYahoo(finnhub.failed)
-          for (const [sym, q] of yahoo.found) { results[sym] = q; freshQuotes.push(q) }
-
-          // Cache
-          if (freshQuotes.length > 0) await upsertCachedQuotes(freshQuotes).catch(() => {})
-
-          // Warnings
-          const warnings: string[] = []
-          for (const s of symbols) { if (!results[s]) warnings.push(s) }
-          if (warnings.length > 0) (results as any)._warnings = warnings
-
-          // Summary log
-          const symbolsLog = IS_DEV ? symbols.join(",") : `${symbols.length} symbols`
-          const warningsLog = IS_DEV ? warnings.join(",") : `${warnings.length} items`
-          console.log(`[quotes] ${symbolsLog} | Finnhub: ${finnhub.found.size}/${missing.length} (${finnhub.ms}ms) | Yahoo: ${yahoo.found.size}/${finnhub.failed.length} (${yahoo.reason}) | Warnings: [${warningsLog}]`)
-
+          // Has stale data for all — return immediately, skip API calls
+          console.log(`[quotes] ${symbols.length} symbols served from cache (stale: ${missing.length})`)
           return Response.json(results)
-        } catch {
-          return Response.json({ _warnings: symbols })
         }
+
+        // Phase 3: Fetch missing from Finnhub → Yahoo
+        const freshSymbols = new Set(cachedFresh.keys())
+        const missing = symbols.filter((s) => !freshSymbols.has(s) && !results[s])
+        const freshQuotes: QuoteResult[] = []
+
+        let finnhubResult = { found: new Map<string, QuoteResult>(), failed: [...missing], ms: 0 }
+        let yahooResult = { found: new Map<string, QuoteResult>(), failed: [] as string[], reason: "none" }
+
+        try {
+          const FINNHUB_KEY = process.env.FINNHUB_API_KEY || ""
+          finnhubResult = await tryFinnhub(missing, FINNHUB_KEY)
+          for (const [sym, q] of finnhubResult.found) { results[sym] = q; freshQuotes.push(q) }
+
+          yahooResult = await tryYahoo(finnhubResult.failed)
+          for (const [sym, q] of yahooResult.found) { results[sym] = q; freshQuotes.push(q) }
+        } catch (e: any) {
+          console.error("[quotes] API fetch error:", e?.message || e)
+        }
+
+        // Phase 4: Cache write
+        if (freshQuotes.length > 0 && upsertFn) {
+          upsertFn(freshQuotes).catch((e: any) => console.error("[quotes] cache write failed:", e?.message || e))
+        }
+
+        // Phase 5: Warnings + log
+        const warnings: string[] = []
+        for (const s of symbols) { if (!results[s]) warnings.push(s) }
+        if (warnings.length > 0) (results as any)._warnings = warnings
+
+        const symbolsLog = IS_DEV ? symbols.join(",") : `${symbols.length} symbols`
+        const warningsLog = IS_DEV ? warnings.join(",") : `${warnings.length} items`
+        console.log(`[quotes] ${symbolsLog} | Cache: ${cachedFresh.size}F/${symbols.length - cachedFresh.size - missing.length}S | Finnhub: ${finnhubResult.found.size}/${missing.length} (${finnhubResult.ms}ms) | Yahoo: ${yahooResult.found.size}/${finnhubResult.failed.length} (${yahooResult.reason}) | Warnings: [${warningsLog}]`)
+
+        return Response.json(results)
       },
     },
   },
