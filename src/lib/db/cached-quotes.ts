@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "./supabase-client"
 
-const CACHE_TTL_SECONDS = 15
+const CACHE_TTL_SECONDS = 30
 
 interface CachedQuote {
   symbol: string

@@ -120,14 +120,40 @@ export async function getHistory(symbol: string, range = "1y", interval = "1d"):
   return []
 }
 
-export async function getQuote(symbols: string[]): Promise<any[]> {
+export async function getQuoteFromChart(symbol: string): Promise<{
+  symbol: string
+  price: number
+  change: number
+  changePercent: number
+  high: number
+  low: number
+  open: number
+  previousClose: number
+} | null> {
   try {
-    const data = await yfFetch("/v7/finance/quote", { symbols: symbols.join(",") })
-    return data?.quoteResponse?.result || []
-  } catch (e) {
-    console.error("[yahoo-finance] getQuote error:", (e as Error).message)
-    crumbCache = null
-    return []
+    const data = await yfFetch("/v8/finance/chart/" + symbol, { range: "1d", interval: "1d" })
+    const result = data?.chart?.result?.[0]
+    if (!result) return null
+    const meta = result.meta || {}
+    const q = result.indicators?.quote?.[0] || {}
+    const closes: number[] = q.close || []
+    const price = meta.regularMarketPrice || closes[closes.length - 1] || 0
+    if (price <= 0) return null
+    const prevClose = meta.chartPreviousClose || meta.previousClose || closes[closes.length - 2] || price
+    const change = price - prevClose
+    const changePercent = prevClose !== 0 ? (change / prevClose) * 100 : 0
+    return {
+      symbol,
+      price,
+      change,
+      changePercent,
+      high: meta.regularMarketDayHigh || q.high?.[q.high.length - 1] || price,
+      low: meta.regularMarketDayLow || q.low?.[q.low.length - 1] || price,
+      open: meta.regularMarketOpen || q.open?.[q.open.length - 1] || price,
+      previousClose: prevClose,
+    }
+  } catch {
+    return null
   }
 }
 

@@ -7,8 +7,11 @@ export const Route = createFileRoute("/api/yf/quote")({
         const { searchParams } = new URL(request.url)
         const symbols = (searchParams.get("symbols") || "AAPL").split(",").filter(Boolean)
         try {
-          const { getQuote } = await import("@/lib/api/yahoo-finance")
-          const data = await getQuote(symbols)
+          const { getQuoteFromChart } = await import("@/lib/api/yahoo-finance")
+          const results = await Promise.allSettled(symbols.map((s) => getQuoteFromChart(s)))
+          const data = results
+            .map((r, i) => (r.status === "fulfilled" && r.value ? { symbol: symbols[i], ...r.value } : null))
+            .filter(Boolean)
           return Response.json(data)
         } catch {
           return Response.json({})

@@ -28,8 +28,8 @@ export function useQuotes(symbols: string[]) {
     queryKey: queryKeys.quotes.bySymbols([...symbols].sort()),
     queryFn: () => fetchQuotesForSymbols(symbols),
     enabled: symbols.length > 0,
-    staleTime: 10_000,
-    refetchInterval: 15_000,
+    staleTime: 30_000,
+    refetchInterval: 30_000,
   })
 }
 
