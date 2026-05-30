@@ -4,21 +4,10 @@ const CACHE_TTL = 60_000
 const cache = new Map<string, { data: any; ts: number }>()
 
 const COLUMNS = [
-  "name",
-  "description",
-  "close",
-  "volume",
-  "market_cap_basic",
-  "price_earnings_ttm",
-  "price_book_fq",
-  "dividends_yield_current",
-  "RSI",
-  "change",
-  "sector",
-  "industry",
-  "Perf.W",
-  "price_52_week_high",
-  "price_52_week_low",
+  "name", "description", "close", "volume", "market_cap_basic",
+  "price_earnings_ttm", "price_book_fq", "dividends_yield_current",
+  "RSI", "change", "sector", "industry", "Perf.W",
+  "price_52_week_high", "price_52_week_low",
 ]
 
 interface ScreenerResult {
@@ -49,6 +38,30 @@ interface SectorAggregate {
   topStocks: { symbol: string; name: string; changePercent: number }[]
 }
 
+const EXCHANGES = ["NASDAQ", "NYSE", "AMEX", "OTC"]
+
+function makeBody(overrides: Record<string, any> = {}): any {
+  return {
+    markets: ["america"],
+    symbols: { query: { types: [] }, tickers: [] },
+    options: { lang: "en" },
+    columns: COLUMNS,
+    sort: { sortBy: "volume", sortOrder: "desc" },
+    range: [0, 10],
+    ignore_unknown_fields: false,
+    ...overrides,
+  }
+}
+
+function withCache<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const cached = cache.get(key)
+  if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.data
+  return fn().then((data) => {
+    cache.set(key, { data, ts: Date.now() })
+    return data
+  })
+}
+
 async function tvScan(body: any): Promise<any[]> {
   try {
     const res = await fetch("https://scanner.tradingview.com/america/scan", {
@@ -62,13 +75,9 @@ async function tvScan(body: any): Promise<any[]> {
     })
     if (!res.ok) return []
     const json = await res.json()
-    if (json.error) {
-      console.error("TradingView error:", json.error, "for body:", JSON.stringify(body).slice(0, 200))
-      return []
-    }
+    if (json.error) return []
     return json.data || []
-  } catch (e) {
-    console.error("TradingView fetch error:", (e as Error).message)
+  } catch {
     return []
   }
 }
@@ -107,152 +116,137 @@ const knownAliases: Record<string, string[]> = {
   "tsmc": ["TSM"], "taiwan semiconductor": ["TSM"],
   "asml": ["ASML"], "alibaba": ["BABA"], "sony": ["SONY"],
   "toyota": ["TM"], "sap": ["SAP"], "nio": ["NIO"],
+  "coca cola": ["KO"], "coke": ["KO"], "walmart": ["WMT"],
+  "visa": ["V"], "mastercard": ["MA"], "pfizer": ["PFE"],
+  "jpmorgan": ["JPM"], "jpm": ["JPM"], "bank of america": ["BAC"],
+  "boeing": ["BA"], "caterpillar": ["CAT"], "chevron": ["CVX"],
+  "exxon": ["XOM"], "home depot": ["HD"], "salesforce": ["CRM"],
+  "adobe": ["ADBE"], "broadcom": ["AVGO"], "costco": ["COST"],
+  "pepsi": ["PEP"], "mcdonalds": ["MCD"], "nike": ["NKE"],
+  "starbucks": ["SBUX"], "uber": ["UBER"], "spotify": ["SPOT"],
+  "snowflake": ["SNOW"], "paypal": ["PYPL"], "block": ["SQ"],
+  "coinbase": ["COIN"], "robinhood": ["HOOD"],
+  "johnson": ["JNJ"], "jnj": ["JNJ"], "procter": ["PG"],
+  "eli lilly": ["LLY"], "merck": ["MRK"], "abbott": ["ABT"],
+  "oracle": ["ORCL"], "cisco": ["CSCO"], "texas instruments": ["TXN"],
+  "qualcomm": ["QCOM"], "micron": ["MU"], "applied materials": ["AMAT"],
+  "lockheed": ["LMT"], "general electric": ["GE"], "ge": ["GE"],
+  "ford": ["F"], "general motors": ["GM"], "gm": ["GM"],
 }
 
+const TICKER_RE = /^[A-Z.]{1,6}$/
+
 async function fetchScreener(query: string, limit: number): Promise<ScreenerResult[]> {
-  const cacheKey = `${query}:${limit}`
-  const cached = cache.get(cacheKey)
-  if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.data
+  return withCache(`${query}:${limit}`, async () => {
+    const trimmed = query.trim()
+    const tickers = trimmed.split(",").map(s => s.trim().toUpperCase()).filter(s => TICKER_RE.test(s))
+    const isTickerLookup = tickers.length > 0 && tickers.every(t => TICKER_RE.test(t))
 
-  const trimmed = query.trim()
-  const tickers = trimmed.split(",").map(s => s.trim().toUpperCase()).filter(s => /^[A-Z]{1,5}$/.test(s))
-  const isTickerLookup = tickers.length > 0 && tickers.every(t => /^[A-Z]{1,5}$/.test(t))
+    const body = makeBody({ range: [0, limit] })
 
-  const body: any = {
-    markets: ["america"],
-    symbols: { query: { types: [] }, tickers: [] },
-    options: { lang: "en" },
-    columns: COLUMNS,
-    sort: { sortBy: "volume", sortOrder: "desc" },
-    range: [0, limit],
-    ignore_unknown_fields: false,
-  }
+    let rows: any[] = []
 
-  let rows: any[] = []
-
-  if (isTickerLookup) {
-    body.symbols.tickers = tickers.flatMap(t => [`NASDAQ:${t}`, `NYSE:${t}`, `AMEX:${t}`, `OTC:${t}`])
-    body.filter = [{ left: "is_primary", operation: "equal", right: true }]
-    rows = await tvScan(body)
-    if (rows.length === 0) {
-      delete body.filter
+    if (isTickerLookup) {
+      body.symbols.tickers = tickers.flatMap(t => EXCHANGES.map(e => `${e}:${t}`))
+      body.filter = [{ left: "is_primary", operation: "equal", right: true }]
       rows = await tvScan(body)
-    }
-  } else {
-    body.filter = [
-      { left: "description", operation: "match", right: trimmed.toLowerCase() },
-      { left: "is_primary", operation: "equal", right: true },
-    ]
-    rows = await tvScan(body)
-    if (rows.length === 0) {
+      if (rows.length === 0) {
+        delete body.filter
+        rows = await tvScan(body)
+      }
+    } else {
       body.filter = [
-        { left: "name", operation: "match", right: trimmed.toUpperCase() },
+        { left: "description", operation: "like", right: trimmed.toLowerCase() },
         { left: "is_primary", operation: "equal", right: true },
       ]
       rows = await tvScan(body)
+      if (rows.length === 0) {
+        body.filter = [
+          { left: "name", operation: "like", right: trimmed.toUpperCase() },
+          { left: "is_primary", operation: "equal", right: true },
+        ]
+        rows = await tvScan(body)
+      }
+      if (rows.length === 0 && trimmed.length <= 5) {
+        body.symbols.tickers = EXCHANGES.slice(0, 3).map(e => `${e}:${trimmed.toUpperCase()}`)
+        body.filter = [{ left: "is_primary", operation: "equal", right: true }]
+        rows = await tvScan(body)
+      }
     }
-    if (rows.length === 0 && trimmed.length <= 5) {
-      body.symbols.tickers = [`NASDAQ:${trimmed.toUpperCase()}`, `NYSE:${trimmed.toUpperCase()}`, `AMEX:${trimmed.toUpperCase()}`]
-      body.filter = [{ left: "is_primary", operation: "equal", right: true }]
-      rows = await tvScan(body)
-    }
-  }
-  const results = rows.map(parseRow)
-  cache.set(cacheKey, { data: results, ts: Date.now() })
-  return results
+
+    return rows.map(parseRow)
+  })
 }
 
 async function fetchSectors(): Promise<SectorAggregate[]> {
-  const cacheKey = "__sectors__"
-  const cached = cache.get(cacheKey)
-  if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.data
+  return withCache("__sectors__", async () => {
+    const body = makeBody({
+      sort: { sortBy: "market_cap_basic", sortOrder: "desc" },
+      range: [0, 150],
+      filter: [
+        { left: "is_primary", operation: "equal", right: true },
+        { left: "market_cap_basic", operation: "nempty" },
+        { left: "sector", operation: "nempty" },
+      ],
+    })
 
-  const body: any = {
-    markets: ["america"],
-    symbols: { query: { types: [] }, tickers: [] },
-    options: { lang: "en" },
-    columns: COLUMNS,
-    sort: { sortBy: "market_cap_basic", sortOrder: "desc" },
-    range: [0, 150],
-    ignore_unknown_fields: false,
-    filter: [
-      { left: "is_primary", operation: "equal", right: true },
-      { left: "market_cap_basic", operation: "nempty" },
-      { left: "sector", operation: "nempty" },
-    ],
-  }
+    const stocks = (await tvScan(body)).map(parseRow)
 
-  const rows = await tvScan(body)
-  const stocks = rows.map(parseRow)
+    const sectorMap = new Map<string, {
+      changes: number[]; pes: number[]; totalCap: number; count: number
+      stocks: { symbol: string; name: string; changePercent: number }[]
+    }>()
 
-  const sectorMap = new Map<string, {
-    changes: number[]
-    pes: number[]
-    totalCap: number
-    count: number
-    stocks: { symbol: string; name: string; changePercent: number }[]
-  }>()
-
-  for (const s of stocks) {
-    if (!s.sector) continue
-    const sec = sectorMap.get(s.sector) || {
-      changes: [], pes: [], totalCap: 0, count: 0,
-      stocks: [],
+    for (const s of stocks) {
+      if (!s.sector) continue
+      const sec = sectorMap.get(s.sector) || { changes: [], pes: [], totalCap: 0, count: 0, stocks: [] }
+      sec.changes.push(s.changePercent)
+      if (s.pe != null && s.pe > 0) sec.pes.push(s.pe)
+      sec.totalCap += s.marketCap || 0
+      sec.count++
+      if (sec.stocks.length < 3) sec.stocks.push({ symbol: s.symbol, name: s.name, changePercent: s.changePercent })
+      sectorMap.set(s.sector, sec)
     }
-    sec.changes.push(s.changePercent)
-    if (s.pe != null && s.pe > 0) sec.pes.push(s.pe)
-    sec.totalCap += s.marketCap || 0
-    sec.count++
-    if (sec.stocks.length < 3) {
-      sec.stocks.push({ symbol: s.symbol, name: s.name, changePercent: s.changePercent })
-    }
-    sectorMap.set(s.sector, sec)
-  }
 
-  const results: SectorAggregate[] = Array.from(sectorMap.entries()).map(([sector, d]) => ({
-    sector,
-    avgChangePercent: d.changes.reduce((a, b) => a + b, 0) / d.changes.length,
-    avgPe: d.pes.length > 0 ? d.pes.reduce((a, b) => a + b, 0) / d.pes.length : null,
-    totalMarketCap: d.totalCap,
-    stockCount: d.count,
-    topStocks: d.stocks,
-  })).sort((a, b) => b.totalMarketCap - a.totalMarketCap)
-
-  cache.set(cacheKey, { data: results, ts: Date.now() })
-  return results
+    return Array.from(sectorMap.entries()).map(([sector, d]) => ({
+      sector,
+      avgChangePercent: d.changes.reduce((a, b) => a + b, 0) / d.changes.length,
+      avgPe: d.pes.length > 0 ? d.pes.reduce((a, b) => a + b, 0) / d.pes.length : null,
+      totalMarketCap: d.totalCap,
+      stockCount: d.count,
+      topStocks: d.stocks,
+    })).sort((a, b) => b.totalMarketCap - a.totalMarketCap)
+  })
 }
 
+const MOVER_FILTER = [
+  { left: "is_primary", operation: "equal", right: true },
+  { left: "market_cap_basic", operation: "egreater", right: 2e9 },
+  { left: "close", operation: "egreater", right: 5 },
+]
+
 async function fetchMovers(count: number): Promise<{ gainers: ScreenerResult[]; losers: ScreenerResult[] }> {
-  const cacheKey = `__movers__${count}`
-  const cached = cache.get(cacheKey)
-  if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.data
+  return withCache(`__movers__${count}`, async () => {
+    const base = makeBody({ range: [0, count], filter: MOVER_FILTER })
+    const [gainerRows, loserRows] = await Promise.all([
+      tvScan({ ...base, sort: { sortBy: "change", sortOrder: "desc" } }),
+      tvScan({ ...base, sort: { sortBy: "change", sortOrder: "asc" } }),
+    ])
+    return { gainers: gainerRows.map(parseRow), losers: loserRows.map(parseRow) }
+  })
+}
 
-  const base: any = {
-    markets: ["america"],
-    symbols: { query: { types: [] }, tickers: [] },
-    options: { lang: "en" },
-    columns: COLUMNS,
-    range: [0, count],
-    ignore_unknown_fields: false,
-    filter: [
-      { left: "is_primary", operation: "equal", right: true },
-      { left: "market_cap_basic", operation: "egreater", right: 2e9 },
-      { left: "close", operation: "egreater", right: 5 },
-    ],
-  }
+const POPULAR_FILTER = [
+  { left: "is_primary", operation: "equal", right: true },
+  { left: "market_cap_basic", operation: "egreater", right: 1e10 },
+  { left: "close", operation: "egreater", right: 5 },
+]
 
-  const [gainerRows, loserRows] = await Promise.all([
-    tvScan({ ...base, sort: { sortBy: "change", sortOrder: "desc" } }),
-    tvScan({ ...base, sort: { sortBy: "change", sortOrder: "asc" } }),
-  ])
-
-  const results = {
-    gainers: gainerRows.map(parseRow),
-    losers: loserRows.map(parseRow),
-  }
-
-  cache.set(cacheKey, { data: results, ts: Date.now() })
-  return results
+async function fetchPopular(count: number): Promise<ScreenerResult[]> {
+  return withCache(`__popular__${count}`, async () => {
+    const body = makeBody({ sort: { sortBy: "volume", sortOrder: "desc" }, range: [0, count], filter: POPULAR_FILTER })
+    return (await tvScan(body)).map(parseRow)
+  })
 }
 
 export const Route = createFileRoute("/api/screener")({
@@ -261,26 +255,17 @@ export const Route = createFileRoute("/api/screener")({
       GET: async ({ request }) => {
         const { searchParams } = new URL(request.url)
         const mode = searchParams.get("mode")
-          let searchQuery = (searchParams.get("q") || "").trim()
-          const alias = knownAliases[searchQuery.toLowerCase()]
-          if (alias) searchQuery = alias[0]
+        let searchQuery = (searchParams.get("q") || "").trim()
+        const alias = knownAliases[searchQuery.toLowerCase()]
+        if (alias) searchQuery = alias[0]
         const limit = Math.min(parseInt(searchParams.get("limit") || "10") || 10, 50)
 
         try {
-          if (mode === "sectors") {
-            const sectors = await fetchSectors()
-            return Response.json({ sectors })
-          }
-          if (mode === "movers") {
-            const movers = await fetchMovers(limit)
-            return Response.json(movers)
-          }
-
-          if (!searchQuery || searchQuery.length < 1) {
-            return Response.json({ results: [] })
-          }
-          const results = await fetchScreener(searchQuery, limit)
-          return Response.json({ results })
+          if (mode === "sectors") return Response.json({ sectors: await fetchSectors() })
+          if (mode === "movers") return Response.json(await fetchMovers(limit))
+          if (mode === "popular") return Response.json({ results: await fetchPopular(limit) })
+          if (!searchQuery) return Response.json({ results: [] })
+          return Response.json({ results: await fetchScreener(searchQuery, limit) })
         } catch {
           return Response.json({ results: [], error: "Screener request failed" }, { status: 500 })
         }
