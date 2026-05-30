@@ -85,10 +85,7 @@ function DashboardLayout() {
   const symbols = useMemo(() => positions.map((p) => p.symbol), [positions])
   const quotesQuery = useQuotes(symbols)
   const realQuoteKeys = Object.keys(quotesQuery.data || {}).filter(k => !k.startsWith("_"))
-  const isDemo = (quotesQuery.isSuccess || quotesQuery.isError) && !quotesQuery.isFetching && symbols.length > 0 && realQuoteKeys.length === 0
-  const isUpdating = quotesQuery.isFetching && quotesQuery.isSuccess
-  const portfolioError = walletError || (quotesQuery.error?.message ?? null)
-  const portfolioLoading = walletLoading || (symbols.length > 0 && !quotesQuery.isSuccess && !quotesQuery.isError)
+  const freshQuoteKeys = Object.entries(quotesQuery.data || {}).filter(([k, q]) => !k.startsWith("_") && !(q as any)?._stale).map(([k]) => k)
 
   const livePrices = useMemo(() => {
     const result: Record<string, number> = {}
@@ -102,15 +99,21 @@ function DashboardLayout() {
     return result
   }, [quotesQuery.data])
 
+  const hasAnyPrice = Object.keys(livePrices).length > 0
+  const isDemo = (quotesQuery.isSuccess || quotesQuery.isError) && !quotesQuery.isFetching && symbols.length > 0 && !hasAnyPrice
+  const isUpdating = quotesQuery.isFetching && quotesQuery.isSuccess
+  const portfolioError = walletError || (quotesQuery.error?.message ?? null)
+  const portfolioLoading = walletLoading || (symbols.length > 0 && !quotesQuery.isSuccess && !quotesQuery.isError)
+
   const quoteWarnings = useMemo(() => {
     const w = (quotesQuery.data as any)?._warnings
     return Array.isArray(w) ? w : []
   }, [quotesQuery.data])
 
   const staleSymbols = useMemo(() => {
-    const live = new Set(Object.keys(livePrices))
-    return symbols.filter(s => !live.has(s))
-  }, [symbols, livePrices])
+    const fresh = new Set(freshQuoteKeys)
+    return symbols.filter(s => !fresh.has(s))
+  }, [symbols, freshQuoteKeys])
 
   const handleRetry = useCallback(() => {
     quotesQuery.refetch()

@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 const FINNHUB_TIMEOUT = 3000
 const YAHOO_TIMEOUT = 5000
 const MAX_STALE_MS = 5 * 60 * 1000
+const STALE_GRACE_MS = 20 * 60 * 1000
 const FINNHUB_RATE_LIMIT = 55
 const IS_DEV = typeof process !== "undefined" && process.env.NODE_ENV === "development"
 
@@ -125,8 +126,11 @@ export const Route = createFileRoute("/api/quotes")({
             results[sym] = { symbol: sym, price: q.price, change: q.change, changePercent: q.change_percent, high: q.high, low: q.low, open: q.open, previousClose: q.previous_close }
           }
           for (const [sym, q] of stale) {
-            if (!results[sym] && now - new Date(q.updated_at).getTime() < MAX_STALE_MS) {
-              results[sym] = { symbol: sym, price: q.price, change: q.change, changePercent: q.change_percent, high: q.high, low: q.low, open: q.open, previousClose: q.previous_close }
+            if (!results[sym]) {
+              const age = now - new Date(q.updated_at).getTime()
+              if (age < STALE_GRACE_MS) {
+                results[sym] = { symbol: sym, price: q.price, change: q.change, changePercent: q.change_percent, high: q.high, low: q.low, open: q.open, previousClose: q.previous_close, _stale: true }
+              }
             }
           }
 
