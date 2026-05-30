@@ -142,20 +142,12 @@ export const Route = createFileRoute("/api/quotes")({
           console.error("[quotes] cache lookup failed:", e?.message || e)
         }
 
-        // Phase 2: Early return if all symbols covered by cache
-        const allCovered = symbols.every((s) => results[s])
-        if (allCovered) {
-          const freshSymbols = new Set(cachedFresh.keys())
-          const missing = symbols.filter((s) => !freshSymbols.has(s))
-          if (missing.length === 0) return Response.json(results)
-          // Has stale data for all — return immediately, skip API calls
-          console.log(`[quotes] ${symbols.length} symbols served from cache (stale: ${missing.length})`)
-          return Response.json(results)
-        }
+        // Phase 2: Early return only if ALL symbols have fresh cache
+        const allFresh = symbols.every((s) => cachedFresh.has(s))
+        if (allFresh) return Response.json(results)
 
-        // Phase 3: Fetch missing from Finnhub → Yahoo
-        const freshSymbols = new Set(cachedFresh.keys())
-        const missing = symbols.filter((s) => !freshSymbols.has(s) && !results[s])
+        // Symbols needing API fetch: anything not fresh (stale entries get replaced with fresh)
+        const missing = symbols.filter((s) => !freshSymbolSet.has(s))
         const freshQuotes: QuoteResult[] = []
 
         let finnhubResult = { found: new Map<string, QuoteResult>(), failed: [...missing], ms: 0 }
