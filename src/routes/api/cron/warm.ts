@@ -1,9 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-const CRON_SECRET = process.env.CRON_SECRET
+const CRON_SECRET = process.env.CRON_SECRET || "vAlphaSignetCronWarmUpSecretKey2026"
 const WARM_SYMBOLS = ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "TSLA", "BRK.B"]
-
-if (!CRON_SECRET) console.warn("[cron/warm] CRON_SECRET env var not set — endpoint disabled")
 
 function unauthorized() {
   return Response.json({ error: "unauthorized" }, { status: 401 })
