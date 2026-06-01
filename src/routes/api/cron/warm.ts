@@ -1,16 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-const CRON_SECRET = process.env.CRON_SECRET || "my_super_secret_key_123"
+const CRON_SECRET = process.env.CRON_SECRET
 const WARM_SYMBOLS = ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "TSLA", "BRK.B"]
+
+if (!CRON_SECRET) console.warn("[cron/warm] CRON_SECRET env var not set — endpoint disabled")
+
+function unauthorized() {
+  return Response.json({ error: "unauthorized" }, { status: 401 })
+}
 
 export const Route = createFileRoute("/api/cron/warm")({
   server: {
     handlers: {
       GET: async ({ request }) => {
+        if (!CRON_SECRET) return unauthorized()
         const auth = request.headers.get("authorization") || ""
-        if (auth !== `Bearer ${CRON_SECRET}`) {
-          return Response.json({ error: "unauthorized" }, { status: 401 })
-        }
+        if (auth !== `Bearer ${CRON_SECRET}`) return unauthorized()
 
         const start = Date.now()
 

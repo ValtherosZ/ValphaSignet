@@ -1,4 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router"
+import { z } from "zod"
+
+const VALID_ACTIONS = new Set([
+  "close", "update", "createStrategy", "updateStrategy", "deleteStrategy",
+  "adjustCash", "setCash", "deleteTrade", "recalculateCash", "logBalance", "deleteBalanceEntry",
+])
 
 export const Route = createFileRoute("/api/assets")({
   server: {
@@ -31,6 +37,10 @@ export const Route = createFileRoute("/api/assets")({
         const { getAuthUserId } = await import("@/lib/auth")
         const userId = await getAuthUserId(request)
         const body = await request.json()
+
+        if (body.action && !VALID_ACTIONS.has(body.action) && body.symbol === undefined) {
+          return Response.json({ error: "Invalid action" }, { status: 400 })
+        }
 
         if (body.action === "close") {
           try {
@@ -161,9 +171,9 @@ export const Route = createFileRoute("/api/assets")({
         try {
           const { addOrMergeAsset, updateCashBalance } = await import("@/lib/db/assets")
           const cost = body.average_cost * body.quantity
+          await addOrMergeAsset(body, userId)
           await updateCashBalance(-cost, userId)
-          const asset = await addOrMergeAsset(body, userId)
-          return Response.json(asset)
+          return Response.json({ ok: true })
         } catch (err: any) {
           return Response.json({ error: err.message || "Failed to open position" }, { status: 500 })
         }

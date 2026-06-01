@@ -16,6 +16,14 @@ interface SmartAlert {
 const CHECK_INTERVAL = 60_000
 const ALERT_THROTTLE_MS = 5_000
 const firedCache = new Map<string, number>()
+const MAX_CACHE_AGE = 48 * 60 * 60 * 1000
+
+function cleanupFiredCache() {
+  const now = Date.now()
+  for (const [key, ts] of firedCache) {
+    if (now - ts > MAX_CACHE_AGE) firedCache.delete(key)
+  }
+}
 
 const COOLDOWNS: Record<string, number> = {
   concentration_risk: 24 * 60 * 60 * 1000,
@@ -34,6 +42,7 @@ function getCooldown(alertType: string): number {
 }
 
 function hasFiredRecently(alertType: string, symbol: string): boolean {
+  cleanupFiredCache()
   const key = `${alertType}:${symbol}`
   const cooldown = getCooldown(alertType)
   const lastFired = firedCache.get(key)
@@ -62,6 +71,10 @@ function markFired(alertType: string, symbol: string) {
 
 export function useSmartAlerts() {
   const { positions, cash } = useWalletData()
+  const positionsRef = useRef(positions)
+  positionsRef.current = positions
+  const cashRef = useRef(cash)
+  cashRef.current = cash
   const symbols = positions.map((p) => p.symbol)
   const livePrices = useLivePrices(symbols)
   const livePricesRef = useRef(livePrices)
@@ -94,6 +107,9 @@ export function useSmartAlerts() {
     if (now - lastCheckRef.current < ALERT_THROTTLE_MS) return
     checkingRef.current = true
     lastCheckRef.current = now
+
+    const positions = positionsRef.current
+    const cash = cashRef.current
 
     try {
       const fundamentals = new Map<string, Record<string, any>>()
@@ -237,7 +253,7 @@ export function useSmartAlerts() {
     } finally {
       checkingRef.current = false
     }
-  }, [positions, cash, fireAlert])
+  }, [fireAlert])
 
   useEffect(() => {
     if (positions.length === 0) return

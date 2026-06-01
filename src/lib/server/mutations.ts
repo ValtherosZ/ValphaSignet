@@ -85,8 +85,9 @@ export const addPosition = createServerFn({ method: "POST" }).handler(
     const body = addPositionSchema.parse(data)
     const { addOrMergeAsset, updateCashBalance } = await import("@/lib/db/assets")
     const cost = body.average_cost * body.quantity
+    await addOrMergeAsset(body, userId)
     await updateCashBalance(-cost, userId)
-    return addOrMergeAsset(body, userId)
+    return { ok: true }
   },
 )
 

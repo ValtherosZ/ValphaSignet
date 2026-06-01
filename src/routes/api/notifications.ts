@@ -1,4 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router"
+import { z } from "zod"
+
+const insertNotificationSchema = z.object({
+  type: z.string().max(50).default("smart"),
+  symbol: z.string().max(20).default(""),
+  title: z.string().max(500).default(""),
+  message: z.string().max(2000).default(""),
+  ai_analysis: z.string().max(5000).nullable().optional(),
+  severity: z.enum(["info", "warning", "critical"]).default("info"),
+  action_url: z.string().max(500).nullable().optional(),
+})
+
+const updateNotificationSchema = z.object({
+  id: z.string().optional(),
+  markAllRead: z.boolean().optional(),
+})
 
 export const Route = createFileRoute("/api/notifications")({
   server: {
@@ -15,15 +31,16 @@ export const Route = createFileRoute("/api/notifications")({
       POST: async ({ request }) => {
         const { getAuthUserId } = await import("@/lib/auth")
         const userId = await getAuthUserId(request)
-        const body = await request.json()
+        const raw = await request.json()
+        const body = insertNotificationSchema.parse(raw)
         const { insertSmartNotification } = await import("@/lib/db/alert-rules")
         const notification = await insertSmartNotification({
-          type: body.type || "smart",
-          symbol: body.symbol?.toUpperCase() || "",
-          title: body.title || body.message || "",
-          message: body.message || "",
+          type: body.type,
+          symbol: body.symbol.toUpperCase(),
+          title: body.title,
+          message: body.message,
           aiAnalysis: body.ai_analysis || null,
-          severity: body.severity || "info",
+          severity: body.severity,
           action_url: body.action_url || null,
         }, userId)
         return Response.json(notification)
@@ -31,7 +48,8 @@ export const Route = createFileRoute("/api/notifications")({
       PUT: async ({ request }) => {
         const { getAuthUserId } = await import("@/lib/auth")
         const userId = await getAuthUserId(request)
-        const body = await request.json()
+        const raw = await request.json()
+        const body = updateNotificationSchema.parse(raw)
         if (body.markAllRead) {
           const { markAllNotificationsRead } = await import("@/lib/db/alert-rules")
           await markAllNotificationsRead(userId)

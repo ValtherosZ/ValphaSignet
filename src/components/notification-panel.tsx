@@ -64,11 +64,16 @@ export function NotificationPanel({ unreadCount, onUnreadChange }: NotificationP
     if (n.is_read) return
     setNotifications((prev) => prev.map((item) => (item.id === n.id ? { ...item, is_read: true } : item)))
     onUnreadChange(Math.max(0, unreadCount - 1))
-    await fetch("/api/notifications", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: n.id }),
-    })
+    try {
+      await fetch("/api/notifications", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: n.id }),
+      })
+    } catch {
+      setNotifications((prev) => prev.map((item) => (item.id === n.id ? { ...item, is_read: false } : item)))
+      onUnreadChange(unreadCount)
+    }
   }
 
   const markAllRead = async () => {

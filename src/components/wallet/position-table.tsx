@@ -81,7 +81,7 @@ export function PositionTable() {
                   const isStale = staleSymbols.includes(pos.symbol)
                   const currentPrice = livePrices[pos.symbol] ?? pos.average_cost
                   const pnl = (currentPrice - pos.average_cost) * pos.quantity
-                  const pnlPct = ((currentPrice - pos.average_cost) / pos.average_cost) * 100
+                  const pnlPct = pos.average_cost > 0 ? ((currentPrice - pos.average_cost) / pos.average_cost) * 100 : 0
                   const strategy = strategies.find((s) => s.id === pos.strategy_id)
                   const rr = calcRR(pos.average_cost, pos.stop_loss, pos.take_profit)
                   const slRisk = pos.stop_loss ? Math.abs(pos.average_cost - pos.stop_loss) * pos.quantity : null

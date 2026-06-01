@@ -188,18 +188,23 @@ export async function getWalletSettings(userId?: string): Promise<WalletSettings
   return data
 }
 
-export async function updateCashBalance(delta: number, userId?: string) {
+export async function updateCashBalance(delta: number, userId?: string, retries = 3): Promise<void> {
+  if (retries <= 0) throw new Error("updateCashBalance: max retries exceeded")
   let current = await getWalletSettings(userId)
   if (!current) {
     current = await initWallet(50000, userId)
   }
   if (!current) return
-  const { error } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from("wallet_settings")
     .update({ cash_balance: current.cash_balance + delta })
     .eq("id", current.id)
-    .eq("user_id", requireUserId(userId))
+    .eq("cash_balance", current.cash_balance)
+    .select()
   if (error) throw error
+  if (!data || data.length === 0) {
+    return updateCashBalance(delta, userId, retries - 1)
+  }
 }
 
 export async function initWallet(cash = 50000, userId?: string) {
