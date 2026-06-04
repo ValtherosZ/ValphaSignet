@@ -256,7 +256,7 @@ export function AnalyticsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
+          <h1 className="text-xl md:text-2xl font-bold flex items-center gap-2">
             <BarChart3 className="h-6 w-6" />Portfolio Analytics
           </h1>
           <p className="text-muted-foreground text-sm">Performance metrics and trade analysis</p>
@@ -286,7 +286,7 @@ export function AnalyticsPage() {
         <Card className="bg-gradient-to-br from-blue-500/5 to-transparent border-blue-500/20">
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 text-sm text-blue-600"><DollarSign className="h-4 w-4" />Total Return</div>
-            <div className={`text-2xl font-bold ${totalReturn >= 0 ? "text-green-600" : "text-red-600"}`}>
+            <div className={`text-xl md:text-2xl font-bold ${totalReturn >= 0 ? "text-green-600" : "text-red-600"}`}>
               {totalReturn >= 0 ? "+" : ""}{totalReturn.toFixed(1)}%
             </div>
           </CardContent>
@@ -328,20 +328,20 @@ export function AnalyticsPage() {
             <Card className="bg-gradient-to-br from-emerald-500/5 to-transparent border-emerald-500/20">
               <CardContent className="pt-6">
                 <div className="flex items-center gap-2 text-sm text-emerald-600"><Target className="h-4 w-4" />Win Rate</div>
-                <div className="text-2xl font-bold">{stats.winRate.toFixed(0)}%</div>
+                <div className="text-xl md:text-2xl font-bold">{stats.winRate.toFixed(0)}%</div>
                 <div className="text-xs text-muted-foreground">{stats.totalTrades} trades</div>
               </CardContent>
             </Card>
             <Card className="bg-gradient-to-br from-red-500/5 to-transparent border-red-500/20">
               <CardContent className="pt-6">
                 <div className="flex items-center gap-2 text-sm text-red-500"><TrendingDown className="h-4 w-4" />Max Drawdown</div>
-                <div className="text-2xl font-bold text-red-500">${stats.maxDrawdown.toFixed(2)}</div>
+                <div className="text-xl md:text-2xl font-bold text-red-500">${stats.maxDrawdown.toFixed(2)}</div>
               </CardContent>
             </Card>
             <Card className="bg-gradient-to-br from-purple-500/5 to-transparent border-purple-500/20">
               <CardContent className="pt-6">
                 <div className="flex items-center gap-2 text-sm text-purple-600"><Activity className="h-4 w-4" />Sharpe Ratio</div>
-                <div className="text-2xl font-bold">{stats.sharpeRatio.toFixed(2)}</div>
+                <div className="text-xl md:text-2xl font-bold">{stats.sharpeRatio.toFixed(2)}</div>
               </CardContent>
             </Card>
             <Card>
@@ -370,7 +370,7 @@ export function AnalyticsPage() {
             <Card className="border-amber-500/20">
               <CardContent className="pt-6">
                 <div className="flex items-center gap-2 text-sm text-amber-600"><Trophy className="h-4 w-4" />Profit Factor</div>
-                <div className="text-2xl font-bold">
+                <div className="text-xl md:text-2xl font-bold">
                   {stats.profitFactor === Infinity ? "∞" : stats.profitFactor.toFixed(2)}
                 </div>
               </CardContent>

@@ -43,7 +43,7 @@ function ScoreGauge({ score, label }: { score: number; label: string }) {
           />
         </svg>
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className={`text-2xl font-bold ${color}`}>{score}</span>
+          <span className={`text-xl md:text-2xl font-bold ${color}`}>{score}</span>
         </div>
       </div>
       <span className="text-sm font-medium text-muted-foreground">{label}</span>

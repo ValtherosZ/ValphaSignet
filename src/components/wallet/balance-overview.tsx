@@ -82,7 +82,7 @@ export function BalanceOverview() {
               <card.icon className={`h-4 w-4 ${card.iconColor}`} />
               <span className="text-muted-foreground">{card.title}</span>
             </div>
-            <div className={`text-2xl font-bold mt-1 ${card.valueColor}`}>{card.value}</div>
+            <div className={`text-xl md:text-2xl font-bold mt-1 ${card.valueColor}`}>{card.value}</div>
             <p className="text-xs text-muted-foreground mt-1">{card.sub}</p>
           </CardContent>
         </Card>

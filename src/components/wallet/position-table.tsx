@@ -92,7 +92,7 @@ export function PositionTable() {
                       <TableCell className="font-medium">
                         {pos.symbol}
                         {isStale && (
-                          <span className="ml-1.5 text-[9px] bg-orange-500/20 text-orange-600 dark:text-orange-400 px-1 rounded font-medium">
+                          <span className="ml-1.5 text-[10px] bg-orange-500/20 text-orange-600 dark:text-orange-400 px-1 rounded font-medium">
                             STALE
                           </span>
                         )}

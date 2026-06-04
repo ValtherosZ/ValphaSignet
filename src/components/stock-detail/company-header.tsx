@@ -34,7 +34,7 @@ export function CompanyHeader({ symbol, companyName, latestClose, change = 0, ch
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" onClick={() => window.history.back()}><ArrowLeft className="h-4 w-4" /></Button>
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
+          <h1 className="text-xl md:text-2xl font-bold flex items-center gap-2">
             {symbol}
             {companyName && <span className="text-lg text-muted-foreground font-normal">— {companyName}</span>}
           </h1>

@@ -68,7 +68,7 @@ function SidebarPositions() {
                   <span className="font-medium text-xs sm:text-sm">{pos.symbol}</span>
                   <span className="text-[10px] sm:text-xs text-muted-foreground">{pos.quantity}</span>
                   {isStale && (
-                    <span className="text-[9px] bg-orange-500/20 text-orange-600 dark:text-orange-400 px-1 rounded font-medium">
+                    <span className="text-[10px] bg-orange-500/20 text-orange-600 dark:text-orange-400 px-1 rounded font-medium">
                       STALE
                     </span>
                   )}

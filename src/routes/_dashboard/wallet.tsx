@@ -46,7 +46,7 @@ function WalletContent() {
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
+          <h1 className="text-xl md:text-2xl font-bold flex items-center gap-2">
             <Wallet className="h-6 w-6" />Wallet
           </h1>
           <p className="text-muted-foreground text-sm">Manage positions, strategies, and cash</p>

@@ -134,7 +134,7 @@ function DashboardPage() {
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">${totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <div className="text-xl md:text-2xl font-bold">${totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
             <p className="text-xs text-muted-foreground">
               <span className={`flex items-center ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
                 {unrealizedPnl >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
@@ -149,7 +149,7 @@ function DashboardPage() {
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className={`text-2xl font-bold ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+            <div className={`text-xl md:text-2xl font-bold ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
               {unrealizedPnl >= 0 ? "+" : ""}${unrealizedPnl.toFixed(2)}
             </div>
             <p className="text-xs text-muted-foreground">
@@ -165,7 +165,7 @@ function DashboardPage() {
             <Wallet className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">${cash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <div className="text-xl md:text-2xl font-bold">${cash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
             <p className="text-xs text-muted-foreground">Available cash</p>
           </CardContent>
         </Card>
@@ -175,7 +175,7 @@ function DashboardPage() {
             <Activity className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{positions.length}</div>
+            <div className="text-xl md:text-2xl font-bold">{positions.length}</div>
             <p className="text-xs text-muted-foreground">{profitableCount} profitable</p>
           </CardContent>
         </Card>

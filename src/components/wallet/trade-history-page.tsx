@@ -57,7 +57,7 @@ export function TradeHistoryPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
+          <h1 className="text-xl md:text-2xl font-bold flex items-center gap-2">
             <History className="h-6 w-6" />
             Trade History
           </h1>
@@ -88,7 +88,7 @@ export function TradeHistoryPage() {
             <CardDescription>Total Trades</CardDescription>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold">{filtered.length}</p>
+            <p className="text-xl md:text-2xl font-bold">{filtered.length}</p>
           </CardContent>
         </Card>
         <Card>
@@ -96,7 +96,7 @@ export function TradeHistoryPage() {
             <CardDescription>Win Rate</CardDescription>
           </CardHeader>
           <CardContent>
-            <p className={`text-2xl font-bold ${parseFloat(winRate) >= 50 ? "text-green-600" : "text-red-600"}`}>
+            <p className={`text-xl md:text-2xl font-bold ${parseFloat(winRate) >= 50 ? "text-green-600" : "text-red-600"}`}>
               {winRate}%
             </p>
           </CardContent>
@@ -106,7 +106,7 @@ export function TradeHistoryPage() {
             <CardDescription>Realized P&L</CardDescription>
           </CardHeader>
           <CardContent>
-            <p className={`text-2xl font-bold ${totalPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+            <p className={`text-xl md:text-2xl font-bold ${totalPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
               {totalPnl >= 0 ? "+" : ""}${totalPnl.toFixed(2)}
             </p>
           </CardContent>

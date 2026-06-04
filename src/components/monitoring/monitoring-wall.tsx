@@ -119,7 +119,7 @@ export function MonitoringWall() {
                 <CardTitle className="text-base">Portfolio Health</CardTitle>
                 <CardDescription>Composite score based on volatility, valuation, and momentum</CardDescription>
               </div>
-              <div className="text-3xl font-bold">{healthBreakdown.total}</div>
+              <div className="text-2xl md:text-3xl font-bold">{healthBreakdown.total}</div>
             </div>
           </CardHeader>
           <CardContent>

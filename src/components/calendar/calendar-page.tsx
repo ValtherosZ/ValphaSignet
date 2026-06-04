@@ -76,7 +76,7 @@ export function CalendarPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold flex items-center gap-2">
+        <h1 className="text-xl md:text-2xl font-bold flex items-center gap-2">
           <Calendar className="h-6 w-6" />Market Calendar
         </h1>
         <p className="text-muted-foreground text-sm">Upcoming earnings and economic indicators</p>
@@ -90,7 +90,7 @@ export function CalendarPage() {
               <Card key={id}>
                 <CardContent className="pt-6">
                   <div className="text-sm text-muted-foreground">{data.name}</div>
-                  <div className="text-2xl font-bold">{data.value === "." ? "--" : data.value}</div>
+                  <div className="text-xl md:text-2xl font-bold">{data.value === "." ? "--" : data.value}</div>
                   <div className="text-xs text-muted-foreground">{data.date}</div>
                 </CardContent>
               </Card>

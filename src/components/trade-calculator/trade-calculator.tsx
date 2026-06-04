@@ -123,7 +123,7 @@ export function TradeCalculator() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold flex items-center gap-2">
+        <h1 className="text-xl md:text-2xl font-bold flex items-center gap-2">
           <Calculator className="h-6 w-6" />Trade Calculator
         </h1>
         <p className="text-muted-foreground text-sm">Search a stock, set your risk, and calculate the optimal position size</p>
@@ -238,7 +238,7 @@ export function TradeCalculator() {
               <CardTitle>Position Size</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-4xl font-bold">{positionSize} <span className="text-lg text-muted-foreground font-normal">shares</span></div>
+              <div className="text-3xl md:text-4xl font-bold">{positionSize} <span className="text-lg text-muted-foreground font-normal">shares</span></div>
               <div className="text-sm text-muted-foreground mt-1">
                 Total cost: ${totalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
@@ -256,7 +256,7 @@ export function TradeCalculator() {
                 <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
                   <DollarSign className="h-4 w-4" />Dollar Risk
                 </div>
-                <div className="text-2xl font-bold">${dollarRisk.toFixed(2)}</div>
+                <div className="text-xl md:text-2xl font-bold">${dollarRisk.toFixed(2)}</div>
               </CardContent>
             </Card>
             <Card>
@@ -264,7 +264,7 @@ export function TradeCalculator() {
                 <div className="flex items-center gap-2 text-sm text-red-500 mb-1">
                   <TrendingDown className="h-4 w-4" />Max Loss
                 </div>
-                <div className="text-2xl font-bold text-red-500">${potentialLoss.toFixed(2)}</div>
+                <div className="text-xl md:text-2xl font-bold text-red-500">${potentialLoss.toFixed(2)}</div>
               </CardContent>
             </Card>
             <Card>
@@ -272,7 +272,7 @@ export function TradeCalculator() {
                 <div className="flex items-center gap-2 text-sm text-green-600 mb-1">
                   <TrendingUp className="h-4 w-4" />Target Gain
                 </div>
-                <div className="text-2xl font-bold text-green-600">${potentialGain.toFixed(2)}</div>
+                <div className="text-xl md:text-2xl font-bold text-green-600">${potentialGain.toFixed(2)}</div>
               </CardContent>
             </Card>
           </div>
@@ -283,7 +283,7 @@ export function TradeCalculator() {
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="text-sm text-muted-foreground">Risk:Reward Ratio</div>
-                    <div className="text-3xl font-bold">{rrRatio.toFixed(1)}:1</div>
+                    <div className="text-2xl md:text-3xl font-bold">{rrRatio.toFixed(1)}:1</div>
                   </div>
                   <div className={`text-lg font-semibold px-3 py-1 rounded-full ${
                     rrRatio >= 3 ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" :

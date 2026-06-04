@@ -58,7 +58,7 @@ export const Route = createFileRoute("/_dashboard")({
     return (
       <div className="flex min-h-screen items-center justify-center bg-background p-4">
         <div className="text-center space-y-4 max-w-md">
-          <h2 className="text-2xl font-bold">Something went wrong</h2>
+          <h2 className="text-xl md:text-2xl font-bold">Something went wrong</h2>
           <p className="text-muted-foreground text-sm">{error?.message || "An unexpected error occurred"}</p>
           <button
             onClick={() => window.location.reload()}
