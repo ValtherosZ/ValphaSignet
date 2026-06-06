@@ -6,27 +6,10 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
-import { Bell, Check, TrendingUp, AlertTriangle, AlertCircle, Loader2 } from "lucide-react"
+import { Bell, Check, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { queryKeys } from "@/lib/queries/keys"
-
-interface Notification {
-  id: string
-  symbol: string
-  title: string
-  message: string
-  is_read: boolean
-  type: string
-  severity: string
-  action_url: string | null
-  created_at: string
-}
-
-const SEVERITY_STYLES: Record<string, { border: string; icon: typeof AlertCircle; iconColor: string }> = {
-  danger: { border: "border-l-red-500", icon: AlertCircle, iconColor: "text-red-500" },
-  warning: { border: "border-l-yellow-500", icon: AlertTriangle, iconColor: "text-yellow-500" },
-  info: { border: "border-l-blue-500", icon: TrendingUp, iconColor: "text-blue-500" },
-}
+import { SEVERITY_STYLES, type Notification } from "@/lib/notification-utils"
 
 const TYPE_FILTERS = [
   { key: "all", label: "All" },
@@ -174,7 +157,7 @@ function NotificationsPage() {
             return (
               <Card
                 key={n.id}
-                className={`cursor-pointer hover:bg-accent/30 transition-colors border-l-4 ${severity.border} ${n.is_read ? "opacity-60" : ""}`}
+                className={`cursor-pointer hover:bg-accent/30 transition-colors ${severity.bgColor} ${n.is_read ? "opacity-60" : ""}`}
                 onClick={() => handleClick(n)}
               >
                 <CardContent className="py-3 px-4">

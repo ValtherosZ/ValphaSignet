@@ -1,32 +1,15 @@
 import { useState, useEffect, useCallback } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { Bell, Check, TrendingUp, AlertTriangle, AlertCircle, ExternalLink } from "lucide-react"
+import { Bell, Check, ExternalLink } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
-
-interface Notification {
-  id: string
-  symbol: string
-  title: string
-  message: string
-  is_read: boolean
-  type: string
-  severity: string
-  action_url: string | null
-  created_at: string
-}
+import { SEVERITY_STYLES, type Notification } from "@/lib/notification-utils"
 
 interface NotificationPanelProps {
   unreadCount: number
   onUnreadChange: (count: number) => void
-}
-
-const SEVERITY_STYLES: Record<string, { border: string; icon: typeof AlertCircle; iconColor: string }> = {
-  danger: { border: "border-l-red-500", icon: AlertCircle, iconColor: "text-red-500" },
-  warning: { border: "border-l-yellow-500", icon: AlertTriangle, iconColor: "text-yellow-500" },
-  info: { border: "border-l-blue-500", icon: TrendingUp, iconColor: "text-blue-500" },
 }
 
 const TYPE_TABS = [
@@ -145,7 +128,7 @@ export function NotificationPanel({ unreadCount, onUnreadChange }: NotificationP
                 <button
                   key={n.id}
                   onClick={() => handleClick(n)}
-                  className={`w-full text-left px-3 py-2.5 border-b last:border-b-0 border-l-2 ${severity.border} hover:bg-accent/50 transition-colors ${n.is_read ? "opacity-60" : ""}`}
+                   className={`w-full text-left px-3 py-2.5 border-b last:border-b-0 hover:bg-accent/50 transition-colors ${n.is_read ? "opacity-60" : ""}`}
                 >
                   <div className="flex items-start gap-2">
                     <SeverityIcon className={`h-4 w-4 mt-0.5 shrink-0 ${severity.iconColor}`} />

@@ -21,7 +21,7 @@ export function HeroSection() {
       symbol: "AMEX:SPY",
       interval: "D",
       timezone: "Etc/UTC",
-      theme: "light",
+      theme: "dark",
       style: "1",
       locale: "en",
       enable_publishing: false,
@@ -36,119 +36,65 @@ export function HeroSection() {
   }, [mounted])
 
   return (
-    <section className="relative pt-24 pb-16 md:pt-32 md:pb-24 bg-white overflow-hidden">
-      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
-        <motion.div
-          animate={{
-            x: [0, 30, -20, 0],
-            y: [0, -25, 15, 0],
-            scale: [1, 1.05, 0.95, 1],
-          }}
-          transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute -top-40 -left-40 w-[500px] h-[500px] rounded-full bg-emerald-400/15 blur-[100px]"
-        />
-        <motion.div
-          animate={{
-            x: [0, -25, 20, 0],
-            y: [0, 20, -15, 0],
-            scale: [1, 0.95, 1.08, 1],
-          }}
-          transition={{ duration: 24, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute -top-20 right-0 w-[400px] h-[400px] rounded-full bg-amber-400/12 blur-[100px]"
-        />
-        <motion.div
-          animate={{
-            x: [0, 15, -10, 0],
-            y: [0, -10, 20, 0],
-          }}
-          transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute top-1/2 left-1/3 w-[300px] h-[300px] rounded-full bg-emerald-300/10 blur-[80px]"
-        />
+    <section className="relative bg-[#0C0E14] overflow-hidden">
+      <div className="absolute inset-0 bg-gradient-to-b from-[#0C0E14] via-[#0C0E14]/80 to-transparent z-10 pointer-events-none h-[60%]" />
+
+      <div className="absolute inset-0 z-0">
+        {mounted ? (
+          <div className="tradingview-widget-container w-full h-full" style={{ minHeight: "600px" }}>
+            <div ref={containerRef} style={{ height: "100%", width: "100%" }} />
+          </div>
+        ) : (
+          <div className="w-full flex items-center justify-center bg-[#0C0E14]" style={{ minHeight: "600px" }}>
+            <span className="text-gray-600 text-sm">Loading chart...</span>
+          </div>
+        )}
       </div>
 
-      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6">
-        <div className="max-w-2xl mb-10">
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="inline-flex items-center gap-2 mb-4 px-3 py-1 rounded-full bg-amber-50 border border-amber-200"
-          >
-            <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
-            <span className="text-xs font-medium text-amber-700">Live Market Data</span>
-          </motion.div>
-
+      <div className="relative z-20">
+        <div className="pt-32 pb-48 md:pt-40 md:pb-56 max-w-6xl mx-auto px-4 sm:px-6">
           <motion.h1
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.1 }}
-            className="text-4xl md:text-5xl lg:text-6xl font-bold text-gray-900 tracking-tight leading-tight mb-6"
+            transition={{ duration: 0.6 }}
+            className="text-4xl md:text-6xl font-bold tracking-tight leading-[1.1] mb-5 max-w-2xl bg-gradient-to-r from-white via-white to-gray-400 bg-clip-text text-transparent"
           >
-            Smarter Trading{" "}
-            <span className="text-emerald-500">Starts Here</span>
+            Track your portfolio<br className="hidden md:block" /> like a professional
           </motion.h1>
-
           <motion.p
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.2 }}
-            className="text-lg md:text-xl text-gray-500 mb-8 leading-relaxed"
+            transition={{ duration: 0.6, delay: 0.1 }}
+            className="text-lg md:text-xl text-gray-400 mb-8 max-w-xl"
           >
-            Track stocks, set custom alerts, and analyze markets in real-time
-            with a professional-grade dashboard.
+            Live quotes, smart alerts, and real-time P&L — everything in one dashboard.
           </motion.p>
-
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.3 }}
-            className="flex items-center gap-3"
+            transition={{ duration: 0.6, delay: 0.2 }}
+            className="flex flex-col sm:flex-row items-start gap-4"
           >
             <Link to="/signup">
-              <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
-                <Button
-                  size="lg"
-                  className="bg-emerald-500 hover:bg-emerald-600 text-white text-base px-6 h-11 rounded-lg shadow-md shadow-emerald-500/20"
-                >
-                  Get Started Free
-                </Button>
-              </motion.div>
+              <Button
+                size="lg"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white px-8 h-12 text-lg rounded-lg shadow-lg shadow-emerald-600/20"
+              >
+                Get Started Free
+              </Button>
             </Link>
-            <a href="#features">
-              <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
-                <Button
-                  variant="outline"
-                  size="lg"
-                  className="text-gray-600 text-base px-6 h-11 rounded-lg border-gray-200 hover:bg-gray-50"
-                >
-                  Learn More
-                </Button>
-              </motion.div>
-            </a>
+            <div className="flex items-center gap-6 text-sm text-gray-500 mt-1">
+              <span className="flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Free forever
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                No credit card
+              </span>
+            </div>
           </motion.div>
         </div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.4 }}
-          className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm"
-        >
-          {mounted ? (
-            <div className="tradingview-widget-container" style={{ height: "420px", width: "100%" }}>
-              <div ref={containerRef} style={{ height: "calc(100% - 32px)", width: "100%" }} />
-              <div className="tradingview-widget-copyright">
-                <a href="https://www.tradingview.com/" rel="noreferrer noopener nofollow" target="_blank">
-                  <span className="blue-text">Track all markets on TradingView</span>
-                </a>
-              </div>
-            </div>
-          ) : (
-            <div className="h-[420px] flex items-center justify-center">
-              <span className="text-gray-400 text-sm">Loading chart...</span>
-            </div>
-          )}
-        </motion.div>
       </div>
     </section>
   )
