@@ -1,19 +1,9 @@
-import { useEffect, useRef, useState } from "react"
+import { useTradingViewWidget } from "@/hooks/use-tradingview-widget"
 
 export function TickerBar() {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => { setMounted(true) }, [])
-
-  useEffect(() => {
-    if (!mounted || !containerRef.current) return
-    containerRef.current.innerHTML = ""
-    const script = document.createElement("script")
-    script.src = "https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js"
-    script.type = "text/javascript"
-    script.async = true
-    script.innerHTML = JSON.stringify({
+  const { containerRef, mounted } = useTradingViewWidget({
+    scriptSrc: "https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js",
+    widgetConfig: {
       symbols: [
         { proName: "FOREXCOM:SPXUSD", title: "S&P 500" },
         { proName: "FOREXCOM:NSXUSD", title: "US 100" },
@@ -32,9 +22,8 @@ export function TickerBar() {
       isTransparent: true,
       displayMode: "adaptive",
       locale: "en",
-    })
-    containerRef.current.appendChild(script)
-  }, [mounted])
+    },
+  })
 
   return (
     <div className="bg-[#0C0E14] pb-4">

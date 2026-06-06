@@ -1,23 +1,12 @@
-import { useEffect, useRef, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { motion } from "framer-motion"
 import { ArrowRight } from "lucide-react"
+import { useTradingViewWidget } from "@/hooks/use-tradingview-widget"
 
 export function MarketPricesSection() {
-  const marketRef = useRef<HTMLDivElement>(null)
-  const screenerRef = useRef<HTMLDivElement>(null)
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => { setMounted(true) }, [])
-
-  useEffect(() => {
-    if (!mounted || !marketRef.current) return
-    marketRef.current.innerHTML = ""
-    const script = document.createElement("script")
-    script.src = "https://s3.tradingview.com/external-embedding/embed-widget-market-overview.js"
-    script.type = "text/javascript"
-    script.async = true
-    script.innerHTML = JSON.stringify({
+  const market = useTradingViewWidget({
+    scriptSrc: "https://s3.tradingview.com/external-embedding/embed-widget-market-overview.js",
+    widgetConfig: {
       symbols: [
         { proName: "FOREXCOM:SPXUSD", title: "S&P 500" },
         { proName: "FOREXCOM:NSXUSD", title: "US 100" },
@@ -29,18 +18,12 @@ export function MarketPricesSection() {
       width: "100%",
       height: "100%",
       locale: "en",
-    })
-    marketRef.current.appendChild(script)
-  }, [mounted])
+    },
+  })
 
-  useEffect(() => {
-    if (!mounted || !screenerRef.current) return
-    screenerRef.current.innerHTML = ""
-    const script = document.createElement("script")
-    script.src = "https://s3.tradingview.com/external-embedding/embed-widget-screener.js"
-    script.type = "text/javascript"
-    script.async = true
-    script.innerHTML = JSON.stringify({
+  const screener = useTradingViewWidget({
+    scriptSrc: "https://s3.tradingview.com/external-embedding/embed-widget-screener.js",
+    widgetConfig: {
       width: "100%",
       height: "500",
       defaultColumn: "overview",
@@ -50,9 +33,8 @@ export function MarketPricesSection() {
       colorTheme: "light",
       locale: "en",
       isTransparent: true,
-    })
-    screenerRef.current.appendChild(script)
-  }, [mounted])
+    },
+  })
 
   return (
     <motion.section
@@ -75,8 +57,8 @@ export function MarketPricesSection() {
 
         <div className="mb-8 rounded-xl overflow-hidden">
           <div className="tradingview-widget-container" style={{ height: "200px", width: "100%" }}>
-            {mounted ? (
-              <div ref={marketRef} style={{ height: "100%", width: "100%" }} />
+            {market.mounted ? (
+              <div ref={market.containerRef} style={{ height: "100%", width: "100%" }} />
             ) : (
               <div className="h-[200px] flex items-center justify-center bg-white rounded-xl border border-gray-100">
                 <div className="text-sm text-gray-300 animate-shimmer">Loading market overview...</div>
@@ -87,8 +69,8 @@ export function MarketPricesSection() {
 
         <div className="rounded-xl overflow-hidden" style={{ maxHeight: "500px" }}>
           <div className="tradingview-widget-container" style={{ height: "500px", width: "100%" }}>
-            {mounted ? (
-              <div ref={screenerRef} style={{ height: "100%", width: "100%" }} />
+            {screener.mounted ? (
+              <div ref={screener.containerRef} style={{ height: "100%", width: "100%" }} />
             ) : (
               <div className="h-[500px] flex items-center justify-center bg-white rounded-xl border border-gray-100">
                 <div className="text-sm text-gray-300 animate-shimmer">Loading stock screener...</div>

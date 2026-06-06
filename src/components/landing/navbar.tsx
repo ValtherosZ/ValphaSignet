@@ -63,8 +63,8 @@ export function LandingNavbar() {
               <div className="pb-4 space-y-2 pt-4">
                 <a href="#features" onClick={() => setMobileOpen(false)} className="block text-sm py-2 cursor-pointer text-gray-500 hover:text-gray-900 transition-colors">Features</a>
                 <a href="#prices" onClick={() => setMobileOpen(false)} className="block text-sm py-2 cursor-pointer text-gray-500 hover:text-gray-900 transition-colors">Prices</a>
-                <Link to="/login" className="block text-sm py-2 cursor-pointer text-gray-500 hover:text-gray-900 transition-colors">Sign In</Link>
-                <Link to="/signup">
+                <Link to="/login" onClick={() => setMobileOpen(false)} className="block text-sm py-2 cursor-pointer text-gray-500 hover:text-gray-900 transition-colors">Sign In</Link>
+                <Link to="/signup" onClick={() => setMobileOpen(false)}>
                   <Button className="w-full bg-emerald-600 hover:bg-emerald-700 text-white mt-2">Get Started</Button>
                 </Link>
               </div>

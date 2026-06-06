@@ -1,22 +1,12 @@
-import { useEffect, useRef, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { motion } from "framer-motion"
 import { Button } from "@/components/ui/button"
+import { useTradingViewWidget } from "@/hooks/use-tradingview-widget"
 
 export function HeroSection() {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => { setMounted(true) }, [])
-
-  useEffect(() => {
-    if (!mounted || !containerRef.current) return
-    containerRef.current.innerHTML = ""
-    const script = document.createElement("script")
-    script.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js"
-    script.type = "text/javascript"
-    script.async = true
-    script.innerHTML = JSON.stringify({
+  const { containerRef, mounted } = useTradingViewWidget({
+    scriptSrc: "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js",
+    widgetConfig: {
       autosize: true,
       symbol: "AMEX:SPY",
       interval: "D",
@@ -31,9 +21,8 @@ export function HeroSection() {
       hide_legend: false,
       save_image: false,
       support_host: "https://www.tradingview.com",
-    })
-    containerRef.current.appendChild(script)
-  }, [mounted])
+    },
+  })
 
   return (
     <section className="relative bg-[#0C0E14] overflow-hidden">

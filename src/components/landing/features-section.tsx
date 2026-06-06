@@ -15,13 +15,13 @@ const ALERTS = [
 ]
 
 const POSITIONS = [
-  { symbol: "AAPL", value: "$2,982.10", change: "+1.2%", positive: true, color: "bg-emerald-500" },
-  { symbol: "MSFT", value: "$2,047.15", change: "+0.8%", positive: true, color: "bg-blue-500" },
-  { symbol: "NVDA", value: "$3,276.24", change: "+3.1%", positive: true, color: "bg-amber-500" },
-  { symbol: "GOOGL", value: "$1,794.00", change: "-0.4%", positive: false, color: "bg-purple-500" },
+  { symbol: "AAPL", value: "$2,982.10", change: "+1.2%", positive: true, color: "bg-emerald-500", width: "28%" },
+  { symbol: "MSFT", value: "$2,047.15", change: "+0.8%", positive: true, color: "bg-blue-500", width: "22%" },
+  { symbol: "NVDA", value: "$3,276.24", change: "+3.1%", positive: true, color: "bg-amber-500", width: "30%" },
+  { symbol: "GOOGL", value: "$1,794.00", change: "-0.4%", positive: false, color: "bg-purple-500", width: "20%" },
 ]
 
-const ALBUM_POINTS = [
+const ALERT_FEATURES = [
   "Price above / below thresholds",
   "Volume spike detection",
   "Daily performance summary",
@@ -70,7 +70,7 @@ export function FeaturesSection() {
                   Set price thresholds and volume alerts on any stock. Get notified in-app the moment they trigger.
                 </p>
                 <ul className="space-y-1.5 mb-5">
-                  {ALBUM_POINTS.map((p) => (
+                  {ALERT_FEATURES.map((p) => (
                     <li key={p} className="flex items-center gap-2 text-xs text-gray-500">
                       <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
                       {p}
@@ -127,7 +127,7 @@ export function FeaturesSection() {
                   </div>
                   <div className="flex h-2 rounded-full overflow-hidden gap-0.5">
                     {POSITIONS.map((p) => (
-                      <div key={p.symbol} className={`${p.color} rounded-full`} style={{ width: `${Math.random() * 30 + 15}%` }} />
+                      <div key={p.symbol} className={`${p.color} rounded-full`} style={{ width: p.width }} />
                     ))}
                   </div>
                   <div className="flex gap-3 mt-1.5">
