@@ -179,7 +179,6 @@ function SetCashDialog({ currentCash, onClose }: { currentCash: number; onClose:
           <Input
             type="number"
             step="0.01"
-            min="0"
             placeholder="0"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
@@ -194,9 +193,9 @@ function SetCashDialog({ currentCash, onClose }: { currentCash: number; onClose:
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button disabled={saving || amount === ""} onClick={async () => {
+        <Button disabled={saving || (amount === "" || amount === null)} onClick={async () => {
           setSaving(true)
-          const target = parseFloat(amount) || 0
+          const target = parseFloat(amount) ?? 0
           try {
             const res = await fetch("/api/assets", {
               method: "POST",
