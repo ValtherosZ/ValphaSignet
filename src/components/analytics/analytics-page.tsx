@@ -24,7 +24,7 @@ interface ClosedTrade {
   closed_at: string
 }
 
-export const INITIAL_BALANCE = 50000
+export const INITIAL_BALANCE = 0
 
 type DateRange = "1D" | "7D" | "30D" | "90D" | "1Y" | "ALL"
 
@@ -141,7 +141,7 @@ export function AnalyticsPage() {
 
     const investedValue = positions.reduce((sum, p) => sum + p.average_cost * p.quantity, 0)
     const totalEquity = cash + investedValue + unrealizedPnl
-    const totalReturn = ((totalEquity - INITIAL_BALANCE) / INITIAL_BALANCE) * 100
+    const totalReturn = INITIAL_BALANCE > 0 ? ((totalEquity - INITIAL_BALANCE) / INITIAL_BALANCE) * 100 : 0
 
     const pnls = trades.map((t) => t.pnl)
     const avgPnl = totalPnl / trades.length

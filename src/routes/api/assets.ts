@@ -20,7 +20,7 @@ export const Route = createFileRoute("/api/assets")({
         }
         const { getActiveAssets, getClosedTrades, getStrategies, getWalletSettings, initWallet } = await import("@/lib/db/assets")
         let wallet = await getWalletSettings(userId)
-        if (!wallet) wallet = await initWallet(50000, userId)
+        if (!wallet) wallet = await initWallet(0, userId)
         const [positions, closedTrades, strategies] = await Promise.all([
           getActiveAssets(userId).catch(() => []),
           getClosedTrades(50, userId).catch(() => []),
@@ -30,7 +30,7 @@ export const Route = createFileRoute("/api/assets")({
           positions,
           closedTrades,
           strategies,
-          cash: wallet?.cash_balance ?? 50000,
+          cash: wallet?.cash_balance ?? 0,
         })
       },
       POST: async ({ request }) => {
@@ -106,10 +106,10 @@ export const Route = createFileRoute("/api/assets")({
           try {
             const { getWalletSettings, initWallet } = await import("@/lib/db/assets")
             let wallet = await getWalletSettings(userId)
-            if (!wallet) wallet = await initWallet(50000, userId)
+            if (!wallet) wallet = await initWallet(0, userId)
             if (!wallet) return Response.json({ error: "No wallet" }, { status: 500 })
-            const { supabase } = await import("@/lib/db/supabase-client")
-            const { error } = await supabase.from("wallet_settings").update({ cash_balance: body.amount }).eq("id", wallet.id).eq("user_id", userId)
+            const { supabaseAdmin } = await import("@/lib/db/supabase-client")
+            const { error } = await supabaseAdmin.from("wallet_settings").update({ cash_balance: body.amount }).eq("id", wallet.id).eq("user_id", userId)
             if (error) throw error
             return Response.json({ success: true, cash: body.amount })
           } catch (err: any) {
@@ -133,15 +133,15 @@ export const Route = createFileRoute("/api/assets")({
             let wallet = await getWalletSettings(userId)
             if (!wallet) {
               const { initWallet } = await import("@/lib/db/assets")
-              wallet = await initWallet(50000, userId)
+              wallet = await initWallet(0, userId)
             }
             const activeAssets = await getActiveAssets(userId)
             const closed = await getClosedTrades(50, userId)
             const totalInvested = activeAssets.reduce((sum, a) => sum + a.average_cost * a.quantity, 0)
             const realizedPnl = closed.reduce((sum, t) => sum + t.pnl, 0)
-            const correctCash = 50000 - totalInvested + realizedPnl
-            const { supabase } = await import("@/lib/db/supabase-client")
-            await supabase.from("wallet_settings").update({ cash_balance: correctCash }).eq("id", wallet!.id).eq("user_id", userId)
+            const correctCash = 0 - totalInvested + realizedPnl
+            const { supabaseAdmin } = await import("@/lib/db/supabase-client")
+            await supabaseAdmin.from("wallet_settings").update({ cash_balance: correctCash }).eq("id", wallet!.id).eq("user_id", userId)
             return Response.json({ previous: wallet!.cash_balance, corrected: correctCash })
           } catch (err: any) {
             return Response.json({ error: err.message || "Failed to recalculate" }, { status: 500 })

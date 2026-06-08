@@ -15,10 +15,10 @@ export function HeroSection() {
       style: "1",
       locale: "en",
       enable_publishing: false,
-      allow_symbol_change: true,
+      allow_symbol_change: false,
       calendar: false,
-      hide_top_toolbar: false,
-      hide_legend: false,
+      hide_top_toolbar: true,
+      hide_legend: true,
       save_image: false,
       support_host: "https://www.tradingview.com",
     },
@@ -26,7 +26,9 @@ export function HeroSection() {
 
   return (
     <section className="relative bg-[#0C0E14] overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-b from-[#0C0E14] via-[#0C0E14]/80 to-transparent z-10 pointer-events-none h-[60%]" />
+      {/* Full-height scrim keeps headline/CTA legible over the live chart */}
+      <div className="absolute inset-0 z-10 pointer-events-none bg-gradient-to-b from-[#0C0E14] via-[#0C0E14]/85 to-[#0C0E14]/40" />
+      <div className="absolute inset-0 z-10 pointer-events-none bg-gradient-to-r from-[#0C0E14] via-[#0C0E14]/60 to-transparent" />
 
       <div className="absolute inset-0 z-0">
         {mounted ? (
@@ -62,7 +64,7 @@ export function HeroSection() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.2 }}
-            className="flex flex-col sm:flex-row items-start gap-4"
+            className="flex flex-col sm:flex-row sm:items-center gap-4"
           >
             <Link to="/signup">
               <Button
@@ -72,7 +74,7 @@ export function HeroSection() {
                 Get Started Free
               </Button>
             </Link>
-            <div className="flex items-center gap-6 text-sm text-gray-500 mt-1">
+            <div className="flex items-center gap-6 text-sm text-gray-500">
               <span className="flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                 Free forever

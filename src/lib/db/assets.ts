@@ -192,7 +192,7 @@ export async function updateCashBalance(delta: number, userId?: string, retries 
   if (retries <= 0) throw new Error("updateCashBalance: max retries exceeded")
   let current = await getWalletSettings(userId)
   if (!current) {
-    current = await initWallet(50000, userId)
+    current = await initWallet(0, userId)
   }
   if (!current) return
   const { data, error } = await supabaseAdmin
@@ -207,7 +207,7 @@ export async function updateCashBalance(delta: number, userId?: string, retries 
   }
 }
 
-export async function initWallet(cash = 50000, userId?: string) {
+export async function initWallet(cash = 0, userId?: string) {
   const existing = await getWalletSettings(userId)
   if (existing) return existing
   const { data, error } = await supabaseAdmin

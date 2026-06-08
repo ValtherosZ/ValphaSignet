@@ -129,7 +129,7 @@ export const setCash = createServerFn({ method: "POST" }).handler(
     const body = setCashSchema.parse(data)
     const { getWalletSettings, initWallet } = await import("@/lib/db/assets")
     let wallet = await getWalletSettings(userId)
-    if (!wallet) wallet = await initWallet(50000, userId)
+    if (!wallet) wallet = await initWallet(0, userId)
     if (!wallet) throw new Error("No wallet")
     const { supabaseAdmin } = await import("@/lib/db/supabase-client")
     const { error } = await supabaseAdmin.from("wallet_settings").update({ cash_balance: body.amount }).eq("id", wallet.id)

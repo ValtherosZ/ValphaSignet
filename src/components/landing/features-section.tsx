@@ -47,7 +47,7 @@ function MiniSparkline({ positive }: { positive: boolean }) {
 
 export function FeaturesSection() {
   return (
-    <section id="features">
+    <section id="features" className="scroll-mt-16">
       <div className="bg-white py-20 md:py-28">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <motion.div {...fadeInUp} className="text-center mb-16">

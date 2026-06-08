@@ -46,6 +46,8 @@ export function LandingNavbar() {
           <button
             className="md:hidden cursor-pointer text-gray-500 hover:text-gray-900 transition-colors"
             onClick={() => setMobileOpen(!mobileOpen)}
+            aria-label={mobileOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileOpen}
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>

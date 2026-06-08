@@ -17,7 +17,7 @@ export function LogoCloudSection() {
       className="bg-white py-12 border-y border-gray-100"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
-        <p className="text-center text-xs text-gray-400 uppercase tracking-widest font-semibold mb-6">
+        <p className="text-center text-xs text-gray-500 uppercase tracking-widest font-semibold mb-6">
           Powered by trusted data sources
         </p>
         <div className="flex flex-wrap items-center justify-center gap-8 md:gap-12">
@@ -27,8 +27,8 @@ export function LogoCloudSection() {
                 {p.name.slice(0, 2).toUpperCase()}
               </div>
               <div>
-                <span className="text-sm font-semibold text-gray-600 group-hover:text-gray-900 transition-colors">{p.name}</span>
-                <p className="text-[10px] text-gray-400">{p.desc}</p>
+                <span className="text-sm font-semibold text-gray-900 group-hover:text-emerald-600 transition-colors">{p.name}</span>
+                <p className="text-xs text-gray-500">{p.desc}</p>
               </div>
             </div>
           ))}

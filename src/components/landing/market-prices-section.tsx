@@ -43,7 +43,7 @@ export function MarketPricesSection() {
       whileInView={{ opacity: 1 }}
       viewport={{ once: true, margin: "-80px" }}
       transition={{ duration: 0.5 }}
-      className="bg-gray-50 py-20 md:py-28"
+      className="bg-gray-50 py-20 md:py-28 scroll-mt-16"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="mb-8">

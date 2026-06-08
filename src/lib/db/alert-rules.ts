@@ -11,6 +11,20 @@ export async function getActiveAlertRules(userId?: string): Promise<AlertRule[]>
   return data || []
 }
 
+/**
+ * Cron-only: every active rule across ALL users. Uses the service-role client
+ * and is NOT user-scoped, so it must only be called from a CRON_SECRET-guarded
+ * server handler — never from a user request path.
+ */
+export async function getAllActiveAlertRulesGlobal(): Promise<AlertRule[]> {
+  const { data, error } = await supabaseAdmin
+    .from("alert_rules")
+    .select("*")
+    .eq("is_active", true)
+  if (error) throw error
+  return data || []
+}
+
 export async function getAllAlertRules(userId?: string): Promise<AlertRule[]> {
   const { data, error } = await supabaseAdmin
     .from("alert_rules")

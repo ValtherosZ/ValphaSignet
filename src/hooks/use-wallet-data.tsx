@@ -93,7 +93,7 @@ export function useWalletData(): WalletData {
   const positions: WalletPosition[] = data?.positions || []
   const strategies: WalletStrategy[] = data?.strategies || []
   const closedTrades: WalletClosedTrade[] = data?.closedTrades || []
-  const cash: number = data?.cash ?? 50000
+  const cash: number = data?.cash ?? 0
 
   const livePrices = useLivePricesFromContext()
 

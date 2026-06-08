@@ -8,7 +8,7 @@ export const fetchPortfolioAssets = createServerFn({ method: "GET" }).handler(
     const { getActiveAssets, getClosedTrades, getStrategies, getWalletSettings, initWallet } = await import("@/lib/db/assets")
 
     let wallet = await getWalletSettings(userId)
-    if (!wallet) wallet = await initWallet(50000, userId)
+    if (!wallet) wallet = await initWallet(0, userId)
 
     const [positions, closedTrades, strategies] = await Promise.all([
       getActiveAssets(userId).catch(() => []),
@@ -16,7 +16,7 @@ export const fetchPortfolioAssets = createServerFn({ method: "GET" }).handler(
       getStrategies(userId).catch(() => []),
     ])
 
-    return { positions, closedTrades, strategies, cash: wallet?.cash_balance ?? 50000 }
+    return { positions, closedTrades, strategies, cash: wallet?.cash_balance ?? 0 }
   },
 )
 
