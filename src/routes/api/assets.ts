@@ -139,7 +139,7 @@ export const Route = createFileRoute("/api/assets")({
             const closed = await getClosedTrades(50, userId)
             const totalInvested = activeAssets.reduce((sum, a) => sum + a.average_cost * a.quantity, 0)
             const realizedPnl = closed.reduce((sum, t) => sum + t.pnl, 0)
-            const correctCash = 0 - totalInvested + realizedPnl
+            const correctCash = Math.max(0, -totalInvested + realizedPnl)
             const { supabaseAdmin } = await import("@/lib/db/supabase-client")
             await supabaseAdmin.from("wallet_settings").update({ cash_balance: correctCash }).eq("id", wallet!.id).eq("user_id", userId)
             return Response.json({ previous: wallet!.cash_balance, corrected: correctCash })

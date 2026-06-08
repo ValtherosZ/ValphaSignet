@@ -246,7 +246,7 @@ export function AnalyticsPage() {
     return sum + (price - p.average_cost) * p.quantity
   }, 0)
   const totalEquity = cash + investedValue + unrealizedPnl
-  const totalReturn = ((totalEquity - INITIAL_BALANCE) / INITIAL_BALANCE) * 100
+  const totalReturn = INITIAL_BALANCE > 0 ? ((totalEquity - INITIAL_BALANCE) / INITIAL_BALANCE) * 100 : 0
 
   if (loading) {
     return <AnalyticsSkeleton />
