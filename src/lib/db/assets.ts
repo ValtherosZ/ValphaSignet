@@ -127,7 +127,7 @@ export async function closeAsset(id: string, exitPrice: number, userId?: string)
 
   const { error: delError } = await supabaseAdmin.from("assets").update({ is_active: false }).eq("id", id).eq("user_id", uid)
   if (delError) throw delError
-  await updateCashBalance(pnl + exitPrice * asset.quantity, userId)
+  await updateCashBalance(exitPrice * asset.quantity, userId)
 
   return trade
 }

@@ -22,9 +22,9 @@ export function useChat({ api, body }: { api: string; body: Record<string, unkno
   }, [])
 
   const handleSubmit = useCallback(
-    async (e?: React.FormEvent) => {
+    async (e?: React.FormEvent, overrideMessage?: string) => {
       e?.preventDefault()
-      const userMessage = input.trim()
+      const userMessage = (overrideMessage ?? input).trim()
       if (!userMessage || isLoading) return
 
       const newMessages: Message[] = [...messages, { role: "user", content: userMessage }]
@@ -69,15 +69,7 @@ export function useChat({ api, body }: { api: string; body: Record<string, unkno
           const { done, value } = await reader.read()
           if (done) break
           const chunk = decoder.decode(value, { stream: true })
-          const lines = chunk.split("\n")
-          for (const line of lines) {
-            if (line.startsWith("0:")) {
-              try {
-                const text = JSON.parse(line.slice(2))
-                streamBufferRef.current += text
-              } catch {}
-            }
-          }
+          streamBufferRef.current += chunk
         }
 
         if (streamTimerRef.current) {
@@ -85,10 +77,6 @@ export function useChat({ api, body }: { api: string; body: Record<string, unkno
           streamTimerRef.current = null
         }
 
-        if (!streamBufferRef.current) {
-          const text = await res.text()
-          streamBufferRef.current = text
-        }
         const finalMessages = [...newMessages, { role: "assistant" as const, content: streamBufferRef.current }]
         messagesRef.current = finalMessages
         setMessages(finalMessages)

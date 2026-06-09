@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { generateText } from "ai"
-import { createGoogleGenerativeAI } from "@ai-sdk/google"
+import { createOpenAI } from "@ai-sdk/openai"
 
 export const Route = createFileRoute("/api/ai-analyze")({
   server: {
@@ -18,19 +18,21 @@ export const Route = createFileRoute("/api/ai-analyze")({
           marketData?: any
         }
 
-        const apiKey = process.env.GEMINI_API_KEY
+        const apiKey = process.env.DEEPSEEK_API_KEY
         if (!apiKey) {
-          return Response.json({ error: "Gemini API key not configured" }, { status: 500 })
+          return Response.json({ error: "DeepSeek API key not configured" }, { status: 500 })
         }
 
-        const google = createGoogleGenerativeAI({ apiKey })
-        const model = google("gemini-2.5-flash-lite")
+        const deepseek = createOpenAI({ baseURL: "https://api.deepseek.com", apiKey })
+
+        const useR1 = type === "health_score" || type === "trade_review" || type === "market_outlook"
+        const model = deepseek(useR1 ? "deepseek-reasoner" : "deepseek-chat")
 
         const prompt = buildPrompt(type, symbol, positions, marketData, closedTrades, balanceHistory)
-        const maxTokens = type === "trade_review" ? 800 : type === "health_score" ? 600 : 500
+        const maxTokens = useR1 ? 4000 : type === "trade_review" ? 1500 : 800
 
         try {
-          const result = await generateText({ model, prompt, maxTokens, temperature: 0.3 })
+          const result = await generateText({ model, prompt, maxTokens, temperature: useR1 ? 0.3 : 0.4 })
           return Response.json({ analysis: result.text })
         } catch (err: any) {
           return Response.json({ error: err.message || "AI analysis failed" }, { status: 500 })

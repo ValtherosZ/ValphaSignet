@@ -22,11 +22,7 @@ export function AIChat({ portfolioSummary }: Props) {
   }, [messages])
 
   const askQuestion = (q: string) => {
-    const syntheticEvent = { preventDefault: () => {} } as React.FormEvent
-    const newMessages = [...messages, { role: "user" as const, content: q }]
-    setMessages(newMessages)
-    setInput("")
-    handleSubmit(syntheticEvent)
+    handleSubmit(undefined, q)
   }
 
   const onFormSubmit = (e: React.FormEvent) => {

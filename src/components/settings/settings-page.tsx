@@ -44,7 +44,7 @@ export function SettingsPage() {
     { name: "Finnhub", key: "FINNHUB_API_KEY" },
     { name: "FMP", key: "FMP_API_KEY" },
     { name: "FRED", key: "FRED_API_KEY" },
-    { name: "Gemini AI", key: "GEMINI_API_KEY" },
+    { name: "DeepSeek AI", key: "DEEPSEEK_API_KEY" },
     { name: "OpenAI", key: "OPENAI_API_KEY" },
     { name: "Supabase", key: "VITE_SUPABASE_URL" },
   ]
@@ -119,7 +119,7 @@ export function SettingsPage() {
           <div className="space-y-1">
             <p className="text-sm"><span className="text-muted-foreground">App:</span> ValphaSignet Pro Trading Dashboard</p>
             <p className="text-sm"><span className="text-muted-foreground">Stack:</span> TanStack Start + React 19 + Supabase</p>
-            <p className="text-sm"><span className="text-muted-foreground">Data:</span> Finnhub, Yahoo Finance, FMP, SEC EDGAR, FRED, Gemini AI, OpenAI</p>
+            <p className="text-sm"><span className="text-muted-foreground">Data:</span> Finnhub, Yahoo Finance, FMP, SEC EDGAR, FRED, DeepSeek AI, OpenAI</p>
           </div>
         </CardContent>
       </Card>

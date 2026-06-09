@@ -38,7 +38,7 @@ export const Route = createFileRoute("/api/assets")({
         const userId = await getAuthUserId(request)
         const body = await request.json()
 
-        if (body.action && !VALID_ACTIONS.has(body.action) && body.symbol === undefined) {
+        if (body.action && !VALID_ACTIONS.has(body.action)) {
           return Response.json({ error: "Invalid action" }, { status: 400 })
         }
 

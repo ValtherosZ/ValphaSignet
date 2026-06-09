@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { streamText } from "ai"
-import { createGoogleGenerativeAI } from "@ai-sdk/google"
+import { createOpenAI } from "@ai-sdk/openai"
 
 export const Route = createFileRoute("/api/ai-chat")({
   server: {
@@ -14,13 +14,13 @@ export const Route = createFileRoute("/api/ai-chat")({
           portfolio?: string
         }
 
-        const apiKey = process.env.GEMINI_API_KEY
+        const apiKey = process.env.DEEPSEEK_API_KEY
         if (!apiKey) {
-          return Response.json({ error: "Gemini API key not configured" }, { status: 500 })
+          return Response.json({ error: "DeepSeek API key not configured" }, { status: 500 })
         }
 
-        const google = createGoogleGenerativeAI({ apiKey })
-        const model = google("gemini-2.5-flash-lite")
+        const deepseek = createOpenAI({ baseURL: "https://api.deepseek.com", apiKey })
+        const model = deepseek("deepseek-chat")
 
         const systemPrompt = `You are an expert portfolio analyst and trading assistant for ValphaSignet, a professional trading dashboard. You have access to the user's portfolio data.
 
@@ -41,11 +41,11 @@ RULES:
             model,
             system: systemPrompt,
             messages,
-            maxTokens: 1000,
+            maxTokens: 2000,
             temperature: 0.4,
           })
 
-          return result.toDataStreamResponse()
+          return result.toTextStreamResponse()
         } catch (err: any) {
           return Response.json({ error: err.message || "AI chat failed" }, { status: 500 })
         }

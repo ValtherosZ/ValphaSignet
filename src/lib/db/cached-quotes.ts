@@ -35,7 +35,7 @@ function getMemoryCached(symbols: string[]): Map<string, CachedQuote> | null {
   const key = getMemoryKey(symbols)
   const entry = memoryCache.get(key)
   if (!entry) return null
-  if (Date.now() - entry.ts > CACHE_TTL * 1000) {
+  if (Date.now() - entry.ts > CACHE_TTL_SECONDS * 1000) {
     memoryCache.delete(key)
     return null
   }
@@ -139,7 +139,7 @@ export async function upsertCachedQuotes(quotes: QuoteInput[]) {
 
   const updatedSymbols = new Set(symbols)
   for (const [key, entry] of memoryCache) {
-    if (Date.now() - entry.ts > CACHE_TTL * 1000) {
+    if (Date.now() - entry.ts > CACHE_TTL_SECONDS * 1000) {
       memoryCache.delete(key)
       continue
     }

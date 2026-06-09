@@ -33,7 +33,7 @@ export function MonitoringWall() {
   const [sparklines, setSparklines] = useState<Map<string, number[]>>(new Map())
   const [strategies, setStrategies] = useState<StrategyMap>({})
   const [loading, setLoading] = useState(true)
-  const [healthBreakdown, setHealthBreakdown] = useState<{ total: number; volatility: number | { score: number }; valuation: number | { score: number }; momentum: number | { score: number } } | null>(null)
+  const [healthBreakdown, setHealthBreakdown] = useState<{ total: number; volatility: number; valuation: number; momentum: number } | null>(null)
 
   const loadData = useCallback(async () => {
     try {
