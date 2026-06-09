@@ -4,13 +4,9 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { TrendingUp, TrendingDown, Target, BarChart3, Activity, DollarSign, Brain, MessageSquare, ClipboardList, Globe, Download, Trophy, Flame, AlertTriangle, PieChart as PieIcon } from "lucide-react"
+import { TrendingUp, TrendingDown, Target, BarChart3, Activity, DollarSign, Download, Trophy, Flame, AlertTriangle, PieChart as PieIcon } from "lucide-react"
 import { useWalletData, useLivePricesFromContext } from "@/hooks/use-wallet-data"
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar, Cell, PieChart, Pie, ReferenceLine } from "recharts"
-import { HealthScoreCard } from "@/components/ai-insights/health-score-card"
-import { AIChat } from "@/components/ai-insights/ai-chat"
-import { TradeReview } from "@/components/ai-insights/trade-review"
-import { MarketOutlook } from "@/components/ai-insights/market-outlook"
 
 interface ClosedTrade {
   id: string
@@ -101,8 +97,6 @@ export function AnalyticsPage() {
   const { positions, strategies, closedTrades, cash, loading } = useWalletData()
   const livePrices = useLivePricesFromContext()
   const [dateRange, setDateRange] = useState<DateRange>("ALL")
-  const [aiTab, setAiTab] = useState<string | null>(null)
-
   const allTrades = closedTrades as ClosedTrade[]
 
   const filteredTrades = useMemo(() => {
@@ -206,14 +200,6 @@ export function AnalyticsPage() {
     ]
   }, [filteredTrades])
 
-  const portfolioSummary = useMemo(() => [
-    `Positions: ${positions.length}`,
-    `Cash: $${cash.toFixed(2)}`,
-    `Closed Trades: ${filteredTrades.length}`,
-    `Realized P&L: $${stats.totalPnl.toFixed(2)}`,
-    positions.map((p) => `${p.symbol}: ${p.quantity}x @ $${p.average_cost.toFixed(2)}`).join(", "),
-  ].join("\n"), [positions, filteredTrades, stats.totalPnl, cash])
-
   const handleExportCSV = () => {
     const header = "Date,Symbol,Strategy,Entry,Exit,Qty,P&L,P&L %\n"
     const rows = filteredTrades
@@ -231,13 +217,6 @@ export function AnalyticsPage() {
     a.click()
     URL.revokeObjectURL(url)
   }
-
-  const aiTabs = [
-    { id: "health", label: "Health Score", icon: TrendingUp },
-    { id: "chat", label: "AI Chat", icon: MessageSquare },
-    { id: "trades", label: "Trade Review", icon: ClipboardList },
-    { id: "market", label: "Market Outlook", icon: Globe },
-  ] as const
 
   const trades = filteredTrades
   const investedValue = positions.reduce((sum, p) => sum + p.average_cost * p.quantity, 0)
@@ -512,50 +491,6 @@ export function AnalyticsPage() {
               </div>
             </CardContent>
           </Card>
-        )}
-      </div>
-
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold flex items-center gap-2">
-            <Brain className="h-5 w-5 text-primary" />
-            AI Insights
-          </h2>
-          <div className="flex gap-1">
-            {aiTabs.map((tab) => (
-              <Button
-                key={tab.id}
-                variant={aiTab === tab.id ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setAiTab(tab.id)}
-                className="gap-1.5 cursor-pointer"
-              >
-                <tab.icon className="h-3.5 w-3.5" />
-                {tab.label}
-              </Button>
-            ))}
-          </div>
-        </div>
-
-        {aiTab === null && (
-          <Card>
-            <CardContent className="flex flex-col items-center gap-4 py-8">
-              <Brain className="h-10 w-10 text-primary" />
-              <p className="text-muted-foreground">Select a tab above to get AI-powered insights</p>
-            </CardContent>
-          </Card>
-        )}
-        {aiTab === "health" && positions.length > 0 && (
-          <HealthScoreCard positions={positions} closedTrades={closedTrades} cash={cash} />
-        )}
-        {aiTab === "chat" && (
-          <AIChat portfolioSummary={portfolioSummary} />
-        )}
-        {aiTab === "trades" && closedTrades.length > 0 && (
-          <TradeReview closedTrades={closedTrades} />
-        )}
-        {aiTab === "market" && positions.length > 0 && (
-          <MarketOutlook positions={positions} />
         )}
       </div>
 

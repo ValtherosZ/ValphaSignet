@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { Search, TrendingUp, TrendingDown, Loader2, Sparkles, ExternalLink, Plus } from "lucide-react"
+import { Search, TrendingUp, TrendingDown, Loader2, ExternalLink, Plus } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import * as tradeDialog from "@/lib/store/trade-dialog-store"
 import { toast } from "sonner"
@@ -45,16 +45,12 @@ function SearchResultItem({
   onSelect,
   onQuickAdd,
   onView,
-  onAI,
-  aiLoading,
 }: {
   result: ScreenerResult
   active: boolean
   onSelect: () => void
   onQuickAdd: (e: React.MouseEvent) => void
   onView: (e: React.MouseEvent) => void
-  onAI: (e: React.MouseEvent) => void
-  aiLoading: boolean
 }) {
   const r = result
   return (
@@ -81,9 +77,6 @@ function SearchResultItem({
           <button onClick={onView} className="p-1 rounded hover:bg-accent/80 transition-colors" title="View Details">
             <ExternalLink className="h-3 w-3 text-muted-foreground" />
           </button>
-          <button onClick={onAI} className="p-1 rounded hover:bg-accent/80 transition-colors" title="AI Analysis">
-            {aiLoading ? <Loader2 className="h-3 w-3 text-purple-500 animate-spin" /> : <Sparkles className="h-3 w-3 text-purple-500" />}
-          </button>
           <span className="font-medium text-sm">${r.price.toFixed(2)}</span>
           <span className={`text-xs flex items-center gap-0.5 ${r.changePercent >= 0 ? "text-green-600" : "text-red-600"}`}>
             {r.changePercent >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
@@ -105,7 +98,6 @@ export function StockSearchDropdown({ value, onChange, onStockSelect }: StockSea
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
-  const [aiLoading, setAiLoading] = useState<string | null>(null)
   const [popular, setPopular] = useState<ScreenerResult[]>([])
   const containerRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -187,24 +179,6 @@ export function StockSearchDropdown({ value, onChange, onStockSelect }: StockSea
     navigate({ to: `/stock/${symbol}` })
   }
 
-  const handleAI = async (e: React.MouseEvent, result: ScreenerResult) => {
-    e.stopPropagation()
-    setAiLoading(result.symbol)
-    try {
-      const res = await fetch("/api/ai-analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "analysis", symbol: result.symbol, marketData: result }),
-      })
-      const data = await res.json()
-      toast.info(`AI: ${result.symbol}`, { description: data.analysis || data.error || "No analysis available", duration: 10000 })
-    } catch {
-      toast.error("AI analysis failed")
-    } finally {
-      setAiLoading(null)
-    }
-  }
-
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!open || results.length === 0) return
     if (e.key === "ArrowDown") {
@@ -229,8 +203,6 @@ export function StockSearchDropdown({ value, onChange, onStockSelect }: StockSea
       onSelect={() => handleSelect(r)}
       onQuickAdd={(e) => handleQuickAdd(e, r)}
       onView={(e) => handleViewStock(e, r.symbol)}
-      onAI={(e) => handleAI(e, r)}
-      aiLoading={aiLoading === r.symbol}
     />
   )
 
