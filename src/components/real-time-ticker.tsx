@@ -85,7 +85,7 @@ export function RealTimeTicker({ symbols }: TickerProps) {
                 ) : (
                   <ArrowDownRight className="h-3 w-3 mr-1" />
                 )}
-                {Math.abs(item.changePercent).toFixed(2)}%
+                {item.changePercent >= 0 ? "+" : ""}{item.changePercent.toFixed(2)}%
               </Badge>
             </div>
           ))}

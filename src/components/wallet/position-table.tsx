@@ -241,7 +241,7 @@ function calcRR(entry: number, sl: number | null, tp: number | null): number | n
 
 function ClosePositionDialog({ position, livePrice, onClose }: { position: WalletPosition; livePrice: number; onClose: () => void }) {
   const pnl = (livePrice - position.average_cost) * position.quantity
-  const pnlPct = ((livePrice - position.average_cost) / position.average_cost) * 100
+  const pnlPct = position.average_cost > 0 ? ((livePrice - position.average_cost) / position.average_cost) * 100 : 0
   const [closing, setClosing] = useState(false)
 
   const handleClose = async () => {

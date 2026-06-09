@@ -310,7 +310,7 @@ function DashboardPage() {
                   positions.map((pos) => {
                     const price = livePrices[pos.symbol] ?? pos.average_cost
                     const pnl = (price - pos.average_cost) * pos.quantity
-                    const pnlPct = ((price - pos.average_cost) / pos.average_cost) * 100
+                    const pnlPct = pos.average_cost > 0 ? ((price - pos.average_cost) / pos.average_cost) * 100 : 0
                     const strategy = strategies.find((s) => s.id === pos.strategy_id)
                     return (
                       <TableRow key={pos.id}>

@@ -57,7 +57,7 @@ function SidebarPositions() {
             const isStale = staleSymbols.includes(pos.symbol)
             const price = livePrices[pos.symbol] ?? pos.average_cost
             const pnl = (price - pos.average_cost) * pos.quantity
-            const pnlPct = ((price - pos.average_cost) / pos.average_cost) * 100
+            const pnlPct = pos.average_cost > 0 ? ((price - pos.average_cost) / pos.average_cost) * 100 : 0
             return (
               <Link
                 key={pos.id}

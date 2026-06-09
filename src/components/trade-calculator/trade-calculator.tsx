@@ -148,7 +148,7 @@ export function TradeCalculator() {
                       <span className="font-semibold">${selectedStock.price.toFixed(2)}</span>
                       <span className={`text-xs flex items-center ${selectedStock.changePercent >= 0 ? "text-green-600" : "text-red-600"}`}>
                         {selectedStock.changePercent >= 0 ? <TrendingUp className="h-3 w-3 mr-0.5" /> : <TrendingDown className="h-3 w-3 mr-0.5" />}
-                        {Math.abs(selectedStock.changePercent).toFixed(2)}%
+                        {selectedStock.changePercent >= 0 ? "+" : ""}{selectedStock.changePercent.toFixed(2)}%
                       </span>
                     </div>
                   </div>
@@ -187,7 +187,7 @@ export function TradeCalculator() {
                             <div className="flex items-center gap-1.5 shrink-0">
                               <span className="font-medium text-sm">${r.price.toFixed(2)}</span>
                               <span className={`text-xs flex items-center ${r.changePercent >= 0 ? "text-green-600" : "text-red-600"}`}>
-                                {Math.abs(r.changePercent).toFixed(2)}%
+                                {r.changePercent >= 0 ? "+" : ""}{r.changePercent.toFixed(2)}%
                               </span>
                             </div>
                           </div>
