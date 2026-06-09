@@ -145,6 +145,27 @@ export interface BalanceEntry {
   created_at: string
 }
 
+export type SubscriptionStatus = "free" | "premium"
+
+export interface UserProfile {
+  user_id: string
+  email: string | null
+  subscription_status: SubscriptionStatus
+  created_at: string
+  updated_at: string
+}
+
+export interface EmailLog {
+  id: string
+  user_id: string
+  alert_rule_id: string | null
+  symbol: string
+  triggered_price: number | null
+  status: string
+  error: string | null
+  sent_at: string
+}
+
 export interface Database {
   public: {
     Tables: {
@@ -157,6 +178,8 @@ export interface Database {
       notifications: { Row: Notification; Insert: Omit<Notification, "id" | "created_at">; Update: Partial<Omit<Notification, "id" | "created_at">> }
       wallet_settings: { Row: WalletSettings; Insert: Omit<WalletSettings, "id" | "updated_at">; Update: Partial<Omit<WalletSettings, "id" | "updated_at">> }
       balance_entries: { Row: BalanceEntry; Insert: Omit<BalanceEntry, "id" | "created_at">; Update: Partial<Omit<BalanceEntry, "id" | "created_at">> }
+      user_profiles: { Row: UserProfile; Insert: Omit<UserProfile, "created_at" | "updated_at">; Update: Partial<Omit<UserProfile, "user_id">> }
+      email_logs: { Row: EmailLog; Insert: Omit<EmailLog, "id" | "sent_at">; Update: Partial<Omit<EmailLog, "id">> }
     }
   }
 }
