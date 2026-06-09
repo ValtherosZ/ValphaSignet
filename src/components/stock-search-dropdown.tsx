@@ -225,7 +225,7 @@ export function StockSearchDropdown({ value, onChange, onStockSelect }: StockSea
       {loading && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground animate-spin" />}
 
       {open && (showPopular || showResults || showEmpty) && (
-        <div className="absolute top-full left-0 right-0 mt-1 bg-popover border rounded-lg shadow-lg z-50 max-h-[420px] overflow-y-auto">
+        <div className="absolute top-full left-0 mt-1 w-[min(420px,calc(100vw-1.5rem))] bg-popover border rounded-lg shadow-lg z-50 max-h-[420px] overflow-y-auto">
           {showPopular && (
             <>
               <div className="px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider border-b">
