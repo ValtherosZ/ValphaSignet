@@ -77,11 +77,11 @@ export function HeroSection() {
             <div className="flex items-center gap-6 text-sm text-gray-500">
               <span className="flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                Free forever
+                Real-time data
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                No credit card
+                SEC filings
               </span>
             </div>
           </motion.div>

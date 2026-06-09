@@ -31,11 +31,11 @@ export function CtaSection() {
         <div className="mt-8 flex items-center justify-center gap-6 text-sm text-emerald-200">
           <span className="flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
-            Free forever
+            Real-time data
           </span>
           <span className="flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
-            No credit card
+            SEC filings
           </span>
           <span className="flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />

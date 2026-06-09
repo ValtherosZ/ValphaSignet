@@ -5,7 +5,7 @@ const STEPS = [
   {
     icon: UserPlus,
     title: "Create an account",
-    description: "Sign up in seconds with Google, GitHub, or email. No credit card required.",
+    description: "Sign up in seconds with Google, GitHub, or email.",
   },
   {
     icon: Briefcase,
