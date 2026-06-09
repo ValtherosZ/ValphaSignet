@@ -178,7 +178,7 @@ export function CalendarPage() {
                       {events.map((e, i) => (
                         <TableRow key={i}>
                           <TableCell>
-                            <Link to={`/stock/${e.symbol}`} className="font-medium hover:underline">{e.symbol}</Link>
+                            <Link to="/stock/$symbol" params={{ symbol: e.symbol }} className="font-medium hover:underline">{e.symbol}</Link>
                           </TableCell>
                           <TableCell className="text-sm text-muted-foreground max-w-[200px] truncate">{e.name || e.symbol}</TableCell>
                           <TableCell>

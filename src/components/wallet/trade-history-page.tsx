@@ -55,7 +55,7 @@ export function TradeHistoryPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl md:text-2xl font-bold flex items-center gap-2">
             <History className="h-6 w-6" />
@@ -64,7 +64,7 @@ export function TradeHistoryPage() {
           <p className="text-muted-foreground text-sm">All closed trades sorted by date</p>
         </div>
         <Select value={strategyFilter} onValueChange={setStrategyFilter}>
-          <SelectTrigger className="w-48">
+          <SelectTrigger className="w-full sm:w-48">
             <SelectValue placeholder="Filter by strategy" />
           </SelectTrigger>
           <SelectContent>
@@ -82,7 +82,7 @@ export function TradeHistoryPage() {
         )}
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Total Trades</CardDescription>

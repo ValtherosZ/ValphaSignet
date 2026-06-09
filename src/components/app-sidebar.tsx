@@ -61,7 +61,8 @@ function SidebarPositions() {
             return (
               <Link
                 key={pos.id}
-                to={`/stock/${pos.symbol}`}
+                to="/stock/$symbol"
+                params={{ symbol: pos.symbol }}
                 className="flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-accent transition-colors"
               >
                 <div className="flex items-center gap-2 min-w-0">

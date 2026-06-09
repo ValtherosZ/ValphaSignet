@@ -89,7 +89,7 @@ export function AddPositionForm({ strategies, cash = 0, onClose }: AddPositionFo
         <DialogDescription>Open a new trading position</DialogDescription>
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-2 relative overflow-visible z-50">
             <label className="text-sm font-medium">Symbol</label>
             <StockSearchDropdown
@@ -169,7 +169,7 @@ export function AddPositionForm({ strategies, cash = 0, onClose }: AddPositionFo
           <div className={`flex items-center justify-between rounded-lg border px-3 py-2 text-sm ${exceedsBalance ? "border-destructive/50 bg-destructive/5" : "border-border"}`}>
             <div className="flex items-center gap-2">
               {exceedsBalance && <AlertCircle className="h-4 w-4 text-destructive" />}
-              <span className="text-muted-foreground">{shares.toFixed(4)} shares × $${price.toFixed(2)}</span>
+              <span className="text-muted-foreground">{shares.toFixed(4)} shares × ${price.toFixed(2)}</span>
             </div>
             <div className="flex items-center gap-3">
               <span className={`font-bold ${exceedsBalance ? "text-destructive" : ""}`}>${investAmount.toFixed(2)}</span>

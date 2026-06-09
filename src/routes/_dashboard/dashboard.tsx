@@ -246,7 +246,7 @@ function DashboardPage() {
               <h3 className="text-lg font-semibold mb-3">Top Gainers</h3>
               <div className="space-y-2">
                 {gainers.map((s: any) => (
-                  <Link key={s.symbol} to={`/stock/${s.symbol}`} className="flex items-center justify-between p-2.5 rounded-lg hover:bg-accent transition-colors">
+                  <Link key={s.symbol} to="/stock/$symbol" params={{ symbol: s.symbol }} className="flex items-center justify-between p-2.5 rounded-lg hover:bg-accent transition-colors">
                     <div className="min-w-0">
                       <div className="font-medium text-sm">{s.symbol}</div>
                       <div className="text-xs text-muted-foreground truncate">{s.name}</div>
@@ -263,7 +263,7 @@ function DashboardPage() {
               <h3 className="text-lg font-semibold mb-3">Top Losers</h3>
               <div className="space-y-2">
                 {losers.map((s: any) => (
-                  <Link key={s.symbol} to={`/stock/${s.symbol}`} className="flex items-center justify-between p-2.5 rounded-lg hover:bg-accent transition-colors">
+                  <Link key={s.symbol} to="/stock/$symbol" params={{ symbol: s.symbol }} className="flex items-center justify-between p-2.5 rounded-lg hover:bg-accent transition-colors">
                     <div className="min-w-0">
                       <div className="font-medium text-sm">{s.symbol}</div>
                       <div className="text-xs text-muted-foreground truncate">{s.name}</div>
@@ -315,7 +315,7 @@ function DashboardPage() {
                     return (
                       <TableRow key={pos.id}>
                         <TableCell>
-                          <Link to={`/stock/${pos.symbol}`} className="font-medium hover:underline">{pos.symbol}</Link>
+                          <Link to="/stock/$symbol" params={{ symbol: pos.symbol }} className="font-medium hover:underline">{pos.symbol}</Link>
                         </TableCell>
                         <TableCell>
                           {strategy && (

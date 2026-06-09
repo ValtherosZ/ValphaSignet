@@ -176,7 +176,7 @@ export function StockSearchDropdown({ value, onChange, onStockSelect }: StockSea
     e.stopPropagation()
     setOpen(false)
     onChange("")
-    navigate({ to: `/stock/${symbol}` })
+    navigate({ to: "/stock/$symbol", params: { symbol } })
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

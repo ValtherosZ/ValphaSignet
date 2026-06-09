@@ -182,9 +182,9 @@ function AlertRuleCard({ rule, onToggle, onDelete, onEdit }: {
   return (
     <Card className={!rule.is_active ? "opacity-60" : ""}>
       <CardContent className="pt-4 pb-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div
-            className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
+            className="flex items-center gap-2 flex-wrap min-w-0 cursor-pointer hover:opacity-80 transition-opacity"
             onClick={() => onEdit(rule)}
           >
             <span className="font-bold text-lg">{rule.symbol}</span>
@@ -197,9 +197,9 @@ function AlertRuleCard({ rule, onToggle, onDelete, onEdit }: {
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             {rule.trigger_count > 0 && (
-              <Badge variant="secondary" className="text-xs mr-1">
+              <Badge variant="secondary" className="text-xs mr-1 hidden sm:inline-flex">
                 Triggered {rule.trigger_count}x
               </Badge>
             )}
