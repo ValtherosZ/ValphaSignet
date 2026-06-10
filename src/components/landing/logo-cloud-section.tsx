@@ -1,13 +1,17 @@
 import { motion } from "framer-motion"
 import { useState } from "react"
 
+// Real brand marks pulled from DuckDuckGo's icon service (reliable, returns each
+// company's actual favicon). Clearbit's logo API was discontinued and no longer resolves.
+const ICON = (domain: string) => `https://icons.duckduckgo.com/ip3/${domain}.ico`
+
 const PROVIDERS = [
-  { name: "Finnhub",        desc: "Real-time quotes",    logo: "https://logo.clearbit.com/finnhub.io",                    abbr: "FH" },
-  { name: "Yahoo Finance",  desc: "Historical charts",   logo: "https://logo.clearbit.com/yahoo.com",                     abbr: "YF" },
-  { name: "FMP",            desc: "Fundamental data",    logo: "https://logo.clearbit.com/financialmodelingprep.com",     abbr: "FM" },
-  { name: "TradingView",    desc: "Advanced charts",     logo: "https://logo.clearbit.com/tradingview.com",               abbr: "TV" },
-  { name: "SEC EDGAR",      desc: "Filings & reports",   logo: "https://logo.clearbit.com/sec.gov",                       abbr: "SE" },
-  { name: "FRED",           desc: "Economic data",       logo: "https://logo.clearbit.com/stlouisfed.org",                abbr: "FR" },
+  { name: "Finnhub",        desc: "Real-time quotes",    logo: ICON("finnhub.io"),                abbr: "FH" },
+  { name: "Yahoo Finance",  desc: "Historical charts",   logo: ICON("yahoo.com"),                 abbr: "YF" },
+  { name: "FMP",            desc: "Fundamental data",    logo: ICON("financialmodelingprep.com"), abbr: "FM" },
+  { name: "TradingView",    desc: "Advanced charts",     logo: ICON("tradingview.com"),           abbr: "TV" },
+  { name: "SEC EDGAR",      desc: "Filings & reports",   logo: ICON("sec.gov"),                   abbr: "SE" },
+  { name: "FRED",           desc: "Economic data",       logo: ICON("stlouisfed.org"),            abbr: "FR" },
 ]
 
 function ProviderLogo({ logo, abbr }: { logo: string; abbr: string }) {
