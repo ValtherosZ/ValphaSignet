@@ -3,7 +3,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { Moon, Sun, Database, Key, RefreshCw, Trash2, Wallet } from "lucide-react"
+import { Moon, Sun, Database, Key, RefreshCw, Trash2, Wallet, User, LogOut } from "lucide-react"
+import { useUser, useClerk } from "@clerk/tanstack-start"
 import * as themeStore from "@/lib/store/theme-store"
 import { toast } from "sonner"
 
@@ -17,7 +18,16 @@ function useTheme() {
 
 export function SettingsPage() {
   const theme = useTheme()
+  const { user } = useUser()
+  const clerk = useClerk()
   const [resetting, setResetting] = useState(false)
+
+  const email = user?.primaryEmailAddress?.emailAddress ?? ""
+  const displayName = user?.fullName || email.split("@")[0] || "Account"
+  const memberSince = user?.createdAt
+    ? new Date(user.createdAt).toLocaleDateString(undefined, { year: "numeric", month: "long" })
+    : null
+  const initial = (displayName || email || "?").charAt(0).toUpperCase()
 
   const handleResetWallet = async () => {
     setResetting(true)
@@ -55,6 +65,38 @@ export function SettingsPage() {
         <h1 className="text-xl md:text-2xl font-bold">Settings</h1>
         <p className="text-muted-foreground text-sm">Manage your ValphaSignet preferences</p>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><User className="h-5 w-5" />Account</CardTitle>
+          <CardDescription>Your profile and sign-in</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center gap-4">
+            {user?.imageUrl ? (
+              <img src={user.imageUrl} alt="" className="h-14 w-14 rounded-full object-cover" />
+            ) : (
+              <div className="h-14 w-14 rounded-full bg-muted flex items-center justify-center text-lg font-semibold">
+                {initial}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="font-medium truncate">{displayName}</p>
+              {email && <p className="text-sm text-muted-foreground truncate">{email}</p>}
+              {memberSince && <p className="text-xs text-muted-foreground mt-0.5">Member since {memberSince}</p>}
+            </div>
+          </div>
+          <Separator />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => clerk.openUserProfile()}>
+              <User className="h-4 w-4 mr-2" />Manage Account
+            </Button>
+            <Button variant="outline" onClick={() => clerk.signOut({ redirectUrl: "/login" })}>
+              <LogOut className="h-4 w-4 mr-2" />Sign Out
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
