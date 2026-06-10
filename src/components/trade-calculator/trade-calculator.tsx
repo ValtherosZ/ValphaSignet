@@ -172,7 +172,7 @@ export function TradeCalculator() {
                     <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground animate-spin" />
                   )}
                   {searchOpen && searchResults.length > 0 && (
-                    <div className="absolute top-full left-0 right-0 mt-1 bg-popover border rounded-lg shadow-lg z-50 max-h-64 overflow-y-auto">
+                    <div className="absolute top-full left-0 right-0 mt-1 bg-popover border rounded-lg shadow-lg z-50 max-h-64 overflow-y-auto scrollbar-none">
                       {searchResults.map((r, i) => (
                         <button
                           key={r.symbol}

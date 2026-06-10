@@ -120,7 +120,7 @@ export function NotificationPanel({ unreadCount, onUnreadChange }: NotificationP
         {filtered.length === 0 ? (
           <div className="py-8 text-center text-sm text-muted-foreground">All caught up</div>
         ) : (
-          <div className="max-h-[360px] overflow-y-auto">
+          <div className="max-h-[360px] overflow-y-auto scrollbar-none">
             {filtered.map((n) => {
               const severity = SEVERITY_STYLES[n.severity] || SEVERITY_STYLES.info
               const SeverityIcon = severity.icon

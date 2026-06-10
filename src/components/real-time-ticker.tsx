@@ -74,7 +74,7 @@ export function RealTimeTicker({ symbols }: TickerProps) {
           {connected && <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />}
         </div>
 
-        <div className="flex gap-6 overflow-x-auto">
+        <div className="flex gap-6 overflow-x-auto scrollbar-none">
           {tickerData.map((item) => (
             <div key={item.symbol} className="flex items-center gap-2 whitespace-nowrap">
               <span className="font-medium">{item.symbol}</span>
