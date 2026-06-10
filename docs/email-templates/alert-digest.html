@@ -1,0 +1,71 @@
+<!--
+  ValphaSignet — Alert / Watchlist Digest email template (APPROVED DESIGN, saved 2026-06-10)
+
+  Purpose: reference design to later port into src/lib/email.ts `renderHtml()`.
+  Currently the live code (src/lib/email.ts) sends a simpler single-alert layout;
+  this is the richer digest design the user approved during testing.
+
+  Logo: matches the web app (navbar.tsx:29 / app-sidebar.tsx:105) — /logo.png shown
+        as a small rounded square (object-fit:cover) next to the "ValphaSignet" wordmark.
+
+  Placeholders to templatize when wiring into code:
+    {{LOGO_URL}}        e.g. https://valphasignet.vercel.app/logo.png
+    {{ALERT_BADGE}}     e.g. "⚠ Big Move"
+    {{SYMBOL}} {{NAME}} {{EXCHANGE}} {{LOGO_STOCK}}
+    {{PRICE}} {{CHANGE_PCT}} {{REASON}}
+    {{WATCHLIST_ROWS}}  repeated rows for the rest of the holdings
+    {{ACTION_URL}}      e.g. https://valphasignet.vercel.app/wallet
+
+  Sample below uses real data captured during testing: OKLO -4.17%, SOFI, NVDA.
+-->
+<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:480px;margin:0 auto;background:#0f172a;border-radius:16px;overflow:hidden">
+  <div style="padding:20px 24px;border-bottom:1px solid #1e293b">
+    <table cellpadding="0" cellspacing="0"><tr>
+      <td><img src="https://valphasignet.vercel.app/logo.png" alt="" width="36" height="36" style="width:36px;height:36px;border-radius:9px;object-fit:cover;display:block"></td>
+      <td style="padding-left:10px"><span style="font-size:17px;font-weight:700;color:#fff;vertical-align:middle">ValphaSignet</span></td>
+    </tr></table>
+    <div style="font-size:13px;color:#94a3b8;margin-top:10px">Watchlist update · 3 tickers</div>
+  </div>
+  <div style="padding:20px 24px 8px">
+    <div style="background:#1a1330;border:1px solid #7f1d1d;border-radius:12px;padding:18px">
+      <div style="display:inline-block;background:#7f1d1d;color:#fecaca;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:3px 9px;border-radius:5px;margin-bottom:12px">⚠ Big Move</div>
+      <table style="width:100%"><tr>
+        <td>
+          <img src="https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/950800337796.png" width="36" height="36" style="border-radius:8px;background:#fff;vertical-align:middle" alt="">
+          <span style="display:inline-block;margin-left:10px;vertical-align:middle">
+            <span style="display:block;font-size:17px;font-weight:700;color:#fff">OKLO</span>
+            <span style="display:block;font-size:12px;color:#94a3b8">Oklo Inc · NYSE</span>
+          </span>
+        </td>
+        <td style="text-align:right">
+          <span style="display:block;font-size:22px;font-weight:800;color:#fff">$56.48</span>
+          <span style="display:block;font-size:14px;font-weight:600;color:#f87171">▼ -4.17%</span>
+        </td>
+      </tr></table>
+      <p style="font-size:13px;line-height:1.6;color:#cbd5e1;margin:14px 0 0">Dropped 4.17% to $56.48 today (range $53.01–$59.88, prev $58.94). High volatility — check news/volume before acting.</p>
+    </div>
+  </div>
+  <div style="padding:6px 24px 20px">
+    <div style="font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin:14px 0 8px">Rest of your watchlist</div>
+    <table style="width:100%;border-collapse:collapse">
+      <tr>
+        <td style="padding:12px 0;border-bottom:1px solid #1e293b">
+          <img src="https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/SOFI.png" width="28" height="28" style="border-radius:6px;background:#fff;vertical-align:middle" alt="">
+          <span style="display:inline-block;margin-left:10px;vertical-align:middle;font-size:15px;font-weight:600;color:#fff">SOFI</span>
+          <span style="display:inline-block;margin-left:6px;font-size:12px;color:#94a3b8;vertical-align:middle">SoFi Technologies</span>
+        </td>
+        <td style="text-align:right;border-bottom:1px solid #1e293b"><span style="font-size:15px;font-weight:600;color:#fff">$16.47</span> <span style="font-size:13px;color:#f87171">-0.18%</span></td>
+      </tr>
+      <tr>
+        <td style="padding:12px 0">
+          <img src="https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/NVDA.png" width="28" height="28" style="border-radius:6px;background:#fff;vertical-align:middle" alt="">
+          <span style="display:inline-block;margin-left:10px;vertical-align:middle;font-size:15px;font-weight:600;color:#fff">NVDA</span>
+          <span style="display:inline-block;margin-left:6px;font-size:12px;color:#94a3b8;vertical-align:middle">NVIDIA Corp</span>
+        </td>
+        <td style="text-align:right"><span style="font-size:15px;font-weight:600;color:#fff">$208.19</span> <span style="font-size:13px;color:#f87171">-0.22%</span></td>
+      </tr>
+    </table>
+    <a href="https://valphasignet.vercel.app/wallet" style="display:block;text-align:center;background:#059669;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600;margin-top:20px">Open Dashboard →</a>
+  </div>
+  <div style="padding:14px 24px;background:#0b1120;text-align:center"><span style="font-size:11px;color:#64748b">ValphaSignet · Live prices via Finnhub</span></div>
+</div>

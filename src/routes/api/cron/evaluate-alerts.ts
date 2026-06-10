@@ -180,6 +180,7 @@ export const Route = createFileRoute("/api/cron/evaluate-alerts")({
 
           let triggeredCount = 0
           let emailsSent = 0
+          let emailsSkippedChannel = 0
           let unresolved = 0
           let skippedMacd = 0
 
@@ -232,20 +233,29 @@ export const Route = createFileRoute("/api/cron/evaluate-alerts")({
               await markRuleTriggered(rule.id, rule.trigger_count, rule.user_id)
               triggeredCount++
 
-              // Email delivery — sends to the user's Clerk email when RESEND_API_KEY is set.
-              if (isEmailConfigured()) {
-                const to = await emailFor(rule.user_id)
-                if (to) {
-                  const r = await sendAlertEmail({
-                    to,
-                    symbol: rule.symbol,
-                    title,
-                    message,
-                    severity: "warning",
-                    actionPath: `/stock/${rule.symbol}`,
-                  })
-                  if (r.ok) emailsSent++
+              // Email delivery — only when the rule opted into the email channel
+              // and RESEND_API_KEY is configured. Sends to the user's Clerk email.
+              if (rule.channels.includes("email")) {
+                if (isEmailConfigured()) {
+                  const to = await emailFor(rule.user_id)
+                  if (to) {
+                    const r = await sendAlertEmail({
+                      to,
+                      symbol: rule.symbol,
+                      title,
+                      message,
+                      severity: "warning",
+                      actionPath: `/stock/${rule.symbol}`,
+                      companyName: fund?.name,
+                      sector: fund?.sector,
+                      price: quote?.price ?? fund?.price,
+                      changePercent: quote?.changePercent ?? fund?.changePercent,
+                    })
+                    if (r.ok) emailsSent++
+                  }
                 }
+              } else {
+                emailsSkippedChannel++
               }
             } catch (e: any) {
               console.error(`[cron/evaluate-alerts] rule ${rule.id} failed:`, e?.message || e)
@@ -254,7 +264,7 @@ export const Route = createFileRoute("/api/cron/evaluate-alerts")({
 
           const ms = Date.now() - start
           console.log(
-            `[cron/evaluate-alerts] rules: ${rules.length} | symbols: ${symbols.length} | triggered: ${triggeredCount} | emails: ${emailsSent} | unresolved: ${unresolved} | macd-skipped: ${skippedMacd} | ${ms}ms`,
+            `[cron/evaluate-alerts] rules: ${rules.length} | symbols: ${symbols.length} | triggered: ${triggeredCount} | emails: ${emailsSent} | email-skipped(channel): ${emailsSkippedChannel} | unresolved: ${unresolved} | macd-skipped: ${skippedMacd} | ${ms}ms`,
           )
           return Response.json({
             ok: true,
@@ -262,6 +272,7 @@ export const Route = createFileRoute("/api/cron/evaluate-alerts")({
             symbols: symbols.length,
             triggered: triggeredCount,
             emailsSent,
+            emailsSkippedChannel,
             unresolved,
             skippedMacd,
             ms,
