@@ -267,6 +267,7 @@ function EditStrategyDialog({ strategy, onClose }: { strategy: WalletStrategy; o
 
 function DeleteStrategyDialog({ strategy, positions, onClose }: { strategy: WalletStrategy; positions: any[]; onClose: () => void }) {
   const [deleting, setDeleting] = useState(false)
+  const livePrices = useLivePricesFromContext()
   const linkedPositions = positions.filter((p) => p.strategy_id === strategy.id)
 
   return (
@@ -279,7 +280,7 @@ function DeleteStrategyDialog({ strategy, positions, onClose }: { strategy: Wall
         <p>Are you sure you want to delete <span className="font-bold">{strategy.name}</span>?</p>
         {linkedPositions.length > 0 && (
           <p className="text-sm text-amber-600">
-            {linkedPositions.length} open position{linkedPositions.length !== 1 ? "s" : ""} linked to this strategy will become untagged.
+            {linkedPositions.length} open position{linkedPositions.length !== 1 ? "s" : ""} linked to this strategy will be closed at the current market price.
           </p>
         )}
       </div>
@@ -288,8 +289,18 @@ function DeleteStrategyDialog({ strategy, positions, onClose }: { strategy: Wall
         <Button variant="destructive" disabled={deleting} onClick={async () => {
           setDeleting(true)
           try {
-            await (deleteStrategyFn as any)({ headers: serverFnHeaders(), data: { id: strategy.id } })
-            toast.success(`Strategy "${strategy.name}" deleted`)
+            // Exit price per linked position, keyed by asset id — same source the
+            // manual close uses (live price, falling back to average cost).
+            const prices: Record<string, number> = {}
+            for (const p of linkedPositions) {
+              prices[p.id] = livePrices[p.symbol] ?? p.average_cost
+            }
+            await (deleteStrategyFn as any)({ headers: serverFnHeaders(), data: { id: strategy.id, prices } })
+            toast.success(
+              linkedPositions.length > 0
+                ? `Strategy "${strategy.name}" deleted · ${linkedPositions.length} position${linkedPositions.length !== 1 ? "s" : ""} closed`
+                : `Strategy "${strategy.name}" deleted`
+            )
             onClose()
           } catch {
             toast.error("Failed to delete strategy")

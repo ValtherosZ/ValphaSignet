@@ -55,6 +55,10 @@ const updateStrategySchema = z.object({
 
 const deleteStrategySchema = z.object({
   id: z.string().uuid(),
+  // Exit prices for the strategy's open positions, keyed by asset id. The client
+  // supplies its live prices so positions close at the same value shown in the UI;
+  // any missing price falls back to the position's average cost (zero P&L).
+  prices: z.record(z.string(), z.number().positive()).optional(),
 })
 
 const createAlertRuleSchema = z.object({
@@ -163,9 +167,18 @@ export const deleteStrategyFn = createServerFn({ method: "POST" }).handler(
   async ({ request, data }: { request: Request; data: unknown }) => {
     const userId = await getAuthUserId(request)
     const body = deleteStrategySchema.parse(data)
-    const { deleteStrategy } = await import("@/lib/db/assets")
+    const { deleteStrategy, getActiveAssets, closeAsset } = await import("@/lib/db/assets")
+    // Close every open position linked to this strategy before removing it. The
+    // open set is read from the DB (authoritative) rather than trusting the client.
+    const linked = (await getActiveAssets(userId)).filter((a) => a.strategy_id === body.id)
+    let closed = 0
+    for (const asset of linked) {
+      const exitPrice = body.prices?.[asset.id] ?? asset.average_cost
+      await closeAsset(asset.id, exitPrice, userId)
+      closed++
+    }
     await deleteStrategy(body.id, userId)
-    return { success: true }
+    return { success: true, closed }
   },
 )
 
