@@ -80,7 +80,10 @@ function DashboardPage() {
     const price = livePrices[p.symbol] ?? p.average_cost
     return sum + (price - p.average_cost) * p.quantity
   }, 0)
-  const totalValue = cash
+  // Total account value = available cash + current market value of all positions
+  // (`invested` is already the live market value, not cost basis). Previously this
+  // was just `cash`, so the card ignored everything held in positions.
+  const totalValue = cash + invested
   const totalChangePercent = invested > 0 ? (unrealizedPnl / invested) * 100 : 0
 
   const profitableCount = positions.filter((p) => {
