@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { queryKeys } from "@/lib/queries/keys"
+import { POLL } from "@/lib/config/polling"
+import { quoteRefetchMs } from "@/lib/market-hours"
 
 async function fetchPortfolio() {
   const res = await fetch("/api/assets")
@@ -28,8 +30,10 @@ export function useQuotes(symbols: string[]) {
     queryKey: queryKeys.quotes.bySymbols([...symbols].sort()),
     queryFn: () => fetchQuotesForSymbols(symbols),
     enabled: symbols.length > 0,
-    staleTime: 30_000,
-    refetchInterval: 30_000,
+    staleTime: POLL.quotesOpen,
+    // Market-aware: full speed when open, 5 min when closed. React Query also
+    // pauses this in background tabs (refetchIntervalInBackground defaults false).
+    refetchInterval: () => quoteRefetchMs(),
     retry: 2,
     placeholderData: (prev) => prev,
   })

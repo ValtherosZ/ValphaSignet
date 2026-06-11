@@ -1,6 +1,12 @@
 import { supabaseAdmin } from "./supabase-client"
+import { isMarketOpen } from "@/lib/market-hours"
+import { QUOTE_CACHE_TTL } from "@/lib/config/polling"
 
-const CACHE_TTL_SECONDS = 55
+// Market-aware freshness: short while open (prices move), much longer when closed
+// (static) so /api/quotes serves cache overnight instead of hitting providers.
+function ttlSeconds(): number {
+  return isMarketOpen() ? QUOTE_CACHE_TTL.open : QUOTE_CACHE_TTL.closed
+}
 
 interface CachedQuote {
   symbol: string
@@ -35,7 +41,7 @@ function getMemoryCached(symbols: string[]): Map<string, CachedQuote> | null {
   const key = getMemoryKey(symbols)
   const entry = memoryCache.get(key)
   if (!entry) return null
-  if (Date.now() - entry.ts > CACHE_TTL_SECONDS * 1000) {
+  if (Date.now() - entry.ts > ttlSeconds() * 1000) {
     memoryCache.delete(key)
     return null
   }
@@ -64,7 +70,7 @@ export async function getCachedQuotes(symbols: string[]): Promise<CachedQuotesRe
   const memHit = getMemoryCached(symbols)
   if (memHit) return { fresh: memHit, stale }
 
-  const cutoff = new Date(Date.now() - CACHE_TTL_SECONDS * 1000).toISOString()
+  const cutoff = new Date(Date.now() - ttlSeconds() * 1000).toISOString()
   const { data, error } = await supabaseAdmin
     .from("cached_quotes")
     .select("*")
@@ -139,7 +145,7 @@ export async function upsertCachedQuotes(quotes: QuoteInput[]) {
 
   const updatedSymbols = new Set(symbols)
   for (const [key, entry] of memoryCache) {
-    if (Date.now() - entry.ts > CACHE_TTL_SECONDS * 1000) {
+    if (Date.now() - entry.ts > ttlSeconds() * 1000) {
       memoryCache.delete(key)
       continue
     }

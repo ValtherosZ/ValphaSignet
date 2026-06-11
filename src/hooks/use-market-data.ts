@@ -6,7 +6,25 @@ import {
   type PortfolioHolding,
 } from "@/lib/api/unified-market-data"
 
-const POLL_INTERVAL = 60_000
+import { quoteRefetchMs } from "@/lib/market-hours"
+
+// Adaptive poller: reschedules at the market-aware interval, skips work while the
+// tab is hidden, and fires once immediately when the tab becomes visible again.
+// Replaces fixed setInterval so off-hours / background tabs stop hammering APIs.
+function startPolling(fn: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout>
+  const tick = () => {
+    if (typeof document === "undefined" || !document.hidden) fn()
+    timer = setTimeout(tick, quoteRefetchMs())
+  }
+  timer = setTimeout(tick, quoteRefetchMs())
+  const onVisible = () => { if (!document.hidden) fn() }
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible)
+  return () => {
+    clearTimeout(timer)
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisible)
+  }
+}
 
 export function useStockQuote(symbol: string) {
   const [quote, setQuote] = useState<StockQuote | null>(null)
@@ -28,8 +46,7 @@ export function useStockQuote(symbol: string) {
 
   useEffect(() => {
     fetchQuote()
-    const interval = setInterval(fetchQuote, POLL_INTERVAL)
-    return () => clearInterval(interval)
+    return startPolling(fetchQuote)
   }, [fetchQuote])
 
   return { quote, loading, error, refetch: fetchQuote }
@@ -80,8 +97,7 @@ export function useMultipleQuotes(symbols: string[]) {
       symbolsRef.current = newSymbols
       fetchQuotes(newSymbols)
 
-      const interval = setInterval(() => fetchQuotes(newSymbols), POLL_INTERVAL)
-      return () => clearInterval(interval)
+      return startPolling(() => fetchQuotes(newSymbols))
     }
   }, [symbolsString, fetchQuotes])
 
@@ -114,8 +130,7 @@ export function useMarketIndices() {
 
   useEffect(() => {
     fetchIndices()
-    const interval = setInterval(fetchIndices, POLL_INTERVAL)
-    return () => clearInterval(interval)
+    return startPolling(fetchIndices)
   }, [fetchIndices])
 
   return { indices, loading, error, refetch: fetchIndices }
@@ -152,8 +167,8 @@ export function useRealTimeUpdates(symbols: string[]) {
     }
 
     poll()
-    const interval = setInterval(poll, POLL_INTERVAL)
-    return () => { cancelled = true; clearInterval(interval) }
+    const stop = startPolling(poll)
+    return () => { cancelled = true; stop() }
   }, [symbolsKey])
 
   return { prices, connected, error }
