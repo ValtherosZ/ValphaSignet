@@ -125,7 +125,12 @@ export async function closeAsset(id: string, exitPrice: number, userId?: string)
     .single()
   if (tradeError) throw tradeError
 
-  const { error: delError } = await supabaseAdmin.from("assets").update({ is_active: false }).eq("id", id).eq("user_id", uid)
+  // Delete the row rather than flipping is_active=false. The closed trade is
+  // already recorded in closed_trades (above), and no code ever reads inactive
+  // asset rows. Keeping them around collided with the UNIQUE(user_id, symbol,
+  // is_active) constraint: re-opening then re-closing a symbol you'd closed
+  // before produced a second (user, symbol, false) row → 23505 → close failed.
+  const { error: delError } = await supabaseAdmin.from("assets").delete().eq("id", id).eq("user_id", uid)
   if (delError) throw delError
   await updateCashBalance(exitPrice * asset.quantity, userId)
 

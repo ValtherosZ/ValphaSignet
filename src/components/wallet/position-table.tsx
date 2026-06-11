@@ -249,8 +249,12 @@ function ClosePositionDialog({ position, livePrice, onClose }: { position: Walle
     try {
       await (closePosition as any)({ headers: serverFnHeaders(), data: { id: position.id, exitPrice: livePrice } })
       onClose()
-    } catch {
-      toast.error("Failed to close position")
+    } catch (e: any) {
+      // Surface the real reason instead of a generic message — closes were failing
+      // silently, which made the cause impossible to diagnose.
+      const detail = e?.message || (typeof e === "string" ? e : JSON.stringify(e))
+      console.error("[close-position] failed:", e)
+      toast.error(`Failed to close position: ${detail || "unknown error"}`)
     } finally {
       setClosing(false)
     }

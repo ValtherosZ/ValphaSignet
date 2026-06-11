@@ -98,10 +98,18 @@ export const addPosition = createServerFn({ method: "POST" }).handler(
 export const closePosition = createServerFn({ method: "POST" }).handler(
   // @ts-expect-error
   async ({ request, data }: { request: Request; data: unknown }) => {
-    const userId = await getAuthUserId(request)
-    const body = closePositionSchema.parse(data)
-    const { closeAsset } = await import("@/lib/db/assets")
-    return closeAsset(body.id, body.exitPrice, userId)
+    try {
+      const userId = await getAuthUserId(request)
+      const body = closePositionSchema.parse(data)
+      const { closeAsset } = await import("@/lib/db/assets")
+      return await closeAsset(body.id, body.exitPrice, userId)
+    } catch (e: any) {
+      // Log the real cause to Vercel runtime logs — closes were failing with an
+      // opaque 500 and the actual reason was invisible. Re-throw a clear message.
+      const detail = e?.message || e?.code || JSON.stringify(e)
+      console.error("[closePosition] failed:", detail, "| payload:", JSON.stringify(data))
+      throw new Error(`closePosition failed: ${detail}`)
+    }
   },
 )
 
