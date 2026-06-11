@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Plus, ArrowUpRight, ArrowDownRight, X } from "lucide-react"
 import { useWalletContext, type WalletPosition, useStaleSymbols } from "@/hooks/use-wallet-data"
-import { invalidatePortfolio } from "@/hooks/use-wallet-data"
+import { invalidatePortfolio, optimisticallyRemovePosition, restorePortfolio } from "@/hooks/use-wallet-data"
 import { serverFnHeaders } from "@/hooks/use-wallet-data"
 import { AddPositionForm } from "@/components/wallet/add-position-form"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -214,7 +214,7 @@ export function PositionTable() {
 
       <Dialog open={!!closeTarget} onOpenChange={(open) => { if (!open) setCloseTarget(null) }}>
         {closeTarget && (
-          <ClosePositionDialog position={closeTarget} livePrice={livePrices[closeTarget.symbol] ?? closeTarget.average_cost} onClose={() => { setCloseTarget(null); invalidatePortfolio() }} />
+          <ClosePositionDialog position={closeTarget} livePrice={livePrices[closeTarget.symbol] ?? closeTarget.average_cost} onClose={() => setCloseTarget(null)} />
         )}
       </Dialog>
 
@@ -242,21 +242,21 @@ function calcRR(entry: number, sl: number | null, tp: number | null): number | n
 function ClosePositionDialog({ position, livePrice, onClose }: { position: WalletPosition; livePrice: number; onClose: () => void }) {
   const pnl = (livePrice - position.average_cost) * position.quantity
   const pnlPct = position.average_cost > 0 ? ((livePrice - position.average_cost) / position.average_cost) * 100 : 0
-  const [closing, setClosing] = useState(false)
 
   const handleClose = async () => {
-    setClosing(true)
+    // Optimistic: remove the position and close the dialog instantly, then run
+    // the server work in the background. The UI feels immediate; we reconcile on
+    // success and roll back on failure.
+    const prev = optimisticallyRemovePosition(position.id, livePrice * position.quantity)
+    onClose()
     try {
       await (closePosition as any)({ headers: serverFnHeaders(), data: { id: position.id, exitPrice: livePrice } })
-      onClose()
+      invalidatePortfolio() // reconcile with authoritative server state
     } catch (e: any) {
-      // Surface the real reason instead of a generic message — closes were failing
-      // silently, which made the cause impossible to diagnose.
+      restorePortfolio(prev) // put the position back — the close didn't happen
       const detail = e?.message || (typeof e === "string" ? e : JSON.stringify(e))
       console.error("[close-position] failed:", e)
       toast.error(`Failed to close position: ${detail || "unknown error"}`)
-    } finally {
-      setClosing(false)
     }
   }
 
@@ -280,7 +280,7 @@ function ClosePositionDialog({ position, livePrice, onClose }: { position: Walle
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button variant={pnl >= 0 ? "default" : "destructive"} onClick={handleClose} disabled={closing}>
+        <Button variant={pnl >= 0 ? "default" : "destructive"} onClick={handleClose}>
           Close Position
         </Button>
       </DialogFooter>

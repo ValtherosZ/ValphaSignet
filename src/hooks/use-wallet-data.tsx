@@ -71,6 +71,29 @@ export function invalidatePortfolio() {
   }
 }
 
+// Optimistically drop a position from the cached portfolio so the UI updates
+// instantly on close, before the server round-trip finishes. Returns the prior
+// snapshot so the caller can roll back if the mutation fails.
+export function optimisticallyRemovePosition(id: string, cashDelta: number): any {
+  const queryClient = (window as any).__queryClient
+  if (!queryClient) return null
+  const key = queryKeys.portfolio.assets()
+  const prev = queryClient.getQueryData(key)
+  if (prev) {
+    queryClient.setQueryData(key, {
+      ...prev,
+      positions: (prev.positions || []).filter((p: any) => p.id !== id),
+      cash: typeof prev.cash === "number" ? prev.cash + cashDelta : prev.cash,
+    })
+  }
+  return prev
+}
+
+export function restorePortfolio(prev: any) {
+  const queryClient = (window as any).__queryClient
+  if (queryClient && prev) queryClient.setQueryData(queryKeys.portfolio.assets(), prev)
+}
+
 export function serverFnHeaders() {
   const userId = getCachedUserId()
   const headers: Record<string, string> = {}
