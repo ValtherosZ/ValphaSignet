@@ -12,24 +12,22 @@ import (
 )
 
 const (
-	defaultPeriod  = 14
-	maxPeriod      = 100
-	seriesLimit    = 180            // number of points returned in the series
-	historyWindow  = 365 * 24 * 3600 // ~1 year of daily candles (seconds)
+	defaultPeriod = 14
+	maxPeriod     = 100
+	seriesLimit   = 180             // number of points rendered in the sparkline
+	historyWindow = 365 * 24 * 3600 // ~1 year of daily candles (seconds)
+	publicUserID  = "public"        // RSI is public market data; cache is shared globally
 )
 
 // GetRSI handles GET /api/rsi?symbol=AAPL&period=14.
-// It returns a cached result when fresh, otherwise computes from Finnhub and persists.
+//
+// It returns an HTML fragment (Content-Type: text/html) intended to be swapped
+// into the page by HTMX (hx-get / hx-swap). RSI is public market data, so the
+// endpoint is unauthenticated and the cache is keyed globally by symbol+period.
 func (a *App) GetRSI(w http.ResponseWriter, r *http.Request) {
-	userID, ok := userIDFromContext(r.Context())
-	if !ok {
-		writeJSON(w, http.StatusUnauthorized, domain.ErrorResponse{Error: "unauthorized"})
-		return
-	}
-
 	symbol := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("symbol")))
 	if symbol == "" {
-		writeJSON(w, http.StatusBadRequest, domain.ErrorResponse{Error: "symbol is required"})
+		writeHTML(w, http.StatusBadRequest, errorHTML("Symbol is required"))
 		return
 	}
 
@@ -43,8 +41,8 @@ func (a *App) GetRSI(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	// Serve fresh cache if available.
-	if entry, err := a.Store.Get(ctx, userID, symbol, period); err == nil && time.Since(entry.UpdatedAt) <= a.Cfg.CacheTTL {
-		writeJSON(w, http.StatusOK, domain.RSIResponse{
+	if entry, err := a.Store.Get(ctx, publicUserID, symbol, period); err == nil && time.Since(entry.UpdatedAt) <= a.Cfg.CacheTTL {
+		renderRSICard(w, domain.RSIResponse{
 			Symbol:    symbol,
 			Period:    period,
 			Value:     entry.Value,
@@ -54,7 +52,6 @@ func (a *App) GetRSI(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	} else if err != nil && err != store.ErrNotFound {
-		// Log and continue to recompute rather than failing hard.
 		a.logf("rsi: cache read error for %s: %v", symbol, err)
 	}
 
@@ -63,11 +60,11 @@ func (a *App) GetRSI(w http.ResponseWriter, r *http.Request) {
 	candles, err := a.Provider.DailyCloses(ctx, symbol, now-historyWindow, now)
 	if err != nil {
 		a.logf("rsi: provider error for %s: %v", symbol, err)
-		writeJSON(w, http.StatusBadGateway, domain.ErrorResponse{Error: "failed to fetch market data"})
+		writeHTML(w, http.StatusBadGateway, errorHTML("RSI unavailable"))
 		return
 	}
 	if len(candles) <= period {
-		writeJSON(w, http.StatusBadRequest, domain.ErrorResponse{Error: "insufficient price history"})
+		writeHTML(w, http.StatusBadRequest, errorHTML("Insufficient price history"))
 		return
 	}
 
@@ -90,11 +87,11 @@ func (a *App) GetRSI(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Persist (best-effort).
-	if err := a.Store.Upsert(ctx, userID, symbol, period, value, signal, series); err != nil {
+	if err := a.Store.Upsert(ctx, publicUserID, symbol, period, value, signal, series); err != nil {
 		a.logf("rsi: cache write error for %s: %v", symbol, err)
 	}
 
-	writeJSON(w, http.StatusOK, domain.RSIResponse{
+	renderRSICard(w, domain.RSIResponse{
 		Symbol:    symbol,
 		Period:    period,
 		Value:     round(value, 4),

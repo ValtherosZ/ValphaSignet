@@ -37,9 +37,6 @@ func Load() (Config, error) {
 	if cfg.DatabaseURL == "" {
 		missing = append(missing, "DATABASE_URL")
 	}
-	if cfg.ClerkJWKSURL == "" {
-		missing = append(missing, "CLERK_JWKS_URL")
-	}
 	if cfg.FinnhubAPIKey == "" {
 		missing = append(missing, "FINNHUB_API_KEY")
 	}

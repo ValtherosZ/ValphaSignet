@@ -60,10 +60,9 @@ func (a *App) Router() http.Handler {
 
 	r.Get("/healthz", a.healthz)
 
-	r.Group(func(r chi.Router) {
-		r.Use(a.JWKS.AuthMiddleware)
-		r.Get("/api/rsi", a.GetRSI)
-	})
+	// /api/rsi is public: RSI is public market data and the endpoint returns an
+	// HTML fragment consumed by HTMX (no client-side auth token available).
+	r.Get("/api/rsi", a.GetRSI)
 
 	return r
 }

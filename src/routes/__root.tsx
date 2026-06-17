@@ -7,7 +7,7 @@ import {
 import { ClerkProvider } from '@clerk/tanstack-start'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { getQueryClient } from '@/lib/queries/client'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import '@fontsource-variable/geist'
 import '@fontsource-variable/geist-mono'
 import '@/lib/auth-fetch'
@@ -34,6 +34,13 @@ function RootComponent() {
   if (typeof window !== "undefined") {
     (window as any).__queryClient = queryClient
   }
+  // Load HTMX (client-only) so hx-* attributes anywhere in the app work.
+  useEffect(() => {
+    void import("htmx.org").then(() => {
+      const htmx = (window as unknown as { htmx?: { process?: (el: HTMLElement | Document) => void } }).htmx
+      htmx?.process?.(document.body)
+    })
+  }, [])
   return (
     <RootDocument queryClient={queryClient}>
       <Outlet />
