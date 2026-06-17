@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { DashboardChart } from "@/components/charts/dashboard-chart"
+import { RealizedPnlCard } from "@/components/dashboard/realized-pnl-card"
 import { useWalletData, useLivePricesFromContext } from "@/hooks/use-wallet-data"
 
 export const Route = createFileRoute("/_dashboard/dashboard")({
@@ -193,6 +194,8 @@ function DashboardPage() {
           <DashboardChart />
         </CardContent>
       </Card>
+
+      <RealizedPnlCard trades={closedTrades} />
 
       {marketLoading ? (
         <div className="grid gap-6 lg:grid-cols-3">
