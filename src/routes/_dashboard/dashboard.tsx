@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
-import { TradingViewWidget } from "@/components/trading-view-widget"
+import { DashboardChart } from "@/components/charts/dashboard-chart"
 import { useWalletData, useLivePricesFromContext } from "@/hooks/use-wallet-data"
 
 export const Route = createFileRoute("/_dashboard/dashboard")({
@@ -187,10 +187,10 @@ function DashboardPage() {
       <Card>
         <CardHeader>
           <CardTitle>Market Chart</CardTitle>
-          <CardDescription>Real-time market data powered by TradingView</CardDescription>
+          <CardDescription>Real-time market data</CardDescription>
         </CardHeader>
         <CardContent>
-          <TradingViewWidget />
+          <DashboardChart />
         </CardContent>
       </Card>
 

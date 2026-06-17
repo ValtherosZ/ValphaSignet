@@ -1,29 +1,9 @@
 import { Link } from "@tanstack/react-router"
 import { motion } from "framer-motion"
 import { Button } from "@/components/ui/button"
-import { useTradingViewWidget } from "@/hooks/use-tradingview-widget"
+import { HeroChart } from "./hero-chart"
 
 export function HeroSection() {
-  const { containerRef, mounted } = useTradingViewWidget({
-    scriptSrc: "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js",
-    widgetConfig: {
-      autosize: true,
-      symbol: "AMEX:SPY",
-      interval: "D",
-      timezone: "Etc/UTC",
-      theme: "dark",
-      style: "1",
-      locale: "en",
-      enable_publishing: false,
-      allow_symbol_change: false,
-      calendar: false,
-      hide_top_toolbar: true,
-      hide_legend: true,
-      save_image: false,
-      support_host: "https://www.tradingview.com",
-    },
-  })
-
   return (
     <section className="relative bg-[#0C0E14] overflow-hidden">
       {/* Full-height scrim keeps headline/CTA legible over the live chart */}
@@ -31,15 +11,7 @@ export function HeroSection() {
       <div className="absolute inset-0 z-10 pointer-events-none bg-gradient-to-r from-[#0C0E14] via-[#0C0E14]/60 to-transparent" />
 
       <div className="absolute inset-0 z-0">
-        {mounted ? (
-          <div className="tradingview-widget-container w-full h-full" style={{ minHeight: "600px" }}>
-            <div ref={containerRef} style={{ height: "100%", width: "100%" }} />
-          </div>
-        ) : (
-          <div className="w-full flex items-center justify-center bg-[#0C0E14]" style={{ minHeight: "600px" }}>
-            <span className="text-gray-600 text-sm">Loading chart...</span>
-          </div>
-        )}
+        <HeroChart />
       </div>
 
       <div className="relative z-20">
