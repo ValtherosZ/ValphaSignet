@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { MarketOverviewCard } from "@/components/dashboard/market-overview-card"
 import { PortfolioBanner } from "@/components/dashboard/portfolio-banner"
+import { BarChart } from "@/components/charts/bar-chart"
 import { RealizedPnlCard } from "@/components/dashboard/realized-pnl-card"
 import { useWalletData, useLivePricesFromContext } from "@/hooks/use-wallet-data"
 
@@ -213,74 +214,52 @@ function DashboardPage() {
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 space-y-3">
-            <h3 className="text-lg font-semibold">Sector Performance</h3>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-              {sectors.map((s: any) => (
-                <Card key={s.sector} className="overflow-hidden">
-                  <CardContent className="p-4">
-                    <div className="text-xs font-medium text-muted-foreground truncate mb-1">{s.sector}</div>
-                    <div className={`text-lg font-bold ${s.avgChangePercent >= 0 ? "text-green-600" : "text-red-600"}`}>
-                      {s.avgChangePercent >= 0 ? "+" : ""}{s.avgChangePercent.toFixed(2)}%
-                    </div>
-                    <div className="flex items-center justify-between mt-1">
-                      <span className="text-xs text-muted-foreground">
-                        P/E {s.avgPe != null ? s.avgPe.toFixed(1) : "—"}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {s.stockCount} stocks
-                      </span>
-                    </div>
-                    <div className="mt-2 pt-2 border-t">
-                      {s.topStocks.slice(0, 2).map((t) => (
-                        <div key={t.symbol} className="flex items-center justify-between text-xs">
-                          <span className="font-medium">{t.symbol}</span>
-                          <span className={t.changePercent >= 0 ? "text-green-600" : "text-red-600"}>
-                            {t.changePercent >= 0 ? "+" : ""}{t.changePercent.toFixed(1)}%
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          </div>
-          <div className="space-y-4">
-            <div>
-              <h3 className="text-lg font-semibold mb-3">Top Gainers</h3>
-              <div className="space-y-2">
-                {gainers.map((s: any) => (
-                  <Link key={s.symbol} to="/stock/$symbol" params={{ symbol: s.symbol }} className="flex items-center justify-between p-2.5 rounded-lg hover:bg-accent transition-colors">
-                    <div className="min-w-0">
-                      <div className="font-medium text-sm">{s.symbol}</div>
-                      <div className="text-xs text-muted-foreground truncate">{s.name}</div>
-                    </div>
-                    <div className="text-right shrink-0 ml-2">
-                      <div className="text-sm font-medium">${s.price?.toFixed(2)}</div>
-                      <div className="text-xs text-green-600 font-medium">+{s.changePercent?.toFixed(1)}%</div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </div>
-            <div>
-              <h3 className="text-lg font-semibold mb-3">Top Losers</h3>
-              <div className="space-y-2">
-                {losers.map((s: any) => (
-                  <Link key={s.symbol} to="/stock/$symbol" params={{ symbol: s.symbol }} className="flex items-center justify-between p-2.5 rounded-lg hover:bg-accent transition-colors">
-                    <div className="min-w-0">
-                      <div className="font-medium text-sm">{s.symbol}</div>
-                      <div className="text-xs text-muted-foreground truncate">{s.name}</div>
-                    </div>
-                    <div className="text-right shrink-0 ml-2">
-                      <div className="text-sm font-medium">${s.price?.toFixed(2)}</div>
-                      <div className="text-xs text-red-600 font-medium">{s.changePercent?.toFixed(1)}%</div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </div>
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>Sector Performance</CardTitle>
+              <CardDescription>Average change % across sectors</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <BarChart
+                data={[...sectors]
+                  .sort((a, b) => b.avgChangePercent - a.avgChangePercent)
+                  .map((s) => ({ label: s.sector, value: s.avgChangePercent }))}
+                signed
+                valueSuffix="%"
+                height={Math.max(280, sectors.length * 28)}
+              />
+            </CardContent>
+          </Card>
+
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Top Gainers</CardTitle>
+                <CardDescription>Biggest % advances</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <BarChart
+                  data={gainers.map((g) => ({ label: g.symbol, value: g.changePercent }))}
+                  color="var(--chart-2)"
+                  valueSuffix="%"
+                  height={Math.max(150, gainers.length * 30)}
+                />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Top Losers</CardTitle>
+                <CardDescription>Biggest % declines</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <BarChart
+                  data={losers.map((l) => ({ label: l.symbol, value: l.changePercent }))}
+                  color="#ef4444"
+                  valueSuffix="%"
+                  height={Math.max(150, losers.length * 30)}
+                />
+              </CardContent>
+            </Card>
           </div>
         </div>
       )}
