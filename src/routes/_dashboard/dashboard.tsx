@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
-import { DashboardChart } from "@/components/charts/dashboard-chart"
+import { MarketOverviewCard } from "@/components/dashboard/market-overview-card"
 import { RealizedPnlCard } from "@/components/dashboard/realized-pnl-card"
 import { useWalletData, useLivePricesFromContext } from "@/hooks/use-wallet-data"
 
@@ -185,15 +185,7 @@ function DashboardPage() {
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Market Chart</CardTitle>
-          <CardDescription>Real-time market data</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <DashboardChart />
-        </CardContent>
-      </Card>
+      <MarketOverviewCard />
 
       <RealizedPnlCard trades={closedTrades} />
 

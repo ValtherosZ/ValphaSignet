@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react"
 import { Link, useRouterState } from "@tanstack/react-router"
 import {
   BarChart3,
@@ -14,6 +15,7 @@ import {
   ArrowDownRight,
   Landmark,
   History,
+  Search,
 } from "lucide-react"
 import {
   Sidebar,
@@ -29,6 +31,7 @@ import {
 } from "@/components/ui/sidebar"
 import { useWalletData, useLivePricesFromContext, useStaleSymbols } from "@/hooks/use-wallet-data"
 import { useUser } from "@clerk/tanstack-start"
+import { StockSearchPalette } from "@/components/search/stock-search-palette"
 
 const navItems = [
   { title: "Dashboard", icon: BarChart3, to: "/dashboard" as const, section: "main" },
@@ -97,6 +100,18 @@ export function AppSidebar() {
   const router = useRouterState()
   const pathname = router.location.pathname
   const { user } = useUser()
+  const [searchOpen, setSearchOpen] = useState(false)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault()
+        setSearchOpen((v) => !v)
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
 
   return (
     <Sidebar>
@@ -108,6 +123,15 @@ export function AppSidebar() {
             <span className="text-xs text-muted-foreground">Pro Trading</span>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          className="mx-3 mb-2 flex w-[calc(100%-1.5rem)] items-center gap-2 rounded-md border border-input bg-input/30 px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-input/50"
+        >
+          <Search className="h-4 w-4" />
+          <span className="flex-1 text-left">Search stocks…</span>
+          <kbd className="rounded border bg-background px-1.5 py-0.5 text-[10px] font-medium">⌘K</kbd>
+        </button>
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
@@ -174,6 +198,7 @@ export function AppSidebar() {
           </div>
         </div>
       </SidebarFooter>
+      <StockSearchPalette open={searchOpen} onOpenChange={setSearchOpen} />
     </Sidebar>
   )
 }
