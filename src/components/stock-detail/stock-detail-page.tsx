@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { BarChart3, FileText, Newspaper, Users, DollarSign } from "lucide-react"
 import { CompanyHeader } from "./company-header"
 import { PriceChart } from "./price-chart"
+import { RsiCard } from "./rsi-card"
 import { SECFilingsTable } from "./tabs/sec-filings-tab"
 import { InsiderTradingTable } from "./tabs/insider-trading-tab"
 import { NewsTab } from "./tabs/news-tab"
@@ -94,7 +95,10 @@ export function StockDetailPage() {
         </TabsList>
 
         <TabsContent value="chart">
-          <PriceChart data={history} loading={historyLoading} rangeLabel={RANGE_LABELS[range] || range} />
+          <div className="space-y-6">
+            <PriceChart data={history} loading={historyLoading} rangeLabel={RANGE_LABELS[range] || range} />
+            <RsiCard symbol={symbol} />
+          </div>
         </TabsContent>
 
         <TabsContent value="filings">

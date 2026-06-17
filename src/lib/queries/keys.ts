@@ -38,6 +38,10 @@ export const queryKeys = {
     secFilings: (symbol: string) => [...queryKeys.stock.all, symbol, "sec-filings"] as const,
     secFacts: (symbol: string) => [...queryKeys.stock.all, symbol, "sec-facts"] as const,
   },
+  indicators: {
+    all: ["indicators"] as const,
+    rsi: (symbol: string, period: number) => [...queryKeys.indicators.all, symbol, period, "rsi"] as const,
+  },
   healthScore: {
     all: ["health-score"] as const,
     portfolio: () => [...queryKeys.healthScore.all, "portfolio"] as const,
