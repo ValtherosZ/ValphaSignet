@@ -1,13 +1,7 @@
 import { useQueries } from "@tanstack/react-query"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { TimeSeriesChart } from "@/components/charts/time-series-chart"
-import { LineChart } from "@/components/charts/line-chart"
-
-interface Point {
-  time: string
-  value: number
-}
+import { MultiSeriesChart, type MultiSeries } from "@/components/charts/multi-series-chart"
 
 interface Candle {
   date: string
@@ -15,9 +9,9 @@ interface Candle {
 }
 
 const INDICES = [
-  { symbol: "SPY", name: "S&P 500", variant: "area" as const },
-  { symbol: "QQQ", name: "Nasdaq 100", variant: "line" as const },
-  { symbol: "DIA", name: "Dow 30", variant: "area" as const },
+  { symbol: "SPY", name: "S&P 500" },
+  { symbol: "QQQ", name: "Nasdaq 100" },
+  { symbol: "DIA", name: "Dow 30" },
 ]
 
 function isCandle(c: unknown): c is Candle {
@@ -26,7 +20,7 @@ function isCandle(c: unknown): c is Candle {
   return typeof r.date === "string" && typeof r.close === "number"
 }
 
-async function fetchSeries(symbol: string): Promise<Point[]> {
+async function fetchSeries(symbol: string): Promise<{ time: string; value: number }[]> {
   const res = await fetch(`/api/yf/history?symbol=${symbol}&range=6mo&interval=1d`)
   if (!res.ok) return []
   const json: unknown = await res.json()
@@ -47,52 +41,61 @@ export function MarketOverviewCard() {
 
   const loading = queries.some((q) => q.isLoading)
 
+  const series: MultiSeries[] = INDICES.map((i, idx) => ({
+    name: i.symbol,
+    data: queries[idx].data ?? [],
+  }))
+
+  // Period change % (last vs first) per index — matches the normalized chart basis.
+  const summary = INDICES.map((i, idx) => {
+    const d = queries[idx].data ?? []
+    const first = d[0]?.value
+    const last = d.at(-1)?.value
+    const changePct = first && last != null ? ((last - first) / first) * 100 : 0
+    return { ...i, changePct, has: d.length > 0 }
+  })
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>Market Overview</CardTitle>
-        <CardDescription>Major indices — area &amp; line, refreshed automatically</CardDescription>
+        <CardDescription>Major indices compared — area &amp; line, normalized %, refreshed automatically</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-5">
         {loading ? (
-          <div className="grid gap-4 md:grid-cols-3">
-            {INDICES.map((i) => (
-              <Skeleton key={i.symbol} className="h-[190px] rounded-lg" />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-3 gap-3">
+              {INDICES.map((i) => (
+                <Skeleton key={i.symbol} className="h-12 rounded-lg" />
+              ))}
+            </div>
+            <Skeleton className="h-[220px] rounded-lg" />
+            <Skeleton className="h-[200px] rounded-lg" />
+          </>
         ) : (
-          <div className="grid gap-4 md:grid-cols-3">
-            {INDICES.map((i, idx) => {
-              const series = queries[idx].data ?? []
-              const last = series.at(-1)?.value
-              const prev = series.at(-2)?.value
-              const changePct = last != null && prev ? ((last - prev) / prev) * 100 : 0
-              const up = changePct >= 0
-              return (
-                <div key={i.symbol} className="rounded-lg border p-3">
-                  <div className="mb-2 flex items-center justify-between">
-                    <div>
-                      <div className="text-sm font-medium">{i.name}</div>
-                      <div className="text-xs text-muted-foreground">{i.symbol}</div>
-                    </div>
-                    <span
-                      className={`text-xs font-medium ${up ? "text-emerald-600" : "text-red-600"}`}
-                    >
-                      {up ? "+" : ""}
-                      {changePct.toFixed(2)}%
-                    </span>
-                  </div>
-                  <div className="h-[150px]">
-                    {i.variant === "line" ? (
-                      <LineChart data={series} color="var(--chart-2)" height={150} />
-                    ) : (
-                      <TimeSeriesChart data={series} color="var(--chart-1)" height={150} />
-                    )}
+          <>
+            <div className="grid grid-cols-3 gap-3">
+              {summary.map((s) => (
+                <div key={s.symbol} className="rounded-lg border p-3">
+                  <div className="text-xs text-muted-foreground">{s.name}</div>
+                  <div className="text-sm font-semibold">{s.symbol}</div>
+                  <div className={`num text-sm font-medium ${s.changePct >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+                    {s.has ? `${s.changePct >= 0 ? "+" : ""}${s.changePct.toFixed(2)}%` : "—"}
                   </div>
                 </div>
-              )
-            })}
-          </div>
+              ))}
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Area</p>
+              <MultiSeriesChart series={series} variant="area" normalize height={220} />
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Line</p>
+              <MultiSeriesChart series={series} variant="line" normalize height={200} />
+            </div>
+          </>
         )}
       </CardContent>
     </Card>
