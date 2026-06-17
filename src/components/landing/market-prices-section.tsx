@@ -1,41 +1,155 @@
+import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { motion } from "framer-motion"
 import { ArrowRight } from "lucide-react"
-import { useTradingViewWidget } from "@/hooks/use-tradingview-widget"
+import { Card, CardContent } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Sparkline } from "@/components/charts/sparkline"
+
+const INDICES = [
+  { symbol: "SPY", name: "S&P 500" },
+  { symbol: "QQQ", name: "Nasdaq 100" },
+  { symbol: "DIA", name: "Dow 30" },
+]
+
+interface SeriesPoint {
+  time: string
+  value: number
+}
+
+interface MoverRow {
+  symbol: string
+  name: string
+  changePercent: number
+}
+interface Movers {
+  gainers: MoverRow[]
+  losers: MoverRow[]
+}
+
+const UP = "#10b981"
+const DOWN = "#ef4444"
+
+function isCandle(c: unknown): c is { date: string; close: number } {
+  if (typeof c !== "object" || c === null) return false
+  const row = c as Record<string, unknown>
+  return typeof row.date === "string" && typeof row.close === "number"
+}
+
+function useIndexSeries(symbol: string) {
+  return useQuery<SeriesPoint[]>({
+    queryKey: ["market-index", symbol, "6mo"],
+    queryFn: async () => {
+      const res = await fetch(`/api/yf/history?symbol=${symbol}&range=6mo&interval=1d`)
+      if (!res.ok) return []
+      const json: unknown = await res.json()
+      if (!Array.isArray(json)) return []
+      return json.filter(isCandle).map((c) => ({ time: c.date, value: c.close }))
+    },
+    staleTime: 5 * 60_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  })
+}
+
+function IndexCard({ symbol, name }: { symbol: string; name: string }) {
+  const { data, isLoading } = useIndexSeries(symbol)
+  const series = data ?? []
+  const last = series.at(-1)?.value
+  const prev = series.at(-2)?.value
+  const change = last && prev ? last - prev : 0
+  const changePct = prev ? (change / prev) * 100 : 0
+  const up = change >= 0
+
+  return (
+    <Card>
+      <CardContent className="flex items-center justify-between gap-4 p-5">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-gray-900">{name}</p>
+          <p className="text-xs text-gray-400">{symbol}</p>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-xl font-bold tabular-nums text-gray-900">
+              {last != null ? `$${last.toFixed(2)}` : "—"}
+            </span>
+            <Badge variant="secondary" className={up ? "text-emerald-600" : "text-red-600"}>
+              {up ? "+" : ""}{changePct.toFixed(2)}%
+            </Badge>
+          </div>
+        </div>
+        <div className="h-12 w-28 shrink-0">
+          {isLoading ? (
+            <Skeleton className="h-full w-full rounded-md" />
+          ) : (
+            <Sparkline data={series} color={up ? UP : DOWN} height={48} />
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function MoversCard() {
+  const { data, isLoading } = useQuery<Movers | null>({
+    queryKey: ["movers", 5],
+    queryFn: async () => {
+      const res = await fetch("/api/screener?mode=movers&limit=5")
+      if (!res.ok) return null
+      const json: unknown = await res.json()
+      if (typeof json !== "object" || json === null) return null
+      return json as Movers
+    },
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  })
+
+  const renderList = (rows: MoverRow[] | undefined, positive: boolean) => (
+    <div className="space-y-1">
+      {(rows ?? []).slice(0, 5).map((r) => (
+        <div key={r.symbol} className="flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-gray-100">
+          <div className="min-w-0">
+            <span className="text-sm font-medium text-gray-900">{r.symbol}</span>
+            <span className="ml-2 truncate text-xs text-gray-400">{r.name}</span>
+          </div>
+          <span className={`text-sm font-medium tabular-nums ${positive ? "text-emerald-600" : "text-red-600"}`}>
+            {positive ? "+" : ""}{r.changePercent.toFixed(2)}%
+          </span>
+        </div>
+      ))}
+      {!rows?.length && !isLoading && (
+        <p className="px-2 py-4 text-xs text-gray-400">No data</p>
+      )}
+    </div>
+  )
+
+  return (
+    <Card>
+      <CardContent className="p-5">
+        <p className="mb-3 text-sm font-medium text-gray-900">Top Movers</p>
+        {isLoading ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Skeleton className="h-40 rounded-md" />
+            <Skeleton className="h-40 rounded-md" />
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-gray-400">Gainers</p>
+              {renderList(data?.gainers, true)}
+            </div>
+            <div>
+              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-gray-400">Losers</p>
+              {renderList(data?.losers, false)}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
 
 export function MarketPricesSection() {
-  const market = useTradingViewWidget({
-    scriptSrc: "https://s3.tradingview.com/external-embedding/embed-widget-market-overview.js",
-    widgetConfig: {
-      symbols: [
-        { proName: "FOREXCOM:SPXUSD", title: "S&P 500" },
-        { proName: "FOREXCOM:NSXUSD", title: "US 100" },
-        { proName: "FOREXCOM:DJI", title: "DOW 30" },
-      ],
-      colorTheme: "light",
-      isTransparent: true,
-      showSymbolLogo: true,
-      width: "100%",
-      height: "100%",
-      locale: "en",
-    },
-  })
-
-  const screener = useTradingViewWidget({
-    scriptSrc: "https://s3.tradingview.com/external-embedding/embed-widget-screener.js",
-    widgetConfig: {
-      width: "100%",
-      height: "500",
-      defaultColumn: "overview",
-      defaultScreen: "most_capitalized",
-      market: "america",
-      showToolbar: true,
-      colorTheme: "light",
-      locale: "en",
-      isTransparent: true,
-    },
-  })
-
   return (
     <motion.section
       id="prices"
@@ -50,33 +164,17 @@ export function MarketPricesSection() {
           <h2 className="text-3xl md:text-4xl font-bold text-gray-900 tracking-tight mb-1">
             Live Prices
           </h2>
-          <p className="text-sm text-gray-400">
-            Real-time data powered by TradingView.
-          </p>
+          <p className="text-sm text-gray-400">Real-time market data, refreshed automatically.</p>
         </div>
 
-        <div className="mb-8 rounded-xl overflow-hidden">
-          <div className="tradingview-widget-container" style={{ height: "200px", width: "100%" }}>
-            {market.mounted ? (
-              <div ref={market.containerRef} style={{ height: "100%", width: "100%" }} />
-            ) : (
-              <div className="h-[200px] flex items-center justify-center bg-white rounded-xl border border-gray-100">
-                <div className="text-sm text-gray-300 animate-shimmer">Loading market overview...</div>
-              </div>
-            )}
-          </div>
+        <div className="grid gap-4 md:grid-cols-3">
+          {INDICES.map((i) => (
+            <IndexCard key={i.symbol} symbol={i.symbol} name={i.name} />
+          ))}
         </div>
 
-        <div className="rounded-xl overflow-hidden" style={{ maxHeight: "500px" }}>
-          <div className="tradingview-widget-container" style={{ height: "500px", width: "100%" }}>
-            {screener.mounted ? (
-              <div ref={screener.containerRef} style={{ height: "100%", width: "100%" }} />
-            ) : (
-              <div className="h-[500px] flex items-center justify-center bg-white rounded-xl border border-gray-100">
-                <div className="text-sm text-gray-300 animate-shimmer">Loading stock screener...</div>
-              </div>
-            )}
-          </div>
+        <div className="mt-4">
+          <MoversCard />
         </div>
 
         <div className="mt-6 text-center">
