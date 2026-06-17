@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { BarChart3, FileText, Newspaper, Users, DollarSign } from "lucide-react"
 import { CompanyHeader } from "./company-header"
+import { LivePriceChart } from "./live-price-chart"
 import { StockChartSync } from "@/components/charts/stock-chart-sync"
 import { RsiCard } from "./rsi-card"
 import { SECFilingsTable } from "./tabs/sec-filings-tab"
@@ -97,6 +98,7 @@ export function StockDetailPage() {
 
         <TabsContent value="chart">
           <div className="space-y-6">
+            <LivePriceChart symbol={symbol} />
             <Card>
               <CardHeader>
                 <CardTitle>Price History</CardTitle>
