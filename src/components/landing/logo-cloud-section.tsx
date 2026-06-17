@@ -9,7 +9,6 @@ const PROVIDERS = [
   { name: "Finnhub",        desc: "Real-time quotes",    logo: ICON("finnhub.io"),                abbr: "FH" },
   { name: "Yahoo Finance",  desc: "Historical charts",   logo: ICON("yahoo.com"),                 abbr: "YF" },
   { name: "FMP",            desc: "Fundamental data",    logo: ICON("financialmodelingprep.com"), abbr: "FM" },
-  { name: "TradingView",    desc: "Advanced charts",     logo: ICON("tradingview.com"),           abbr: "TV" },
   { name: "SEC EDGAR",      desc: "Filings & reports",   logo: ICON("sec.gov"),                   abbr: "SE" },
   { name: "FRED",           desc: "Economic data",       logo: ICON("stlouisfed.org"),            abbr: "FR" },
 ]
