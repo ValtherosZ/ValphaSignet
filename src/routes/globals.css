@@ -146,3 +146,49 @@ html {
 .animate-ticker {
   animation: ticker 40s linear infinite;
 }
+
+/* ===== Dashboard theme: light base + orange/green/yellow accents =====
+   Scoped to .dashboard-theme so it overrides global dark mode and recolors
+   only the dashboard. shadcn utilities (bg-primary, etc.) and chart vars
+   (--chart-1..5) inherit automatically. */
+.dashboard-theme {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.18 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0 0);
+  --primary: #f97316;
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.22 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.5 0 0);
+  --accent: #facc15;
+  --accent-foreground: oklch(0.22 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.577 0.245 27.325);
+  --border: oklch(0.92 0 0);
+  --input: oklch(0.92 0 0);
+  --ring: #f97316;
+  --chart-1: #f97316; /* orange */
+  --chart-2: #10b981; /* green */
+  --chart-3: #eab308; /* yellow */
+  --chart-4: #f59e0b; /* amber */
+  --chart-5: #84cc16; /* lime */
+}
+
+/* Monospace tabular numerics for financial figures. */
+.dashboard-theme .num {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* Orange → yellow → green gradient text accent. */
+.text-gradient-ogy {
+  background-image: linear-gradient(90deg, #f97316, #facc15, #10b981);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}

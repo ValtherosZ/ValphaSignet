@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { MarketOverviewCard } from "@/components/dashboard/market-overview-card"
+import { PortfolioBanner } from "@/components/dashboard/portfolio-banner"
 import { RealizedPnlCard } from "@/components/dashboard/realized-pnl-card"
 import { useWalletData, useLivePricesFromContext } from "@/hooks/use-wallet-data"
 
@@ -130,7 +131,13 @@ function DashboardPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="dashboard-theme space-y-6 bg-background text-foreground min-h-[calc(100vh-7rem)]">
+      <PortfolioBanner
+        totalValue={totalValue}
+        unrealizedPnl={unrealizedPnl}
+        changePercent={totalChangePercent}
+        positionsCount={positions.length}
+      />
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -138,7 +145,7 @@ function DashboardPage() {
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-xl md:text-2xl font-bold">${totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <div className="num text-xl md:text-2xl font-bold">${totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
             <p className="text-xs text-muted-foreground">
               <span className={`flex items-center ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
                 {unrealizedPnl >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
@@ -153,7 +160,7 @@ function DashboardPage() {
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className={`text-xl md:text-2xl font-bold ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+            <div className={`num text-xl md:text-2xl font-bold ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
               {unrealizedPnl >= 0 ? "+" : ""}${unrealizedPnl.toFixed(2)}
             </div>
             <p className="text-xs text-muted-foreground">
@@ -169,7 +176,7 @@ function DashboardPage() {
             <Wallet className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-xl md:text-2xl font-bold">${cash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <div className="num text-xl md:text-2xl font-bold">${cash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
             <p className="text-xs text-muted-foreground">Available cash</p>
           </CardContent>
         </Card>
@@ -179,7 +186,7 @@ function DashboardPage() {
             <Activity className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-xl md:text-2xl font-bold">{positions.length}</div>
+            <div className="num text-xl md:text-2xl font-bold">{positions.length}</div>
             <p className="text-xs text-muted-foreground">{profitableCount} profitable</p>
           </CardContent>
         </Card>
