@@ -55,7 +55,7 @@ function buildSpec(
   border: string,
   valuePrefix: string,
 ): ISpec {
-  const spec: ISpec = {
+  const spec = {
     type: "area",
     data: { id: "timeSeriesData", values: data },
     xField: "time",
@@ -127,7 +127,7 @@ function buildSpec(
       },
     },
   }
-  return spec
+  return spec as unknown as ISpec
 }
 
 export function TimeSeriesChart({
