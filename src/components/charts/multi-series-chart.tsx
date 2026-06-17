@@ -1,7 +1,15 @@
 import { useMemo } from "react"
-import { VChart, type ISpec } from "@visactor/react-vchart"
+import { VChart } from "@visactor/react-vchart"
 import { useThemeVars, resolveColorToken } from "@/lib/chart-theme"
 import { cn } from "@/lib/utils"
+import {
+  LAYOUT,
+  buildAxes,
+  buildCrosshair,
+  flatAreaMark,
+  asSpec,
+  type AxisTheme,
+} from "./vchart-spec"
 
 export interface MultiSeries {
   name: string
@@ -24,23 +32,8 @@ interface Row {
   value: number
 }
 
-function toDate(time: string | number): Date {
-  const s = String(time)
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return new Date(`${s.slice(0, 10)}T00:00:00Z`)
-  return new Date(typeof time === "number" ? (time > 1e12 ? time : time * 1000) : time)
-}
-
-function formatAxisDate(time: unknown): string {
-  if (typeof time !== "string" && typeof time !== "number") return ""
-  const d = toDate(time as string | number)
-  if (Number.isNaN(d.getTime())) return String(time)
-  return d.toLocaleDateString(undefined, { month: "short", day: "2-digit" })
-}
-
-function formatY(value: number, normalize: boolean, prefix: string): string {
-  if (!Number.isFinite(value)) return "—"
-  return normalize ? `${value.toFixed(1)}%` : `${prefix}${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
-}
+// Axes/crosshair use CSS variables directly (resolved by the canvas host context).
+const VAR_THEME: AxisTheme = { muted: "var(--muted-foreground)", border: "var(--border)" }
 
 export function MultiSeriesChart({
   series,
@@ -60,6 +53,7 @@ export function MultiSeriesChart({
     resolveColorToken("var(--chart-5)", vars) || "#84cc16",
   ]
 
+  // series: flatten to long-format so VChart creates one series per name.
   const values = useMemo<Row[]>(() => {
     const out: Row[] = []
     for (const s of series) {
@@ -72,55 +66,30 @@ export function MultiSeriesChart({
     return out
   }, [series, normalize])
 
-  const spec = useMemo(() => {
-    const base = {
-      type: variant === "line" ? "line" : "area",
-      data: { id: "multi", values },
-      xField: "time",
-      yField: "value",
-      seriesField: "name",
-      padding: { top: 16, right: 48, bottom: 24, left: 8 },
-      background: "transparent",
-      color: palette,
-      line: { style: { lineWidth: 2 } },
-      legend: { visible: true },
-      axes: [
-        {
-          type: "band",
-          orient: "bottom",
-          domainLine: { visible: false },
-          tick: { visible: false },
-          grid: { visible: false },
-          sampling: false,
-          label: {
-            style: { fill: "var(--muted-foreground)", fontSize: 11 },
-            formatMethod: (v: unknown) => formatAxisDate(v),
-          },
-        },
-        {
-          type: "linear",
-          orient: "right",
-          domainLine: { visible: false },
-          tick: { visible: false },
-          grid: { visible: true, style: { stroke: "var(--border)", lineDash: [4, 4] } },
-          zero: true,
-          label: {
-            style: { fill: "var(--muted-foreground)", fontSize: 11 },
-            formatMethod: (v: number) => formatY(v, normalize, valuePrefix),
-          },
-        },
-      ],
-      crosshair: {
-        xField: { visible: true, line: { style: { stroke: "var(--muted-foreground)", lineWidth: 1, lineDash: [4, 4] } } },
-      },
-      tooltip: { visible: true },
-    }
-
-    if (variant === "area") {
-      return { ...base, area: { style: { fillOpacity: 0.18 } } } as unknown as ISpec
-    }
-    return { ...base, point: { style: { visible: false } } } as unknown as ISpec
-  }, [values, variant, palette, normalize, valuePrefix])
+  const spec = useMemo(
+    () =>
+      asSpec({
+        type: variant === "line" ? "line" : "area",
+        // series
+        data: { id: "multi", values },
+        xField: "time",
+        yField: "value",
+        seriesField: "name",
+        // layout
+        ...LAYOUT.padded,
+        background: "transparent",
+        // marks + palette (line has no per-series stroke → uses palette)
+        color: palette,
+        line: { style: { lineWidth: 2 } },
+        ...(variant === "area" ? { area: flatAreaMark(0.18) } : { point: { style: { visible: false } } }),
+        // components
+        legend: { visible: true },
+        axes: buildAxes(VAR_THEME, { valuePrefix, normalize, zero: true }),
+        crosshair: buildCrosshair("var(--muted-foreground)", false),
+        tooltip: { visible: true },
+      }),
+    [values, variant, palette, normalize, valuePrefix],
+  )
 
   if (!values.length) {
     return (
