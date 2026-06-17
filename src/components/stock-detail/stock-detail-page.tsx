@@ -1,12 +1,11 @@
-import { useState, useEffect, useCallback, useMemo } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { useParams } from "@tanstack/react-router"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { BarChart3, FileText, Newspaper, Users, DollarSign } from "lucide-react"
 import { CompanyHeader } from "./company-header"
-import { TimeSeriesChart } from "@/components/charts/time-series-chart"
+import { StockChartSync } from "@/components/charts/stock-chart-sync"
 import { RsiCard } from "./rsi-card"
 import { SECFilingsTable } from "./tabs/sec-filings-tab"
 import { InsiderTradingTable } from "./tabs/insider-trading-tab"
@@ -68,11 +67,6 @@ export function StockDetailPage() {
   const change = latestCandle && prevCandle ? latestCandle.close - prevCandle.close : 0
   const changePct = prevCandle?.close ? (change / prevCandle.close) * 100 : 0
 
-  const pricePoints = useMemo(
-    () => history.map((c) => ({ time: c.date, value: c.close })),
-    [history],
-  )
-
   return (
     <div className="space-y-6">
       <CompanyHeader
@@ -109,16 +103,7 @@ export function StockDetailPage() {
                 <CardDescription>{RANGE_LABELS[range] || range} daily</CardDescription>
               </CardHeader>
               <CardContent>
-                {historyLoading ? (
-                  <Skeleton className="h-[400px] w-full" />
-                ) : (
-                  <TimeSeriesChart
-                    data={pricePoints}
-                    color="var(--chart-1)"
-                    valuePrefix="$"
-                    height={400}
-                  />
-                )}
+                <StockChartSync data={history} loading={historyLoading} valuePrefix="$" />
               </CardContent>
             </Card>
             <RsiCard symbol={symbol} />
