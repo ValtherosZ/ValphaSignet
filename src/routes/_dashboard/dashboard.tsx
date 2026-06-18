@@ -268,7 +268,7 @@ function DashboardPage() {
               <CardContent>
                 <BarChart
                   data={losers.map((l) => ({ label: l.symbol, value: l.changePercent }))}
-                  color="#ef4444"
+                  color="#94a3b8"
                   valueSuffix="%"
                   height={Math.max(150, losers.length * 30)}
                 />

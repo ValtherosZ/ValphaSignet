@@ -24,7 +24,7 @@ export function BarChart({
 }: BarChartProps) {
   const vars = useThemeVars(["--chart-1", "--chart-2", "--muted-foreground", "--border"])
   const up = resolveColorToken("var(--chart-2)", vars) || "#10b981"
-  const down = "#ef4444"
+  const down = "#94a3b8" // neutral (was red) — calmer, "whiter" look
   const base = color ? resolveColorToken(color, vars) || color : resolveColorToken("var(--chart-1)", vars) || "#f97316"
   const muted = resolveColorToken("var(--muted-foreground)", vars) || "#94a3b8"
   const border = resolveColorToken("var(--border)", vars) || "#e5e7eb"
