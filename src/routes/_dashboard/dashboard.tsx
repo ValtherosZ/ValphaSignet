@@ -10,6 +10,7 @@ import { PortfolioBanner } from "@/components/dashboard/portfolio-banner"
 import { BarChart } from "@/components/charts/bar-chart"
 import { MarketCapCard } from "@/components/market-cap/market-cap-card"
 import { RealizedPnlCard } from "@/components/dashboard/realized-pnl-card"
+import { PerformanceSection } from "@/components/dashboard/performance-section"
 import { useWalletData, useLivePricesFromContext } from "@/hooks/use-wallet-data"
 
 export const Route = createFileRoute("/_dashboard/dashboard")({
@@ -215,6 +216,11 @@ function DashboardPage() {
       {/* Realized P&L (full width) */}
       <div className={TILE}>
         <RealizedPnlCard trades={closedTrades} className="h-full" />
+      </div>
+
+      {/* Performance: cumulative return (line) + monthly returns (bar) */}
+      <div className={TILE}>
+        <PerformanceSection className="h-full" />
       </div>
 
       {/* Sectors + Gainers + Losers */}

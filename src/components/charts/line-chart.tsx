@@ -20,6 +20,8 @@ interface LineChartProps {
   color?: string
   height?: number | string
   valuePrefix?: string
+  /** Override y-axis + tooltip value formatting (e.g. percent). */
+  formatY?: (v: number) => string
   className?: string
 }
 
@@ -28,6 +30,7 @@ export function LineChart({
   color = "var(--chart-2)",
   height = 200,
   valuePrefix = "",
+  formatY,
   className,
 }: LineChartProps) {
   const varNames = useMemo(
@@ -55,14 +58,14 @@ export function LineChart({
         line: lineMark(main),
         point: { style: { visible: false } },
         // components
-        axes: buildAxes({ muted, border }, { valuePrefix, zero: true }),
+        axes: buildAxes({ muted, border }, { valuePrefix, zero: true, formatY }),
         crosshair: buildCrosshair(muted, false),
         tooltip: buildTooltip(
           (d: Datum) => formatFullDate(d.time),
-          (d: Datum) => formatValue(d.value, valuePrefix),
+          (d: Datum) => (formatY ? formatY(d.value as number) : formatValue(d.value, valuePrefix)),
         ),
       }),
-    [data, main, muted, border, valuePrefix],
+    [data, main, muted, border, valuePrefix, formatY],
   )
 
   if (!data.length) {
