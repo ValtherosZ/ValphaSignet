@@ -85,7 +85,7 @@ export function NotificationPanel({ unreadCount, onUnreadChange }: NotificationP
         <Button variant="outline" size="icon" className="relative">
           <Bell className="h-4 w-4" />
           {unreadCount > 0 && (
-            <Badge className="absolute -top-1 -right-1 h-5 w-5 rounded-full p-0 flex items-center justify-center text-[10px]">
+            <Badge className="absolute -top-1 -right-1 h-5 w-5 rounded-full border-0 bg-violet-500 p-0 flex items-center justify-center text-[10px] text-white hover:bg-violet-500">
               {unreadCount > 9 ? "9+" : unreadCount}
             </Badge>
           )}
@@ -139,7 +139,7 @@ export function NotificationPanel({ unreadCount, onUnreadChange }: NotificationP
                           <span className="text-xs font-medium truncate">{n.title}</span>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
-                          {!n.is_read && <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />}
+                          {!n.is_read && <span className="h-1.5 w-1.5 rounded-full bg-violet-500" />}
                           <span className="text-[10px] text-muted-foreground">{timeAgo(n.created_at)}</span>
                         </div>
                       </div>

@@ -101,6 +101,7 @@ export function AppSidebar() {
   const pathname = router.location.pathname
   const { user } = useUser()
   const [searchOpen, setSearchOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -111,6 +112,18 @@ export function AppSidebar() {
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
+  }, [])
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const res = await fetch("/api/notifications?unread=true")
+        if (res.ok) setUnreadCount(((await res.json()) as unknown[]).length)
+      } catch {}
+    }
+    load()
+    const id = window.setInterval(load, 30000)
+    return () => window.clearInterval(id)
   }, [])
 
   return (
@@ -162,6 +175,9 @@ export function AppSidebar() {
                     <Link to={item.to}>
                       <item.icon className="h-4 w-4" />
                       <span>{item.title}</span>
+                      {item.title === "Notifications" && unreadCount > 0 && (
+                        <span className="ml-auto h-2 w-2 rounded-full bg-violet-500" />
+                      )}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
