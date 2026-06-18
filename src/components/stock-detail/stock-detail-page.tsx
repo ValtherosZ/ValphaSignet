@@ -9,6 +9,7 @@ import { CompanyHeader } from "./company-header"
 import { LivePriceChart } from "./live-price-chart"
 import { StockChartSync } from "@/components/charts/stock-chart-sync"
 import { CandlestickChart } from "@/components/charts/candlestick-chart"
+import { TvFinnhubChart } from "./tv-finnhub-chart"
 import { RsiCard } from "./rsi-card"
 import { SECFilingsTable } from "./tabs/sec-filings-tab"
 import { InsiderTradingTable } from "./tabs/insider-trading-tab"
@@ -126,6 +127,7 @@ export function StockDetailPage() {
                 )}
               </CardContent>
             </Card>
+            <TvFinnhubChart symbol={symbol} />
             <RsiCard symbol={symbol} />
           </div>
         </TabsContent>
