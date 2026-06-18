@@ -64,9 +64,9 @@ export const LAYOUT = {
  *  `formatY` overrides the y-axis value formatting (e.g. compact market cap). */
 export function buildAxes(
   theme: AxisTheme,
-  opts: { valuePrefix?: string; normalize?: boolean; zero?: boolean; formatY?: (v: number) => string } = {},
+  opts: { valuePrefix?: string; normalize?: boolean; zero?: boolean; formatY?: (v: number) => string; scale?: boolean } = {},
 ): unknown {
-  const { valuePrefix = "", normalize = false, zero = false, formatY } = opts
+  const { valuePrefix = "", normalize = false, zero = false, formatY, scale = false } = opts
   return [
     {
       type: "band",
@@ -87,8 +87,9 @@ export function buildAxes(
       tick: { visible: false },
       grid: { visible: true, style: { stroke: theme.border, lineDash: [4, 4] } },
       zero,
+      ...(scale ? { tickCount: 5, nice: true } : {}),
       label: {
-        style: { fill: theme.muted, fontSize: 11 },
+        style: { fill: theme.muted, fontSize: scale ? 12 : 11, fontWeight: scale ? 500 : 400 },
         formatMethod: (v: number) =>
           formatY ? formatY(v) : normalize ? formatPercent(v) : formatValue(v, valuePrefix),
       },
@@ -96,9 +97,19 @@ export function buildAxes(
   ]
 }
 
-/** Dashed crosshair; `yField` adds the horizontal line too. */
-export function buildCrosshair(stroke: string, yField = false): unknown {
-  const line = { visible: true, line: { style: { stroke, lineWidth: 1, lineDash: [4, 4] } } }
+/** Dashed crosshair; `yField` adds the horizontal line too. `label` shows the x value. */
+export function buildCrosshair(stroke: string, yField = false, label = false): unknown {
+  const line: Record<string, unknown> = {
+    visible: true,
+    line: { style: { stroke, lineWidth: 1, lineDash: [4, 4] } },
+  }
+  if (label) {
+    line.label = {
+      visible: true,
+      style: { fill: stroke, fontSize: 11 },
+      formatMethod: (v: unknown) => formatAxisDate(v),
+    }
+  }
   return yField ? { xField: line, yField: line } : { xField: line }
 }
 
@@ -153,6 +164,10 @@ export function asSpec(spec: unknown): ISpec {
   return spec as unknown as ISpec
 }
 
-/** Shared VChart instance options: self-adapting resize to the container
- *  (sidebar toggle, window resize, mobile reflow). */
-export const CHART_OPTIONS = { responsive: true }
+/** Smooth, calm animation (DESIGN.md: no bounce/elastic). Appears on first render
+ *  and morphs on data updates (e.g. the 60s refresh). */
+export const ANIMATION = {
+  animation: true,
+  animationAppear: { duration: 800, easing: "quadOut" },
+  animationUpdate: { duration: 600, easing: "quadOut" },
+}

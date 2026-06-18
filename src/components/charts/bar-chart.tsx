@@ -2,7 +2,6 @@ import { useMemo } from "react"
 import { VChart, type ISpec } from "@visactor/react-vchart"
 import { useThemeVars, resolveColorToken } from "@/lib/chart-theme"
 import { cn } from "@/lib/utils"
-import { CHART_OPTIONS } from "./vchart-spec"
 
 interface BarChartProps {
   data: { label: string; value: number }[]
@@ -87,7 +86,7 @@ export function BarChart({
   const resolvedHeight = typeof height === "number" ? `${height}px` : height
   return (
     <div className={cn("w-full", className)} style={{ height: resolvedHeight }}>
-      <VChart spec={spec} options={CHART_OPTIONS} />
+      <VChart spec={spec} />
     </div>
   )
 }

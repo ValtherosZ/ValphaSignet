@@ -11,7 +11,6 @@ import {
   formatFullDate,
   formatValue,
   asSpec,
-  CHART_OPTIONS,
   type Datum,
 } from "./vchart-spec"
 
@@ -78,7 +77,7 @@ export function LineChart({
 
   return (
     <div className={cn("w-full", className)} style={{ height: resolvedHeight }}>
-      <VChart spec={spec} options={CHART_OPTIONS} />
+      <VChart spec={spec} />
     </div>
   )
 }

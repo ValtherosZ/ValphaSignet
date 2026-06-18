@@ -6,9 +6,8 @@ import {
   LAYOUT,
   buildAxes,
   buildCrosshair,
-  flatAreaMark,
   asSpec,
-  CHART_OPTIONS,
+  ANIMATION,
   type AxisTheme,
 } from "./vchart-spec"
 
@@ -54,6 +53,15 @@ export function MultiSeriesChart({
     resolveColorToken("var(--chart-5)", vars) || "#84cc16",
   ]
 
+  // Map each series name to its palette color (order matches the legend).
+  const colorByName = useMemo<Record<string, string>>(() => {
+    const m: Record<string, string> = {}
+    series.forEach((s, i) => {
+      m[s.name] = palette[i % palette.length]
+    })
+    return m
+  }, [series, palette])
+
   // series: flatten to long-format so VChart creates one series per name.
   const values = useMemo<Row[]>(() => {
     const out: Row[] = []
@@ -82,14 +90,37 @@ export function MultiSeriesChart({
         // marks + palette (line has no per-series stroke → uses palette)
         color: palette,
         line: { style: { lineWidth: 2 } },
-        ...(variant === "area" ? { area: flatAreaMark(0.18) } : { point: { style: { visible: false } } }),
+        ...(variant === "area"
+          ? {
+              // Per-series vertical gradient fill (series color → transparent).
+              area: {
+                style: {
+                  fill: (datum: { name?: string }) => {
+                    const color = colorByName[datum.name ?? ""] ?? palette[0]
+                    return {
+                      gradient: "linear",
+                      x0: 0,
+                      y0: 0,
+                      x1: 0,
+                      y1: 1,
+                      stops: [
+                        { offset: 0, color, opacity: 0.32 },
+                        { offset: 1, color, opacity: 0 },
+                      ],
+                    }
+                  },
+                },
+              },
+            }
+          : { point: { style: { visible: false } } }),
         // components
-        legend: { visible: true },
-        axes: buildAxes(VAR_THEME, { valuePrefix, normalize, zero: true }),
-        crosshair: buildCrosshair("var(--muted-foreground)", false),
+        legend: { visible: true, position: "top", maxRow: 1, item: { shape: { style: { symbolType: "circle" } } } },
+        axes: buildAxes(VAR_THEME, { valuePrefix, normalize, zero: true, scale: true }),
+        crosshair: buildCrosshair("var(--muted-foreground)", false, true),
         tooltip: { visible: true },
+        ...ANIMATION,
       }),
-    [values, variant, palette, normalize, valuePrefix],
+    [values, variant, palette, colorByName, normalize, valuePrefix],
   )
 
   if (!values.length) {
@@ -104,7 +135,7 @@ export function MultiSeriesChart({
 
   return (
     <div className={cn("w-full", className)} style={{ height: resolvedHeight }}>
-      <VChart spec={spec} options={CHART_OPTIONS} />
+      <VChart spec={spec} />
     </div>
   )
 }

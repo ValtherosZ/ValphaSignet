@@ -1,7 +1,9 @@
 import { useQueries } from "@tanstack/react-query"
+import { BarChart3 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { MultiSeriesChart, type MultiSeries } from "@/components/charts/multi-series-chart"
+import { cn } from "@/lib/utils"
 
 interface Candle {
   date: string
@@ -56,9 +58,13 @@ export function MarketOverviewCard({ className }: { className?: string }) {
   })
 
   return (
-    <Card className={className}>
+    <Card className={cn("relative overflow-hidden", className)}>
+      <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-orange-500 via-yellow-400 to-emerald-500" />
       <CardHeader>
-        <CardTitle>Market Overview</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          <BarChart3 className="h-4 w-4 text-orange-500" />
+          Market Overview
+        </CardTitle>
         <CardDescription>Major indices compared — area &amp; line, normalized %, refreshed automatically</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -75,24 +81,30 @@ export function MarketOverviewCard({ className }: { className?: string }) {
         ) : (
           <>
             <div className="grid grid-cols-3 gap-3">
-              {summary.map((s) => (
-                <div key={s.symbol} className="rounded-lg border p-3">
-                  <div className="text-xs text-muted-foreground">{s.name}</div>
-                  <div className="text-sm font-semibold">{s.symbol}</div>
-                  <div className={`num text-sm font-medium ${s.changePct >= 0 ? "text-emerald-600" : "text-red-600"}`}>
-                    {s.has ? `${s.changePct >= 0 ? "+" : ""}${s.changePct.toFixed(2)}%` : "—"}
+              {summary.map((s, idx) => {
+                const dot = ["bg-orange-500", "bg-emerald-500", "bg-yellow-500"][idx % 3]
+                return (
+                  <div key={s.symbol} className="rounded-lg border p-3 transition-colors hover:bg-accent">
+                    <div className="flex items-center gap-1.5">
+                      <span className={cn("h-2 w-2 rounded-full", dot)} />
+                      <span className="text-xs text-muted-foreground">{s.name}</span>
+                    </div>
+                    <div className="mt-0.5 text-sm font-semibold">{s.symbol}</div>
+                    <div className={`num text-sm font-medium ${s.changePct >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+                      {s.has ? `${s.changePct >= 0 ? "+" : ""}${s.changePct.toFixed(2)}%` : "—"}
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
 
             <div>
-              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Area</p>
+              <div className="mb-2 inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Area</div>
               <MultiSeriesChart series={series} variant="area" normalize height={220} />
             </div>
 
             <div>
-              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Line</p>
+              <div className="mb-2 inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Line</div>
               <MultiSeriesChart series={series} variant="line" normalize height={200} />
             </div>
           </>
