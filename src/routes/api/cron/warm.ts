@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-const CRON_SECRET = process.env.CRON_SECRET || "vAlphaSignetCronWarmUpSecretKey2026"
+const CRON_SECRET = process.env.CRON_SECRET || ""
 const WARM_SYMBOLS = ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "TSLA", "BRK.B"]
 
 function unauthorized() {

@@ -3,7 +3,7 @@ import type { AlertRule } from "@/lib/db/types"
 
 // Mirrors the auth pattern in /api/cron/warm — Vercel Cron sends
 // `Authorization: Bearer <CRON_SECRET>` automatically when the env var is set.
-const CRON_SECRET = process.env.CRON_SECRET || "vAlphaSignetCronWarmUpSecretKey2026"
+const CRON_SECRET = process.env.CRON_SECRET || ""
 
 // Internal calls must hit the PUBLIC production alias. The per-deployment
 // VERCEL_URL sits behind Deployment Protection (returns 401), so default to the
