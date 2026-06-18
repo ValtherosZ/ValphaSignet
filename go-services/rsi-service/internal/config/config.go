@@ -37,9 +37,6 @@ func Load() (Config, error) {
 	if cfg.DatabaseURL == "" {
 		missing = append(missing, "DATABASE_URL")
 	}
-	if cfg.FinnhubAPIKey == "" {
-		missing = append(missing, "FINNHUB_API_KEY")
-	}
 	if len(missing) > 0 {
 		return cfg, fmt.Errorf("missing required env vars: %s", strings.Join(missing, ", "))
 	}

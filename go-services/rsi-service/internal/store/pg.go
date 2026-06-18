@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -30,15 +31,16 @@ type Store struct {
 	Pool *pgxpool.Pool
 }
 
-// New opens a connection pool against the provided DATABASE_URL and pings it.
+// New opens a connection pool against the provided DATABASE_URL.
+// If the DB is unreachable, it logs a warning and returns a pool anyway —
+// the server stays up (RSI still works via Finnhub without caching).
 func New(ctx context.Context, databaseURL string) (*Store, error) {
 	pool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
 		return nil, err
 	}
 	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		return nil, err
+		fmt.Printf("[store] WARNING: DB unreachable — RSI will work without caching: %v\n", err)
 	}
 	return &Store{Pool: pool}, nil
 }

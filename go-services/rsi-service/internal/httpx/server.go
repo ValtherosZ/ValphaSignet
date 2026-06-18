@@ -35,7 +35,7 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 	return &App{
 		Cfg:      cfg,
 		Store:    st,
-		Provider: market.NewFinnhub(cfg.FinnhubAPIKey),
+		Provider: market.NewYahooProvider(),
 		JWKS:     newJWKS(cfg.ClerkJWKSURL, cfg.ClerkIssuer),
 		logger:   log.New(os.Stdout, "[rsi-service] ", log.LstdFlags),
 	}, nil
