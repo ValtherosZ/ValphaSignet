@@ -62,6 +62,8 @@ function useMarketData() {
   return { data, loading }
 }
 
+const TILE = "col-span-1 md:col-span-6 lg:col-span-12"
+
 function DashboardPage() {
   const { positions, closedTrades, cash, loading, strategies, reload } = useWalletData()
   const livePrices = useLivePricesFromContext()
@@ -97,7 +99,7 @@ function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="space-y-6">
+      <div className="dashboard-theme space-y-6 bg-background text-foreground min-h-[calc(100vh-7rem)]">
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <Card key={i}>
@@ -133,14 +135,21 @@ function DashboardPage() {
   }
 
   return (
-    <div className="dashboard-theme space-y-6 bg-background text-foreground min-h-[calc(100vh-7rem)]">
-      <PortfolioBanner
-        totalValue={totalValue}
-        unrealizedPnl={unrealizedPnl}
-        changePercent={totalChangePercent}
-        positionsCount={positions.length}
-      />
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+    // Bento layout: one 12-col grid (md:6, base:1) with varied tile spans.
+    <div className="dashboard-theme grid grid-cols-1 gap-4 bg-background text-foreground min-h-[calc(100vh-7rem)] md:grid-cols-6 lg:grid-cols-12">
+      {/* Banner */}
+      <div className={TILE}>
+        <PortfolioBanner
+          totalValue={totalValue}
+          unrealizedPnl={unrealizedPnl}
+          changePercent={totalChangePercent}
+          positionsCount={positions.length}
+          className="h-full"
+        />
+      </div>
+
+      {/* Stat tiles */}
+      <div className="col-span-1 md:col-span-6 lg:col-span-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Portfolio</CardTitle>
@@ -194,48 +203,48 @@ function DashboardPage() {
         </Card>
       </div>
 
-      <MarketOverviewCard />
+      {/* Market Overview (8) + Market Cap (4) */}
+      <div className="col-span-1 md:col-span-6 lg:col-span-8">
+        <MarketOverviewCard className="h-full" />
+      </div>
+      <div className="col-span-1 md:col-span-6 lg:col-span-4">
+        <MarketCapCard symbol="AAPL" className="h-full" />
+      </div>
 
-      <MarketCapCard symbol="AAPL" />
+      {/* Realized P&L (full width) */}
+      <div className={TILE}>
+        <RealizedPnlCard trades={closedTrades} className="h-full" />
+      </div>
 
-      <RealizedPnlCard trades={closedTrades} />
-
+      {/* Sectors + Gainers + Losers */}
       {marketLoading ? (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 space-y-3">
-            <Skeleton className="h-6 w-40" />
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <Skeleton key={i} className="h-24 rounded-lg" />
-              ))}
-            </div>
-          </div>
-          <div className="space-y-3">
-            <Skeleton className="h-6 w-40" />
-            <Skeleton className="h-64 rounded-lg" />
-          </div>
-        </div>
+        <>
+          <div className="col-span-1 md:col-span-6 lg:col-span-6"><Skeleton className="h-64 w-full rounded-lg" /></div>
+          <div className="col-span-1 md:col-span-3 lg:col-span-3"><Skeleton className="h-64 w-full rounded-lg" /></div>
+          <div className="col-span-1 md:col-span-3 lg:col-span-3"><Skeleton className="h-64 w-full rounded-lg" /></div>
+        </>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
-            <CardHeader>
-              <CardTitle>Sector Performance</CardTitle>
-              <CardDescription>Average change % across sectors</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <BarChart
-                data={[...sectors]
-                  .sort((a, b) => b.avgChangePercent - a.avgChangePercent)
-                  .map((s) => ({ label: s.sector, value: s.avgChangePercent }))}
-                signed
-                valueSuffix="%"
-                height={Math.max(280, sectors.length * 28)}
-              />
-            </CardContent>
-          </Card>
-
-          <div className="space-y-6">
-            <Card>
+        <>
+          <div className="col-span-1 md:col-span-6 lg:col-span-6">
+            <Card className="h-full">
+              <CardHeader>
+                <CardTitle>Sector Performance</CardTitle>
+                <CardDescription>Average change % across sectors</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <BarChart
+                  data={[...sectors]
+                    .sort((a, b) => b.avgChangePercent - a.avgChangePercent)
+                    .map((s) => ({ label: s.sector, value: s.avgChangePercent }))}
+                  signed
+                  valueSuffix="%"
+                  height={Math.max(280, sectors.length * 28)}
+                />
+              </CardContent>
+            </Card>
+          </div>
+          <div className="col-span-1 md:col-span-3 lg:col-span-3">
+            <Card className="h-full">
               <CardHeader>
                 <CardTitle>Top Gainers</CardTitle>
                 <CardDescription>Biggest % advances</CardDescription>
@@ -249,7 +258,9 @@ function DashboardPage() {
                 />
               </CardContent>
             </Card>
-            <Card>
+          </div>
+          <div className="col-span-1 md:col-span-3 lg:col-span-3">
+            <Card className="h-full">
               <CardHeader>
                 <CardTitle>Top Losers</CardTitle>
                 <CardDescription>Biggest % declines</CardDescription>
@@ -264,11 +275,12 @@ function DashboardPage() {
               </CardContent>
             </Card>
           </div>
-        </div>
+        </>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
+      {/* Holdings (8) + Recent Trades (4) */}
+      <div className="col-span-1 md:col-span-6 lg:col-span-8">
+        <Card className="h-full">
           <CardHeader>
             <CardTitle>Portfolio Holdings</CardTitle>
             <CardDescription>Your current stock positions</CardDescription>
@@ -330,8 +342,9 @@ function DashboardPage() {
             </Table>
           </CardContent>
         </Card>
-
-        <Card>
+      </div>
+      <div className="col-span-1 md:col-span-6 lg:col-span-4">
+        <Card className="h-full">
           <CardHeader>
             <CardTitle>Recent Trades</CardTitle>
             <CardDescription>Your closed trading activity</CardDescription>

@@ -152,3 +152,7 @@ export function lineMark(color: string, width = 2): unknown {
 export function asSpec(spec: unknown): ISpec {
   return spec as unknown as ISpec
 }
+
+/** Shared VChart instance options: self-adapting resize to the container
+ *  (sidebar toggle, window resize, mobile reflow). */
+export const CHART_OPTIONS = { responsive: true }

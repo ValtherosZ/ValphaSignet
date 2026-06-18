@@ -28,7 +28,7 @@ async function fetchSeries(symbol: string): Promise<{ time: string; value: numbe
   return json.filter(isCandle).map((c) => ({ time: c.date, value: c.close }))
 }
 
-export function MarketOverviewCard() {
+export function MarketOverviewCard({ className }: { className?: string }) {
   const queries = useQueries({
     queries: INDICES.map((i) => ({
       queryKey: ["market-overview", i.symbol, "6mo"],
@@ -56,7 +56,7 @@ export function MarketOverviewCard() {
   })
 
   return (
-    <Card>
+    <Card className={className}>
       <CardHeader>
         <CardTitle>Market Overview</CardTitle>
         <CardDescription>Major indices compared — area &amp; line, normalized %, refreshed automatically</CardDescription>

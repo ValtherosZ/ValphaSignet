@@ -1,11 +1,13 @@
 import { ArrowUpRight, ArrowDownRight } from "lucide-react"
 import { Card } from "@/components/ui/card"
+import { cn } from "@/lib/utils"
 
 interface PortfolioBannerProps {
   totalValue: number
   unrealizedPnl: number
   changePercent: number
   positionsCount: number
+  className?: string
 }
 
 export function PortfolioBanner({
@@ -13,11 +15,12 @@ export function PortfolioBanner({
   unrealizedPnl,
   changePercent,
   positionsCount,
+  className,
 }: PortfolioBannerProps) {
   const up = unrealizedPnl >= 0
 
   return (
-    <Card className="relative overflow-hidden border-none shadow-sm">
+    <Card className={cn("relative overflow-hidden border-none shadow-sm", className)}>
       {/* Warm O/G/Y wash on white (no orbs / glass) */}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-orange-50 via-yellow-50 to-emerald-50" />
       {/* Top accent rule */}

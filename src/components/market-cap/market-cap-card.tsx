@@ -9,6 +9,7 @@ import { isMarketOpen } from "@/lib/market-hours"
 
 interface MarketCapCardProps {
   symbol?: string
+  className?: string
 }
 
 interface Point {
@@ -45,7 +46,7 @@ function formatMarketCap(v: number): string {
   return `$${v.toFixed(2)}`
 }
 
-export function MarketCapCard({ symbol = "AAPL" }: MarketCapCardProps) {
+export function MarketCapCard({ symbol = "AAPL", className }: MarketCapCardProps) {
   const isClient = useIsClient()
 
   // Current market cap + price (anchors the price→marketCap factor).
@@ -130,7 +131,7 @@ export function MarketCapCard({ symbol = "AAPL" }: MarketCapCardProps) {
   const latest = buffer.at(-1)?.value ?? null
 
   return (
-    <Card>
+    <Card className={className}>
       <CardHeader>
         <div className="flex items-center justify-between gap-4">
           <div>

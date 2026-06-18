@@ -8,6 +8,7 @@ import {
   buildCrosshair,
   flatAreaMark,
   asSpec,
+  CHART_OPTIONS,
   type AxisTheme,
 } from "./vchart-spec"
 
@@ -103,7 +104,7 @@ export function MultiSeriesChart({
 
   return (
     <div className={cn("w-full", className)} style={{ height: resolvedHeight }}>
-      <VChart spec={spec} />
+      <VChart spec={spec} options={CHART_OPTIONS} />
     </div>
   )
 }

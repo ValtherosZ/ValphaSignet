@@ -5,6 +5,7 @@ import { LineChart } from "@/components/charts/line-chart"
 
 interface RealizedPnlCardProps {
   trades: { closed_at: string; pnl: number }[]
+  className?: string
 }
 
 interface Point {
@@ -19,7 +20,7 @@ const round = (n: number) => Math.round(n * 100) / 100
  *  - Cumulative realized P&L (area chart) — the equity curve
  *  - Per-trade P&L (line chart) — individual trade outcomes
  */
-export function RealizedPnlCard({ trades }: RealizedPnlCardProps) {
+export function RealizedPnlCard({ trades, className }: RealizedPnlCardProps) {
   const { cumulative, perTrade } = useMemo(() => {
     const sorted = [...trades].sort((a, b) => Date.parse(a.closed_at) - Date.parse(b.closed_at))
     let running = 0
@@ -35,7 +36,7 @@ export function RealizedPnlCard({ trades }: RealizedPnlCardProps) {
   }, [trades])
 
   return (
-    <Card>
+    <Card className={className}>
       <CardHeader>
         <CardTitle>Realized P&amp;L</CardTitle>
         <CardDescription>Cumulative (area) and per-trade (line) from closed trades</CardDescription>

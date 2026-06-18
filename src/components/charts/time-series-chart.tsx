@@ -12,6 +12,7 @@ import {
   formatFullDate,
   formatValue,
   asSpec,
+  CHART_OPTIONS,
   type Datum,
 } from "./vchart-spec"
 
@@ -91,7 +92,7 @@ export function TimeSeriesChart({
 
   return (
     <div className={cn("w-full", className)} style={{ height: resolvedHeight }}>
-      <VChart spec={spec} />
+      <VChart spec={spec} options={CHART_OPTIONS} />
     </div>
   )
 }
