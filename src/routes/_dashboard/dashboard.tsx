@@ -87,10 +87,11 @@ function DashboardPage() {
     return sum + (price - p.average_cost) * p.quantity
   }, 0)
   // Total account value = available cash + current market value of all positions
-  // (`invested` is already the live market value, not cost basis). Previously this
-  // was just `cash`, so the card ignored everything held in positions.
+  // (`invested` is the live market value, not cost basis).
   const totalValue = cash + invested
-  const totalChangePercent = invested > 0 ? (unrealizedPnl / invested) * 100 : 0
+  // Cost basis = Σ(avgCost × qty). Return % must be P&L / cost basis (not market value).
+  const costBasis = positions.reduce((sum, p) => sum + p.average_cost * p.quantity, 0)
+  const totalChangePercent = costBasis > 0 ? (unrealizedPnl / costBasis) * 100 : 0
 
   const profitableCount = positions.filter((p) => {
     const price = livePrices[p.symbol] ?? p.average_cost
@@ -158,7 +159,7 @@ function DashboardPage() {
           <CardContent>
             <div className="num text-xl md:text-2xl font-bold">${totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
             <p className="text-xs text-muted-foreground">
-              <span className={`flex items-center ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+              <span className={`flex items-center ${unrealizedPnl >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
                 {unrealizedPnl >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
                 {totalChangePercent >= 0 ? "+" : ""}{totalChangePercent.toFixed(2)}% unrealized
               </span>
@@ -171,11 +172,11 @@ function DashboardPage() {
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className={`num text-xl md:text-2xl font-bold ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+            <div className={`num text-xl md:text-2xl font-bold ${unrealizedPnl >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
               {unrealizedPnl >= 0 ? "+" : ""}${unrealizedPnl.toFixed(2)}
             </div>
             <p className="text-xs text-muted-foreground">
-              <span className={unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}>
+              <span className={unrealizedPnl >= 0 ? "text-green-600" : "text-muted-foreground"}>
                 Across {positions.length} position{positions.length !== 1 ? "s" : ""}
               </span>
             </p>
@@ -328,7 +329,7 @@ function DashboardPage() {
                         <TableCell>${pos.average_cost.toFixed(2)}</TableCell>
                         <TableCell className="font-medium">${price.toFixed(2)}</TableCell>
                         <TableCell>
-                          <div className={`flex items-center ${pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+                          <div className={`flex items-center ${pnl >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
                             {pnl >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
                             ${Math.abs(pnl).toFixed(2)} ({pnlPct >= 0 ? "+" : ""}{pnlPct.toFixed(1)}%)
                           </div>
@@ -361,7 +362,7 @@ function DashboardPage() {
                   return (
                     <div key={trade.id} className="flex items-center justify-between p-3 border rounded-lg">
                       <div className="flex items-center gap-3">
-                        <Badge variant={trade.pnl >= 0 ? "default" : "destructive"}>
+                        <Badge variant={trade.pnl >= 0 ? "default" : "outline"}>
                           {trade.pnl >= 0 ? "WIN" : "LOSS"}
                         </Badge>
                         <div>
@@ -373,7 +374,7 @@ function DashboardPage() {
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className={`text-sm font-medium ${trade.pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+                        <div className={`text-sm font-medium ${trade.pnl >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
                           {trade.pnl >= 0 ? "+" : ""}${trade.pnl.toFixed(2)}
                         </div>
                         <Badge variant="outline" className="text-xs">

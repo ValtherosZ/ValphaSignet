@@ -75,7 +75,7 @@ export function StockSearchPalette({ open, onOpenChange }: StockSearchPalettePro
                 <span className="truncate text-muted-foreground">{r.name}</span>
                 {typeof r.changePercent === "number" && (
                   <span
-                    className={`ml-auto text-xs ${r.changePercent >= 0 ? "text-emerald-600" : "text-red-600"}`}
+                    className={`ml-auto text-xs ${r.changePercent >= 0 ? "text-emerald-600" : "text-muted-foreground"}`}
                   >
                     {r.changePercent >= 0 ? "+" : ""}
                     {r.changePercent.toFixed(2)}%

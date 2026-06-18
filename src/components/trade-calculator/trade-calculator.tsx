@@ -146,7 +146,7 @@ export function TradeCalculator() {
                     </div>
                     <div className="flex items-center gap-2 mt-1">
                       <span className="font-semibold">${selectedStock.price.toFixed(2)}</span>
-                      <span className={`text-xs flex items-center ${selectedStock.changePercent >= 0 ? "text-green-600" : "text-red-600"}`}>
+                      <span className={`text-xs flex items-center ${selectedStock.changePercent >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
                         {selectedStock.changePercent >= 0 ? <TrendingUp className="h-3 w-3 mr-0.5" /> : <TrendingDown className="h-3 w-3 mr-0.5" />}
                         {selectedStock.changePercent >= 0 ? "+" : ""}{selectedStock.changePercent.toFixed(2)}%
                       </span>
@@ -186,7 +186,7 @@ export function TradeCalculator() {
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
                               <span className="font-medium text-sm">${r.price.toFixed(2)}</span>
-                              <span className={`text-xs flex items-center ${r.changePercent >= 0 ? "text-green-600" : "text-red-600"}`}>
+                              <span className={`text-xs flex items-center ${r.changePercent >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
                                 {r.changePercent >= 0 ? "+" : ""}{r.changePercent.toFixed(2)}%
                               </span>
                             </div>
@@ -216,7 +216,7 @@ export function TradeCalculator() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <label className="text-sm font-medium text-red-500">
+                  <label className="text-sm font-medium text-muted-foreground">
                     Stop Loss ($) {slPct && <span className="text-xs text-muted-foreground">({slPct}%)</span>}
                   </label>
                   <Input type="number" step="0.01" placeholder="e.g. 145.00" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} />
@@ -261,10 +261,10 @@ export function TradeCalculator() {
             </Card>
             <Card>
               <CardContent className="pt-6">
-                <div className="flex items-center gap-2 text-sm text-red-500 mb-1">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
                   <TrendingDown className="h-4 w-4" />Max Loss
                 </div>
-                <div className="text-xl md:text-2xl font-bold text-red-500">${potentialLoss.toFixed(2)}</div>
+                <div className="text-xl md:text-2xl font-bold text-muted-foreground">${potentialLoss.toFixed(2)}</div>
               </CardContent>
             </Card>
             <Card>
@@ -289,7 +289,7 @@ export function TradeCalculator() {
                     rrRatio >= 3 ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" :
                     rrRatio >= 2 ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400" :
                     rrRatio >= 1 ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400" :
-                    "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
+                    "bg-muted text-muted-foreground dark:bg-muted-foreground/30 dark:text-muted-foreground"
                   }`}>
                     {rrRatio >= 3 ? "Excellent" : rrRatio >= 2 ? "Good" : rrRatio >= 1 ? "Fair" : "Poor"}
                   </div>

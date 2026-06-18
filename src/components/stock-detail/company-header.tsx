@@ -41,7 +41,7 @@ export function CompanyHeader({ symbol, companyName, latestClose, change = 0, ch
           {latestClose != null && (
             <div className="flex items-center gap-2 mt-1">
               <span className="text-xl font-semibold">${latestClose.toFixed(2)}</span>
-              <span className={`flex items-center ${change >= 0 ? "text-green-600" : "text-red-600"}`}>
+              <span className={`flex items-center ${change >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
                 {change >= 0 ? <TrendingUp className="h-4 w-4 mr-1" /> : <TrendingDown className="h-4 w-4 mr-1" />}
                 {change >= 0 ? "+" : ""}{change.toFixed(2)} ({changePct >= 0 ? "+" : ""}{changePct.toFixed(2)}%)
               </span>

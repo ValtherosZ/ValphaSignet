@@ -120,7 +120,7 @@ export function PositionTable() {
                         <Tooltip>
                           <TooltipTrigger asChild>
                             {pos.stop_loss ? (
-                              <button onClick={() => setEditTarget(pos)} className="text-red-500 hover:underline cursor-pointer">
+                              <button onClick={() => setEditTarget(pos)} className="text-muted-foreground hover:underline cursor-pointer">
                                 ${pos.stop_loss.toFixed(2)}
                               </button>
                             ) : (
@@ -176,7 +176,7 @@ export function PositionTable() {
                         </Tooltip>
                       </TableCell>
                       <TableCell>
-                        <div className={`flex items-center ${pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+                        <div className={`flex items-center ${pnl >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
                           {pnl >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
                           ${Math.abs(pnl).toFixed(2)} ({pnlPct >= 0 ? "+" : ""}{pnlPct.toFixed(1)}%)
                         </div>
@@ -199,7 +199,7 @@ export function PositionTable() {
                   <TableCell></TableCell>
                   <TableCell></TableCell>
                   <TableCell>
-                    <div className={`flex items-center ${totalPnL >= 0 ? "text-green-600" : "text-red-600"}`}>
+                    <div className={`flex items-center ${totalPnL >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
                       {totalPnL >= 0 ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
                       ${Math.abs(totalPnL).toFixed(2)}
                     </div>
@@ -273,7 +273,7 @@ function ClosePositionDialog({ position, livePrice, onClose }: { position: Walle
         <div className="flex justify-between"><span className="text-muted-foreground">Shares</span><span>{position.quantity}</span></div>
         <div className="flex justify-between border-t pt-3">
           <span className="font-medium">P&L</span>
-          <span className={`font-bold ${pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+          <span className={`font-bold ${pnl >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
             {pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} ({pnlPct >= 0 ? "+" : ""}{pnlPct.toFixed(1)}%)
           </span>
         </div>
@@ -354,7 +354,7 @@ function EditPositionDialog({ position, strategies, onClose }: { position: Walle
           <Input placeholder="Optional" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
         <div className="space-y-2">
-          <label className="text-sm font-medium text-red-500">Stop Loss</label>
+          <label className="text-sm font-medium text-muted-foreground">Stop Loss</label>
           <Input type="number" step="0.01" placeholder="Optional" value={sl} onChange={(e) => setSl(e.target.value)} />
         </div>
         <div className="space-y-2">

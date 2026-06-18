@@ -55,7 +55,7 @@ export function FinancialMetricsCard({ data, loading }: { data: UnifiedFinancial
   }
 
   const dcfUpside = data.dcfUpside
-  const dcfColor = dcfUpside == null ? "text-muted-foreground" : dcfUpside >= 0 ? "text-green-600" : "text-red-600"
+  const dcfColor = dcfUpside == null ? "text-muted-foreground" : dcfUpside >= 0 ? "text-green-600" : "text-muted-foreground"
 
   return (
     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">

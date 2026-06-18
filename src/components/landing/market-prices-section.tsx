@@ -29,7 +29,7 @@ interface Movers {
 }
 
 const UP = "#10b981"
-const DOWN = "#ef4444"
+const DOWN = "#94a3b8"
 
 function isCandle(c: unknown): c is { date: string; close: number } {
   if (typeof c !== "object" || c === null) return false
@@ -72,7 +72,7 @@ function IndexCard({ symbol, name }: { symbol: string; name: string }) {
             <span className="text-xl font-bold tabular-nums text-gray-900">
               {last != null ? `$${last.toFixed(2)}` : "—"}
             </span>
-            <Badge variant="secondary" className={up ? "text-emerald-600" : "text-red-600"}>
+            <Badge variant="secondary" className={up ? "text-emerald-600" : "text-muted-foreground"}>
               {up ? "+" : ""}{changePct.toFixed(2)}%
             </Badge>
           </div>
@@ -112,7 +112,7 @@ function MoversCard() {
             <span className="text-sm font-medium text-gray-900">{r.symbol}</span>
             <span className="ml-2 truncate text-xs text-gray-400">{r.name}</span>
           </div>
-          <span className={`text-sm font-medium tabular-nums ${positive ? "text-emerald-600" : "text-red-600"}`}>
+          <span className={`text-sm font-medium tabular-nums ${positive ? "text-emerald-600" : "text-muted-foreground"}`}>
             {positive ? "+" : ""}{r.changePercent.toFixed(2)}%
           </span>
         </div>

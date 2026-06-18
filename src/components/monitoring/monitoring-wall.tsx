@@ -176,7 +176,7 @@ function HealthBar({ label, score, weight }: { label: string; score: number; wei
       </div>
       <div className="h-2 bg-muted rounded-full overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all ${status === "healthy" ? "bg-green-500" : status === "warning" ? "bg-yellow-500" : "bg-red-500"}`}
+          className={`h-full rounded-full transition-all ${status === "healthy" ? "bg-green-500" : status === "warning" ? "bg-yellow-500" : "bg-muted-foreground"}`}
           style={{ width: `${score}%` }}
         />
       </div>

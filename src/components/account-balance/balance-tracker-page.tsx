@@ -12,7 +12,7 @@ import { queryKeys } from "@/lib/queries/keys"
 
 const TYPE_COLORS: Record<string, string> = {
   deposit: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300",
-  withdrawal: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300",
+  withdrawal: "bg-muted text-muted-foreground dark:bg-muted-foreground dark:text-muted-foreground",
   trade_pnl: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300",
   manual: "bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300",
   adjustment: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300",
@@ -76,14 +76,14 @@ export function BalanceTrackerPage() {
       title: "Current Balance",
       value: `$${fmt(stats.current)}`,
       sub: `${stats.change >= 0 ? "+" : ""}$${fmt(stats.change)} total`,
-      color: stats.change >= 0 ? "text-green-600" : "text-red-600",
+      color: stats.change >= 0 ? "text-green-600" : "text-muted-foreground",
       icon: DollarSign,
     },
     {
       title: "Growth",
       value: `${stats.changePct >= 0 ? "+" : ""}${stats.changePct.toFixed(2)}%`,
       sub: "Since first entry",
-      color: stats.changePct >= 0 ? "text-green-600" : "text-red-600",
+      color: stats.changePct >= 0 ? "text-green-600" : "text-muted-foreground",
       icon: stats.changePct >= 0 ? TrendingUp : TrendingDown,
     },
     {
@@ -97,7 +97,7 @@ export function BalanceTrackerPage() {
       title: "Withdrawals",
       value: `$${fmt(stats.withdrawals)}`,
       sub: "Total withdrawn",
-      color: "text-red-600",
+      color: "text-muted-foreground",
       icon: ArrowDownRight,
     },
   ]

@@ -96,7 +96,7 @@ export function TradeHistoryPage() {
             <CardDescription>Win Rate</CardDescription>
           </CardHeader>
           <CardContent>
-            <p className={`text-xl md:text-2xl font-bold ${parseFloat(winRate) >= 50 ? "text-green-600" : "text-red-600"}`}>
+            <p className={`text-xl md:text-2xl font-bold ${parseFloat(winRate) >= 50 ? "text-green-600" : "text-muted-foreground"}`}>
               {winRate}%
             </p>
           </CardContent>
@@ -106,7 +106,7 @@ export function TradeHistoryPage() {
             <CardDescription>Realized P&L</CardDescription>
           </CardHeader>
           <CardContent>
-            <p className={`text-xl md:text-2xl font-bold ${totalPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+            <p className={`text-xl md:text-2xl font-bold ${totalPnl >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
               {totalPnl >= 0 ? "+" : ""}${totalPnl.toFixed(2)}
             </p>
           </CardContent>
@@ -197,13 +197,13 @@ export function TradeHistoryPage() {
                         {isScratch ? (
                           <Badge variant="outline" className="text-xs text-muted-foreground">$0.00</Badge>
                         ) : (
-                          <span className={`font-medium ${isWin ? "text-green-600" : "text-red-600"}`}>
+                          <span className={`font-medium ${isWin ? "text-green-600" : "text-muted-foreground"}`}>
                             {isWin ? "+" : ""}${trade.pnl.toFixed(2)}
                           </span>
                         )}
                       </TableCell>
                       <TableCell>
-                        <span className={isWin ? "text-green-600" : "text-red-600"}>
+                        <span className={isWin ? "text-green-600" : "text-muted-foreground"}>
                           {trade.pnl_percent >= 0 ? "+" : ""}{trade.pnl_percent.toFixed(1)}%
                         </span>
                       </TableCell>
@@ -287,7 +287,7 @@ function DeleteTradeDialog({ trade, onClose }: { trade: WalletClosedTrade; onClo
         </div>
         <div className="flex justify-between border-t pt-3">
           <span className="font-medium">P&L</span>
-          <span className={`font-bold ${isWin ? "text-green-600" : "text-red-600"}`}>
+          <span className={`font-bold ${isWin ? "text-green-600" : "text-muted-foreground"}`}>
             {isWin ? "+" : ""}${trade.pnl.toFixed(2)} ({trade.pnl_percent >= 0 ? "+" : ""}{trade.pnl_percent.toFixed(1)}%)
           </span>
         </div>

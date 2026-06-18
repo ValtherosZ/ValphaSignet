@@ -46,7 +46,7 @@ export function TickerBar() {
                 <span className="tabular-nums text-gray-200">
                   ${q.price.toFixed(2)}
                 </span>
-                <span className={up ? "text-emerald-400" : "text-red-400"}>
+                <span className={up ? "text-emerald-400" : "text-muted-foreground"}>
                   {up ? "▲" : "▼"} {Math.abs(q.changePercent).toFixed(2)}%
                 </span>
               </span>

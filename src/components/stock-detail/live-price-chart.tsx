@@ -111,7 +111,7 @@ export function LivePriceChart({ symbol }: { symbol: string }) {
               {price != null ? <CountUp value={price} /> : "—"}
             </div>
             {changePercent != null && (
-              <div className={`text-sm font-medium ${changePercent >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+              <div className={`text-sm font-medium ${changePercent >= 0 ? "text-emerald-600" : "text-muted-foreground"}`}>
                 {changePercent >= 0 ? "+" : ""}
                 {changePercent.toFixed(2)}%
               </div>

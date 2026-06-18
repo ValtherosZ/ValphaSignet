@@ -43,11 +43,11 @@ export function PortfolioBanner({
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Unrealized P&amp;L
           </p>
-          <div className={`num mt-1 flex items-center gap-1 text-2xl font-bold md:justify-end ${up ? "text-emerald-600" : "text-red-600"}`}>
+          <div className={`num mt-1 flex items-center gap-1 text-2xl font-bold md:justify-end ${up ? "text-emerald-600" : "text-muted-foreground"}`}>
             {up ? <ArrowUpRight className="h-5 w-5" /> : <ArrowDownRight className="h-5 w-5" />}
             {up ? "+" : "-"}${Math.abs(unrealizedPnl).toFixed(2)}
           </div>
-          <div className={`num text-sm font-medium ${up ? "text-emerald-600" : "text-red-600"}`}>
+          <div className={`num text-sm font-medium ${up ? "text-emerald-600" : "text-muted-foreground"}`}>
             {up ? "+" : ""}
             {changePercent.toFixed(2)}%
           </div>

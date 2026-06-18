@@ -3,7 +3,7 @@ import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from "recharts"
 import { useWalletContext } from "@/hooks/use-wallet-data"
 import { Skeleton } from "@/components/ui/skeleton"
 
-const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#06b6d4", "#84cc16"]
+const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#94a3b8", "#8b5cf6", "#ec4899", "#06b6d4", "#84cc16"]
 
 export function AllocationChart() {
   const { positions, livePrices, cash, loading } = useWalletContext()

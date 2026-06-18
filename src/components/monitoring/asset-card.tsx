@@ -39,7 +39,7 @@ export function AssetCard({
 
   return (
     <Card className="overflow-hidden">
-      <div className={`h-1 ${status === "healthy" ? "bg-green-500" : status === "warning" ? "bg-yellow-500" : "bg-red-500"}`} />
+      <div className={`h-1 ${status === "healthy" ? "bg-green-500" : status === "warning" ? "bg-yellow-500" : "bg-muted-foreground"}`} />
       <CardContent className="p-4 space-y-3">
         <div className="flex items-start justify-between">
           <div>
@@ -58,7 +58,7 @@ export function AssetCard({
           <div className="text-right">
             <div className="font-bold">${price.toFixed(2)}</div>
             {pnl !== null && pnlPct !== null && (
-              <div className={`text-xs flex items-center justify-end ${pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+              <div className={`text-xs flex items-center justify-end ${pnl >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
                 {pnl >= 0 ? <TrendingUp className="h-3 w-3 mr-0.5" /> : <TrendingDown className="h-3 w-3 mr-0.5" />}
                 ${Math.abs(pnl).toFixed(2)} ({pnlPct >= 0 ? "+" : ""}{pnlPct.toFixed(1)}%)
               </div>
@@ -76,7 +76,7 @@ export function AssetCard({
           )}
           {rsi !== null && (
             <div className="flex items-center gap-1 text-muted-foreground">
-              <Activity className="h-3 w-3" />RSI: <span className={`font-medium ${rsi < 30 ? "text-green-600" : rsi > 70 ? "text-red-600" : ""}`}>{rsi.toFixed(0)}</span>
+              <Activity className="h-3 w-3" />RSI: <span className={`font-medium ${rsi < 30 ? "text-green-600" : rsi > 70 ? "text-muted-foreground" : ""}`}>{rsi.toFixed(0)}</span>
             </div>
           )}
           {marketCap !== null && (

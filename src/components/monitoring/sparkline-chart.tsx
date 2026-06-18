@@ -14,7 +14,7 @@ export function SparklineChart({ data, color, height = 40 }: { data: number[]; c
         <Line
           type="monotone"
           dataKey="price"
-          stroke={color || (data[data.length - 1] >= data[0] ? "#22c55e" : "#ef4444")}
+          stroke={color || (data[data.length - 1] >= data[0] ? "#22c55e" : "#94a3b8")}
           strokeWidth={1.5}
           dot={false}
           isAnimationActive={false}

@@ -68,7 +68,7 @@ export function InsiderTradingTable({ trades, loading }: { trades: InsiderTrade[
           <>
             <div className="px-6 py-3 flex gap-6 text-sm border-b">
               <span className="text-green-600 font-medium">{buys.length} Buys ({totalBuyVol.toLocaleString()} shares)</span>
-              <span className="text-red-600 font-medium">{sells.length} Sells ({totalSellVol.toLocaleString()} shares)</span>
+              <span className="text-muted-foreground font-medium">{sells.length} Sells ({totalSellVol.toLocaleString()} shares)</span>
             </div>
             <Table>
               <TableHeader>
@@ -97,7 +97,7 @@ export function InsiderTradingTable({ trades, loading }: { trades: InsiderTrade[
                         </Badge>
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">{t.transactionDate || "--"}</TableCell>
-                      <TableCell className={`text-sm ${buy ? "text-green-600" : "text-red-600"}`}>
+                      <TableCell className={`text-sm ${buy ? "text-green-600" : "text-muted-foreground"}`}>
                         {shares ? shares.toLocaleString() : "--"}
                       </TableCell>
                       <TableCell className="text-sm">{formatAmount(amount)}</TableCell>

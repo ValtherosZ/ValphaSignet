@@ -59,7 +59,7 @@ func renderRSICard(w http.ResponseWriter, resp domain.RSIResponse) {
 func stylesForSignal(signal string) (valueColor, badgeStyle string) {
 	switch signal {
 	case "overbought":
-		return "#ef4444", "background:#fee2e2;color:#b91c1c"
+		return "#94a3b8", "background:#f1f5f9;color:#475569"
 	case "oversold":
 		return "#10b981", "background:#d1fae5;color:#047857"
 	default:

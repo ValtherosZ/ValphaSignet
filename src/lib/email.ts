@@ -39,8 +39,8 @@ export interface AlertEmail {
 const SEVERITY_COLOR: Record<Severity, string> = {
   info: "#10b981",
   warning: "#f59e0b",
-  critical: "#ef4444",
-  danger: "#ef4444",
+  critical: "#94a3b8",
+  danger: "#94a3b8",
 }
 
 function severityColor(severity: string): string {

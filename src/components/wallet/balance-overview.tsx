@@ -21,7 +21,7 @@ export function BalanceOverview() {
       title: "Total Balance",
       value: `$${cash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       sub: `${totalPnL >= 0 ? "+" : ""}$${totalPnL.toFixed(2)} total P&L`,
-      valueColor: totalPnL >= 0 ? "text-green-600" : "text-red-600",
+      valueColor: totalPnL >= 0 ? "text-green-600" : "text-muted-foreground",
       gradient: "from-blue-500/5 to-transparent border-blue-500/20",
       iconColor: "text-blue-600",
       icon: DollarSign,
@@ -39,11 +39,11 @@ export function BalanceOverview() {
       title: "Unrealized P&L",
       value: `${unrealizedPnL >= 0 ? "+" : ""}$${unrealizedPnL.toFixed(2)}`,
       sub: "Based on live prices",
-      valueColor: unrealizedPnL >= 0 ? "text-green-600" : "text-red-600",
+      valueColor: unrealizedPnL >= 0 ? "text-green-600" : "text-muted-foreground",
       gradient: unrealizedPnL >= 0
         ? "from-green-500/5 to-transparent border-green-500/20"
-        : "from-red-500/5 to-transparent border-red-500/20",
-      iconColor: unrealizedPnL >= 0 ? "text-green-600" : "text-red-500",
+        : "from-red-500/5 to-transparent border-border/20",
+      iconColor: unrealizedPnL >= 0 ? "text-green-600" : "text-muted-foreground",
       icon: unrealizedPnL >= 0 ? TrendingUp : TrendingDown,
     },
     {

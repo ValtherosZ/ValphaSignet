@@ -90,7 +90,7 @@ export function MarketOverviewCard({ className }: { className?: string }) {
                       <span className="text-xs text-muted-foreground">{s.name}</span>
                     </div>
                     <div className="mt-0.5 text-sm font-semibold">{s.symbol}</div>
-                    <div className={`num text-sm font-medium ${s.changePct >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+                    <div className={`num text-sm font-medium ${s.changePct >= 0 ? "text-emerald-600" : "text-muted-foreground"}`}>
                       {s.has ? `${s.changePct >= 0 ? "+" : ""}${s.changePct.toFixed(2)}%` : "—"}
                     </div>
                   </div>

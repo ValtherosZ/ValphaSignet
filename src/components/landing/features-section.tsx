@@ -34,7 +34,7 @@ const PORTFOLIO_POINTS = [
 ]
 
 function MiniSparkline({ positive }: { positive: boolean }) {
-  const color = positive ? "#10b981" : "#ef4444"
+  const color = positive ? "#10b981" : "#94a3b8"
   const points = positive
     ? "M0,24 L8,20 L16,22 L24,14 L32,16 L40,8 L48,10 L56,4"
     : "M0,4 L8,8 L16,6 L24,14 L32,12 L40,20 L48,18 L56,24"
@@ -152,7 +152,7 @@ export function FeaturesSection() {
                         <MiniSparkline positive={p.positive} />
                         <div className="text-right">
                           <div className="text-sm font-medium text-gray-900">{p.value}</div>
-                          <div className={`text-xs font-semibold flex items-center justify-end gap-0.5 ${p.positive ? "text-emerald-600" : "text-red-500"}`}>
+                          <div className={`text-xs font-semibold flex items-center justify-end gap-0.5 ${p.positive ? "text-emerald-600" : "text-muted-foreground"}`}>
                             {p.positive ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
                             {p.change}
                           </div>

@@ -78,13 +78,13 @@ function SidebarPositions() {
                   )}
                 </div>
                 <div className={`flex items-center gap-1 shrink-0 ${isStale ? "opacity-60" : ""}`}>
-                  <span className={`text-[10px] sm:text-xs font-medium ${pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+                  <span className={`text-[10px] sm:text-xs font-medium ${pnl >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
                     {pnl >= 0 ? "+" : ""}{pnlPct.toFixed(1)}%
                   </span>
                   {pnl >= 0 ? (
                     <ArrowUpRight className="h-3 w-3 text-green-600" />
                   ) : (
-                    <ArrowDownRight className="h-3 w-3 text-red-600" />
+                    <ArrowDownRight className="h-3 w-3 text-muted-foreground" />
                   )}
                 </div>
               </Link>

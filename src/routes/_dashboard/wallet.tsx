@@ -186,7 +186,7 @@ function SetCashDialog({ currentCash, onClose }: { currentCash: number; onClose:
         </div>
         <div className="flex justify-between text-sm border-t pt-2">
           <span className="text-muted-foreground">Change</span>
-          <span className={`font-bold ${(parseFloat(amount) || 0) - currentCash >= 0 ? "text-green-600" : "text-red-600"}`}>
+          <span className={`font-bold ${(parseFloat(amount) || 0) - currentCash >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
             {(parseFloat(amount) || 0) - currentCash >= 0 ? "+" : ""}${((parseFloat(amount) || 0) - currentCash).toFixed(2)}
           </span>
         </div>

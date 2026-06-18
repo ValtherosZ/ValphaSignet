@@ -45,7 +45,7 @@ const dateRanges: { value: DateRange; label: string }[] = [
   { value: "ALL", label: "All Time" },
 ]
 
-const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#06b6d4", "#84cc16"]
+const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#94a3b8", "#8b5cf6", "#ec4899", "#06b6d4", "#84cc16"]
 
 function AnalyticsSkeleton() {
   return (
@@ -196,7 +196,7 @@ export function AnalyticsPage() {
     const losses = filteredTrades.filter((t) => t.pnl <= 0).length
     return [
       { name: "Wins", value: wins, fill: "#10b981" },
-      { name: "Losses", value: losses, fill: "#ef4444" },
+      { name: "Losses", value: losses, fill: "#94a3b8" },
     ]
   }, [filteredTrades])
 
@@ -265,7 +265,7 @@ export function AnalyticsPage() {
         <Card className="bg-gradient-to-br from-blue-500/5 to-transparent border-blue-500/20">
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 text-sm text-blue-600"><DollarSign className="h-4 w-4" />Total Return</div>
-            <div className={`text-xl md:text-2xl font-bold ${totalReturn >= 0 ? "text-green-600" : "text-red-600"}`}>
+            <div className={`text-xl md:text-2xl font-bold ${totalReturn >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
               {totalReturn >= 0 ? "+" : ""}{totalReturn.toFixed(1)}%
             </div>
           </CardContent>
@@ -273,7 +273,7 @@ export function AnalyticsPage() {
         <Card>
           <CardContent className="pt-6">
             <div className="text-sm text-muted-foreground">Unrealized P&L</div>
-            <div className={`text-xl font-bold ${unrealizedPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+            <div className={`text-xl font-bold ${unrealizedPnl >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
               {unrealizedPnl >= 0 ? "+" : ""}${unrealizedPnl.toFixed(2)}
             </div>
           </CardContent>
@@ -311,10 +311,10 @@ export function AnalyticsPage() {
                 <div className="text-xs text-muted-foreground">{stats.totalTrades} trades</div>
               </CardContent>
             </Card>
-            <Card className="bg-gradient-to-br from-red-500/5 to-transparent border-red-500/20">
+            <Card className="bg-gradient-to-br from-red-500/5 to-transparent border-border/20">
               <CardContent className="pt-6">
-                <div className="flex items-center gap-2 text-sm text-red-500"><TrendingDown className="h-4 w-4" />Max Drawdown</div>
-                <div className="text-xl md:text-2xl font-bold text-red-500">${stats.maxDrawdown.toFixed(2)}</div>
+                <div className="flex items-center gap-2 text-sm text-muted-foreground"><TrendingDown className="h-4 w-4" />Max Drawdown</div>
+                <div className="text-xl md:text-2xl font-bold text-muted-foreground">${stats.maxDrawdown.toFixed(2)}</div>
               </CardContent>
             </Card>
             <Card className="bg-gradient-to-br from-purple-500/5 to-transparent border-purple-500/20">
@@ -326,7 +326,7 @@ export function AnalyticsPage() {
             <Card>
               <CardContent className="pt-6">
                 <div className="text-sm text-muted-foreground">Total P&L (Realized)</div>
-                <div className={`text-xl font-bold ${stats.totalPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+                <div className={`text-xl font-bold ${stats.totalPnl >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
                   {stats.totalPnl >= 0 ? "+" : ""}${stats.totalPnl.toFixed(2)}
                 </div>
               </CardContent>
@@ -343,7 +343,7 @@ export function AnalyticsPage() {
             <Card>
               <CardContent className="pt-6">
                 <div className="text-sm text-muted-foreground">Avg Loss</div>
-                <div className="text-xl font-bold text-red-500">${stats.avgLoss.toFixed(2)}</div>
+                <div className="text-xl font-bold text-muted-foreground">${stats.avgLoss.toFixed(2)}</div>
               </CardContent>
             </Card>
             <Card className="border-amber-500/20">
@@ -370,10 +370,10 @@ export function AnalyticsPage() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <Card>
               <CardContent className="pt-6">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground"><AlertTriangle className="h-4 w-4 text-red-500" />Worst Trade</div>
+                <div className="flex items-center gap-2 text-sm text-muted-foreground"><AlertTriangle className="h-4 w-4 text-muted-foreground" />Worst Trade</div>
                 {stats.worstTrade ? (
                   <>
-                    <div className="text-lg font-bold text-red-500">${stats.worstTrade.pnl.toFixed(2)}</div>
+                    <div className="text-lg font-bold text-muted-foreground">${stats.worstTrade.pnl.toFixed(2)}</div>
                     <div className="text-xs text-muted-foreground">{stats.worstTrade.symbol}</div>
                   </>
                 ) : <div className="text-lg font-bold text-muted-foreground">--</div>}
@@ -388,7 +388,7 @@ export function AnalyticsPage() {
                     <div className="text-xs text-muted-foreground">Best</div>
                   </div>
                   <div>
-                    <div className="text-lg font-bold text-red-500">{stats.maxConsecutiveLosses}L</div>
+                    <div className="text-lg font-bold text-muted-foreground">{stats.maxConsecutiveLosses}L</div>
                     <div className="text-xs text-muted-foreground">Worst</div>
                   </div>
                 </div>
@@ -456,7 +456,7 @@ export function AnalyticsPage() {
                   <span className="text-sm">Wins ({winLossData[0].value})</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="h-3 w-3 rounded-full bg-red-500" />
+                  <span className="h-3 w-3 rounded-full bg-muted-foreground" />
                   <span className="text-sm">Losses ({winLossData[1].value})</span>
                 </div>
               </div>
@@ -483,7 +483,7 @@ export function AnalyticsPage() {
                     />
                     <Bar dataKey="pnl" radius={[6, 6, 0, 0]}>
                       {pnlByStrategy.map((entry, i) => (
-                        <Cell key={i} fill={entry.pnl >= 0 ? "#10b981" : "#ef4444"} />
+                        <Cell key={i} fill={entry.pnl >= 0 ? "#10b981" : "#94a3b8"} />
                       ))}
                     </Bar>
                   </BarChart>
@@ -524,7 +524,7 @@ export function AnalyticsPage() {
                       {t.pnl === 0 ? (
                         <Badge variant="outline" className="text-xs text-muted-foreground">Scratch</Badge>
                       ) : (
-                        <span className={`font-semibold ${t.pnl >= 0 ? "text-green-600" : "text-red-600"}`}>
+                        <span className={`font-semibold ${t.pnl >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
                           {t.pnl >= 0 ? "+" : ""}${t.pnl.toFixed(2)}
                         </span>
                       )}

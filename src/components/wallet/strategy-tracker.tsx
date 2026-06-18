@@ -11,7 +11,7 @@ import { toast } from "sonner"
 import { addStrategyFn, updateStrategyFn, deleteStrategyFn } from "@/lib/server/mutations"
 import { serverFnHeaders } from "@/hooks/use-wallet-data"
 
-const COLORS = ["bg-blue-500", "bg-green-500", "bg-orange-500", "bg-purple-500", "bg-pink-500", "bg-cyan-500", "bg-yellow-500", "bg-red-500"]
+const COLORS = ["bg-blue-500", "bg-green-500", "bg-orange-500", "bg-purple-500", "bg-pink-500", "bg-cyan-500", "bg-yellow-500", "bg-muted-foreground"]
 
 export function StrategyTracker() {
   const { strategies, positions, closedTrades, loading } = useWalletContext()
@@ -109,7 +109,7 @@ function StrategyCard({ strategy, positions, closedTrades, onEdit, onDelete }: {
     return s + (price - p.average_cost) * p.quantity
   }, 0)
 
-  const winRateColor = winRate >= 60 ? "text-green-600" : winRate >= 40 ? "text-yellow-600" : "text-red-600"
+  const winRateColor = winRate >= 60 ? "text-green-600" : winRate >= 40 ? "text-yellow-600" : "text-muted-foreground"
 
   return (
     <Card>
@@ -143,13 +143,13 @@ function StrategyCard({ strategy, positions, closedTrades, onEdit, onDelete }: {
             {total > 0 ? `${winRate.toFixed(0)}%` : "--"}
           </div>
           <div className="text-muted-foreground">Avg Return</div>
-          <div className={`font-medium text-right ${avgReturn >= 0 ? "text-green-600" : "text-red-600"}`}>
+          <div className={`font-medium text-right ${avgReturn >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
             {total > 0 ? `${avgReturn >= 0 ? "+" : ""}${avgReturn.toFixed(1)}%` : "--"}
           </div>
         </div>
         <div className="flex items-center justify-between border-t pt-3">
           <span className="text-sm text-muted-foreground">Total P&L</span>
-          <span className={`font-bold ${(realizedPnL + unrealizedPnL) >= 0 ? "text-green-600" : "text-red-600"}`}>
+          <span className={`font-bold ${(realizedPnL + unrealizedPnL) >= 0 ? "text-green-600" : "text-muted-foreground"}`}>
             {(realizedPnL + unrealizedPnL) >= 0 ? "+" : ""}${(realizedPnL + unrealizedPnL).toFixed(2)}
           </span>
         </div>
