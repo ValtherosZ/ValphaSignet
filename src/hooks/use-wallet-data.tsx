@@ -60,6 +60,10 @@ export interface WalletData {
 
 async function fetchPortfolio() {
   const res = await fetch("/api/assets")
+  if (res.status === 401) {
+    // Not authenticated yet — return empty instead of erroring.
+    return { positions: [], closedTrades: [], strategies: [], cash: 0 }
+  }
   if (!res.ok) throw new Error(`Failed to load wallet data (${res.status})`)
   return res.json()
 }
