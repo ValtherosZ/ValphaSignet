@@ -2,11 +2,13 @@ import { useState, useEffect, useCallback } from "react"
 import { useParams } from "@tanstack/react-router"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { BarChart3, FileText, Newspaper, Users, DollarSign } from "lucide-react"
 import { CompanyHeader } from "./company-header"
 import { LivePriceChart } from "./live-price-chart"
 import { StockChartSync } from "@/components/charts/stock-chart-sync"
+import { CandlestickChart } from "@/components/charts/candlestick-chart"
 import { RsiCard } from "./rsi-card"
 import { SECFilingsTable } from "./tabs/sec-filings-tab"
 import { InsiderTradingTable } from "./tabs/insider-trading-tab"
@@ -106,6 +108,22 @@ export function StockDetailPage() {
               </CardHeader>
               <CardContent>
                 <StockChartSync data={history} loading={historyLoading} valuePrefix="$" />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Candlestick</CardTitle>
+                <CardDescription>{RANGE_LABELS[range] || range} OHLC price action</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {historyLoading ? (
+                  <Skeleton className="h-[400px] w-full" />
+                ) : (
+                  <CandlestickChart
+                    data={history.map((c) => ({ time: c.date, open: c.open, high: c.high, low: c.low, close: c.close }))}
+                    height={400}
+                  />
+                )}
               </CardContent>
             </Card>
             <RsiCard symbol={symbol} />

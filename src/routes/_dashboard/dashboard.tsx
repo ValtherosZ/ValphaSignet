@@ -11,6 +11,9 @@ import { BarChart } from "@/components/charts/bar-chart"
 import { MarketCapCard } from "@/components/market-cap/market-cap-card"
 import { RealizedPnlCard } from "@/components/dashboard/realized-pnl-card"
 import { PerformanceSection } from "@/components/dashboard/performance-section"
+import { ScatterCard } from "@/components/dashboard/scatter-card"
+import { AllocationPieCard } from "@/components/dashboard/allocation-pie-card"
+import { BoxPlotCard } from "@/components/dashboard/box-plot-card"
 import { useWalletData, useLivePricesFromContext } from "@/hooks/use-wallet-data"
 
 export const Route = createFileRoute("/_dashboard/dashboard")({
@@ -221,6 +224,19 @@ function DashboardPage() {
       {/* Performance: cumulative return (line) + monthly returns (bar) */}
       <div className={TILE}>
         <PerformanceSection className="h-full" />
+      </div>
+
+      {/* Scatter + Pie (half-width each) */}
+      <div className="col-span-1 md:col-span-3 lg:col-span-6">
+        <ScatterCard className="h-full" />
+      </div>
+      <div className="col-span-1 md:col-span-3 lg:col-span-6">
+        <AllocationPieCard className="h-full" />
+      </div>
+
+      {/* Box plot (full width) */}
+      <div className={TILE}>
+        <BoxPlotCard className="h-full" />
       </div>
 
       {/* Sectors + Gainers + Losers */}
