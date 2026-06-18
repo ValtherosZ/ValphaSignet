@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useState, useEffect, useCallback } from "react"
-import { TrendingUp, DollarSign, Activity, Wallet, ArrowUpRight, ArrowDownRight } from "lucide-react"
+import { TrendingUp, TrendingDown, DollarSign, Activity, Wallet, Briefcase, History, PieChart, ArrowUpRight, ArrowDownRight } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
@@ -229,7 +229,7 @@ function DashboardPage() {
           <div className="col-span-1 md:col-span-6 lg:col-span-6">
             <Card className="h-full">
               <CardHeader>
-                <CardTitle>Sector Performance</CardTitle>
+                <CardTitle className="flex items-center gap-2"><PieChart className="h-4 w-4 text-orange-500" /> Sector Performance</CardTitle>
                 <CardDescription>Average change % across sectors</CardDescription>
               </CardHeader>
               <CardContent>
@@ -247,7 +247,7 @@ function DashboardPage() {
           <div className="col-span-1 md:col-span-3 lg:col-span-3">
             <Card className="h-full">
               <CardHeader>
-                <CardTitle>Top Gainers</CardTitle>
+                <CardTitle className="flex items-center gap-2"><TrendingUp className="h-4 w-4 text-emerald-500" /> Top Gainers</CardTitle>
                 <CardDescription>Biggest % advances</CardDescription>
               </CardHeader>
               <CardContent>
@@ -263,7 +263,7 @@ function DashboardPage() {
           <div className="col-span-1 md:col-span-3 lg:col-span-3">
             <Card className="h-full">
               <CardHeader>
-                <CardTitle>Top Losers</CardTitle>
+                <CardTitle className="flex items-center gap-2"><TrendingDown className="h-4 w-4 text-muted-foreground" /> Top Losers</CardTitle>
                 <CardDescription>Biggest % declines</CardDescription>
               </CardHeader>
               <CardContent>
@@ -283,7 +283,7 @@ function DashboardPage() {
       <div className="col-span-1 md:col-span-6 lg:col-span-8">
         <Card className="h-full">
           <CardHeader>
-            <CardTitle>Portfolio Holdings</CardTitle>
+            <CardTitle className="flex items-center gap-2"><Briefcase className="h-4 w-4 text-orange-500" /> Portfolio Holdings</CardTitle>
             <CardDescription>Your current stock positions</CardDescription>
           </CardHeader>
           <CardContent>
@@ -347,7 +347,7 @@ function DashboardPage() {
       <div className="col-span-1 md:col-span-6 lg:col-span-4">
         <Card className="h-full">
           <CardHeader>
-            <CardTitle>Recent Trades</CardTitle>
+            <CardTitle className="flex items-center gap-2"><History className="h-4 w-4 text-orange-500" /> Recent Trades</CardTitle>
             <CardDescription>Your closed trading activity</CardDescription>
           </CardHeader>
           <CardContent>
