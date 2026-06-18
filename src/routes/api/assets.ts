@@ -12,6 +12,7 @@ export const Route = createFileRoute("/api/assets")({
       GET: async ({ request }) => {
         const { getAuthUserId } = await import("@/lib/auth")
         const userId = await getAuthUserId(request)
+        if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 })
         const url = new URL(request.url)
         if (url.searchParams.get("section") === "balances") {
           const { getBalanceEntries } = await import("@/lib/db/account-balances")

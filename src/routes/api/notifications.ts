@@ -22,6 +22,7 @@ export const Route = createFileRoute("/api/notifications")({
       GET: async ({ request }) => {
         const { getAuthUserId } = await import("@/lib/auth")
         const userId = await getAuthUserId(request)
+        if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 })
         const { searchParams } = new URL(request.url)
         const unreadOnly = searchParams.get("unread") === "true"
         const { getUnreadNotifications, getAllNotifications } = await import("@/lib/db/alert-rules")
@@ -31,6 +32,7 @@ export const Route = createFileRoute("/api/notifications")({
       POST: async ({ request }) => {
         const { getAuthUserId } = await import("@/lib/auth")
         const userId = await getAuthUserId(request)
+        if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 })
         const raw = await request.json()
         const body = insertNotificationSchema.parse(raw)
         const { insertSmartNotification } = await import("@/lib/db/alert-rules")
@@ -48,6 +50,7 @@ export const Route = createFileRoute("/api/notifications")({
       PUT: async ({ request }) => {
         const { getAuthUserId } = await import("@/lib/auth")
         const userId = await getAuthUserId(request)
+        if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 })
         const raw = await request.json()
         const body = updateNotificationSchema.parse(raw)
         if (body.markAllRead) {
