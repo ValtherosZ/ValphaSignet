@@ -60,12 +60,13 @@ export const LAYOUT = {
 
 /* ------------------------------- components -------------------------------- */
 
-/** band (date) x-axis + linear (value) y-axis. `normalize` switches the y label to %. */
+/** band (date) x-axis + linear (value) y-axis. `normalize` switches the y label to %.
+ *  `formatY` overrides the y-axis value formatting (e.g. compact market cap). */
 export function buildAxes(
   theme: AxisTheme,
-  opts: { valuePrefix?: string; normalize?: boolean; zero?: boolean } = {},
+  opts: { valuePrefix?: string; normalize?: boolean; zero?: boolean; formatY?: (v: number) => string } = {},
 ): unknown {
-  const { valuePrefix = "", normalize = false, zero = false } = opts
+  const { valuePrefix = "", normalize = false, zero = false, formatY } = opts
   return [
     {
       type: "band",
@@ -88,7 +89,8 @@ export function buildAxes(
       zero,
       label: {
         style: { fill: theme.muted, fontSize: 11 },
-        formatMethod: (v: number) => (normalize ? formatPercent(v) : formatValue(v, valuePrefix)),
+        formatMethod: (v: number) =>
+          formatY ? formatY(v) : normalize ? formatPercent(v) : formatValue(v, valuePrefix),
       },
     },
   ]

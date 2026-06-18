@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { MarketOverviewCard } from "@/components/dashboard/market-overview-card"
 import { PortfolioBanner } from "@/components/dashboard/portfolio-banner"
 import { BarChart } from "@/components/charts/bar-chart"
+import { MarketCapCard } from "@/components/market-cap/market-cap-card"
 import { RealizedPnlCard } from "@/components/dashboard/realized-pnl-card"
 import { useWalletData, useLivePricesFromContext } from "@/hooks/use-wallet-data"
 
@@ -194,6 +195,8 @@ function DashboardPage() {
       </div>
 
       <MarketOverviewCard />
+
+      <MarketCapCard symbol="AAPL" />
 
       <RealizedPnlCard trades={closedTrades} />
 

@@ -29,6 +29,8 @@ export interface TimeSeriesChartProps {
   height?: number | string
   /** Prefix shown before values, e.g. "$". */
   valuePrefix?: string
+  /** Override y-axis + tooltip value formatting (e.g. compact market cap). */
+  formatY?: (v: number) => string
   className?: string
 }
 
@@ -38,6 +40,7 @@ function buildSpec(
   muted: string,
   border: string,
   valuePrefix: string,
+  formatY?: (v: number) => string,
 ): ReturnType<typeof asSpec> {
   return asSpec({
     type: "area",
@@ -51,11 +54,11 @@ function buildSpec(
     area: gradientAreaMark(mainColor),
     line: lineMark(mainColor),
     // components
-    axes: buildAxes({ muted, border }, { valuePrefix }),
+    axes: buildAxes({ muted, border }, { valuePrefix, formatY }),
     crosshair: buildCrosshair(muted, true),
     tooltip: buildTooltip(
       (d: Datum) => formatFullDate(d.time),
-      (d: Datum) => formatValue(d.value, valuePrefix),
+      (d: Datum) => (formatY ? formatY(d.value as number) : formatValue(d.value, valuePrefix)),
     ),
   })
 }
@@ -65,6 +68,7 @@ export function TimeSeriesChart({
   color = "var(--primary)",
   height = 260,
   valuePrefix = "",
+  formatY,
   className,
 }: TimeSeriesChartProps) {
   // Canvas can't read CSS vars, so resolve every referenced var reactively.
@@ -79,8 +83,8 @@ export function TimeSeriesChart({
   const border = resolveColorToken("var(--border)", vars) || "#e5e7eb"
 
   const spec = useMemo(
-    () => buildSpec(data, mainColor, muted, border, valuePrefix),
-    [data, mainColor, muted, border, valuePrefix],
+    () => buildSpec(data, mainColor, muted, border, valuePrefix, formatY),
+    [data, mainColor, muted, border, valuePrefix, formatY],
   )
 
   const resolvedHeight = typeof height === "number" ? `${height}px` : height
