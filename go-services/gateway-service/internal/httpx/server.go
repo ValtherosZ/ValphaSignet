@@ -19,7 +19,7 @@ import (
 // App wires the Finnhub client, portfolio store, WS hub, and HTTP router.
 type App struct {
 	Cfg    config.Config
-	FH     *finnhub.Client
+	FH     *finnhub.RESTClient
 	Store  *store.Store
 	Hub    *finnhub.Hub
 	JWKS   *jwksCache
@@ -34,11 +34,11 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 		return nil, err
 	}
 	return &App{
-		Cfg:   cfg,
-		FH:    finnhub.NewClient(cfg.FinnhubAPIKey, cfg.FinnhubBase, cfg.CacheTTL),
-		Store: st,
-		Hub:   finnhub.NewHub(cfg.FinnhubAPIKey, cfg.FinnhubWS),
-		JWKS:  newJWKS(cfg.ClerkJWKSURL, cfg.ClerkIssuer),
+		Cfg:    cfg,
+		FH:     finnhub.NewRESTClient(cfg.FinnhubAPIKey, cfg.FinnhubBase, cfg.CacheTTL),
+		Store:  st,
+		Hub:    finnhub.NewHub(cfg.FinnhubAPIKey, cfg.FinnhubWS),
+		JWKS:   newJWKS(cfg.ClerkJWKSURL, cfg.ClerkIssuer),
 		logger: log.New(os.Stdout, "[gateway] ", log.LstdFlags),
 	}, nil
 }
