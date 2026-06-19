@@ -1,0 +1,5 @@
+# Keep this directory in git. Real cert/key files are gitignored.
+# Generate a self-signed cert for local HTTP/2 testing:
+#   openssl req -x509 -newkey rsa:4096 -nodes \
+#     -keyout certs/key.pem -out certs/cert.pem \
+#     -days 365 -subj '/CN=localhost'

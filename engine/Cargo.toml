@@ -1,0 +1,54 @@
+[package]
+name = "valphasignet-engine"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "ValphaSignet data & compute engine — heavy financial math, portfolio aggregation, and real-time market-data streaming"
+publish = false
+license = "private"
+
+[dependencies]
+# Web framework. `rustls-0_23` enables bind_rustls_0_23() so HTTP/2 is
+# negotiated via ALPN when TLS material is provided (see actix.rs/docs/http2).
+actix-web = { version = "4.9", features = ["rustls-0_23", "macros"] }
+actix-ws = "0.3"
+
+# Async runtime. Actix-web brings its own tokio, but we need explicit
+# features for spawned WS pumps, timers, and signal handling.
+tokio = { version = "1.40", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-stream = "0.1"
+futures-util = "0.3"
+
+# TLS material parsing for HTTP/2 negotiation.
+rustls = "0.23"
+rustls-pemfile = "2.1"
+rustls-pki-types = "1.7"
+
+# Strict typing at all service boundaries (see Coding Guidelines).
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Declarative domain error enums implementing ResponseError
+# (see actix.rs/docs/errors — recommended derive_more pattern).
+derive_more = { version = "2.0", features = ["display", "error"] }
+
+# Upstream market-data provider calls (Finnhub, Yahoo, FMP).
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip"] }
+
+# Observability.
+log = "0.4"
+env_logger = "0.11"
+
+# Domain primitives. rust_decimal serializes as a string by default to
+# avoid float precision loss across the Go <-> Rust JSON boundary.
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.10", features = ["v4", "serde"] }
+rust_decimal = { version = "1.36", features = ["serde"] }
+
+[dev-dependencies]
+actix-rt = "2.10"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
