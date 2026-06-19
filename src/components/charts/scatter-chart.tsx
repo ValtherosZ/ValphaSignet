@@ -18,6 +18,9 @@ interface ScatterChartProps {
 }
 
 export function ScatterChart({ data, height = 260, className }: ScatterChartProps) {
+  // Hoisted guard: prevents `data.some` below from throwing on null/undefined.
+  const isEmpty = !data || data.length === 0
+
   const vars = useThemeVars(["--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5", "--muted-foreground", "--border"])
   const palette = [
     resolveColorToken("var(--chart-1)", vars) || "#f97316",
@@ -28,7 +31,7 @@ export function ScatterChart({ data, height = 260, className }: ScatterChartProp
   ]
   const muted = resolveColorToken("var(--muted-foreground)", vars) || "#94a3b8"
   const border = resolveColorToken("var(--border)", vars) || "#e5e7eb"
-  const hasGroups = data.some((d) => d.group)
+  const hasGroups = (data ?? []).some((d) => d.group)
 
   const spec = useMemo(
     () =>
@@ -54,7 +57,7 @@ export function ScatterChart({ data, height = 260, className }: ScatterChartProp
     [data, palette, muted, border, hasGroups],
   )
 
-  if (!data.length) {
+  if (isEmpty || !data.length) {
     return <div className={cn("flex items-center justify-center text-sm text-muted-foreground", className)} style={{ height }}>No data</div>
   }
 

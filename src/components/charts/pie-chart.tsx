@@ -16,6 +16,9 @@ interface PieChartProps {
 }
 
 export function PieChart({ data, donut = true, height = 240, className }: PieChartProps) {
+  // Hoisted guard.
+  const isEmpty = !data || data.length === 0
+
   const vars = useThemeVars(["--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5", "--muted-foreground"])
   const palette = [
     resolveColorToken("var(--chart-1)", vars) || "#f97316",
@@ -51,7 +54,7 @@ export function PieChart({ data, donut = true, height = 240, className }: PieCha
     [data, donut, palette, muted],
   )
 
-  if (!data.length) {
+  if (isEmpty || !data.length) {
     return <div className={cn("flex items-center justify-center text-sm text-muted-foreground", className)} style={{ height }}>No data</div>
   }
 

@@ -19,6 +19,9 @@ interface BoxPlotChartProps {
 }
 
 export function BoxPlotChart({ data, height = 240, className }: BoxPlotChartProps) {
+  // Hoisted guard.
+  const isEmpty = !data || data.length === 0
+
   const vars = useThemeVars(["--chart-1", "--muted-foreground", "--border"])
   const boxColor = resolveColorToken("var(--chart-1)", vars) || "#f97316"
   const muted = resolveColorToken("var(--muted-foreground)", vars) || "#94a3b8"
@@ -51,7 +54,7 @@ export function BoxPlotChart({ data, height = 240, className }: BoxPlotChartProp
     [data, boxColor, muted, border],
   )
 
-  if (!data.length) {
+  if (isEmpty || !data.length) {
     return <div className={cn("flex items-center justify-center text-sm text-muted-foreground", className)} style={{ height }}>No data</div>
   }
 

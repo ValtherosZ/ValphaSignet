@@ -33,6 +33,9 @@ export function LineChart({
   formatY,
   className,
 }: LineChartProps) {
+  // Hoisted guard: prevents downstream `data.length` access on null/undefined.
+  const isEmpty = !data || data.length === 0
+
   const varNames = useMemo(
     () => Array.from(new Set(["--muted-foreground", "--border", ...extractVarNames(color)])),
     [color],
@@ -68,7 +71,7 @@ export function LineChart({
     [data, main, muted, border, valuePrefix, formatY],
   )
 
-  if (!data.length) {
+  if (isEmpty || !data.length) {
     return (
       <div className={cn("flex items-center justify-center text-sm text-muted-foreground", className)} style={{ height }}>
         No data

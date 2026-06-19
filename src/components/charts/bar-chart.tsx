@@ -22,6 +22,9 @@ export function BarChart({
   valueSuffix = "",
   className,
 }: BarChartProps) {
+  // Hoisted guard: prevents `data.map` / `data.length` from throwing on null/undefined.
+  const isEmpty = !data || data.length === 0
+
   const vars = useThemeVars(["--chart-1", "--chart-2", "--muted-foreground", "--border"])
   const up = resolveColorToken("var(--chart-2)", vars) || "#10b981"
   const down = "#94a3b8" // neutral (was red) — calmer, "whiter" look
@@ -29,7 +32,7 @@ export function BarChart({
   const muted = resolveColorToken("var(--muted-foreground)", vars) || "#94a3b8"
   const border = resolveColorToken("var(--border)", vars) || "#e5e7eb"
 
-  const values = useMemo(() => data.map((d) => ({ label: d.label, value: d.value })), [data])
+  const values = useMemo(() => (data ?? []).map((d) => ({ label: d.label, value: d.value })), [data])
 
   const spec = useMemo(() => {
     const s = {
@@ -75,7 +78,7 @@ export function BarChart({
     return s as unknown as ISpec
   }, [values, signed, up, down, base, muted, border, valueSuffix])
 
-  if (!values.length) {
+  if (isEmpty || !values.length) {
     return (
       <div className={cn("flex items-center justify-center text-sm text-muted-foreground", className)} style={{ height }}>
         No data

@@ -164,10 +164,13 @@ export function asSpec(spec: unknown): ISpec {
   return spec as unknown as ISpec
 }
 
-/** Smooth, calm animation (DESIGN.md: no bounce/elastic). Appears on first render
- *  and morphs on data updates (e.g. the 60s refresh). */
+/** Smooth, calm entrance animation (DESIGN.md: no bounce/elastic).
+ *  NOTE: `animationUpdate` is intentionally OMITTED — VChart's update pipeline
+ *  crashes (`TypeError: Cannot convert undefined or null to object` at
+ *  `Object.keys` inside `sX.onBind`) when the seriesField group set changes
+ *  between renders (e.g. a refetch returns an empty array for one series).
+ *  See GH issue #1. Appear-only is safe; data updates just snap. */
 export const ANIMATION = {
   animation: true,
   animationAppear: { duration: 800, easing: "quadOut" },
-  animationUpdate: { duration: 600, easing: "quadOut" },
 }

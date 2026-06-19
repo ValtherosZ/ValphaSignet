@@ -43,6 +43,11 @@ export function MultiSeriesChart({
   valuePrefix = "",
   className,
 }: MultiSeriesChartProps) {
+  // Hoisted guard: bail before any hook touches null/undefined or empty series.
+  // Returning the same React node type (a div) keeps hook order stable for the
+  // VChart render path below.
+  const isEmpty = !series || series.length === 0 || series.every((s) => !s.data || s.data.length === 0)
+
   // Resolve the palette from theme tokens (O/G/Y inside the dashboard scope).
   const vars = useThemeVars(["--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5"])
   const palette = [
@@ -123,7 +128,7 @@ export function MultiSeriesChart({
     [values, variant, palette, colorByName, normalize, valuePrefix],
   )
 
-  if (!values.length) {
+  if (isEmpty || !values.length) {
     return (
       <div className={cn("flex items-center justify-center text-sm text-muted-foreground", className)} style={{ height }}>
         No data

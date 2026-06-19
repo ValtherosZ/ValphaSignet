@@ -71,6 +71,11 @@ export function TimeSeriesChart({
   formatY,
   className,
 }: TimeSeriesChartProps) {
+  // Hoisted guard: VChart crashes on null/empty values (GH #1). Previously this
+  // component had NO guard at all and always rendered <VChart spec>, which is
+  // unsafe if a caller passes undefined (e.g. query still loading).
+  const isEmpty = !data || data.length === 0
+
   // Canvas can't read CSS vars, so resolve every referenced var reactively.
   const varNames = useMemo(
     () => Array.from(new Set(["--muted-foreground", "--border", ...extractVarNames(color)])),
@@ -83,9 +88,17 @@ export function TimeSeriesChart({
   const border = resolveColorToken("var(--border)", vars) || "#e5e7eb"
 
   const spec = useMemo(
-    () => buildSpec(data, mainColor, muted, border, valuePrefix, formatY),
+    () => buildSpec(data ?? [], mainColor, muted, border, valuePrefix, formatY),
     [data, mainColor, muted, border, valuePrefix, formatY],
   )
+
+  if (isEmpty) {
+    return (
+      <div className={cn("flex items-center justify-center text-sm text-muted-foreground", className)} style={{ height: typeof height === "number" ? `${height}px` : height }}>
+        No data
+      </div>
+    )
+  }
 
   const resolvedHeight = typeof height === "number" ? `${height}px` : height
 

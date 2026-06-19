@@ -43,10 +43,13 @@ export function MarketOverviewCard({ className }: { className?: string }) {
 
   const loading = queries.some((q) => q.isLoading)
 
+  // Drop empty-data series so VChart never creates a series group with zero
+  // points (the trigger for the onBind animation crash, GH #1). Stable series
+  // set across refetches keeps the chart's animation pipeline safe.
   const series: MultiSeries[] = INDICES.map((i, idx) => ({
     name: i.symbol,
     data: queries[idx].data ?? [],
-  }))
+  })).filter((s) => s.data.length > 0)
 
   // Period change % (last vs first) per index — matches the normalized chart basis.
   const summary = INDICES.map((i, idx) => {

@@ -10,6 +10,9 @@ interface CandlestickChartProps {
 }
 
 export function CandlestickChart({ data, height = 400, className }: CandlestickChartProps) {
+  // Hoisted guard.
+  const isEmpty = !data || data.length === 0
+
   const vars = useThemeVars(["--chart-2", "--muted-foreground", "--border"])
   const upColor = resolveColorToken("var(--chart-2)", vars) || "#10b981"
   const downColor = "#94a3b8" // neutral (no red)
@@ -36,7 +39,7 @@ export function CandlestickChart({ data, height = 400, className }: CandlestickC
     [data, upColor, downColor, muted, border],
   )
 
-  if (!data.length) {
+  if (isEmpty || !data.length) {
     return <div className={cn("flex items-center justify-center text-sm text-muted-foreground", className)} style={{ height }}>No data</div>
   }
 
