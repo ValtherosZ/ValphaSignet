@@ -46,6 +46,7 @@
     "@tanstack/react-query": "^5.100.9",
     "@tanstack/react-router": "^1.168.26",
     "@tanstack/react-start": "^1.167.52",
+    "@tanstack/react-table": "^8.21.3",
     "@visactor/react-vchart": "^2.0.22",
     "analytics": "^0.8.19",
     "class-variance-authority": "^0.7.1",
