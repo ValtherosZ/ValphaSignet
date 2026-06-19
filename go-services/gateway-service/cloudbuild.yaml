@@ -1,0 +1,61 @@
+# Cloud Build config for the gateway-service.
+# Build the Docker image and deploy a new revision to Cloud Run.
+#
+# Usage:
+#   Manual:  gcloud builds submit --config go-services/gateway-service/cloudbuild.yaml
+#   Auto:    Create a Cloud Build trigger (repo -> main) pointing at this file.
+#
+# Required before first run:
+#   gcloud services enable run.googleapis.com cloudbuild.googleapis.com \
+#     artifactregistry.googleapis.com secretmanager.googleapis.com
+#   (secrets attached to the service once via --set-secrets; persist across revisions)
+
+substitutions:
+  _REGION: asia-southeast1
+  _SERVICE: gateway-service
+  _REPO: gateway-service
+
+steps:
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    dir: go-services/gateway-service
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/$_SERVICE:$COMMIT_SHA
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/$_SERVICE:latest
+      - .
+
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - --all-tags
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/$_SERVICE
+
+  - id: deploy
+    name: gcr.io/cloud-builders/gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/$_SERVICE:$COMMIT_SHA
+      - --region=${_REGION}
+      - --platform=managed
+      - --allow-unauthenticated
+      - --no-traffic
+      - --tag=latest
+      # Long-lived request timeout so the WebSocket fan-out leg survives
+      # Cloud Run's per-request cap (clients still reconnect < 60m as a safety net).
+      - --timeout=3600
+      - --concurrency=80
+      # Env/secrets configured once on the service via `gcloud run deploy --set-secrets`.
+
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/$_SERVICE:latest
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: 600s
