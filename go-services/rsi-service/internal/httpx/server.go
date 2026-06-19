@@ -32,10 +32,16 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Yahoo first (free); fall back to Finnhub (key required) when Yahoo blocks
+	// the server's datacenter IP, which is common from Cloud Run / Fly.io.
+	providers := []market.Provider{market.NewYahooProvider()}
+	if cfg.FinnhubAPIKey != "" {
+		providers = append(providers, market.NewFinnhub(cfg.FinnhubAPIKey))
+	}
 	return &App{
 		Cfg:      cfg,
 		Store:    st,
-		Provider: market.NewYahooProvider(),
+		Provider: market.NewFallback(providers...),
 		JWKS:     newJWKS(cfg.ClerkJWKSURL, cfg.ClerkIssuer),
 		logger:   log.New(os.Stdout, "[rsi-service] ", log.LstdFlags),
 	}, nil
