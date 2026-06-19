@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { APIStatusIndicator } from "@/components/api-status-indicator"
 import { StockSearchDropdown } from "@/components/stock-search-dropdown"
+import { SymbolSelect } from "@/components/header/symbol-select"
+import { PortfolioStatsHtmx } from "@/components/header/portfolio-stats-htmx"
 import { NotificationPanel } from "@/components/notification-panel"
 import { useQuotes } from "@/lib/queries/portfolio"
 import { useWalletData, invalidatePortfolio, QuotesContext, StaleSymbolsContext } from "@/hooks/use-wallet-data"
@@ -78,11 +80,15 @@ function DashboardLayout() {
   if (userId) setCachedUserId(userId)
   const queryClient = useQueryClient()
   const [searchQuery, setSearchQuery] = useState("")
+  const [activeSymbol, setActiveSymbol] = useState("")
   const [unreadCount, setUnreadCount] = useState(0)
   const dialogOpen = useTradeDialogOpen()
   const theme = useTheme()
   const { strategies, cash, positions, loading: walletLoading, error: walletError } = useWalletData()
   const symbols = useMemo(() => positions.map((p) => p.symbol), [positions])
+  useEffect(() => {
+    if (!activeSymbol && symbols.length) setActiveSymbol(symbols[0])
+  }, [activeSymbol, symbols])
   const quotesQuery = useQuotes(symbols)
   const freshQuoteKeys = Object.entries(quotesQuery.data || {}).filter(([k, q]) => !k.startsWith("_") && !(q as any)?._stale).map(([k]) => k)
 
@@ -178,6 +184,13 @@ function DashboardLayout() {
             <div className="max-w-[200px] sm:max-w-xs md:max-w-md flex-1">
               <StockSearchDropdown value={searchQuery} onChange={setSearchQuery} />
             </div>
+            <SymbolSelect
+              symbols={symbols}
+              value={activeSymbol}
+              onChange={setActiveSymbol}
+              className="hidden sm:flex w-[120px] shrink-0"
+            />
+            <PortfolioStatsHtmx className="hidden md:flex items-center shrink-0" />
             <div className="ml-auto flex items-center gap-1 md:gap-2">
               <Button variant="ghost" size="icon" onClick={() => themeStore.toggleTheme()}>
                 {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}

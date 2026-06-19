@@ -14,6 +14,9 @@ import { PerformanceSection } from "@/components/dashboard/performance-section"
 import { ScatterCard } from "@/components/dashboard/scatter-card"
 import { AllocationPieCard } from "@/components/dashboard/allocation-pie-card"
 import { BoxPlotCard } from "@/components/dashboard/box-plot-card"
+import { HistoricalAreaChart } from "@/components/dashboard/historical-area-chart"
+import { PerformanceFactors } from "@/components/dashboard/performance-factors"
+import { MarketCapTrend } from "@/components/dashboard/market-cap-trend"
 import { useWalletData, useLivePricesFromContext } from "@/hooks/use-wallet-data"
 
 export const Route = createFileRoute("/_dashboard/dashboard")({
@@ -410,6 +413,13 @@ function DashboardPage() {
             )}
           </CardContent>
         </Card>
+      </div>
+
+      {/* Go gateway-powered panels (Components C / D / E) */}
+      <div className="col-span-1 md:col-span-6 lg:col-span-12 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <HistoricalAreaChart symbol={positions[0]?.symbol ?? "AAPL"} className="h-full" />
+        <PerformanceFactors symbol={positions[0]?.symbol ?? "AAPL"} className="h-full" />
+        <MarketCapTrend symbol={positions[0]?.symbol ?? "AAPL"} className="h-full" />
       </div>
     </div>
   )

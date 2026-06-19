@@ -1,91 +1,66 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Activity } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
-import { LightweightChart } from "@/components/charts/lightweight-chart"
+import { LightweightChart, type LightweightChartHandle } from "@/components/charts/lightweight-chart"
 import { useIsClient } from "@/hooks/use-is-client"
-import { isMarketOpen } from "@/lib/market-hours"
-
-interface Point {
-  time: number // UNIX seconds (lightweight-charts intraday format)
-  value: number
-}
-
-const MAX = 200
-
-function toUnix(dateStr: string): number {
-  return Math.floor(new Date(dateStr).getTime() / 1000)
-}
-
-function isCandle(c: unknown): c is { date: string; close: number } {
-  if (typeof c !== "object" || c === null) return false
-  const r = c as Record<string, unknown>
-  return typeof r.date === "string" && typeof r.close === "number"
-}
+import { useFinnhubSocket } from "@/hooks/use-finnhub-socket"
+import { goApi, isGoApiEnabled, type GoCandleSeries, type GoTrade } from "@/lib/go-api"
 
 /**
- * TradingView Lightweight Charts powered by Finnhub data.
- * Seeds from intraday history, then streams live Finnhub quotes (5s poll).
- * Showcases the lightweight-charts library alongside the VChart charts.
+ * Component B — Real-time Price Chart (TradingView Lightweight Charts).
+ *
+ * Seeds intraday history from the Go gateway (/api/candle), then streams live
+ * ticks through the Go WebSocket proxy (/ws) and paints them with series.update()
+ * — bypassing React's render cycle for smooth, real-time updates.
+ *
+ * Cleanup is strict: the hook unsubscribes the symbol (and the shared socket
+ * closes itself when it has no subscribers); the chart wrapper runs chart.remove()
+ * on unmount/symbol change.
  */
 export function TvFinnhubChart({ symbol, className }: { symbol: string; className?: string }) {
   const isClient = useIsClient()
-  const [buffer, setBuffer] = useState<Point[]>([])
+  const enabled = isGoApiEnabled()
+  const chartRef = useRef<LightweightChartHandle>(null)
+  const lastTimeRef = useRef<number>(0)
+  const [latest, setLatest] = useState<number | null>(null)
 
-  const historyQ = useQuery<{ time: number; value: number }[]>({
-    queryKey: ["tv-finnhub", symbol, "1d", "5m"],
-    queryFn: async () => {
-      const res = await fetch(`/api/yf/history?symbol=${symbol}&range=1d&interval=5m`)
-      if (!res.ok) return []
-      const j: unknown = await res.json()
-      if (!Array.isArray(j)) return []
-      return j.filter(isCandle).map((c) => ({ time: toUnix(c.date), value: c.close }))
-    },
-    staleTime: 5 * 60_000,
+  // Seed intraday 5-min history from the Go gateway.
+  const historyQ = useQuery<GoCandleSeries>({
+    queryKey: ["go-candle", symbol, "5", "1d"],
+    queryFn: () => goApi.candle(symbol, { resolution: "5", days: 1 }),
+    enabled: enabled,
+    staleTime: 60_000,
     retry: 1,
   })
 
-  const quoteQ = useQuery<number | null>({
-    queryKey: ["tv-finnhub-quote", symbol],
-    queryFn: async () => {
-      const res = await fetch(`/api/finnhub/quote?symbol=${symbol}`)
-      if (!res.ok) return null
-      const j = (await res.json()) as { price?: number }
-      return typeof j.price === "number" ? j.price : null
-    },
-    refetchInterval: () => (isMarketOpen() ? 5000 : false),
-    staleTime: 4000,
-    retry: 1,
-  })
-
-  // Seed from intraday history.
+  // Push the seed into the series once (as UNIX-seconds points).
   useEffect(() => {
-    if (!historyQ.data?.length) return
-    setBuffer((prev) =>
-      prev.length ? prev : historyQ.data!.slice(-100).map((p) => ({ time: p.time, value: p.value })),
-    )
+    const series = historyQ.data
+    if (!series || !series.close?.length) return
+    const points = series.close
+      .map((value, i) => ({ time: series.time[i], value }))
+      .filter((p) => typeof p.time === "number")
+    if (!points.length) return
+    chartRef.current?.setData(points)
+    lastTimeRef.current = points[points.length - 1].time
   }, [historyQ.data])
 
-  // Append live Finnhub quote (avoid duplicate timestamps).
-  useEffect(() => {
-    if (typeof quoteQ.data !== "number") return
-    const point: Point = { time: Math.floor(Date.now() / 1000), value: quoteQ.data }
-    setBuffer((prev) => {
-      if (prev.length && prev[prev.length - 1].time === point.time) {
-        const next = prev.slice()
-        next[next.length - 1] = point
-        return next
-      }
-      const next = prev.length >= MAX ? prev.slice(prev.length - MAX + 1) : prev.slice()
-      next.push(point)
-      return next
-    })
-  }, [quoteQ.data])
+  // Stream live ticks -> series.update() (monotonic, floored to the second).
+  const status = useFinnhubSocket(enabled ? symbol : null, (trades: GoTrade[]) => {
+    const tick = trades[trades.length - 1]
+    if (typeof tick?.p !== "number") return
+    const time = Math.floor(tick.t / 1000)
+    if (time < lastTimeRef.current) return // guard against out-of-order ticks
+    lastTimeRef.current = time
+    chartRef.current?.update(time, tick.p)
+    setLatest(tick.p)
+  })
 
-  const loading = !isClient || historyQ.isLoading
-  const latest = buffer.at(-1)?.value ?? null
+  const loading = !isClient || (enabled && historyQ.isLoading)
+  const live = status === "open"
 
   return (
     <Card className={className}>
@@ -94,9 +69,9 @@ export function TvFinnhubChart({ symbol, className }: { symbol: string; classNam
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
               <Activity className="h-4 w-4 text-orange-500" />
-              {symbol.toUpperCase()} · TradingView + Finnhub
+              {symbol.toUpperCase()} · TradingView + Go Gateway
             </CardTitle>
-            <CardDescription>Lightweight Charts engine, live via Finnhub (5s)</CardDescription>
+            <CardDescription>Lightweight Charts, live via Go WebSocket proxy</CardDescription>
           </div>
           <div className="text-right">
             <div className="num text-xl font-bold tabular-nums">
@@ -104,23 +79,29 @@ export function TvFinnhubChart({ symbol, className }: { symbol: string; classNam
             </div>
             <Badge variant="secondary" className="mt-1 gap-1.5">
               <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                {live && (
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+                )}
+                <span
+                  className={`relative inline-flex h-2 w-2 rounded-full ${
+                    live ? "bg-emerald-500" : status === "connecting" ? "bg-amber-500" : "bg-slate-500"
+                  }`}
+                />
               </span>
-              Live
+              {enabled ? (live ? "Live" : status === "connecting" ? "Connecting" : "Idle") : "Go API off"}
             </Badge>
           </div>
         </div>
       </CardHeader>
       <CardContent>
-        {loading ? (
-          <Skeleton className="h-[260px] w-full rounded-lg" />
-        ) : buffer.length < 2 ? (
-          <div className="flex h-[260px] items-center justify-center text-sm text-muted-foreground animate-pulse">
-            Waiting for live ticks…
+        {!enabled ? (
+          <div className="flex h-[260px] items-center justify-center text-sm text-muted-foreground">
+            Set VITE_GO_API_URL to enable the live chart.
           </div>
+        ) : loading ? (
+          <Skeleton className="h-[260px] w-full rounded-lg" />
         ) : (
-          <LightweightChart data={buffer} type="area" color="#f97316" height={260} />
+          <LightweightChart ref={chartRef} type="area" color="#f97316" height={260} />
         )}
       </CardContent>
     </Card>

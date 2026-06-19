@@ -34,11 +34,16 @@ export function RsiCard({ symbol, period = 14 }: RsiCardProps) {
 
   if (!enabled) return null
 
+  // Isolation rule: React owns NO children inside the hx-swap target — otherwise
+  // a re-render reconciles this div back to empty and wipes HTMX's fragment.
+  // The Go /api/rsi endpoint returns a fully self-contained (inline-styled) card
+  // fragment, so HTMX is the sole writer here. min-h reserves space during load.
   return (
-    <div ref={ref} className="rounded-xl border bg-card text-card-foreground">
-      <div className="flex h-[150px] items-center justify-center text-sm text-muted-foreground animate-pulse">
-        Loading RSI…
-      </div>
-    </div>
+    <div
+      ref={ref}
+      className="min-h-[150px]"
+      aria-label={`RSI for ${symbol}`}
+      aria-live="polite"
+    />
   )
 }

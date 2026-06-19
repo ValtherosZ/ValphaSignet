@@ -1,21 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-const FINNHUB_TIMEOUT = 3000
+const GO_TIMEOUT = 3000
 const YAHOO_TIMEOUT = 5000
 const STALE_GRACE_MS = 20 * 60 * 1000
-const FINNHUB_RATE_LIMIT = 55
 const IS_DEV = typeof process !== "undefined" && process.env.NODE_ENV === "development"
 
-const finnhubCalls: number[] = []
-
-function canCallFinnhub(): boolean {
-  const now = Date.now()
-  while (finnhubCalls.length > 0 && now - finnhubCalls[0] > 60_000) finnhubCalls.shift()
-  return finnhubCalls.length < FINNHUB_RATE_LIMIT
-}
-
-function recordFinnhubCall() {
-  finnhubCalls.push(Date.now())
+// Finnhub is now called only by the Go gateway; this route proxies to it.
+function goUrl(): string {
+  return process.env.GO_API_URL || (import.meta.env.VITE_GO_API_URL as string | undefined) || ""
 }
 
 function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
@@ -33,36 +25,38 @@ interface QuoteResult {
   previousClose: number
 }
 
-function quoteFromFinnhub(symbol: string, d: any): QuoteResult {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function quoteFromGo(symbol: string, d: any): QuoteResult {
   return {
     symbol,
-    price: d.c,
-    change: d.d || 0,
-    changePercent: d.dp || 0,
-    high: d.h || d.c,
-    low: d.l || d.c,
-    open: d.o || d.c,
-    previousClose: d.pc || d.c,
+    price: d.current,
+    change: d.change || 0,
+    changePercent: d.percent_change || 0,
+    high: d.high || d.current,
+    low: d.low || d.current,
+    open: d.open || d.current,
+    previousClose: d.prev_close || d.current,
   }
 }
 
-async function tryFinnhub(symbols: string[], FINNHUB_KEY: string): Promise<{ found: Map<string, QuoteResult>; failed: string[]; ms: number }> {
-  if (!FINNHUB_KEY || !canCallFinnhub()) return { found: new Map(), failed: symbols, ms: 0 }
+async function tryGo(
+  symbols: string[],
+  base: string,
+): Promise<{ found: Map<string, QuoteResult>; failed: string[]; ms: number }> {
+  if (!base) return { found: new Map(), failed: symbols, ms: 0 }
   const start = Date.now()
   const found = new Map<string, QuoteResult>()
   const failed: string[] = []
 
   const results = await Promise.allSettled(
     symbols.map(async (symbol) => {
-      if (!canCallFinnhub()) return null
-      recordFinnhubCall()
       const res = await fetchWithTimeout(
-        `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${FINNHUB_KEY}`,
-        FINNHUB_TIMEOUT,
+        `${base}/api/quote?symbol=${encodeURIComponent(symbol)}`,
+        GO_TIMEOUT,
       )
       if (!res.ok) return null
       const d = await res.json()
-      if (!d.c || d.c <= 0) return null
+      if (!d.current || d.current <= 0) return null
       return { symbol, data: d }
     }),
   )
@@ -70,7 +64,7 @@ async function tryFinnhub(symbols: string[], FINNHUB_KEY: string): Promise<{ fou
   for (let i = 0; i < results.length; i++) {
     const r = results[i]
     if (r.status === "fulfilled" && r.value) {
-      found.set(r.value.symbol, quoteFromFinnhub(r.value.symbol, r.value.data))
+      found.set(r.value.symbol, quoteFromGo(r.value.symbol, r.value.data))
     } else {
       failed.push(symbols[i])
     }
@@ -79,7 +73,9 @@ async function tryFinnhub(symbols: string[], FINNHUB_KEY: string): Promise<{ fou
   return { found, failed, ms: Date.now() - start }
 }
 
-async function tryYahoo(symbols: string[]): Promise<{ found: Map<string, QuoteResult>; failed: string[]; reason: string }> {
+async function tryYahoo(
+  symbols: string[],
+): Promise<{ found: Map<string, QuoteResult>; failed: string[]; reason: string }> {
   if (symbols.length === 0) return { found: new Map(), failed: [], reason: "none" }
   const { getQuoteFromChart } = await import("@/lib/api/yahoo-finance")
   const found = new Map<string, QuoteResult>()
@@ -94,8 +90,10 @@ async function tryYahoo(symbols: string[]): Promise<{ found: Map<string, QuoteRe
       found.set(r.value.symbol, r.value)
     } else {
       failed.push(symbols[i])
-      const reason = r.status === "rejected" ? (r.reason?.name || r.reason?.message || "error") : "no-data"
-      if (reason.includes("abort") || reason.includes("timeout") || reason.includes("AbortError")) hasTimeout = true
+      const reason =
+        r.status === "rejected" ? r.reason?.name || r.reason?.message || "error" : "no-data"
+      if (reason.includes("abort") || reason.includes("timeout") || reason.includes("AbortError"))
+        hasTimeout = true
     }
   }
 
@@ -110,9 +108,12 @@ export const Route = createFileRoute("/api/quotes")({
         const symbols = searchParams.get("symbols")?.split(",").filter(Boolean) || []
         if (symbols.length === 0) return Response.json({})
 
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const results: Record<string, any> = {}
         const now = Date.now()
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         let cachedFresh = new Map<string, any>()
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         let upsertFn: ((q: any[]) => Promise<void>) | null = null
 
         // Phase 1: Cache lookup (isolated — errors don't abort)
@@ -123,56 +124,86 @@ export const Route = createFileRoute("/api/quotes")({
           cachedFresh = fresh
 
           for (const [sym, q] of fresh) {
-            results[sym] = { symbol: sym, price: q.price, change: q.change, changePercent: q.change_percent, high: q.high, low: q.low, open: q.open, previousClose: q.previous_close }
+            results[sym] = {
+              symbol: sym,
+              price: q.price,
+              change: q.change,
+              changePercent: q.change_percent,
+              high: q.high,
+              low: q.low,
+              open: q.open,
+              previousClose: q.previous_close,
+            }
           }
           for (const [sym, q] of stale) {
             if (!results[sym]) {
               const age = now - new Date(q.updated_at).getTime()
               if (age < STALE_GRACE_MS) {
-                results[sym] = { symbol: sym, price: q.price, change: q.change, changePercent: q.change_percent, high: q.high, low: q.low, open: q.open, previousClose: q.previous_close, _stale: true }
+                results[sym] = {
+                  symbol: sym,
+                  price: q.price,
+                  change: q.change,
+                  changePercent: q.change_percent,
+                  high: q.high,
+                  low: q.low,
+                  open: q.open,
+                  previousClose: q.previous_close,
+                  _stale: true,
+                }
               }
             }
           }
-        } catch (e: any) {
-          console.error("[quotes] cache lookup failed:", e?.message || e)
+        } catch (e: unknown) {
+          console.error("[quotes] cache lookup failed:", e)
         }
 
         // Phase 2: Early return only if ALL symbols have fresh cache
         const allFresh = symbols.every((s) => cachedFresh.has(s))
         if (allFresh) return Response.json(results)
 
-        // Symbols needing API fetch: anything not fresh (stale entries get replaced with fresh)
         const missing = symbols.filter((s) => !cachedFresh.has(s))
         const freshQuotes: QuoteResult[] = []
 
-        let finnhubResult = { found: new Map<string, QuoteResult>(), failed: [...missing], ms: 0 }
+        let goResult = { found: new Map<string, QuoteResult>(), failed: [...missing], ms: 0 }
         let yahooResult = { found: new Map<string, QuoteResult>(), failed: [] as string[], reason: "none" }
 
         try {
-          const FINNHUB_KEY = process.env.FINNHUB_API_KEY || ""
-          finnhubResult = await tryFinnhub(missing, FINNHUB_KEY)
-          for (const [sym, q] of finnhubResult.found) { results[sym] = q; freshQuotes.push(q) }
+          goResult = await tryGo(missing, goUrl())
+          for (const [sym, q] of goResult.found) {
+            results[sym] = q
+            freshQuotes.push(q)
+          }
 
-          yahooResult = await tryYahoo(finnhubResult.failed)
-          for (const [sym, q] of yahooResult.found) { results[sym] = q; freshQuotes.push(q) }
-        } catch (e: any) {
-          console.error("[quotes] API fetch error:", e?.message || e)
+          yahooResult = await tryYahoo(goResult.failed)
+          for (const [sym, q] of yahooResult.found) {
+            results[sym] = q
+            freshQuotes.push(q)
+          }
+        } catch (e: unknown) {
+          console.error("[quotes] API fetch error:", e)
         }
 
-        // Phase 4: Cache write
+        // Phase 3: Cache write
         if (freshQuotes.length > 0 && upsertFn) {
-          upsertFn(freshQuotes).catch((e: any) => console.error("[quotes] cache write failed:", e?.message || e))
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          upsertFn(freshQuotes).catch((e: any) =>
+            console.error("[quotes] cache write failed:", e?.message || e),
+          )
         }
 
-        // Phase 5: Warnings + log
+        // Phase 4: Warnings + log
         const warnings: string[] = []
-        for (const s of symbols) { if (!results[s]) warnings.push(s) }
-        if (warnings.length > 0) (results as any)._warnings = warnings
+        for (const s of symbols) {
+          if (!results[s]) warnings.push(s)
+        }
+        if (warnings.length > 0) (results as Record<string, unknown>)._warnings = warnings
 
         const symbolsLog = IS_DEV ? symbols.join(",") : `${symbols.length} symbols`
         const warningsLog = IS_DEV ? warnings.join(",") : `${warnings.length} items`
-        const staleCount = symbols.filter(s => results[s]?._stale).length
-        console.log(`[quotes] ${symbolsLog} | Cache: ${cachedFresh.size}F/${staleCount}S | Finnhub: ${finnhubResult.found.size}/${missing.length} (${finnhubResult.ms}ms) | Yahoo: ${yahooResult.found.size}/${finnhubResult.failed.length} (${yahooResult.reason}) | Warnings: [${warningsLog}]`)
+        const staleCount = symbols.filter((s) => results[s]?._stale).length
+        console.log(
+          `[quotes] ${symbolsLog} | Cache: ${cachedFresh.size}F/${staleCount}S | Go: ${goResult.found.size}/${missing.length} (${goResult.ms}ms) | Yahoo: ${yahooResult.found.size}/${goResult.failed.length} (${yahooResult.reason}) | Warnings: [${warningsLog}]`,
+        )
 
         return Response.json(results)
       },
