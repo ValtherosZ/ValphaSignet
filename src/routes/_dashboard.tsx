@@ -36,6 +36,37 @@ function useTradeDialogOpen() {
   return useSyncExternalStore(tradeDialog.subscribe, tradeDialog.getSnapshot, tradeDialog.getServerSnapshot)
 }
 
+// Temporary: surfaces the exact crash stack (on-screen + logged server-side) so
+// we can pinpoint the authed-render "Cannot convert undefined or null to object".
+// Remove once the crash is fixed.
+function DashboardError({ error }: { error?: Error }) {
+  useEffect(() => {
+    const stack = error?.stack || error?.message || String(error)
+    fetch("/api/client-error", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: error?.message, stack, location: typeof location !== "undefined" ? location.pathname : "" }),
+    }).catch(() => {})
+  }, [error])
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background p-4">
+      <div className="w-full max-w-3xl space-y-4">
+        <h2 className="text-xl md:text-2xl font-bold">Something went wrong</h2>
+        <p className="text-muted-foreground text-sm">{error?.message || "An unexpected error occurred"}</p>
+        <pre className="max-h-[60vh] overflow-auto rounded-lg border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap break-all">
+          {error?.stack || JSON.stringify(error)}
+        </pre>
+        <button
+          onClick={() => window.location.reload()}
+          className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+        >
+          Reload Page
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export const Route = createFileRoute("/_dashboard")({
   loader: async () => {
     const { getQueryClient } = await import("@/lib/queries/client")
@@ -56,22 +87,7 @@ export const Route = createFileRoute("/_dashboard")({
       }
     } catch {}
   },
-  errorComponent: ({ error }) => {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-4">
-        <div className="text-center space-y-4 max-w-md">
-          <h2 className="text-xl md:text-2xl font-bold">Something went wrong</h2>
-          <p className="text-muted-foreground text-sm">{error?.message || "An unexpected error occurred"}</p>
-          <button
-            onClick={() => window.location.reload()}
-            className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
-          >
-            Reload Page
-          </button>
-        </div>
-      </div>
-    )
-  },
+  errorComponent: ({ error }) => <DashboardError error={(error as Error) ?? undefined} />,
   component: DashboardLayout,
 })
 
