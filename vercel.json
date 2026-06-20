@@ -1,11 +1,5 @@
 {
-  "framework": null,
-  "buildCommand": "pnpm build",
-  "outputDirectory": "dist/client",
-  "rewrites": [
-    { "source": "/assets/:path*", "destination": "/assets/:path*" },
-    { "source": "/(.*)", "destination": "/api/ssr" }
-  ],
+  "framework": "sveltekit",
   "crons": [
     { "path": "/api/cron/warm", "schedule": "25 13 * * 1-5" },
     { "path": "/api/cron/evaluate-alerts", "schedule": "0 14 * * 1-5" }

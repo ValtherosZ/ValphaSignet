@@ -1,38 +1,67 @@
-import { defineConfig } from 'vite'
-import { tanstackStart } from '@tanstack/react-start/plugin/vite'
-import viteReact from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
+import { defineConfig } from 'vite';
+import { sveltekit } from '@sveltejs/kit/vite';
+import tailwindcss from '@tailwindcss/vite';
+import { SvelteKitPWA } from '@vite-pwa/sveltekit';
 
 export default defineConfig({
-  server: {
-    port: 3000,
-  },
-  resolve: {
-    tsconfigPaths: true,
-  },
-  optimizeDeps: {
-    include: [
-      'react',
-      'react-dom',
-      'lucide-react',
-      '@radix-ui/react-dialog',
-      '@radix-ui/react-select',
-      '@radix-ui/react-separator',
-      '@radix-ui/react-tooltip',
-      '@radix-ui/react-slot',
-      'class-variance-authority',
-      'clsx',
-      'tailwind-merge',
-    ],
-  },
-  plugins: [
-    tanstackStart({
-      srcDirectory: 'src',
-      router: {
-        routesDirectory: 'routes',
-      },
-    }),
-    tailwindcss(),
-    viteReact(),
-  ],
-})
+	server: {
+		port: 3000
+	},
+	plugins: [
+		tailwindcss(),
+		sveltekit(),
+		SvelteKitPWA({
+			registerType: 'autoUpdate',
+			injectRegister: false,
+			includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png'],
+			manifest: {
+				name: 'ValphaSignet',
+				short_name: 'ValphaSignet',
+				description: 'Pro Trading Dashboard',
+				theme_color: '#181818',
+				background_color: '#181818',
+				display: 'standalone',
+				orientation: 'any',
+				scope: '/',
+				start_url: '/',
+				icons: [
+					{ src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
+					{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+					{ src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+					{
+						src: 'maskable-icon-512x512.png',
+						sizes: '512x512',
+						type: 'image/png',
+						purpose: 'maskable'
+					}
+				]
+			},
+			workbox: {
+				globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2}'],
+				navigateFallback: null,
+				cleanupOutdatedCaches: true,
+				clientsClaim: true,
+				runtimeCaching: [
+					{
+						urlPattern: ({ url }) => url.pathname.startsWith('/api'),
+						handler: 'NetworkOnly'
+					},
+					{
+						urlPattern: ({ request }) => request.mode === 'navigate',
+						handler: 'NetworkFirst',
+						options: { networkTimeoutSeconds: 3 }
+					},
+					{
+						urlPattern: /^https:\/\/fonts\.(gstatic|googleapis)\.com\/.*/i,
+						handler: 'CacheFirst',
+						options: {
+							cacheName: 'google-fonts',
+							expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 365 },
+							cacheableResponse: { statuses: [0, 200] }
+						}
+					}
+				]
+			}
+		})
+	]
+});

@@ -26,5 +26,8 @@ yarn-error.log*
 # tanstack router
 src/routeTree.gen.ts
 
+# sveltekit
+.svelte-kit/
+
 # vercel
 .vercel

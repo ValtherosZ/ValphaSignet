@@ -1,0 +1,165 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { UserButton } from 'svelte-clerk';
+	import { theme } from '$lib/store/theme.svelte';
+	import { Button } from '$lib/components/ui/button';
+	import { Separator } from '$lib/components/ui/separator';
+	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
+	import Wallet from '@lucide/svelte/icons/wallet';
+	import LineChart from '@lucide/svelte/icons/chart-line';
+	import History from '@lucide/svelte/icons/history';
+	import Calendar from '@lucide/svelte/icons/calendar';
+	import Calculator from '@lucide/svelte/icons/calculator';
+	import BellRing from '@lucide/svelte/icons/bell-ring';
+	import Settings from '@lucide/svelte/icons/settings';
+	import Sun from '@lucide/svelte/icons/sun';
+	import Moon from '@lucide/svelte/icons/moon';
+	import Menu from '@lucide/svelte/icons/menu';
+	import Plus from '@lucide/svelte/icons/plus';
+	import Search from '@lucide/svelte/icons/search';
+	import X from '@lucide/svelte/icons/x';
+
+	let { children } = $props();
+	let sidebarOpen = $state(false);
+
+	type NavItem = { title: string; to: string; icon: typeof BarChart3; section: string };
+	type NavSection = { label: string; items: NavItem[] };
+
+	const nav: NavItem[] = [
+		{ title: 'Dashboard', to: '/dashboard', icon: BarChart3, section: 'main' },
+		{ title: 'Wallet', to: '/wallet', icon: Wallet, section: 'main' },
+		{ title: 'Analytics', to: '/analytics', icon: LineChart, section: 'main' },
+		{ title: 'Trade History', to: '/trade-history', icon: History, section: 'main' },
+		{ title: 'Calendar', to: '/calendar', icon: Calendar, section: 'tools' },
+		{ title: 'Calculator', to: '/calculator', icon: Calculator, section: 'tools' },
+		{ title: 'Notifications', to: '/notifications', icon: BellRing, section: 'tools' },
+		{ title: 'Settings', to: '/settings', icon: Settings, section: 'system' }
+	];
+
+	const sections: NavSection[] = [
+		{ label: 'Navigation', items: nav.filter((i) => i.section === 'main') },
+		{ label: 'Tools', items: nav.filter((i) => i.section === 'tools') },
+		{ label: 'System', items: nav.filter((i) => i.section === 'system') }
+	];
+
+	function isActive(to: string) {
+		return page.url.pathname === to;
+	}
+</script>
+
+{#snippet sidebarContent()}
+	<div class="flex h-full flex-col">
+		<!-- Brand -->
+		<div class="flex items-center gap-2 px-4 py-3">
+			<img src="/logo.png" alt="ValphaSignet" class="h-8 w-8 rounded-lg object-cover" />
+			<div class="flex flex-col leading-tight">
+				<span class="text-sm font-semibold">ValphaSignet</span>
+				<span class="text-xs text-muted-foreground">Pro Trading</span>
+			</div>
+			<Button
+				variant="ghost"
+				size="icon"
+				class="ml-auto md:hidden"
+				onclick={() => (sidebarOpen = false)}
+				aria-label="Close menu"
+			>
+				<X class="h-5 w-5" />
+			</Button>
+		</div>
+		<!-- Search placeholder -->
+		<div class="mx-3 mb-2 flex items-center gap-2 rounded-md border border-input bg-input/30 px-3 py-2 text-sm text-muted-foreground">
+			<Search class="h-4 w-4" />
+			<span class="flex-1 text-left">Search stocks…</span>
+			<kbd class="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium">⌘K</kbd>
+		</div>
+		<!-- Nav -->
+		<nav class="flex-1 overflow-y-auto px-2 py-2">
+			{#each sections as section}
+				<div class="mb-2">
+					<p class="px-2 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+						{section.label}
+					</p>
+					{#each section.items as item}
+						{@const Icon = item.icon}
+						<a
+							href={item.to}
+							class="flex items-center gap-3 rounded-md px-2 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground
+								{isActive(item.to) ? 'bg-accent text-accent-foreground' : 'text-sidebar-foreground/80'}"
+						>
+							<Icon class="h-4 w-4 shrink-0" />
+							<span>{item.title}</span>
+						</a>
+					{/each}
+				</div>
+			{/each}
+		</nav>
+		<Separator />
+		<!-- Footer -->
+		<div class="p-3">
+			<div class="flex items-center gap-3">
+				<UserButton />
+				<div class="flex-1 leading-tight">
+					<p class="text-sm font-medium">Trader</p>
+				</div>
+			</div>
+		</div>
+	</div>
+{/snippet}
+
+<div class="dashboard-theme flex min-h-screen bg-background text-foreground">
+	<!-- Desktop sidebar -->
+	<aside class="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar md:block">
+		{@render sidebarContent()}
+	</aside>
+
+	<!-- Mobile slide-over -->
+	{#if sidebarOpen}
+		<div class="fixed inset-0 z-50 md:hidden">
+			<button
+				type="button"
+				class="absolute inset-0 bg-black/50"
+				onclick={() => (sidebarOpen = false)}
+				aria-label="Close menu"
+			></button>
+			<aside class="absolute left-0 top-0 h-full w-64 border-r border-sidebar-border bg-sidebar shadow-xl">
+				{@render sidebarContent()}
+			</aside>
+		</div>
+	{/if}
+
+	<!-- Main column -->
+	<div class="flex min-w-0 flex-1 flex-col">
+		<header class="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/95 px-4 backdrop-blur">
+			<Button
+				variant="ghost"
+				size="icon"
+				class="md:hidden"
+				onclick={() => (sidebarOpen = true)}
+				aria-label="Open menu"
+			>
+				<Menu class="h-5 w-5" />
+			</Button>
+			<div class="flex-1"></div>
+			<Button
+				variant="ghost"
+				size="icon"
+				onclick={() => theme.toggle()}
+				aria-label="Toggle theme"
+			>
+				{#if theme.current === 'dark'}
+					<Sun class="h-5 w-5" />
+				{:else}
+					<Moon class="h-5 w-5" />
+				{/if}
+			</Button>
+			<Button class="gap-1.5">
+				<Plus class="h-4 w-4" />
+				<span class="hidden sm:inline">New Trade</span>
+			</Button>
+		</header>
+
+		<main class="flex-1 overflow-x-hidden p-4 md:p-6">
+			{@render children?.()}
+		</main>
+	</div>
+</div>
