@@ -8,7 +8,7 @@
 //! holdings are already verified by the Go API gateway BEFORE this handler
 //! runs. We never touch auth or the holdings store here.
 
-use actix_web::{get, web};
+use axum::{extract::{Query, State}, Json};
 use chrono::Utc;
 use rust_decimal::Decimal;
 use serde::Deserialize;
@@ -39,12 +39,11 @@ pub struct StatsQuery {
     pub use_cache: bool,
 }
 
-#[get("/api/portfolio-stats")]
 pub async fn stats(
-    state: web::Data<SharedState>,
-    query: web::Query<StatsQuery>,
-    payload: web::Json<StatsRequest>,
-) -> Result<web::Json<PortfolioStats>, EngineError> {
+    state: State<SharedState>,
+    query: Query<StatsQuery>,
+    payload: Json<StatsRequest>,
+) -> Result<Json<PortfolioStats>, EngineError> {
     if payload.positions.is_empty() {
         return Err(EngineError::BadRequest { field: "positions" });
     }
@@ -70,7 +69,7 @@ pub async fn stats(
         .collect::<Vec<_>>();
 
     let stats = PortfolioStats {
-        user_id: payload.into_inner().user_id,
+        user_id: payload.0.user_id,
         as_of: Utc::now(),
         market_value: Decimal::ZERO,
         total_cost_basis: Decimal::ZERO,
@@ -81,12 +80,12 @@ pub async fn stats(
         positions,
     };
 
-    log::debug!(
+    tracing::debug!(
         "portfolio-stats user_id={} as_of={} positions={}",
         stats.user_id,
         stats.as_of,
         stats.positions.len()
     );
 
-    Ok(web::Json(stats))
+    Ok(Json(stats))
 }

@@ -122,10 +122,9 @@ fn load_key(path: &PathBuf) -> Result<PrivateKeyDer<'static>, EngineError> {
     let file = std::fs::File::open(path)
         .map_err(|e| EngineError::Config(format!("open key {}: {e}", path.display())))?;
     let mut reader = BufReader::new(file);
-    // rustls-pemfile 2.x: private_keys() yields any supported key form
-    // (PKCS#8, PKCS#1, or Sec1) as a PrivateKeyDer directly.
-    rustls_pemfile::private_keys(&mut reader)
-        .next()
-        .ok_or_else(|| EngineError::Config("no private key found in key file".into()))?
-        .map_err(|e| EngineError::Config(format!("parse key: {e}")))
+    // rustls-pemfile 2.x: private_key() returns the first supported key form
+    // (PKCS#8, PKCS#1, or Sec1) as a PrivateKeyDer, if present.
+    rustls_pemfile::private_key(&mut reader)
+        .map_err(|e| EngineError::Config(format!("parse key: {e}")))?
+        .ok_or_else(|| EngineError::Config("no private key found in key file".into()))
 }

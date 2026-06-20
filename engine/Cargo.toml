@@ -8,15 +8,16 @@ publish = false
 license = "private"
 
 [dependencies]
-# Web framework. `rustls-0_23` enables bind_rustls_0_23() so HTTP/2 is
-# negotiated via ALPN when TLS material is provided (see actix.rs/docs/http2).
-actix-web = { version = "4.9", features = ["rustls-0_23", "macros"] }
-actix-ws = "0.3"
+# Web framework + TLS server. axum handles routing/extractors/WS upgrades;
+# axum-server binds rustls 0.23 and negotiates HTTP/2 via ALPN (h2) when TLS
+# material is provided (see axum-server docs). tower-http provides the access
+# TraceLayer and the trailing-slash NormalizePathLayer.
+axum = { version = "0.7", features = ["ws", "macros"] }
+axum-server = { version = "0.7", features = ["tls-rustls"] }
+tower-http = { version = "0.5", features = ["trace", "normalize-path"] }
 
-# Async runtime. Actix-web brings its own tokio, but we need explicit
-# features for spawned WS pumps, timers, and signal handling.
+# Async runtime for spawned WS pumps, timers, and signal handling.
 tokio = { version = "1.40", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
-tokio-stream = "0.1"
 futures-util = "0.3"
 
 # TLS material parsing for HTTP/2 negotiation.
@@ -28,25 +29,23 @@ rustls-pki-types = "1.7"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
-# Declarative domain error enums implementing ResponseError
-# (see actix.rs/docs/errors — recommended derive_more pattern).
-derive_more = { version = "2.0", features = ["display", "error"] }
+# Declarative domain error enum (thiserror provides Display + std::error::Error);
+# we implement axum's IntoResponse separately in error.rs.
+thiserror = "1.0"
 
 # Upstream market-data provider calls (Finnhub, Yahoo, FMP).
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip"] }
 
-# Observability.
-log = "0.4"
-env_logger = "0.11"
+# Observability. tracing + tracing-subscriber back the tower-http TraceLayer
+# (access logging) and replace the former env_logger-based logging.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 # Domain primitives. rust_decimal serializes as a string by default to
 # avoid float precision loss across the Go <-> Rust JSON boundary.
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1.10", features = ["v4", "serde"] }
 rust_decimal = { version = "1.36", features = ["serde"] }
-
-[dev-dependencies]
-actix-rt = "2.10"
 
 [profile.release]
 lto = "thin"

@@ -6,60 +6,55 @@
 //! symbol. (The shared broker itself is wired up in a later iteration;
 //! this module establishes the per-connection pump.)
 
-use actix_web::{get, web};
-use actix_ws::{CloseCode, Message, Session};
-use futures_util::StreamExt;
+use axum::{
+    extract::{
+        ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
+        State,
+    },
+    response::Response,
+};
 
-use crate::{domain::WsEvent, error::EngineError, state::SharedState};
+use crate::{domain::WsEvent, state::SharedState};
 
-#[get("/ws/market-data")]
-pub async fn market_data(
-    req: actix_web::HttpRequest,
-    body: web::Payload,
-    _state: web::Data<SharedState>,
-) -> Result<actix_web::HttpResponse, EngineError> {
-    let (response, mut session, mut msg_stream) =
-        actix_ws::handle(&req, body).map_err(|e| {
-            log::warn!("ws upgrade failed: {e}");
-            EngineError::Internal
-        })?;
-
-    // Pump the connection on its own task so the handler returns immediately.
-    actix_web::rt::spawn(async move {
-        // Acknowledge the new subscriber.
-        let _ = send_event(&mut session, WsEvent::Subscribed { symbols: vec![] }).await;
-
-        while let Some(Ok(msg)) = msg_stream.next().await {
-            match msg {
-                Message::Text(text) => {
-                    log::debug!("ws rx: {text}");
-                    // TODO: parse WsCommand, register the subscriber's symbol
-                    // interest in the shared upstream fan-out broker.
-                }
-                Message::Ping(p) => {
-                    let _ = session.pong(&p).await;
-                }
-                Message::Close(reason) => {
-                    log::debug!("ws close: {:?}", reason);
-                    break;
-                }
-                // Binary unsupported; pong/continuation/nop ignored.
-                _ => {}
-            }
-        }
-
-        let _ = session
-            .close(Some(actix_ws::CloseReason {
-                code: CloseCode::Normal,
-                description: Some("client disconnected".into()),
-            }))
-            .await;
-    });
-
-    Ok(response)
+/// Upgrade handler: hands the raw socket to `handle_socket`, which runs the
+/// per-connection pump on its own task (axum spawns it automatically).
+pub async fn market_data(ws: WebSocketUpgrade, _state: State<SharedState>) -> Response {
+    ws.on_upgrade(handle_socket)
 }
 
-async fn send_event(session: &mut Session, event: WsEvent) -> Result<(), actix_ws::Closed> {
+async fn handle_socket(mut socket: WebSocket) {
+    // Acknowledge the new subscriber.
+    let _ = send_event(&mut socket, WsEvent::Subscribed { symbols: vec![] }).await;
+
+    while let Some(Ok(msg)) = socket.recv().await {
+        match msg {
+            Message::Text(text) => {
+                tracing::debug!("ws rx: {text}");
+                // TODO: parse WsCommand, register the subscriber's symbol
+                // interest in the shared upstream fan-out broker.
+            }
+            Message::Ping(_) => {
+                // No-op: tungstenite auto-responds to Ping with Pong (axum ws
+                // docs). Sending an explicit Pong here would duplicate it.
+            }
+            Message::Close(reason) => {
+                tracing::debug!("ws close: {:?}", reason);
+                break;
+            }
+            // Binary unsupported; Pong/continuation ignored.
+            _ => {}
+        }
+    }
+
+    let _ = socket
+        .send(Message::Close(Some(CloseFrame {
+            code: 1000,
+            reason: "client disconnected".into(),
+        })))
+        .await;
+}
+
+async fn send_event(socket: &mut WebSocket, event: WsEvent) -> Result<(), axum::Error> {
     let payload = serde_json::to_string(&event).unwrap_or_else(|_| "{}".into());
-    session.text(payload).await
+    socket.send(Message::Text(payload)).await
 }

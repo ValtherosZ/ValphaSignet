@@ -2,15 +2,21 @@
 //! place and the architectural contract (what the Go gateway may call) is
 //! obvious.
 
-use actix_web::web;
+use axum::{routing::get, Router};
+
+use crate::state::SharedState;
 
 pub mod health;
 pub mod portfolio;
 pub mod ws;
 
-pub fn configure(cfg: &mut web::ServiceConfig) {
-    cfg.service(health::live)
-        .service(health::ready)
-        .service(portfolio::stats)
-        .service(ws::market_data);
+/// Builds the engine's HTTP/WS router, wiring each handler at its declared
+/// URL and injecting the shared application state.
+pub fn router(state: SharedState) -> Router {
+    Router::new()
+        .route("/healthz", get(health::live))
+        .route("/readyz", get(health::ready))
+        .route("/api/portfolio-stats", get(portfolio::stats))
+        .route("/ws/market-data", get(ws::market_data))
+        .with_state(state)
 }

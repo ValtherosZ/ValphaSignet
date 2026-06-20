@@ -1,17 +1,16 @@
 //! Domain error model.
 //!
-//! Implements Actix's `ResponseError` so any handler returning
+//! Implements axum's `IntoResponse` so any handler returning
 //! `Result<T, EngineError>` auto-coerces into a structured HTTP response.
-//! See https://actix.rs/docs/errors.
 //!
 //! Architectural rule: only safe messages reach the client. Provider / IO
 //! failures are folded into `Internal` so upstream stack traces, hostnames,
 //! or API keys are never leaked across the boundary. The full error is
 //! always logged server-side at WARN.
 
-use actix_web::{http::StatusCode, HttpResponse, ResponseError};
-use derive_more::{Display, Error};
+use axum::{http::StatusCode, response::{IntoResponse, Response}, Json};
 use serde::Serialize;
+use thiserror::Error;
 
 /// Unified JSON envelope shared verbatim with the Go API Gateway, which
 /// mirrors this exact shape when proxying errors back to the TanStack BFF.
@@ -26,21 +25,21 @@ pub struct ErrorDetail {
     pub message: String,
 }
 
-#[derive(Debug, Display, Error)]
+#[derive(Debug, Error)]
 pub enum EngineError {
-    #[display("invalid configuration: {_0}")]
+    #[error("invalid configuration: {0}")]
     Config(String),
 
-    #[display("invalid request: field `{field}`")]
+    #[error("invalid request: field `{field}`")]
     BadRequest { field: &'static str },
 
-    #[display("symbol not found: {symbol}")]
+    #[error("symbol not found: {symbol}")]
     SymbolNotFound { symbol: String },
 
-    #[display("upstream market-data provider timed out")]
+    #[error("upstream market-data provider timed out")]
     UpstreamTimeout,
 
-    #[display("an internal error occurred. please try again later.")]
+    #[error("an internal error occurred. please try again later.")]
     Internal,
 }
 
@@ -69,10 +68,9 @@ impl EngineError {
             }
         }
     }
-}
 
-impl ResponseError for EngineError {
-    fn status_code(&self) -> StatusCode {
+    /// HTTP status mapped from the error variant.
+    pub fn status_code(&self) -> StatusCode {
         match self {
             Self::Config(_) | Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
             Self::BadRequest { .. } => StatusCode::BAD_REQUEST,
@@ -80,21 +78,28 @@ impl ResponseError for EngineError {
             Self::UpstreamTimeout => StatusCode::GATEWAY_TIMEOUT,
         }
     }
+}
 
-    fn error_response(&self) -> HttpResponse {
+impl IntoResponse for EngineError {
+    fn into_response(self) -> Response {
         // Full diagnostic context server-side; only safe body to client.
-        log::warn!(
+        tracing::warn!(
             "engine error: code={} status={} display={}",
             self.code(),
             self.status_code(),
             self
         );
 
-        HttpResponse::build(self.status_code()).json(ErrorBody {
-            error: ErrorDetail {
-                code: self.code(),
-                message: self.safe_message(),
-            },
-        })
+        let status = self.status_code();
+        (
+            status,
+            Json(ErrorBody {
+                error: ErrorDetail {
+                    code: self.code(),
+                    message: self.safe_message(),
+                },
+            }),
+        )
+            .into_response()
     }
 }
