@@ -1,0 +1,12 @@
+engine
+worker
+supabase
+docs
+node_modules
+.svelte-kit
+dist
+.output
+build
+.git
+*.md
+pwa-assets.config.ts
