@@ -1,13 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-// Fresh quote for the live price chart, now proxied through the Go gateway
-// (Finnhub is called only by Go; the key never leaves the server). The Go
-// endpoint returns a cleaned Quote; we map it onto the legacy client contract
+// Fresh quote for the live price chart. Resolved server-side via Yahoo
+// Finance chart API. We preserve the legacy client contract
 // { symbol, price, change, changePercent } so existing consumers are unchanged.
-function goUrl(): string {
-  return process.env.GO_API_URL || (import.meta.env.VITE_GO_API_URL as string | undefined) || ""
-}
-
 export const Route = createFileRoute("/api/finnhub/quote")({
   server: {
     handlers: {
@@ -15,34 +10,26 @@ export const Route = createFileRoute("/api/finnhub/quote")({
         const { searchParams } = new URL(request.url)
         const symbol = (searchParams.get("symbol") || "AAPL").trim().toUpperCase()
 
-        const empty = Response.json(
-          { symbol, price: null, change: null, changePercent: null },
-          { status: 502 },
-        )
-
-        const base = goUrl()
-        if (!base) return empty
-
         try {
-          const res = await fetch(
-            `${base}/api/quote?symbol=${encodeURIComponent(symbol)}`,
-            { signal: AbortSignal.timeout(3000) },
-          )
-          if (!res.ok) return empty
-          const d = (await res.json()) as {
-            current?: number
-            change?: number
-            percent_change?: number
+          const { getQuoteFromChart } = await import("@/lib/api/yahoo-finance")
+          const q = await getQuoteFromChart(symbol)
+          if (!q || q.price <= 0) {
+            return Response.json(
+              { symbol, price: null, change: null, changePercent: null },
+              { status: 502 },
+            )
           }
-          if (typeof d.current !== "number" || d.current <= 0) return empty
           return Response.json({
-            symbol,
-            price: d.current,
-            change: d.change ?? 0,
-            changePercent: d.percent_change ?? 0,
+            symbol: q.symbol,
+            price: q.price,
+            change: q.change,
+            changePercent: q.changePercent,
           })
         } catch {
-          return empty
+          return Response.json(
+            { symbol, price: null, change: null, changePercent: null },
+            { status: 502 },
+          )
         }
       },
     },

@@ -10,7 +10,6 @@ import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { APIStatusIndicator } from "@/components/api-status-indicator"
 import { StockSearchDropdown } from "@/components/stock-search-dropdown"
 import { SymbolSelect } from "@/components/header/symbol-select"
-import { PortfolioStatsHtmx } from "@/components/header/portfolio-stats-htmx"
 import { NotificationPanel } from "@/components/notification-panel"
 import { useQuotes } from "@/lib/queries/portfolio"
 import { useWalletData, invalidatePortfolio, QuotesContext, StaleSymbolsContext } from "@/hooks/use-wallet-data"
@@ -206,7 +205,6 @@ function DashboardLayout() {
               onChange={setActiveSymbol}
               className="hidden sm:flex w-[120px] shrink-0"
             />
-            <PortfolioStatsHtmx className="hidden md:flex items-center shrink-0" />
             <div className="ml-auto flex items-center gap-1 md:gap-2">
               <Button variant="ghost" size="icon" onClick={() => themeStore.toggleTheme()}>
                 {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}

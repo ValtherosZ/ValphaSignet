@@ -7,11 +7,10 @@ import {
 import { ClerkProvider } from '@clerk/tanstack-start'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { getQueryClient } from '@/lib/queries/client'
-import { useEffect, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import '@fontsource-variable/geist'
 import '@fontsource-variable/geist-mono'
 import '@/lib/auth-fetch'
-import { startClerkTokenRefresh, stopClerkTokenRefresh, getCachedClerkToken } from '@/lib/clerk-token'
 import appCss from './globals.css?url'
 
 export const Route = createRootRoute({
@@ -35,29 +34,6 @@ function RootComponent() {
   if (typeof window !== "undefined") {
     (window as any).__queryClient = queryClient
   }
-  // Load HTMX (client-only) so hx-* attributes anywhere in the app work, and
-  // inject the Clerk session JWT onto cross-origin requests to the Go gateway
-  // (HTMX uses XHR, not fetch, so the auth-fetch shim doesn't cover it).
-  useEffect(() => {
-    void import("htmx.org").then(() => {
-      const htmx = (window as unknown as { htmx?: { process?: (el: HTMLElement | Document) => void } }).htmx
-      htmx?.process?.(document.body)
-    })
-    startClerkTokenRefresh()
-    const onConfig = (e: Event) => {
-      const goBase = import.meta.env.VITE_GO_API_URL as string | undefined
-      if (!goBase) return
-      const detail = (e as CustomEvent).detail as { path: string; headers: Record<string, string> }
-      if (!detail?.path?.startsWith(goBase)) return
-      const token = getCachedClerkToken()
-      if (token) detail.headers["Authorization"] = `Bearer ${token}`
-    }
-    document.body.addEventListener("htmx:configRequest", onConfig)
-    return () => {
-      document.body.removeEventListener("htmx:configRequest", onConfig)
-      stopClerkTokenRefresh()
-    }
-  }, [])
   return (
     <RootDocument queryClient={queryClient}>
       <Outlet />
