@@ -9,7 +9,7 @@
 # the cached dependency layer — only changes to Cargo.toml/Cargo.lock do.
 # On a clean build this is ~6 minutes; on an incremental build it's <30s.
 
-FROM rust:1.96-slim AS chef
+FROM rust:1.96-slim-bookworm AS chef
 RUN cargo install cargo-chef --locked
 WORKDIR /app
 
