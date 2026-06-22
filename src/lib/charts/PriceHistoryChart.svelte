@@ -35,7 +35,7 @@
 	);
 </script>
 
-<Card {className}>
+<Card class={className}>
 	{#if title}
 		<CardHeader>
 			<CardTitle>{title}</CardTitle>

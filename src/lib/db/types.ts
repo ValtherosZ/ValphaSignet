@@ -167,19 +167,26 @@ export interface EmailLog {
 }
 
 export interface Database {
+  __InternalSupabase: {
+    PostgrestVersion: "12"
+  }
   public: {
     Tables: {
-      assets: { Row: Asset; Insert: Omit<Asset, "id" | "created_at" | "updated_at">; Update: Partial<Omit<Asset, "id" | "created_at">> }
-      closed_trades: { Row: ClosedTrade; Insert: Omit<ClosedTrade, "id" | "closed_at">; Update: Partial<Omit<ClosedTrade, "id">> }
-      strategies: { Row: Strategy; Insert: Omit<Strategy, "id" | "created_at">; Update: Partial<Omit<Strategy, "id" | "created_at">> }
-      fundamental_data: { Row: FundamentalData; Insert: Omit<FundamentalData, "id" | "recorded_at">; Update: Partial<Omit<FundamentalData, "id" | "recorded_at">> }
-      price_history: { Row: PriceHistory; Insert: Omit<PriceHistory, "id" | "recorded_at">; Update: Partial<Omit<PriceHistory, "id" | "recorded_at">> }
-      alert_rules: { Row: AlertRule; Insert: Omit<AlertRule, "id" | "created_at" | "updated_at" | "trigger_count">; Update: Partial<Omit<AlertRule, "id" | "created_at">> }
-      notifications: { Row: Notification; Insert: Omit<Notification, "id" | "created_at">; Update: Partial<Omit<Notification, "id" | "created_at">> }
-      wallet_settings: { Row: WalletSettings; Insert: Omit<WalletSettings, "id" | "updated_at">; Update: Partial<Omit<WalletSettings, "id" | "updated_at">> }
-      balance_entries: { Row: BalanceEntry; Insert: Omit<BalanceEntry, "id" | "created_at">; Update: Partial<Omit<BalanceEntry, "id" | "created_at">> }
-      user_profiles: { Row: UserProfile; Insert: Omit<UserProfile, "created_at" | "updated_at">; Update: Partial<Omit<UserProfile, "user_id">> }
-      email_logs: { Row: EmailLog; Insert: Omit<EmailLog, "id" | "sent_at">; Update: Partial<Omit<EmailLog, "id">> }
+      assets: { Row: Asset; Insert: Omit<Asset, "id" | "created_at" | "updated_at">; Update: Partial<Omit<Asset, "id" | "created_at">>; Relationships: [] }
+      closed_trades: { Row: ClosedTrade; Insert: Omit<ClosedTrade, "id" | "closed_at">; Update: Partial<Omit<ClosedTrade, "id">>; Relationships: [] }
+      strategies: { Row: Strategy; Insert: Omit<Strategy, "id" | "created_at">; Update: Partial<Omit<Strategy, "id" | "created_at">>; Relationships: [] }
+      fundamental_data: { Row: FundamentalData; Insert: Omit<FundamentalData, "id" | "recorded_at">; Update: Partial<Omit<FundamentalData, "id" | "recorded_at">>; Relationships: [] }
+      price_history: { Row: PriceHistory; Insert: Omit<PriceHistory, "id" | "recorded_at">; Update: Partial<Omit<PriceHistory, "id" | "recorded_at">>; Relationships: [] }
+      alert_rules: { Row: AlertRule; Insert: Omit<AlertRule, "id" | "created_at" | "updated_at" | "trigger_count">; Update: Partial<Omit<AlertRule, "id" | "created_at">>; Relationships: [] }
+      notifications: { Row: Notification; Insert: Omit<Notification, "id" | "created_at">; Update: Partial<Omit<Notification, "id" | "created_at">>; Relationships: [] }
+      wallet_settings: { Row: WalletSettings; Insert: Omit<WalletSettings, "id" | "updated_at">; Update: Partial<Omit<WalletSettings, "id" | "updated_at">>; Relationships: [] }
+      balance_entries: { Row: BalanceEntry; Insert: Omit<BalanceEntry, "id" | "created_at">; Update: Partial<Omit<BalanceEntry, "id" | "created_at">>; Relationships: [] }
+      user_profiles: { Row: UserProfile; Insert: Omit<UserProfile, "created_at" | "updated_at">; Update: Partial<Omit<UserProfile, "user_id">>; Relationships: [] }
+      email_logs: { Row: EmailLog; Insert: Omit<EmailLog, "id" | "sent_at">; Update: Partial<Omit<EmailLog, "id">>; Relationships: [] }
     }
+    Views: { [key: string]: { Row: Record<string, unknown>; Relationships: [] } }
+    Functions: { [key: string]: { Args: Record<string, unknown>; Returns: unknown } }
+    Enums: { asset_type: AssetType; alert_metric: AlertMetric; alert_operator: AlertOperator; alert_channel: AlertChannel; health_status: HealthStatus; subscription_status: SubscriptionStatus }
+    CompositeTypes: { [key: string]: Record<string, unknown> }
   }
 }

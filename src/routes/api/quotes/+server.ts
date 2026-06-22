@@ -102,16 +102,52 @@ export const GET: RequestHandler = async ({ request }) => {
 	const missing = symbols.filter((s) => !cachedFresh.has(s));
 	const freshQuotes: QuoteResult[] = [];
 
-	let yahooResult = { found: new Map<string, QuoteResult>(), failed: [] as string[], reason: 'none' };
-
+	// Phase 2a: Try the Rust engine for missing symbols
+	const stillMissing: string[] = [];
 	try {
-		yahooResult = await tryYahoo(missing);
-		for (const [sym, q] of yahooResult.found) {
-			results[sym] = q;
-			freshQuotes.push(q);
+		const { getEngineQuotes } = await import('@/lib/server/engine');
+		const engineQuotes = await getEngineQuotes(missing);
+		if (engineQuotes) {
+			for (const sym of missing) {
+				const eq = engineQuotes.get(sym);
+				if (eq) {
+					const q: QuoteResult = {
+						symbol: sym,
+						price: eq.price,
+						change: eq.change,
+						changePercent: eq.change_percent,
+						high: eq.high,
+						low: eq.low,
+						open: eq.open,
+						previousClose: eq.previous_close,
+					};
+					results[sym] = q;
+					freshQuotes.push(q);
+				} else {
+					stillMissing.push(sym);
+				}
+			}
+		} else {
+			stillMissing.push(...missing);
 		}
 	} catch (e: unknown) {
-		console.error('[quotes] API fetch error:', e);
+		console.error('[quotes] engine lookup failed:', e);
+		stillMissing.push(...missing);
+	}
+
+	let yahooResult = { found: new Map<string, QuoteResult>(), failed: [] as string[], reason: 'none' };
+
+	// Phase 2b: Yahoo Finance fallback for anything the engine didn't have
+	if (stillMissing.length > 0) {
+		try {
+			yahooResult = await tryYahoo(stillMissing);
+			for (const [sym, q] of yahooResult.found) {
+				results[sym] = q;
+				freshQuotes.push(q);
+			}
+		} catch (e: unknown) {
+			console.error('[quotes] API fetch error:', e);
+		}
 	}
 
 	// Phase 3: Cache write
@@ -132,8 +168,9 @@ export const GET: RequestHandler = async ({ request }) => {
 	const symbolsLog = IS_DEV ? symbols.join(',') : `${symbols.length} symbols`;
 	const warningsLog = IS_DEV ? warnings.join(',') : `${warnings.length} items`;
 	const staleCount = symbols.filter((s) => results[s]?._stale).length;
+	const engineCount = missing.length - stillMissing.length;
 	console.log(
-		`[quotes] ${symbolsLog} | Cache: ${cachedFresh.size}F/${staleCount}S | Yahoo: ${yahooResult.found.size}/${missing.length} (${yahooResult.reason}) | Warnings: [${warningsLog}]`,
+		`[quotes] ${symbolsLog} | Cache: ${cachedFresh.size}F/${staleCount}S | Engine: ${engineCount}/${missing.length} | Yahoo: ${yahooResult.found.size}/${stillMissing.length} (${yahooResult.reason}) | Warnings: [${warningsLog}]`,
 	);
 
 	return Response.json(results);

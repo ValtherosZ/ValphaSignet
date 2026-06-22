@@ -30,8 +30,17 @@ pub struct Settings {
     pub finnhub_base_url: String,
     pub finnhub_api_key: Option<String>,
 
-    /// Shared secret for Go-gateway -> engine calls.
-    /// Defense-in-depth only — primary trust boundary is the private network.
+    /// Postgres connection string for the `cached_quotes` store. Required
+    /// for `/quotes/*` and `/cron/*` endpoints; absence causes
+    /// [`AppState::new`](crate::state::AppState::new) to fail at boot.
+    pub database_url: Option<String>,
+
+    /// Shared secret for Vercel Cron → engine calls on `/cron/*`.
+    pub cron_secret: Option<String>,
+
+    /// Shared secret for SvelteKit BFF → engine calls on `/quotes/*`,
+    /// `/candles/*`, `/admin/*`. Distinct from `cron_secret` so the two
+    /// audiences can be rotated independently.
     pub internal_api_secret: Option<String>,
 
     /// Request budget for upstream provider calls.
@@ -73,6 +82,8 @@ impl Settings {
             finnhub_base_url: std::env::var("FINNHUB_BASE_URL")
                 .unwrap_or_else(|_| "https://finnhub.io/api/v1".into()),
             finnhub_api_key: std::env::var("FINNHUB_API_KEY").ok(),
+            database_url: std::env::var("DATABASE_URL").ok(),
+            cron_secret: std::env::var("CRON_SECRET").ok(),
             internal_api_secret: std::env::var("INTERNAL_API_SECRET").ok(),
             upstream_timeout,
         })

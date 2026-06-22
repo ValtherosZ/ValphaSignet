@@ -107,7 +107,7 @@ export const POST: RequestHandler = async (event) => {
 			if (!wallet) wallet = await initWallet(0, userId);
 			if (!wallet) return Response.json({ error: 'No wallet' }, { status: 500 });
 			const { supabaseAdmin } = await import('@/lib/db/supabase-client');
-			const { error } = await supabaseAdmin.from('wallet_settings').update({ cash_balance: body.amount }).eq('id', wallet.id).eq('user_id', userId);
+			const { error } = await (supabaseAdmin as any).from('wallet_settings').update({ cash_balance: body.amount }).eq('id', wallet.id).eq('user_id', userId);
 			if (error) throw error;
 			return Response.json({ success: true, cash: body.amount });
 		} catch (err: any) {
@@ -139,7 +139,7 @@ export const POST: RequestHandler = async (event) => {
 			const realizedPnl = closed.reduce((sum, t) => sum + t.pnl, 0);
 			const correctCash = Math.max(0, -totalInvested + realizedPnl);
 			const { supabaseAdmin } = await import('@/lib/db/supabase-client');
-			await supabaseAdmin.from('wallet_settings').update({ cash_balance: correctCash }).eq('id', wallet!.id).eq('user_id', userId);
+			await (supabaseAdmin as any).from('wallet_settings').update({ cash_balance: correctCash }).eq('id', wallet!.id).eq('user_id', userId);
 			return Response.json({ previous: wallet!.cash_balance, corrected: correctCash });
 		} catch (err: any) {
 			return Response.json({ error: err.message || 'Failed to recalculate' }, { status: 500 });

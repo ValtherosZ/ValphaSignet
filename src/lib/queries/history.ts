@@ -12,6 +12,7 @@ export interface OHLCVCandle {
 export interface LinePoint {
 	time: string;
 	value: number;
+	[key: string]: unknown;
 }
 
 export interface CandlePoint {
@@ -20,12 +21,14 @@ export interface CandlePoint {
 	high: number;
 	low: number;
 	close: number;
+	[key: string]: unknown;
 }
 
 export interface VolumePoint {
 	time: string;
 	value: number;
 	color?: string;
+	[key: string]: unknown;
 }
 
 async function fetchHistory(symbol: string, range: string, interval: string): Promise<OHLCVCandle[]> {

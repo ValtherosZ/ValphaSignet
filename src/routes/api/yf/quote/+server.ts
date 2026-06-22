@@ -6,7 +6,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		const { getQuoteFromChart } = await import('@/lib/api/yahoo-finance');
 		const results = await Promise.allSettled(symbols.map((s) => getQuoteFromChart(s)));
 		const data = results
-			.map((r, i) => (r.status === 'fulfilled' && r.value ? { symbol: symbols[i], ...r.value } : null))
+			.map((r, i) => (r.status === 'fulfilled' && r.value ? { ...r.value, symbol: symbols[i] } : null))
 			.filter(Boolean);
 		return Response.json(data);
 	} catch {

@@ -2,6 +2,7 @@
 	import { ClerkProvider } from 'svelte-clerk';
 	import { QueryClientProvider } from '@tanstack/svelte-query';
 	import { getQueryClient } from '$lib/queries/query-client';
+	import AuthCacheGuard from '$lib/auth/AuthCacheGuard.svelte';
 	import '@fontsource-variable/geist';
 	import '@fontsource-variable/geist-mono';
 	import './globals.css';
@@ -12,6 +13,7 @@
 
 <ClerkProvider>
 	<QueryClientProvider client={queryClient}>
+		<AuthCacheGuard />
 		{@render children?.()}
 	</QueryClientProvider>
 </ClerkProvider>

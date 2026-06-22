@@ -25,10 +25,15 @@ use tower_http::normalize_path::NormalizePathLayer;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 
+mod auth;
+mod cache;
 mod config;
+mod db;
 mod domain;
 mod error;
+mod market_hours;
 mod routes;
+mod sources;
 mod state;
 
 use crate::{config::Settings, state::AppState};
@@ -72,8 +77,6 @@ fn main() -> std::io::Result<()> {
         std::io::Error::new(std::io::ErrorKind::InvalidInput, e.to_string())
     })?;
 
-    let state = Arc::new(AppState::new(settings));
-
     // A dedicated multi-thread runtime mirrors actix's `.workers(n)`: the
     // worker count is driven by ENGINE_WORKERS instead of defaulting to the
     // CPU count (which the `#[tokio::main]` macro would do).
@@ -83,6 +86,10 @@ fn main() -> std::io::Result<()> {
         .build()?;
 
     runtime.block_on(async move {
+        // AppState::new is async because it acquires the Postgres pool. Must
+        // therefore live inside this block_on, not at the top of main().
+        let state = Arc::new(AppState::new(settings).await);
+
         // Layer order: the LAST `.layer()` is outermost.
         //   - DefaultBodyLimit caps body-consuming extractors at 1 MiB
         //     (replaces actix's `JsonConfig::limit(1024 * 1024)`).

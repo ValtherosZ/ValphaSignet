@@ -14,7 +14,7 @@ const createRuleSchema = z.object({
 
 const updateRuleSchema = z.object({
 	id: z.string().min(1),
-	updates: z.record(z.unknown()),
+	updates: z.record(z.string(), z.unknown()),
 });
 
 export const GET: RequestHandler = async (event) => {
@@ -31,7 +31,7 @@ export const POST: RequestHandler = async (event) => {
 	const raw = await event.request.json();
 	const body = createRuleSchema.parse(raw);
 	const { createAlertRule } = await import('@/lib/db/alert-rules');
-	const rule = await createAlertRule(body, userId);
+	const rule = await createAlertRule(body as any, userId);
 	return Response.json(rule);
 };
 

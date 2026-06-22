@@ -39,19 +39,23 @@ pub enum EngineError {
     #[error("upstream market-data provider timed out")]
     UpstreamTimeout,
 
+    #[error("service unavailable: {reason}")]
+    ServiceUnavailable { reason: &'static str },
+
     #[error("an internal error occurred. please try again later.")]
     Internal,
 }
 
 impl EngineError {
-    /// Stable machine-readable code (distinct from HTTP status) so the Go
-    /// gateway can branch on failure mode without parsing strings.
+    /// Stable machine-readable code (distinct from HTTP status) so the
+    /// SvelteKit BFF can branch on failure mode without parsing strings.
     pub fn code(&self) -> &'static str {
         match self {
             Self::Config(_) => "ENGINE_CONFIG",
             Self::BadRequest { .. } => "BAD_REQUEST",
             Self::SymbolNotFound { .. } => "SYMBOL_NOT_FOUND",
             Self::UpstreamTimeout => "UPSTREAM_TIMEOUT",
+            Self::ServiceUnavailable { .. } => "SERVICE_UNAVAILABLE",
             Self::Internal => "INTERNAL",
         }
     }
@@ -62,7 +66,8 @@ impl EngineError {
         match self {
             Self::BadRequest { .. }
             | Self::SymbolNotFound { .. }
-            | Self::UpstreamTimeout => self.to_string(),
+            | Self::UpstreamTimeout
+            | Self::ServiceUnavailable { .. } => self.to_string(),
             Self::Config(_) | Self::Internal => {
                 "an internal error occurred. please try again later.".into()
             }
@@ -76,6 +81,34 @@ impl EngineError {
             Self::BadRequest { .. } => StatusCode::BAD_REQUEST,
             Self::SymbolNotFound { .. } => StatusCode::NOT_FOUND,
             Self::UpstreamTimeout => StatusCode::GATEWAY_TIMEOUT,
+            Self::ServiceUnavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
+        }
+    }
+}
+
+// ----- Foreign error conversions ------------------------------------------
+// All hide internal detail behind the existing variants; the full diagnostic
+// context is logged server-side at WARN before the conversion drops it.
+
+impl From<sqlx::Error> for EngineError {
+    fn from(e: sqlx::Error) -> Self {
+        tracing::warn!(error = ?e, "db error");
+        Self::Internal
+    }
+}
+
+impl From<crate::sources::finnhub::FinnhubError> for EngineError {
+    fn from(e: crate::sources::finnhub::FinnhubError) -> Self {
+        use crate::sources::finnhub::FinnhubError::*;
+        match e {
+            Timeout(_) | RateLimited => Self::UpstreamTimeout,
+            MissingApiKey => Self::ServiceUnavailable {
+                reason: "FINNHUB_API_KEY not configured",
+            },
+            other @ (Status(_, _) | Transport(_) | Decode(_)) => {
+                tracing::warn!(error = ?other, "finnhub error");
+                Self::Internal
+            }
         }
     }
 }

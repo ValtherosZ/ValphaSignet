@@ -12,14 +12,15 @@
 
 	let range = $state('1y');
 
-	const candleQuery = createQuery(() => historyQueryOptions(page.params.symbol, range));
+	const symbol = $derived(page.params.symbol ?? '');
+	const candleQuery = createQuery(() => historyQueryOptions(symbol, range));
 	const candleData = $derived(candleQuery.data ? candlesToCandles(candleQuery.data) : []);
 </script>
 
 <div class="space-y-6">
 	<div class="flex flex-wrap items-center justify-between gap-4">
 		<div>
-			<h1 class="text-2xl font-semibold">{page.params.symbol}</h1>
+			<h1 class="text-2xl font-semibold">{symbol}</h1>
 			<p class="text-sm text-muted-foreground">Stock Detail</p>
 		</div>
 		<div class="flex gap-2">
@@ -32,7 +33,7 @@
 	</div>
 
 	<PriceHistoryChart
-		symbol={page.params.symbol}
+		symbol={symbol}
 		{range}
 		height={300}
 		title="Price History"
