@@ -14,14 +14,14 @@ RUN cargo install cargo-chef --locked
 WORKDIR /app
 
 FROM chef AS planner
-COPY . .
+COPY engine/ .
 RUN cargo chef prepare --recipe-path recipe.json
 
 FROM chef AS builder
 COPY --from=planner /app/recipe.json recipe.json
 # Build dependencies first — this layer is cached across app-code changes.
 RUN cargo chef cook --release --recipe-path recipe.json
-COPY . .
+COPY engine/ .
 RUN cargo build --release --bin valphasignet-engine
 
 FROM debian:bookworm-slim AS runtime
