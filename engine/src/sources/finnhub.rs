@@ -278,7 +278,7 @@ impl FinnhubClient {
                 high: dec(raw.h[i]),
                 low: dec(raw.l[i]),
                 close: dec(raw.c[i]),
-                volume: raw.v.get(i).copied().unwrap_or(0.0) as u64,
+                volume: raw.v.get(i).copied().unwrap_or(0.0),
             });
         }
         Ok(out)

@@ -38,6 +38,41 @@ interface EngineCandle {
 	volume: number;
 }
 
+/** Maps Yahoo-style range strings to a look-back in days. */
+function rangeToDays(range: string): number {
+	const map: Record<string, number> = {
+		'1d': 1,
+		'5d': 5,
+		'1mo': 30,
+		'3mo': 90,
+		'6mo': 180,
+		'1y': 365,
+		'2y': 730,
+		'5y': 1825,
+		'10y': 3650,
+		ytd: Math.ceil((Date.now() - new Date(new Date().getFullYear(), 0, 1).getTime()) / 86_400_000),
+		max: 3650,
+	};
+	return map[range] ?? 365;
+}
+
+/** Maps Yahoo-style interval strings to Finnhub resolution codes. */
+function intervalToResolution(interval: string): string {
+	const map: Record<string, string> = {
+		'1m': '1',
+		'2m': '5',
+		'5m': '5',
+		'15m': '15',
+		'30m': '60',
+		'60m': '60',
+		'1h': '60',
+		'1d': 'D',
+		'1wk': 'D',
+		'1M': 'D',
+	};
+	return map[interval] ?? 'D';
+}
+
 /**
  * Fetch batch quotes from the engine's in-memory cache + Postgres.
  * Returns a Map keyed by symbol, or `null` if the engine is unavailable.
@@ -76,6 +111,19 @@ export async function getEngineQuotes(
 	}
 }
 
+interface EngineCandleResponse {
+	symbol: string;
+	resolution: string;
+	candles: Array<{
+		timestamp: string;
+		open: number;
+		high: number;
+		low: number;
+		close: number;
+		volume: number;
+	}>;
+}
+
 /**
  * Fetch OHLCV candles from the engine.
  * Returns an array of candles, or `null` if the engine is unavailable.
@@ -90,8 +138,15 @@ export async function getEngineCandles(
 	if (!base || !secret) return null;
 
 	try {
-		const params = new URLSearchParams({ symbol, range, interval });
-		const res = await fetch(`${base}/candles?${params}`, {
+		const resolution = intervalToResolution(interval);
+		const to = Math.floor(Date.now() / 1000);
+		const from = to - rangeToDays(range) * 86_400;
+		const params = new URLSearchParams({
+			resolution,
+			from: String(from),
+			to: String(to),
+		});
+		const res = await fetch(`${base}/candles/${encodeURIComponent(symbol)}?${params}`, {
 			headers: { Authorization: `Bearer ${secret}` },
 			signal: AbortSignal.timeout(ENGINE_TIMEOUT),
 		});
@@ -99,9 +154,16 @@ export async function getEngineCandles(
 			console.warn(`[engine] /candles returned ${res.status}`);
 			return null;
 		}
-		const data = (await res.json()) as EngineCandle[];
-		if (!Array.isArray(data)) return null;
-		return data;
+		const data = (await res.json()) as EngineCandleResponse;
+		if (!data?.candles || !Array.isArray(data.candles)) return null;
+		return data.candles.map((c) => ({
+			date: c.timestamp.split('T')[0],
+			open: c.open,
+			high: c.high,
+			low: c.low,
+			close: c.close,
+			volume: c.volume,
+		}));
 	} catch (e: any) {
 		console.warn('[engine] /candles failed:', e?.message || e);
 		return null;

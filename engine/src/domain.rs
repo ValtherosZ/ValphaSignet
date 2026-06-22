@@ -30,7 +30,7 @@ pub struct Candle {
     pub high: Decimal,
     pub low: Decimal,
     pub close: Decimal,
-    pub volume: u64,
+    pub volume: f64,
 }
 
 /// Candle resolution. Wire format mirrors Finnhub's resolution codes.
