@@ -54,12 +54,14 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 fn extract_bearer(headers: &HeaderMap) -> Option<&str> {
     let raw = headers.get(header::AUTHORIZATION)?;
     let s = raw.to_str().ok()?;
-    // RFC 6750: scheme is case-insensitive. Strip prefix from the lowercased
-    // form but keep the original (case-preserved) token slice.
+    // RFC 6750: scheme is case-insensitive. Check prefix on lowercased copy,
+    // then slice the original (case-preserved) string at the prefix boundary.
     let lower = s.to_ascii_lowercase();
-    let token_idx = lower.strip_prefix("bearer ")?.len();
-    // Skip whitespace beyond the single required space (be permissive).
-    let token = s[token_idx..].trim_start();
+    let rest = lower.strip_prefix("bearer ")?;
+    // The token in the original string starts at the same byte offset as in
+    // the lowercased version (all-ASCII prefix => byte offsets are identical).
+    let prefix_len = s.len() - rest.len();
+    let token = s[prefix_len..].trim_start();
     if token.is_empty() {
         None
     } else {
