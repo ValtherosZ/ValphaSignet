@@ -51,7 +51,7 @@ export async function getEngineQuotes(
 
 	try {
 		const res = await fetch(
-			`${base}/quotes?symbols=${encodeURIComponent(symbols.join(','))}`,
+			`${base}/quotes/batch?symbols=${encodeURIComponent(symbols.join(','))}`,
 			{
 				headers: { Authorization: `Bearer ${secret}` },
 				signal: AbortSignal.timeout(ENGINE_TIMEOUT),
