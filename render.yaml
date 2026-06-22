@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: valphasynet-engine
+    runtime: docker
+    region: oregon
+    plan: free
+    dockerfilePath: ./engine/Dockerfile
+    port: 8789
+    autoDeploy: true
+    envVars:
+      - key: ENGINE_BIND_ADDR
+        value: 0.0.0.0:8789
+      - key: FINNHUB_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: INTERNAL_API_SECRET
+        sync: false
