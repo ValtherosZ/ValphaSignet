@@ -5,7 +5,6 @@ services:
     region: oregon
     plan: free
     dockerfilePath: ./engine/Dockerfile
-    port: 8789
     autoDeploy: true
     envVars:
       - key: ENGINE_BIND_ADDR
