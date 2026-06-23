@@ -1,0 +1,6 @@
+# Pin the Rust toolchain for the Vercel build. axum 0.8 and the root
+# deploy crate's edition require >= 1.85. We track stable; local devs and
+# the Vercel build both honour this file via rustup.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]

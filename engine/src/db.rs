@@ -20,17 +20,21 @@
 
 use std::time::Duration;
 
+use std::str::FromStr;
+
 use chrono::{DateTime, Utc};
 use rust_decimal::prelude::{FromPrimitive, ToPrimitive};
 use rust_decimal::Decimal;
-use sqlx::postgres::{PgPool, PgPoolOptions};
+use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use sqlx::{FromRow, QueryBuilder};
 
 use crate::domain::CachedQuote;
 
-/// Default pool size. Sized for a 256MB Fly.io VM (cheap tier). Bump on
-/// larger hosts; the engine is mostly I/O-bound on upstream Finnhub calls.
-pub const DEFAULT_MAX_CONNECTIONS: u32 = 8;
+/// Default pool size. Sized for a serverless function instance (Vercel
+/// Fluid-Compute, low concurrent demand per instance). The engine is mostly
+/// I/O-bound on upstream Finnhub calls, so a small pool is enough and avoids
+/// starving the shared Supabase PgBouncer backend.
+pub const DEFAULT_MAX_CONNECTIONS: u32 = 2;
 
 /// Time we'll wait to acquire a connection from the pool before erroring.
 /// Short because requests flow through a semaphore upstream — if the pool
@@ -95,14 +99,22 @@ fn to_f64(d: Decimal) -> f64 {
 }
 
 impl Db {
-    /// Build a pool from a connection string. Configured once at boot in
+    /// Build a pool from a connection string. Configured once at cold start in
     /// [`crate::state::AppState::new`](crate::state::AppState::new).
+    ///
+    /// We connect via explicit `PgConnectOptions` (rather than
+    /// `PgPoolOptions::connect(url)`) so we can disable the prepared-statement
+    /// cache. Supabase's transaction-mode pooler (port 6543) multiplexes each
+    /// client across backend connections, where prepared statements are NOT
+    /// shared — caching them yields "prepared statement does not exist" errors
+    /// at runtime. `statement_cache_capacity(0)` makes every query ad-hoc.
     pub async fn connect(url: &str) -> Result<Self, sqlx::Error> {
+        let opts = PgConnectOptions::from_str(url)?.statement_cache_capacity(0);
         let pool = PgPoolOptions::new()
             .max_connections(DEFAULT_MAX_CONNECTIONS)
             .acquire_timeout(Duration::from_secs(DEFAULT_ACQUIRE_TIMEOUT_SECS))
             .idle_timeout(Some(Duration::from_secs(DEFAULT_IDLE_TIMEOUT_SECS)))
-            .connect(url)
+            .connect_with(opts)
             .await?;
         Ok(Self { pool })
     }

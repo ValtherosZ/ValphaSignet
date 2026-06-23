@@ -1,5 +1,7 @@
 export const WARM_SYMBOLS = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA', 'META', 'TSLA', 'BRK.B'];
 
+import { engineUrl, engineSecret } from '@/lib/server/engine';
+
 export interface WarmResult {
 	ok: boolean;
 	fresh: number;
@@ -16,20 +18,20 @@ export interface WarmResult {
  * to `warmQuotesDirect()` in that case so the SvelteKit side remains
  * functional during engine outages.
  *
- * Requires `ENGINE_URL` (e.g. `https://valphasignet-engine.fly.dev`) and
- * `INTERNAL_API_SECRET` env vars. If either is unset, returns `null` without
- * making a network call.
+ * Uses the shared engine URL resolver (same-deployment `/engine` on Vercel
+ * via VERCEL_URL, or ENGINE_URL override). Requires `INTERNAL_API_SECRET`.
+ * If either is unset, returns `null` without making a network call.
  */
 async function proxyToEngine(): Promise<WarmResult | null> {
-	const ENGINE_URL = process.env.ENGINE_URL;
-	const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET;
-	if (!ENGINE_URL || !INTERNAL_API_SECRET) return null;
+	const base = engineUrl();
+	const secret = engineSecret();
+	if (!base || !secret) return null;
 
 	const start = Date.now();
 	try {
-		const res = await fetch(`${ENGINE_URL.replace(/\/$/, '')}/admin/refresh`, {
+		const res = await fetch(`${base}/admin/refresh`, {
 			method: 'POST',
-			headers: { Authorization: `Bearer ${INTERNAL_API_SECRET}` },
+			headers: { Authorization: `Bearer ${secret}` },
 			signal: AbortSignal.timeout(60_000),
 		});
 		if (!res.ok) {

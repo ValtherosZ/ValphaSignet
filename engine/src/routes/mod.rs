@@ -6,7 +6,7 @@
 //! | Routes                              | Auth                       |
 //! |-------------------------------------|----------------------------|
 //! | `/healthz`, `/readyz`               | none (liveness/readiness)  |
-//! | `/api/portfolio-stats`, `/ws/*`     | none (Phase 3 will add)    |
+//! | `/api/portfolio-stats`              | none (Phase 3 will add)    |
 //! | `/cron/*`                           | `CRON_SECRET` bearer       |
 //! | `/quotes/*`, `/candles/*`, `/admin` | `INTERNAL_API_SECRET` bearer |
 //!
@@ -30,7 +30,6 @@ pub mod cron;
 pub mod health;
 pub mod portfolio;
 pub mod quotes;
-pub mod ws;
 
 /// Builds the engine's HTTP/WS router, wiring each handler at its declared
 /// URL and injecting the shared application state.
@@ -58,8 +57,7 @@ pub fn router(state: SharedState) -> Router {
     let public = Router::new()
         .route("/healthz", get(health::live))
         .route("/readyz", get(health::ready))
-        .route("/api/portfolio-stats", get(portfolio::stats))
-        .route("/ws/market-data", get(ws::market_data));
+        .route("/api/portfolio-stats", get(portfolio::stats));
 
     // Cron routes — Vercel Cron calls these with `Authorization: Bearer <CRON_SECRET>`.
     let cron_routes = Router::new()
@@ -70,7 +68,7 @@ pub fn router(state: SharedState) -> Router {
     // `Authorization: Bearer <INTERNAL_API_SECRET>`. Never exposed to browsers.
     let bff_routes = Router::new()
         .route("/quotes/batch", get(quotes::batch))
-        .route("/candles/:symbol", get(candles::candles))
+        .route("/candles/{symbol}", get(candles::candles))
         .route("/admin/refresh", axum::routing::post(admin::refresh))
         .route_layer(from_fn_with_state(internal_secret, auth::require_internal));
 

@@ -1,0 +1,35 @@
+# Root deploy crate for Vercel Serverless Functions.
+#
+# The single binary `engine` is the serverless function entry (`api/engine.rs`).
+# It depends on `valphasignet-engine` (the Rust engine, built as a library) and
+# mounts it under `/engine` behind the official `vercel_runtime` axum layer.
+#
+# Profiles MUST live at the workspace root — Cargo ignores [profile.*] in the
+# path-dependency's manifest (engine/Cargo.toml), so they are defined here.
+[package]
+name = "valphasignet-vercel"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+license = "private"
+
+[dependencies]
+valphasignet-engine = { path = "engine" }
+vercel_runtime = { version = "2", features = ["axum"] }
+axum = { version = "0.8" }
+tower = { version = "0.5" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tracing = "0.1"
+
+# Each serverless function is one binary discovered from `api/`. There is only
+# one function today; name it after the file so Vercel serves it at /api/engine.
+[[bin]]
+name = "engine"
+path = "api/engine.rs"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = 3
+strip = true

@@ -31,3 +31,7 @@ src/routeTree.gen.ts
 
 # vercel
 .vercel
+
+# rust — the Cargo build now runs at the repo root (root deploy crate), so
+# target/ lives here. Cargo.lock MUST stay tracked (binary application crate).
+/target

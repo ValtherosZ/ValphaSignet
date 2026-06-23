@@ -1,19 +1,33 @@
 /**
- * Client for the Rust Axum engine sidecar.
+ * Client for the Rust Axum engine.
  *
- * All methods return `null` when the engine is unreachable or not configured,
- * so callers can fall back to Yahoo Finance / direct Finnhub transparently.
+ * The engine now runs as a Vercel Serverless Function mounted at `/engine` on
+ * the SAME deployment as this SvelteKit BFF (the `vercel.json` rewrite sends
+ * `/engine/*` to the Rust function). We therefore prefer a same-deployment
+ * absolute URL built from Vercel's `VERCEL_URL` — server-side `fetch` requires
+ * an absolute URL, and same-deployment calls avoid cross-origin/DNS hops.
+ *
+ * `ENGINE_URL` remains as an absolute override (local dev against `vercel dev`
+ * or a pinned remote instance). All methods return `null` when the engine is
+ * unreachable or not configured, so callers fall back to Yahoo / direct
+ * Finnhub transparently.
  */
 
 const ENGINE_TIMEOUT = 5_000;
 
-function engineUrl(): string | null {
-	const url = process.env.ENGINE_URL;
-	if (!url) return null;
-	return url.replace(/\/$/, '');
+/**
+ * Absolute base URL of the engine (includes the `/engine` prefix).
+ * Returns `null` only when neither `ENGINE_URL` nor `VERCEL_URL` is available.
+ */
+export function engineUrl(): string | null {
+	// Absolute override — local dev or a pinned deployment.
+	if (process.env.ENGINE_URL) return process.env.ENGINE_URL.replace(/\/$/, '');
+	// Same-deployment default on Vercel (VERCEL_URL is the current host).
+	if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}/engine`;
+	return null;
 }
 
-function engineSecret(): string | null {
+export function engineSecret(): string | null {
 	return process.env.INTERNAL_API_SECRET || null;
 }
 
