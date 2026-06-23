@@ -46,4 +46,10 @@ export const queryKeys = {
     all: ["health-score"] as const,
     portfolio: () => [...queryKeys.healthScore.all, "portfolio"] as const,
   },
+  news: {
+    all: ["news"] as const,
+    market: (limit: number) => [...queryKeys.news.all, "market", limit] as const,
+    symbol: (symbol: string) => [...queryKeys.news.all, symbol] as const,
+    filings: (symbol: string, form?: string) => [...queryKeys.news.all, symbol, "filings", form ?? "all"] as const,
+  },
 }

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { UserButton } from 'svelte-clerk';
-	import { theme } from '$lib/store/theme.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Separator } from '$lib/components/ui/separator';
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
@@ -11,9 +10,8 @@
 	import Calendar from '@lucide/svelte/icons/calendar';
 	import Calculator from '@lucide/svelte/icons/calculator';
 	import BellRing from '@lucide/svelte/icons/bell-ring';
+	import Newspaper from '@lucide/svelte/icons/newspaper';
 	import Settings from '@lucide/svelte/icons/settings';
-	import Sun from '@lucide/svelte/icons/sun';
-	import Moon from '@lucide/svelte/icons/moon';
 	import Menu from '@lucide/svelte/icons/menu';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Search from '@lucide/svelte/icons/search';
@@ -32,6 +30,7 @@
 		{ title: 'Trade History', to: '/trade-history', icon: History, section: 'main' },
 		{ title: 'Calendar', to: '/calendar', icon: Calendar, section: 'tools' },
 		{ title: 'Calculator', to: '/calculator', icon: Calculator, section: 'tools' },
+		{ title: 'News', to: '/news', icon: Newspaper, section: 'tools' },
 		{ title: 'Notifications', to: '/notifications', icon: BellRing, section: 'tools' },
 		{ title: 'Settings', to: '/settings', icon: Settings, section: 'system' }
 	];
@@ -139,20 +138,8 @@
 			>
 				<Menu class="h-5 w-5" />
 			</Button>
-			<div class="flex-1"></div>
-			<Button
-				variant="ghost"
-				size="icon"
-				onclick={() => theme.toggle()}
-				aria-label="Toggle theme"
-			>
-				{#if theme.current === 'dark'}
-					<Sun class="h-5 w-5" />
-				{:else}
-					<Moon class="h-5 w-5" />
-				{/if}
-			</Button>
-			<Button class="gap-1.5">
+		<div class="flex-1"></div>
+		<Button class="gap-1.5">
 				<Plus class="h-4 w-4" />
 				<span class="hidden sm:inline">New Trade</span>
 			</Button>

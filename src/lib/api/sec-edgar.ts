@@ -31,6 +31,7 @@ export interface SECFiled {
   primaryDocument: string
   primaryDocDescription: string
   accessionNumber: string
+  cik: string
 }
 
 export async function getFilings(symbol: string, formType?: string, limit = 10): Promise<SECFiled[]> {
@@ -52,6 +53,7 @@ export async function getFilings(symbol: string, formType?: string, limit = 10):
       primaryDocument: recent.primaryDocument[i],
       primaryDocDescription: recent.primaryDocDescription[i],
       accessionNumber: recent.accessionNumber[i],
+      cik,
     })
   }
   return results

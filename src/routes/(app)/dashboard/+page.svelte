@@ -11,14 +11,18 @@
 		TableRow
 	} from '$lib/components/ui/table';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import NewsList from '$lib/components/NewsList.svelte';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useWarmMutation } from '$lib/queries/warm';
 	import { usePortfolioWithQuotes } from '$lib/queries/portfolio.svelte';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { marketNewsQueryOptions } from '$lib/queries/news';
 
 	const auth = useAuth();
 	const warm = useWarmMutation();
 	const portfolio = usePortfolioWithQuotes();
+	const newsQuery = createQuery(() => marketNewsQueryOptions(6));
 
 	const message = $derived.by<string>(() => {
 		if (warm.isPending) return 'Refreshing…';
@@ -89,7 +93,7 @@
 				<CardHeader class="pb-2">
 					<CardDescription>Today's change</CardDescription>
 					<CardTitle
-						class="text-2xl {portfolio.totalChange >= 0 ? 'text-emerald-600' : 'text-red-600'}"
+						class="text-2xl {portfolio.totalChange >= 0 ? 'text-emerald-500' : 'text-red-500'}"
 					>
 						{signedPercent(portfolio.totalChangePercent)}
 					</CardTitle>
@@ -142,16 +146,16 @@
 									<TableCell class="text-right tabular-nums">{currency(h.price)}</TableCell>
 									<TableCell
 										class="text-right tabular-nums {h.changePercent >= 0
-											? 'text-emerald-600'
-											: 'text-red-600'}"
+											? 'text-emerald-500'
+											: 'text-red-500'}"
 									>
 										{signedPercent(h.changePercent)}
 									</TableCell>
 									<TableCell class="text-right tabular-nums">{currency(h.value)}</TableCell>
 									<TableCell
 										class="text-right tabular-nums {h.unrealizedPnl >= 0
-											? 'text-emerald-600'
-											: 'text-red-600'}"
+											? 'text-emerald-500'
+											: 'text-red-500'}"
 									>
 										{currency(h.unrealizedPnl)}
 										<span class="text-xs text-muted-foreground">
@@ -176,4 +180,15 @@
 		title="SPY — S&P 500 ETF"
 		description="1 Year"
 	/>
+
+	<!-- Market News -->
+	<Card>
+		<CardHeader>
+			<CardTitle>Market News</CardTitle>
+			<CardDescription>Latest headlines from Finnhub</CardDescription>
+		</CardHeader>
+		<CardContent>
+			<NewsList items={newsQuery.data ?? []} loading={newsQuery.isPending} />
+		</CardContent>
+	</Card>
 </div>

@@ -9,6 +9,7 @@ export const POLL = {
   quotesClosed: 300_000, // 5 min when closed
   portfolio: 60_000,
   indices: 60_000,
+  news: 300_000, // 5 min — matches Finnhub cache
 }
 
 // Quote-cache freshness window (seconds). When the market is closed, served

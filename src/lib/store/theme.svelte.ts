@@ -1,30 +1,13 @@
+/**
+ * Light-only theme. The app is single-theme (light), so there is nothing to
+ * toggle. `current` is kept as a readable constant because the chart
+ * components (theme-colors.svelte.ts, LightweightChart.svelte) read
+ * `theme.current` to pick styling — they will always see 'light'.
+ */
 type Theme = 'dark' | 'light';
 
 class ThemeStore {
-	current = $state<Theme>('dark');
-
-	constructor() {
-		if (typeof window !== 'undefined') {
-			const stored = localStorage.getItem('theme');
-			this.current = stored === 'light' ? 'light' : 'dark';
-			this.apply();
-		}
-	}
-
-	private apply() {
-		if (typeof window === 'undefined') return;
-		const el = document.documentElement;
-		if (this.current === 'dark') el.classList.add('dark');
-		else el.classList.remove('dark');
-	}
-
-	toggle() {
-		this.current = this.current === 'dark' ? 'light' : 'dark';
-		if (typeof window !== 'undefined') {
-			localStorage.setItem('theme', this.current);
-		}
-		this.apply();
-	}
+	readonly current: Theme = 'light';
 }
 
 export const theme = new ThemeStore();

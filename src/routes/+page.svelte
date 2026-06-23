@@ -9,7 +9,7 @@
 
 <div class="flex min-h-screen items-center justify-center bg-background p-6">
 	<div class="w-full max-w-md space-y-6 text-center">
-		<h1 class="text-4xl font-bold text-gradient-ogy">ValphaSignet</h1>
+		<h1 class="text-4xl font-bold text-emerald-600">ValphaSignet</h1>
 		<p class="text-muted-foreground text-sm">
 			Pro Trading Dashboard · SvelteKit migration in progress
 		</p>

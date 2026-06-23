@@ -1,8 +1,6 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
-@custom-variant dark (&:is(.dark *));
-
 html {
   scroll-behavior: smooth;
 }
@@ -41,41 +39,6 @@ html {
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.145 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.145 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.5 0 0);
-  --destructive-foreground: oklch(0.98 0 0);
-  --border: oklch(0.269 0 0);
-  --input: oklch(0.269 0 0);
-  --ring: oklch(0.439 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.269 0 0);
-  --sidebar-ring: oklch(0.439 0 0);
 }
 
 @theme inline {
@@ -147,10 +110,10 @@ html {
   animation: ticker 40s linear infinite;
 }
 
-/* ===== Dashboard theme: light base + orange/green/yellow accents =====
-   Scoped to .dashboard-theme so it overrides global dark mode and recolors
-   only the dashboard. shadcn utilities (bg-primary, etc.) and chart vars
-   (--chart-1..5) inherit automatically. */
+/* ===== Dashboard theme: light base + emerald primary + amber accent =====
+   Scoped to .dashboard-theme so it recolors only the dashboard. Source of
+   truth: DESIGN.md (Primary emerald, Accent amber, Positive emerald-500,
+   Negative red-500). All tokens in oklch. */
 .dashboard-theme {
   --background: oklch(1 0 0);
   --foreground: oklch(0.18 0 0);
@@ -158,24 +121,24 @@ html {
   --card-foreground: oklch(0.18 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.18 0 0);
-  --primary: #f97316;
+  --primary: oklch(0.596 0.15 163);            /* emerald-600 */
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.22 0 0);
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.5 0 0);
-  --accent: #facc15;
-  --accent-foreground: oklch(0.22 0 0);
+  --accent: oklch(0.955 0.044 87);             /* amber-100 */
+  --accent-foreground: oklch(0.3 0.05 75);     /* amber-900 */
   --destructive: oklch(0.55 0 0);
   --destructive-foreground: oklch(0.985 0 0);
   --border: oklch(0.92 0 0);
   --input: oklch(0.92 0 0);
-  --ring: #f97316;
-  --chart-1: #f97316; /* orange */
-  --chart-2: #10b981; /* green */
-  --chart-3: #eab308; /* yellow */
-  --chart-4: #f59e0b; /* amber */
-  --chart-5: #84cc16; /* lime */
+  --ring: oklch(0.696 0.17 162.48);            /* emerald-500 */
+  --chart-1: oklch(0.696 0.17 162.48);         /* emerald-500 */
+  --chart-2: oklch(0.769 0.188 70.08);         /* amber-500 */
+  --chart-3: oklch(0.508 0.1114 173.3);        /* emerald-700 */
+  --chart-4: oklch(0.828 0.189 84.429);        /* amber-400 */
+  --chart-5: oklch(0.637 0.237 25.031);        /* red-500 */
 }
 
 /* Monospace tabular numerics for financial figures. */
@@ -183,12 +146,4 @@ html {
   font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";
-}
-
-/* Orange → yellow → green gradient text accent. */
-.text-gradient-ogy {
-  background-image: linear-gradient(90deg, #f97316, #facc15, #10b981);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }

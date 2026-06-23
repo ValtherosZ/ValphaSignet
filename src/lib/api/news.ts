@@ -1,0 +1,144 @@
+export interface UnifiedNewsItem {
+	id: string;
+	title: string;
+	source: string;
+	url: string;
+	image: string | null;
+	publishedAt: number;
+	summary: string | null;
+	relatedSymbols: string[];
+	kind: 'news' | 'filing';
+	formType?: string;
+}
+
+type FinnhubItem = {
+	headline: string;
+	source: string;
+	url: string;
+	image: string;
+	datetime: number;
+	summary: string;
+	related: string;
+};
+
+type YahooNewsItem = {
+	uuid?: string;
+	title?: string;
+	publisher?: string;
+	link?: string;
+	providerPublishTime?: number;
+	thumbnail?: { resolutions?: { url: string; width: number; height: number }[] };
+	relatedTickers?: string[];
+	summary?: string;
+};
+
+type FMPNewsItem = {
+	symbol?: string;
+	publishedDate?: string;
+	title?: string;
+	image?: string;
+	site?: string;
+	text?: string;
+	url?: string;
+};
+
+type SECFiledLike = {
+	form: string;
+	filingDate: string;
+	primaryDocument: string;
+	primaryDocDescription: string;
+	accessionNumber: string;
+	cik?: string;
+};
+
+function pickBestThumbnail(resolutions: { url: string; width: number }[] | undefined): string | null {
+	if (!resolutions || resolutions.length === 0) return null;
+	const sorted = [...resolutions].sort((a, b) => b.width - a.width);
+	const mid = sorted[Math.floor(sorted.length / 2)];
+	return mid?.url ?? sorted[0]?.url ?? null;
+}
+
+function secFilingUrl(cik: string, accession: string, doc: string): string {
+	const cikInt = parseInt(cik, 10).toString();
+	const accNoDashes = accession.replace(/-/g, '');
+	return `https://www.sec.gov/Archives/edgar/data/${cikInt}/${accNoDashes}/${doc}`;
+}
+
+export function normalizeFinnhub(item: FinnhubItem): UnifiedNewsItem {
+	return {
+		id: item.url || `${item.headline}-${item.datetime}`,
+		title: item.headline,
+		source: item.source,
+		url: item.url,
+		image: item.image || null,
+		publishedAt: item.datetime * 1000,
+		summary: item.summary || null,
+		relatedSymbols: item.related ? item.related.split(',').map((s) => s.trim()).filter(Boolean) : [],
+		kind: 'news',
+	};
+}
+
+export function normalizeYahoo(item: YahooNewsItem): UnifiedNewsItem {
+	return {
+		id: item.uuid || item.link || '',
+		title: item.title || '',
+		source: item.publisher || 'Yahoo Finance',
+		url: item.link || '',
+		image: pickBestThumbnail(item.thumbnail?.resolutions),
+		publishedAt: item.providerPublishTime ? item.providerPublishTime * 1000 : Date.now(),
+		summary: item.summary || null,
+		relatedSymbols: item.relatedTickers || [],
+		kind: 'news',
+	};
+}
+
+export function normalizeFMP(item: FMPNewsItem): UnifiedNewsItem {
+	return {
+		id: item.url || `${item.title}-${item.publishedDate}`,
+		title: item.title || '',
+		source: item.site || 'FMP',
+		url: item.url || '',
+		image: item.image || null,
+		publishedAt: item.publishedDate ? new Date(item.publishedDate).getTime() : Date.now(),
+		summary: item.text ? item.text.slice(0, 300) : null,
+		relatedSymbols: item.symbol ? [item.symbol] : [],
+		kind: 'news',
+	};
+}
+
+export function normalizeSEC(item: SECFiledLike): UnifiedNewsItem {
+	return {
+		id: item.accessionNumber,
+		title: item.primaryDocDescription || item.primaryDocument || `${item.form} Filing`,
+		source: 'SEC EDGAR',
+		url: item.cik
+			? secFilingUrl(item.cik, item.accessionNumber, item.primaryDocument || 'index.htm')
+			: `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${item.accessionNumber}`,
+		image: null,
+		publishedAt: item.filingDate ? new Date(item.filingDate).getTime() : Date.now(),
+		summary: null,
+		relatedSymbols: [],
+		kind: 'filing',
+		formType: item.form,
+	};
+}
+
+export function dedupeNews(items: UnifiedNewsItem[]): UnifiedNewsItem[] {
+	const seen = new Set<string>();
+	const result: UnifiedNewsItem[] = [];
+	for (const item of items) {
+		const key = item.url || item.title.toLowerCase().slice(0, 80);
+		if (seen.has(key)) continue;
+		seen.add(key);
+		result.push(item);
+	}
+	return result.sort((a, b) => b.publishedAt - a.publishedAt);
+}
+
+export function mergeSymbolNews(yahoo: unknown[], fmp: unknown[]): UnifiedNewsItem[] {
+	const merged = [
+		...(yahoo as YahooNewsItem[]).map(normalizeYahoo),
+		...(fmp as FMPNewsItem[]).map(normalizeFMP),
+	];
+	return dedupeNews(merged);
+}

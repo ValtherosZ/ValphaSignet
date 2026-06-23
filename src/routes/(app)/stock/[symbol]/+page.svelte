@@ -2,11 +2,14 @@
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { historyQueryOptions, candlesToCandles } from '$lib/queries/history';
+	import { symbolNewsQueryOptions, secFilingsQueryOptions } from '$lib/queries/news';
 	import PriceHistoryChart from '$lib/charts/PriceHistoryChart.svelte';
 	import LightweightChart from '$lib/charts/LightweightChart.svelte';
+	import NewsList from '$lib/components/NewsList.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import { Tabs, TabsList, TabsTrigger, TabsContent } from '$lib/components/ui/tabs';
 
 	const RANGES = ['5d', '1mo', '3mo', '6mo', '1y', '5y'] as const;
 
@@ -15,6 +18,8 @@
 	const symbol = $derived(page.params.symbol ?? '');
 	const candleQuery = createQuery(() => historyQueryOptions(symbol, range));
 	const candleData = $derived(candleQuery.data ? candlesToCandles(candleQuery.data) : []);
+	const newsQuery = createQuery(() => symbolNewsQueryOptions(symbol));
+	const filingsQuery = createQuery(() => secFilingsQueryOptions(symbol));
 </script>
 
 <div class="space-y-6">
@@ -57,4 +62,33 @@
 			{/if}
 		</CardContent>
 	</Card>
+
+	<Tabs value="news" class="w-full">
+		<TabsList>
+			<TabsTrigger value="news">News</TabsTrigger>
+			<TabsTrigger value="filings">SEC Filings</TabsTrigger>
+		</TabsList>
+		<TabsContent value="news">
+			<Card>
+				<CardHeader>
+					<CardTitle>{symbol} News</CardTitle>
+					<CardDescription>Yahoo Finance &amp; FMP</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<NewsList items={newsQuery.data ?? []} loading={newsQuery.isPending} maxItems={10} />
+				</CardContent>
+			</Card>
+		</TabsContent>
+		<TabsContent value="filings">
+			<Card>
+				<CardHeader>
+					<CardTitle>SEC Filings</CardTitle>
+					<CardDescription>EDGAR regulatory filings</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<NewsList items={filingsQuery.data ?? []} loading={filingsQuery.isPending} maxItems={10} />
+				</CardContent>
+			</Card>
+		</TabsContent>
+	</Tabs>
 </div>

@@ -1,0 +1,95 @@
+<script lang="ts">
+	import type { UnifiedNewsItem } from '$lib/api/news';
+	import { Skeleton } from '$lib/components/ui/skeleton';
+	import FileText from '@lucide/svelte/icons/file-text';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
+
+	let {
+		items = [],
+		loading = false,
+		maxItems,
+	}: {
+		items?: UnifiedNewsItem[];
+		loading?: boolean;
+		maxItems?: number;
+	} = $props();
+
+	const displayItems = $derived(maxItems ? items.slice(0, maxItems) : items);
+
+	function timeAgo(ts: number): string {
+		const diff = Date.now() - ts;
+		const min = Math.floor(diff / 60_000);
+		if (min < 1) return 'just now';
+		if (min < 60) return `${min}m ago`;
+		const hr = Math.floor(min / 60);
+		if (hr < 24) return `${hr}h ago`;
+		const days = Math.floor(hr / 24);
+		if (days < 7) return `${days}d ago`;
+		return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+	}
+</script>
+
+{#if loading}
+	<div class="space-y-3">
+		{#each Array(5) as _}
+			<div class="flex gap-3">
+				<Skeleton class="h-12 w-12 shrink-0 rounded-md" />
+				<div class="flex-1 space-y-1.5">
+					<Skeleton class="h-4 w-full" />
+					<Skeleton class="h-3 w-1/2" />
+				</div>
+			</div>
+		{/each}
+	</div>
+{:else if displayItems.length === 0}
+	<p class="py-6 text-center text-sm text-muted-foreground">No news available.</p>
+{:else}
+	<div class="divide-y divide-border">
+		{#each displayItems as item (item.id)}
+			<a
+				href={item.url}
+				target="_blank"
+				rel="noopener noreferrer"
+				class="group flex gap-3 py-3 first:pt-0 last:pb-0 transition-colors hover:bg-accent/50 -mx-2 rounded-md px-2"
+			>
+				{#if item.image}
+					<img
+						src={item.image}
+						alt=""
+						class="h-12 w-12 shrink-0 rounded-md object-cover"
+						loading="lazy"
+						onerror={(e) => {
+							(e.currentTarget as HTMLImageElement).style.display = 'none';
+						}}
+					/>
+				{:else}
+					<div
+						class="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-muted"
+					>
+						{#if item.kind === 'filing'}
+							<FileText class="h-5 w-5 text-muted-foreground" />
+						{:else}
+							<ExternalLink class="h-5 w-5 text-muted-foreground" />
+						{/if}
+					</div>
+				{/if}
+
+				<div class="min-w-0 flex-1">
+					<p
+						class="line-clamp-2 text-sm font-medium leading-snug group-hover:text-accent-foreground"
+					>
+						{item.title}
+					</p>
+					<div class="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+						<span class="truncate font-medium">{item.source}</span>
+						<span aria-hidden="true">·</span>
+						<span class="shrink-0">{timeAgo(item.publishedAt)}</span>
+						{#if item.formType}
+							<span class="shrink-0 rounded bg-muted px-1.5 py-0.5 font-medium">{item.formType}</span>
+						{/if}
+					</div>
+				</div>
+			</a>
+		{/each}
+	</div>
+{/if}
