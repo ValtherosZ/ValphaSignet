@@ -6,11 +6,24 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Button } from '$lib/components/ui/button';
 	import { Tabs, TabsList, TabsTrigger, TabsContent } from '$lib/components/ui/tabs';
+	import * as Select from '$lib/components/ui/select';
 	import Search from '@lucide/svelte/icons/search';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
 	let symbolInput = $state('');
 	let activeSymbol = $state('');
+	let filingForm = $state<string>('all');
+
+	const FILING_FORMS = [
+		{ value: 'all', label: 'All Forms' },
+		{ value: '10-K', label: '10-K · Annual' },
+		{ value: '10-Q', label: '10-Q · Quarterly' },
+		{ value: '8-K', label: '8-K · Events' },
+		{ value: 'S-1', label: 'S-1 · IPO' },
+	];
+	const filingFormLabel = $derived(
+		FILING_FORMS.find((f) => f.value === filingForm)?.label ?? 'All Forms'
+	);
 
 	const marketNews = createQuery(() => marketNewsQueryOptions(30));
 	const symbolNews = createQuery(() => ({
@@ -18,7 +31,7 @@
 		enabled: activeSymbol.length > 0,
 	}));
 	const filings = createQuery(() => ({
-		...secFilingsQueryOptions(activeSymbol),
+		...secFilingsQueryOptions(activeSymbol, filingForm === 'all' ? undefined : filingForm),
 		enabled: activeSymbol.length > 0,
 	}));
 
@@ -75,7 +88,7 @@
 						<CardDescription>Yahoo Finance &amp; FMP</CardDescription>
 					</CardHeader>
 					<CardContent>
-						<NewsList items={symbolNews.data ?? []} loading={symbolNews.isPending} maxItems={15} />
+						<NewsList items={symbolNews.data ?? []} loading={symbolNews.isPending} maxItems={15} error={symbolNews.isError} onRetry={() => symbolNews.refetch()} />
 					</CardContent>
 				</Card>
 			</TabsContent>
@@ -85,9 +98,19 @@
 						<CardTitle>SEC Filings</CardTitle>
 						<CardDescription>EDGAR regulatory filings for {activeSymbol}</CardDescription>
 					</CardHeader>
-					<CardContent>
-						<NewsList items={filings.data ?? []} loading={filings.isPending} maxItems={10} />
-					</CardContent>
+				<CardContent>
+					<div class="flex justify-end pb-3">
+						<Select.Root type="single" bind:value={filingForm}>
+							<Select.Trigger class="w-[180px]">{filingFormLabel}</Select.Trigger>
+							<Select.Content>
+								{#each FILING_FORMS as f}
+									<Select.Item value={f.value} label={f.label}>{f.label}</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
+					<NewsList items={filings.data ?? []} loading={filings.isPending} maxItems={10} error={filings.isError} onRetry={() => filings.refetch()} />
+				</CardContent>
 				</Card>
 			</TabsContent>
 		</Tabs>
@@ -98,7 +121,7 @@
 				<CardDescription>Latest headlines from Finnhub</CardDescription>
 			</CardHeader>
 			<CardContent>
-				<NewsList items={marketNews.data ?? []} loading={marketNews.isPending} maxItems={30} />
+				<NewsList items={marketNews.data ?? []} loading={marketNews.isPending} maxItems={30} error={marketNews.isError} onRetry={() => marketNews.refetch()} />
 			</CardContent>
 		</Card>
 	{/if}

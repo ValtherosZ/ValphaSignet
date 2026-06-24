@@ -35,7 +35,6 @@ export const queryKeys = {
     priceHistory: (symbol: string) => [...queryKeys.stock.all, symbol, "price-history"] as const,
     insiderTrades: (symbol: string) => [...queryKeys.stock.all, symbol, "insider-trades"] as const,
     dcf: (symbol: string) => [...queryKeys.stock.all, symbol, "dcf"] as const,
-    secFilings: (symbol: string) => [...queryKeys.stock.all, symbol, "sec-filings"] as const,
     secFacts: (symbol: string) => [...queryKeys.stock.all, symbol, "sec-facts"] as const,
   },
   indicators: {

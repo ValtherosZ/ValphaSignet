@@ -10,16 +10,31 @@
 	import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { Tabs, TabsList, TabsTrigger, TabsContent } from '$lib/components/ui/tabs';
+	import * as Select from '$lib/components/ui/select';
 
 	const RANGES = ['5d', '1mo', '3mo', '6mo', '1y', '5y'] as const;
 
 	let range = $state('1y');
+	let filingForm = $state<string>('all');
+
+	const FILING_FORMS = [
+		{ value: 'all', label: 'All Forms' },
+		{ value: '10-K', label: '10-K · Annual' },
+		{ value: '10-Q', label: '10-Q · Quarterly' },
+		{ value: '8-K', label: '8-K · Events' },
+		{ value: 'S-1', label: 'S-1 · IPO' },
+	];
+	const filingFormLabel = $derived(
+		FILING_FORMS.find((f) => f.value === filingForm)?.label ?? 'All Forms'
+	);
 
 	const symbol = $derived(page.params.symbol ?? '');
 	const candleQuery = createQuery(() => historyQueryOptions(symbol, range));
 	const candleData = $derived(candleQuery.data ? candlesToCandles(candleQuery.data) : []);
 	const newsQuery = createQuery(() => symbolNewsQueryOptions(symbol));
-	const filingsQuery = createQuery(() => secFilingsQueryOptions(symbol));
+	const filingsQuery = createQuery(() =>
+		secFilingsQueryOptions(symbol, filingForm === 'all' ? undefined : filingForm)
+	);
 </script>
 
 <div class="space-y-6">
@@ -75,7 +90,7 @@
 					<CardDescription>Yahoo Finance &amp; FMP</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<NewsList items={newsQuery.data ?? []} loading={newsQuery.isPending} maxItems={10} />
+					<NewsList items={newsQuery.data ?? []} loading={newsQuery.isPending} maxItems={10} error={newsQuery.isError} onRetry={() => newsQuery.refetch()} />
 				</CardContent>
 			</Card>
 		</TabsContent>
@@ -86,7 +101,17 @@
 					<CardDescription>EDGAR regulatory filings</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<NewsList items={filingsQuery.data ?? []} loading={filingsQuery.isPending} maxItems={10} />
+					<div class="flex justify-end pb-3">
+						<Select.Root type="single" bind:value={filingForm}>
+							<Select.Trigger class="w-[180px]">{filingFormLabel}</Select.Trigger>
+							<Select.Content>
+								{#each FILING_FORMS as f}
+									<Select.Item value={f.value} label={f.label}>{f.label}</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
+					<NewsList items={filingsQuery.data ?? []} loading={filingsQuery.isPending} maxItems={10} error={filingsQuery.isError} onRetry={() => filingsQuery.refetch()} />
 				</CardContent>
 			</Card>
 		</TabsContent>

@@ -4,7 +4,7 @@ export interface UnifiedNewsItem {
 	source: string;
 	url: string;
 	image: string | null;
-	publishedAt: number;
+	publishedAt: number | null;
 	summary: string | null;
 	relatedSymbols: string[];
 	kind: 'news' | 'filing';
@@ -85,7 +85,7 @@ export function normalizeYahoo(item: YahooNewsItem): UnifiedNewsItem {
 		source: item.publisher || 'Yahoo Finance',
 		url: item.link || '',
 		image: pickBestThumbnail(item.thumbnail?.resolutions),
-		publishedAt: item.providerPublishTime ? item.providerPublishTime * 1000 : Date.now(),
+		publishedAt: item.providerPublishTime ? item.providerPublishTime * 1000 : null,
 		summary: item.summary || null,
 		relatedSymbols: item.relatedTickers || [],
 		kind: 'news',
@@ -99,7 +99,7 @@ export function normalizeFMP(item: FMPNewsItem): UnifiedNewsItem {
 		source: item.site || 'FMP',
 		url: item.url || '',
 		image: item.image || null,
-		publishedAt: item.publishedDate ? new Date(item.publishedDate).getTime() : Date.now(),
+		publishedAt: item.publishedDate ? new Date(item.publishedDate).getTime() : null,
 		summary: item.text ? item.text.slice(0, 300) : null,
 		relatedSymbols: item.symbol ? [item.symbol] : [],
 		kind: 'news',
@@ -115,7 +115,7 @@ export function normalizeSEC(item: SECFiledLike): UnifiedNewsItem {
 			? secFilingUrl(item.cik, item.accessionNumber, item.primaryDocument || 'index.htm')
 			: `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${item.accessionNumber}`,
 		image: null,
-		publishedAt: item.filingDate ? new Date(item.filingDate).getTime() : Date.now(),
+		publishedAt: item.filingDate ? new Date(item.filingDate).getTime() : null,
 		summary: null,
 		relatedSymbols: [],
 		kind: 'filing',
@@ -123,16 +123,23 @@ export function normalizeSEC(item: SECFiledLike): UnifiedNewsItem {
 	};
 }
 
+function titleKey(title: string): string {
+	return title.toLowerCase().replace(/[^\w\s]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+
 export function dedupeNews(items: UnifiedNewsItem[]): UnifiedNewsItem[] {
-	const seen = new Set<string>();
+	const seenUrl = new Set<string>();
+	const seenTitle = new Set<string>();
 	const result: UnifiedNewsItem[] = [];
 	for (const item of items) {
-		const key = item.url || item.title.toLowerCase().slice(0, 80);
-		if (seen.has(key)) continue;
-		seen.add(key);
+		if (item.url && seenUrl.has(item.url)) continue;
+		const tkey = titleKey(item.title);
+		if (tkey && seenTitle.has(tkey)) continue;
+		if (item.url) seenUrl.add(item.url);
+		if (tkey) seenTitle.add(tkey);
 		result.push(item);
 	}
-	return result.sort((a, b) => b.publishedAt - a.publishedAt);
+	return result.sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
 }
 
 export function mergeSymbolNews(yahoo: unknown[], fmp: unknown[]): UnifiedNewsItem[] {

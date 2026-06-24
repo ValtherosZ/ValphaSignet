@@ -9,6 +9,6 @@ export const GET: RequestHandler = async ({ url }) => {
 		const data = await getFilings(symbol, form, limit);
 		return Response.json(data);
 	} catch {
-		return Response.json([]);
+		return Response.json({ error: 'Failed to fetch SEC filings' }, { status: 502 });
 	}
 };

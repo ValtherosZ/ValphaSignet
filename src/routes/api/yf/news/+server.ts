@@ -7,6 +7,6 @@ export const GET: RequestHandler = async ({ url }) => {
 		const data = await getNews(symbol);
 		return Response.json(data);
 	} catch {
-		return Response.json([]);
+		return Response.json({ error: 'Failed to fetch Yahoo Finance news' }, { status: 502 });
 	}
 };

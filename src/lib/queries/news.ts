@@ -10,7 +10,7 @@ import {
 
 async function fetchMarketNews(limit: number): Promise<UnifiedNewsItem[]> {
 	const res = await fetch(`/api/market-news?limit=${limit}`);
-	if (!res.ok) return [];
+	if (!res.ok) throw new Error('Failed to load market news');
 	const data: unknown = await res.json();
 	if (!Array.isArray(data)) return [];
 	return (data as Record<string, unknown>[]).map((n) =>
@@ -33,14 +33,18 @@ async function fetchSymbolNews(symbol: string): Promise<UnifiedNewsItem[]> {
 	]);
 	const yf = yfRes?.ok ? ((await yfRes.json()) as unknown[]) : [];
 	const fmp = fmpRes?.ok ? ((await fmpRes.json()) as unknown[]) : [];
-	return mergeSymbolNews(yf, fmp);
+	const merged = mergeSymbolNews(yf, fmp);
+	if (merged.length === 0 && !yfRes?.ok && !fmpRes?.ok) {
+		throw new Error(`Failed to load news for ${symbol}`);
+	}
+	return merged;
 }
 
 async function fetchFilings(symbol: string, form?: string): Promise<UnifiedNewsItem[]> {
 	const params = new URLSearchParams({ symbol, limit: '10' });
 	if (form) params.set('form', form);
 	const res = await fetch(`/api/sec/filings?${params}`);
-	if (!res.ok) return [];
+	if (!res.ok) throw new Error('Failed to load SEC filings');
 	const data: unknown = await res.json();
 	if (!Array.isArray(data)) return [];
 	return (data as Record<string, unknown>[]).map((n) =>

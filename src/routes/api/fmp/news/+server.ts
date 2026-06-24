@@ -7,6 +7,6 @@ export const GET: RequestHandler = async ({ url }) => {
 		const data = await getFMPNews(symbol);
 		return Response.json(data);
 	} catch {
-		return Response.json([]);
+		return Response.json({ error: 'Failed to fetch FMP news' }, { status: 502 });
 	}
 };

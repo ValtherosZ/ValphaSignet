@@ -1,22 +1,29 @@
 <script lang="ts">
 	import type { UnifiedNewsItem } from '$lib/api/news';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import { Button } from '$lib/components/ui/button';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
 	let {
 		items = [],
 		loading = false,
 		maxItems,
+		error = false,
+		onRetry,
 	}: {
 		items?: UnifiedNewsItem[];
 		loading?: boolean;
 		maxItems?: number;
+		error?: boolean;
+		onRetry?: () => void;
 	} = $props();
 
 	const displayItems = $derived(maxItems ? items.slice(0, maxItems) : items);
 
-	function timeAgo(ts: number): string {
+	function timeAgo(ts: number | null): string {
+		if (ts === null) return 'date unknown';
 		const diff = Date.now() - ts;
 		const min = Math.floor(diff / 60_000);
 		if (min < 1) return 'just now';
@@ -40,6 +47,16 @@
 				</div>
 			</div>
 		{/each}
+	</div>
+{:else if error && displayItems.length === 0}
+	<div class="flex flex-col items-center gap-3 py-6 text-center">
+		<p class="text-sm text-muted-foreground">Failed to load. Please try again.</p>
+		{#if onRetry}
+			<Button size="sm" variant="outline" onclick={onRetry}>
+				<RefreshCw class="h-4 w-4" />
+				Retry
+			</Button>
+		{/if}
 	</div>
 {:else if displayItems.length === 0}
 	<p class="py-6 text-center text-sm text-muted-foreground">No news available.</p>
