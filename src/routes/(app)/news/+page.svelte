@@ -10,6 +10,7 @@
 	import Search from '@lucide/svelte/icons/search';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
+	let { data } = $props();
 	let symbolInput = $state('');
 	let activeSymbol = $state('');
 	let filingForm = $state<string>('all');
@@ -25,7 +26,10 @@
 		FILING_FORMS.find((f) => f.value === filingForm)?.label ?? 'All Forms'
 	);
 
-	const marketNews = createQuery(() => marketNewsQueryOptions(30));
+	const marketNews = createQuery(() => ({
+		...marketNewsQueryOptions(30),
+		initialData: data.initialMarketNews,
+	}));
 	const symbolNews = createQuery(() => ({
 		...symbolNewsQueryOptions(activeSymbol),
 		enabled: activeSymbol.length > 0,
@@ -88,7 +92,7 @@
 						<CardDescription>Yahoo Finance &amp; FMP</CardDescription>
 					</CardHeader>
 					<CardContent>
-						<NewsList items={symbolNews.data ?? []} loading={symbolNews.isPending} maxItems={15} error={symbolNews.isError} onRetry={() => symbolNews.refetch()} />
+						<NewsList items={symbolNews.data?.items ?? []} loading={symbolNews.isPending} maxItems={15} error={symbolNews.isError} partialFailure={symbolNews.data?.partialFailure} onRetry={() => symbolNews.refetch()} />
 					</CardContent>
 				</Card>
 			</TabsContent>

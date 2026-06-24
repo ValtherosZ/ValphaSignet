@@ -8,11 +8,7 @@ import {
 	type UnifiedNewsItem,
 } from '$lib/api/news';
 
-async function fetchMarketNews(limit: number): Promise<UnifiedNewsItem[]> {
-	const res = await fetch(`/api/market-news?limit=${limit}`);
-	if (!res.ok) throw new Error('Failed to load market news');
-	const data: unknown = await res.json();
-	if (!Array.isArray(data)) return [];
+export function normalizeMarketNewsResponse(data: unknown[]): UnifiedNewsItem[] {
 	return (data as Record<string, unknown>[]).map((n) =>
 		normalizeFinnhub({
 			headline: (n.headline as string) || '',
@@ -26,24 +22,46 @@ async function fetchMarketNews(limit: number): Promise<UnifiedNewsItem[]> {
 	);
 }
 
-async function fetchSymbolNews(symbol: string): Promise<UnifiedNewsItem[]> {
-	const [yfRes, fmpRes] = await Promise.all([
-		fetch(`/api/yf/news?symbol=${encodeURIComponent(symbol)}`).catch(() => null),
-		fetch(`/api/fmp/news?symbol=${encodeURIComponent(symbol)}`).catch(() => null),
-	]);
-	const yf = yfRes?.ok ? ((await yfRes.json()) as unknown[]) : [];
-	const fmp = fmpRes?.ok ? ((await fmpRes.json()) as unknown[]) : [];
-	const merged = mergeSymbolNews(yf, fmp);
-	if (merged.length === 0 && !yfRes?.ok && !fmpRes?.ok) {
-		throw new Error(`Failed to load news for ${symbol}`);
-	}
-	return merged;
+export type SymbolNewsResult = { items: UnifiedNewsItem[]; partialFailure: boolean };
+
+export async function loadMarketNews(
+	limit: number,
+	fetchFn: typeof fetch = fetch
+): Promise<UnifiedNewsItem[]> {
+	const res = await fetchFn(`/api/market-news?limit=${limit}`);
+	if (!res.ok) throw new Error('Failed to load market news');
+	const data: unknown = await res.json();
+	if (!Array.isArray(data)) return [];
+	return normalizeMarketNewsResponse(data);
 }
 
-async function fetchFilings(symbol: string, form?: string): Promise<UnifiedNewsItem[]> {
+export async function loadSymbolNews(
+	symbol: string,
+	fetchFn: typeof fetch = fetch
+): Promise<SymbolNewsResult> {
+	const [yfRes, fmpRes] = await Promise.all([
+		fetchFn(`/api/yf/news?symbol=${encodeURIComponent(symbol)}`).catch(() => null),
+		fetchFn(`/api/fmp/news?symbol=${encodeURIComponent(symbol)}`).catch(() => null),
+	]);
+	const yfOk = !!yfRes?.ok;
+	const fmpOk = !!fmpRes?.ok;
+	const yf = yfOk ? ((await yfRes!.json()) as unknown[]) : [];
+	const fmp = fmpOk ? ((await fmpRes!.json()) as unknown[]) : [];
+	const merged = mergeSymbolNews(yf, fmp);
+	if (merged.length === 0 && !yfOk && !fmpOk) {
+		throw new Error(`Failed to load news for ${symbol}`);
+	}
+	return { items: merged, partialFailure: yfOk !== fmpOk };
+}
+
+export async function loadFilings(
+	symbol: string,
+	form: string | undefined,
+	fetchFn: typeof fetch = fetch
+): Promise<UnifiedNewsItem[]> {
 	const params = new URLSearchParams({ symbol, limit: '10' });
 	if (form) params.set('form', form);
-	const res = await fetch(`/api/sec/filings?${params}`);
+	const res = await fetchFn(`/api/sec/filings?${params}`);
 	if (!res.ok) throw new Error('Failed to load SEC filings');
 	const data: unknown = await res.json();
 	if (!Array.isArray(data)) return [];
@@ -62,7 +80,7 @@ async function fetchFilings(symbol: string, form?: string): Promise<UnifiedNewsI
 export function marketNewsQueryOptions(limit = 15) {
 	return queryOptions({
 		queryKey: queryKeys.news.market(limit),
-		queryFn: () => fetchMarketNews(limit),
+		queryFn: () => loadMarketNews(limit),
 		staleTime: POLL.news,
 		retry: 1,
 	});
@@ -71,7 +89,7 @@ export function marketNewsQueryOptions(limit = 15) {
 export function symbolNewsQueryOptions(symbol: string) {
 	return queryOptions({
 		queryKey: queryKeys.news.symbol(symbol),
-		queryFn: () => fetchSymbolNews(symbol),
+		queryFn: () => loadSymbolNews(symbol),
 		staleTime: POLL.news,
 		retry: 1,
 	});
@@ -80,7 +98,7 @@ export function symbolNewsQueryOptions(symbol: string) {
 export function secFilingsQueryOptions(symbol: string, form?: string) {
 	return queryOptions({
 		queryKey: queryKeys.news.filings(symbol, form),
-		queryFn: () => fetchFilings(symbol, form),
+		queryFn: () => loadFilings(symbol, form),
 		staleTime: POLL.news,
 		retry: 1,
 	});

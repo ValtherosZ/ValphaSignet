@@ -28,15 +28,6 @@ export const queryKeys = {
     unread: () => [...queryKeys.notifications.all, "unread"] as const,
     allItems: () => [...queryKeys.notifications.all, "all"] as const,
   },
-  stock: {
-    all: ["stock"] as const,
-    profile: (symbol: string) => [...queryKeys.stock.all, symbol, "profile"] as const,
-    fundamentals: (symbol: string) => [...queryKeys.stock.all, symbol, "fundamentals"] as const,
-    priceHistory: (symbol: string) => [...queryKeys.stock.all, symbol, "price-history"] as const,
-    insiderTrades: (symbol: string) => [...queryKeys.stock.all, symbol, "insider-trades"] as const,
-    dcf: (symbol: string) => [...queryKeys.stock.all, symbol, "dcf"] as const,
-    secFacts: (symbol: string) => [...queryKeys.stock.all, symbol, "sec-facts"] as const,
-  },
   indicators: {
     all: ["indicators"] as const,
     rsi: (symbol: string, period: number) => [...queryKeys.indicators.all, symbol, period, "rsi"] as const,

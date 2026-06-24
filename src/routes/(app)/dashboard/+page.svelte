@@ -22,7 +22,11 @@
 	const auth = useAuth();
 	const warm = useWarmMutation();
 	const portfolio = usePortfolioWithQuotes();
-	const newsQuery = createQuery(() => marketNewsQueryOptions(6));
+	let { data } = $props();
+	const newsQuery = createQuery(() => ({
+		...marketNewsQueryOptions(6),
+		initialData: data.initialMarketNews,
+	}));
 
 	const message = $derived.by<string>(() => {
 		if (warm.isPending) return 'Refreshing…';
@@ -188,7 +192,7 @@
 			<CardDescription>Latest headlines from Finnhub</CardDescription>
 		</CardHeader>
 		<CardContent>
-			<NewsList items={newsQuery.data ?? []} loading={newsQuery.isPending} />
+			<NewsList items={newsQuery.data ?? []} loading={newsQuery.isPending} error={newsQuery.isError} onRetry={() => newsQuery.refetch()} />
 		</CardContent>
 	</Card>
 </div>

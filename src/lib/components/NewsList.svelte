@@ -5,18 +5,21 @@
 	import FileText from '@lucide/svelte/icons/file-text';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
 
 	let {
 		items = [],
 		loading = false,
 		maxItems,
 		error = false,
+		partialFailure = false,
 		onRetry,
 	}: {
 		items?: UnifiedNewsItem[];
 		loading?: boolean;
 		maxItems?: number;
 		error?: boolean;
+		partialFailure?: boolean;
 		onRetry?: () => void;
 	} = $props();
 
@@ -61,6 +64,12 @@
 {:else if displayItems.length === 0}
 	<p class="py-6 text-center text-sm text-muted-foreground">No news available.</p>
 {:else}
+	{#if partialFailure}
+		<div class="mb-3 flex items-center gap-1.5 rounded-md bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-600 dark:text-amber-500">
+			<AlertTriangle class="h-3.5 w-3.5 shrink-0" />
+			<span>Some sources unavailable — showing partial results.</span>
+		</div>
+	{/if}
 	<div class="divide-y divide-border">
 		{#each displayItems as item (item.id)}
 			<a

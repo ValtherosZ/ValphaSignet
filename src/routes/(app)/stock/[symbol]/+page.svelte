@@ -28,13 +28,18 @@
 		FILING_FORMS.find((f) => f.value === filingForm)?.label ?? 'All Forms'
 	);
 
+	let { data } = $props();
 	const symbol = $derived(page.params.symbol ?? '');
 	const candleQuery = createQuery(() => historyQueryOptions(symbol, range));
 	const candleData = $derived(candleQuery.data ? candlesToCandles(candleQuery.data) : []);
-	const newsQuery = createQuery(() => symbolNewsQueryOptions(symbol));
-	const filingsQuery = createQuery(() =>
-		secFilingsQueryOptions(symbol, filingForm === 'all' ? undefined : filingForm)
-	);
+	const newsQuery = createQuery(() => ({
+		...symbolNewsQueryOptions(symbol),
+		initialData: data.initialSymbolNews,
+	}));
+	const filingsQuery = createQuery(() => ({
+		...secFilingsQueryOptions(symbol, filingForm === 'all' ? undefined : filingForm),
+		initialData: filingForm === 'all' ? data.initialFilings : undefined,
+	}));
 </script>
 
 <div class="space-y-6">
@@ -90,7 +95,7 @@
 					<CardDescription>Yahoo Finance &amp; FMP</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<NewsList items={newsQuery.data ?? []} loading={newsQuery.isPending} maxItems={10} error={newsQuery.isError} onRetry={() => newsQuery.refetch()} />
+					<NewsList items={newsQuery.data?.items ?? []} loading={newsQuery.isPending} maxItems={10} error={newsQuery.isError} partialFailure={newsQuery.data?.partialFailure} onRetry={() => newsQuery.refetch()} />
 				</CardContent>
 			</Card>
 		</TabsContent>
