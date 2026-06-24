@@ -1,0 +1,161 @@
+import {
+	createChart,
+	AreaSeries,
+	LineSeries,
+	CandlestickSeries,
+	HistogramSeries,
+	ColorType,
+	CrosshairMode,
+	type IChartApi,
+	type ISeriesApi,
+	type UTCTimestamp
+} from 'lightweight-charts';
+
+type ChartType = 'area' | 'line' | 'candlestick' | 'histogram';
+
+const SERIES_DEFS = {
+	area: AreaSeries,
+	line: LineSeries,
+	candlestick: CandlestickSeries,
+	histogram: HistogramSeries
+} as const;
+
+export interface ChartDataPoint {
+	time: string | number;
+	value?: number;
+	open?: number;
+	high?: number;
+	low?: number;
+	close?: number;
+	color?: string;
+	[key: string]: unknown;
+}
+
+export interface ChartActionParams {
+	type: ChartType;
+	data: ChartDataPoint[];
+	seriesOptions?: Record<string, unknown>;
+	chartOptions?: Record<string, unknown>;
+	getBuffer?: () => ChartDataPoint[];
+}
+
+type AnySeries = ISeriesApi<'Area' | 'Line' | 'Candlestick' | 'Histogram'>;
+
+function toUnix(t: string | number): UTCTimestamp {
+	if (typeof t === 'number') return t as UTCTimestamp;
+	return Math.floor(new Date(t + 'T00:00:00Z').getTime() / 1000) as UTCTimestamp;
+}
+
+function mapData(pts: ChartDataPoint[]): Record<string, unknown>[] {
+	return pts.map((d) => ({ ...d, time: toUnix(d.time) }));
+}
+
+export function chartAction(node: HTMLElement, params: ChartActionParams) {
+	let chart: IChartApi | null = null;
+	let series: AnySeries | null = null;
+	let observer: ResizeObserver | null = null;
+	let rafId = 0;
+	let disposed = false;
+	let built = false;
+	let current = params;
+	let lastType: ChartType | undefined;
+	let lastInputData: ChartDataPoint[] | undefined;
+
+	function ensureSeries(type: ChartType) {
+		if (!chart) return;
+		if (series && lastType === type) return;
+		if (series) {
+			chart.removeSeries(series);
+			series = null;
+		}
+		series = chart.addSeries(SERIES_DEFS[type], (current.seriesOptions ?? {}) as never) as AnySeries;
+		lastType = type;
+		lastInputData = undefined;
+	}
+
+	function applyData() {
+		if (!series || current.data === lastInputData) return;
+		lastInputData = current.data;
+		series.setData(mapData(current.data) as never);
+		chart?.timeScale().fitContent();
+	}
+
+	function build() {
+		if (chart || disposed) return;
+		chart = createChart(node, {
+			autoSize: true,
+			layout: { background: { type: ColorType.Solid, color: 'transparent' } },
+			rightPriceScale: { borderVisible: false },
+			timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false },
+			crosshair: { mode: CrosshairMode.Normal },
+			...(current.chartOptions ?? {})
+		});
+		ensureSeries(current.type);
+		applyData();
+		built = true;
+		if (current.getBuffer) startLoop();
+	}
+
+	function create() {
+		const rect = node.getBoundingClientRect();
+		if (rect.width > 0 && rect.height > 0) {
+			build();
+			return;
+		}
+		observer = new ResizeObserver((entries) => {
+			if (disposed) return;
+			const entry = entries[0];
+			if (entry && entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+				observer?.disconnect();
+				observer = null;
+				build();
+			}
+		});
+		observer.observe(node);
+	}
+
+	function startLoop() {
+		if (rafId || !current.getBuffer || !built) return;
+		const tick = () => {
+			rafId = 0;
+			const buf = current.getBuffer?.();
+			if (buf && buf.length && series) {
+				const latest = buf[buf.length - 1];
+				series.update({ ...latest, time: toUnix(latest.time) } as never);
+				buf.length = 0;
+			}
+			if (current.getBuffer) rafId = requestAnimationFrame(tick);
+		};
+		rafId = requestAnimationFrame(tick);
+	}
+
+	function stopLoop() {
+		if (rafId) cancelAnimationFrame(rafId);
+		rafId = 0;
+	}
+
+	function update(next: ChartActionParams) {
+		current = next;
+		if (!built) return;
+		chart?.applyOptions((current.chartOptions ?? {}) as never);
+		ensureSeries(current.type);
+		series?.applyOptions((current.seriesOptions ?? {}) as never);
+		applyData();
+		if (current.getBuffer) startLoop();
+		else stopLoop();
+	}
+
+	function destroy() {
+		disposed = true;
+		stopLoop();
+		observer?.disconnect();
+		observer = null;
+		chart?.remove();
+		chart = null;
+		series = null;
+	}
+
+	create();
+
+	return { update, destroy };
+}
