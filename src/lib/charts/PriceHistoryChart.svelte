@@ -2,6 +2,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { historyQueryOptions, candlesToLine, candlesToVolume } from '$lib/queries/history';
 	import LightweightChart from './LightweightChart.svelte';
+	import ShadcnLineChart from './ShadcnLineChart.svelte';
 	import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 
@@ -55,7 +56,7 @@
 				No data available
 			</div>
 		{:else}
-			<LightweightChart type="area" data={lineData} color="#f97316" {height} valuePrefix="$" />
+			<ShadcnLineChart data={lineData} {height} color="#f97316" label={symbol} />
 			{#if showVolume}
 				<LightweightChart
 					type="histogram"
