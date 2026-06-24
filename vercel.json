@@ -6,6 +6,7 @@
   ],
   "crons": [
     { "path": "/api/cron/warm", "schedule": "25 13 * * 1-5" },
+    { "path": "/api/cron/warm-news", "schedule": "26 13 * * 1-5" },
     { "path": "/api/cron/evaluate-alerts", "schedule": "0 14 * * 1-5" }
   ]
 }

@@ -1,23 +1,12 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import { POLL } from '$lib/config/polling';
+import { getCachedNews, upsertCachedNews } from '$lib/db/cached-news';
 
 const CACHE_TTL = POLL.news;
 let cache: { data: any[]; ts: number } | null = null;
 
-export const GET: RequestHandler = async ({ url }) => {
-	const limit = Math.min(parseInt(url.searchParams.get('limit') || '15') || 15, 30);
-
-	if (cache && Date.now() - cache.ts < CACHE_TTL) {
-		return Response.json(cache.data.slice(0, limit));
-	}
-
-	const FINNHUB_KEY = process.env.FINNHUB_API_KEY || 'demo';
-	const res = await fetch(`https://finnhub.io/api/v1/news?category=general&token=${FINNHUB_KEY}`);
-
-	if (!res.ok) return Response.json({ error: 'Failed to fetch market news' }, { status: 502 });
-
-	const raw = await res.json();
-	const items = (Array.isArray(raw) ? raw : []).map((n: any) => ({
+function mapFinnhub(raw: any[]): Record<string, unknown>[] {
+	return raw.map((n) => ({
 		headline: n.headline || '',
 		source: n.source || '',
 		url: n.url || '',
@@ -26,7 +15,35 @@ export const GET: RequestHandler = async ({ url }) => {
 		summary: n.summary || '',
 		related: n.related || '',
 	}));
+}
 
+export const GET: RequestHandler = async ({ url }) => {
+	const limit = Math.min(parseInt(url.searchParams.get('limit') || '15') || 15, 30);
+
+	// 1. In-process cache — hot path, no I/O.
+	if (cache && Date.now() - cache.ts < CACHE_TTL) {
+		return Response.json(cache.data.slice(0, limit));
+	}
+
+	// 2. Persistent cache — survives serverless cold starts (warmed by cron + read-through writes).
+	const persisted = await getCachedNews('general', CACHE_TTL).catch(() => null);
+	if (persisted && persisted.length > 0) {
+		cache = { data: persisted, ts: Date.now() };
+		return Response.json(persisted.slice(0, limit));
+	}
+
+	// 3. Provider fallback.
+	const FINNHUB_KEY = process.env.FINNHUB_API_KEY || 'demo';
+	const res = await fetch(`https://finnhub.io/api/v1/news?category=general&token=${FINNHUB_KEY}`);
+
+	if (!res.ok) return Response.json({ error: 'Failed to fetch market news' }, { status: 502 });
+
+	const raw = await res.json();
+	const items = mapFinnhub(Array.isArray(raw) ? raw : []);
+
+	// Write-through so the next cold instance finds a fresh row.
 	cache = { data: items, ts: Date.now() };
+	await upsertCachedNews('general', items).catch(() => {});
 	return Response.json(items.slice(0, limit));
 };
+
