@@ -1,11 +1,18 @@
-# Root deploy crate for Vercel Serverless Functions.
-#
-# The single binary `engine` is the serverless function entry (`api/engine.rs`).
-# It depends on `valphasignet-engine` (the Rust engine, built as a library) and
-# mounts it under `/engine` behind the official `vercel_runtime` axum layer.
+# Workspace root. Two build targets share this lockfile/profiles:
+#   - `engine`    : the Rust engine library (still native for now; migrates to
+#                   wasm-friendly deps as the trait-seam refactor lands).
+#   - `worker`    : the Cloudflare Worker (cdylib -> wasm32-unknown-unknown)
+#                   that hosts the engine on `*.workers.dev`.
+# The legacy Vercel Serverless entry (`api/engine.rs`, package
+# `valphasignet-vercel`) stays as the implicit root member until the Worker
+# takes over live traffic, then is deleted.
 #
 # Profiles MUST live at the workspace root — Cargo ignores [profile.*] in the
 # path-dependency's manifest (engine/Cargo.toml), so they are defined here.
+[workspace]
+resolver = "2"
+members = ["engine", "worker"]
+
 [package]
 name = "valphasignet-vercel"
 version = "0.1.0"
