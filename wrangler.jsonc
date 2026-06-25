@@ -3,12 +3,12 @@
   "name": "valphasignet-engine",
   "main": "worker/src/lib.rs",
   "compatibility_date": "2025-09-01",
-  "migrations_dir": "worker/migrations",
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "valphasignet",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "worker/migrations"
     }
   ]
 }
