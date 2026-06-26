@@ -5,7 +5,7 @@ import {
   selectTriggeredAlerts,
   type RuleLike,
   type SelectInput,
-} from "./smart-alerts-core"
+} from "./smart-alerts-core.ts"
 
 // --- helpers -------------------------------------------------------------
 const rule = (over: Partial<RuleLike> = {}): RuleLike => ({

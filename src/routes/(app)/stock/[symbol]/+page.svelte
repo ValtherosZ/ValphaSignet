@@ -11,6 +11,14 @@
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { Tabs, TabsList, TabsTrigger, TabsContent } from '$lib/components/ui/tabs';
 	import * as Select from '$lib/components/ui/select';
+	import { hotkeys } from '$lib/actions/keymap';
+	import '$lib/vanilla/tick-table';
+	import type { TickTableElement } from '$lib/vanilla/tick-table';
+
+	let tickTable = $state<TickTableElement | null>(null);
+	const stockHotkeys = {
+		s: () => tickTable?.cycleSort()
+	};
 
 	const RANGES = ['5d', '1mo', '3mo', '6mo', '1y', '5y'] as const;
 
@@ -42,7 +50,7 @@
 	}));
 </script>
 
-<div class="space-y-6">
+<div use:hotkeys={stockHotkeys} class="space-y-6">
 	<div class="flex flex-wrap items-center justify-between gap-4">
 		<div>
 			<h1 class="text-2xl font-semibold">{symbol}</h1>
@@ -77,11 +85,29 @@
 				<div class="flex h-[400px] items-center justify-center text-sm text-muted-foreground">
 					No data available
 				</div>
-			{:else}
-				<LightweightChart type="candlestick" data={candleData} height={400} valuePrefix="$" />
-			{/if}
-		</CardContent>
-	</Card>
+		{:else}
+			<LightweightChart type="candlestick" data={candleData} height={400} valuePrefix="$" />
+		{/if}
+	</CardContent>
+</Card>
+
+<Card>
+	<CardHeader>
+		<CardTitle>Tick Data</CardTitle>
+		<CardDescription>{range} OHLCV bars &middot; click a column to sort</CardDescription>
+	</CardHeader>
+	<CardContent>
+		{#if candleQuery.isPending}
+			<Skeleton class="h-[200px] w-full" />
+		{:else if !candleQuery.data?.length}
+			<div class="flex h-[200px] items-center justify-center text-sm text-muted-foreground">
+				No data available
+			</div>
+		{:else}
+			<vsl-tick-table bind:this={tickTable} data={candleQuery.data ?? []}></vsl-tick-table>
+		{/if}
+	</CardContent>
+</Card>
 
 	<Tabs value="news" class="w-full">
 		<TabsList>

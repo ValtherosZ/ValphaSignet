@@ -16,9 +16,17 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Search from '@lucide/svelte/icons/search';
 	import X from '@lucide/svelte/icons/x';
+	import { hotkeys } from '$lib/actions/keymap';
+	import * as Command from '$lib/components/ui/command';
 
 	let { children } = $props();
 	let sidebarOpen = $state(false);
+	let paletteOpen = $state(false);
+
+	const hotkeyTable = {
+		'Mod+K': () => (paletteOpen = !paletteOpen),
+		Escape: () => (paletteOpen = false)
+	};
 
 	type NavItem = { title: string; to: string; icon: typeof BarChart3; section: string };
 	type NavSection = { label: string; items: NavItem[] };
@@ -66,11 +74,16 @@
 			</Button>
 		</div>
 		<!-- Search placeholder -->
-		<div class="mx-3 mb-2 flex items-center gap-2 rounded-md border border-input bg-input/30 px-3 py-2 text-sm text-muted-foreground">
+		<button
+			type="button"
+			class="mx-3 mb-2 flex w-auto items-center gap-2 rounded-md border border-input bg-input/30 px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-input/50"
+			onclick={() => (paletteOpen = true)}
+			aria-label="Open command palette"
+		>
 			<Search class="h-4 w-4" />
 			<span class="flex-1 text-left">Search stocks…</span>
 			<kbd class="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium">⌘K</kbd>
-		</div>
+		</button>
 		<!-- Nav -->
 		<nav class="flex-1 overflow-y-auto px-2 py-2">
 			{#each sections as section}
@@ -105,7 +118,7 @@
 	</div>
 {/snippet}
 
-<div class="dashboard-theme flex min-h-screen bg-background text-foreground">
+<div use:hotkeys={hotkeyTable} class="dashboard-theme flex min-h-screen bg-background text-foreground">
 	<!-- Desktop sidebar -->
 	<aside class="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar md:block">
 		{@render sidebarContent()}
@@ -149,4 +162,25 @@
 			{@render children?.()}
 		</main>
 	</div>
+
+	<Command.Dialog bind:open={paletteOpen} title="Command Palette" description="Jump to a page…">
+		<Command.Input placeholder="Type a command or search…" />
+		<Command.List>
+			<Command.Empty>No results found.</Command.Empty>
+			<Command.Group heading="Navigation">
+				{#each nav as item}
+					{@const Icon = item.icon}
+					<Command.LinkItem
+						href={item.to}
+						onSelect={() => (paletteOpen = false)}
+						value={item.title}
+					>
+						<Icon class="h-4 w-4 shrink-0" />
+						<span>{item.title}</span>
+						<Command.Shortcut></Command.Shortcut>
+					</Command.LinkItem>
+				{/each}
+			</Command.Group>
+		</Command.List>
+	</Command.Dialog>
 </div>
