@@ -7,12 +7,16 @@
 		columns,
 		gridColumns = '1fr',
 		sortable = true,
+		searchable = true,
+		searchPlaceholder = 'Filter\u2026',
 		class: className = ''
 	}: {
 		data: T[];
 		columns: DataTableColumn<T>[];
 		gridColumns?: string;
 		sortable?: boolean;
+		searchable?: boolean;
+		searchPlaceholder?: string;
 		class?: string;
 	} = $props();
 
@@ -30,6 +34,8 @@
 		(el as any).columns = columns;
 		(el as any).gridColumns = gridColumns;
 		(el as any).sortable = sortable;
+		(el as any).searchable = searchable;
+		(el as any).searchPlaceholder = searchPlaceholder;
 	}
 
 	// Re-sync whenever inputs change.
@@ -38,6 +44,8 @@
 		void columns;
 		void gridColumns;
 		void sortable;
+		void searchable;
+		void searchPlaceholder;
 		syncProps();
 	});
 </script>
