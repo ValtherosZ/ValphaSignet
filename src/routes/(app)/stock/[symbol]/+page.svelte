@@ -94,7 +94,7 @@
 <Card>
 	<CardHeader>
 		<CardTitle>Tick Data</CardTitle>
-		<CardDescription>{range} OHLCV bars &middot; click a column to sort</CardDescription>
+		<CardDescription>{range} OHLCV bars &middot; filter by date, click a column to sort, press S to cycle</CardDescription>
 	</CardHeader>
 	<CardContent>
 		{#if candleQuery.isPending}
