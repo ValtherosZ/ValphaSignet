@@ -57,7 +57,7 @@ pub fn router(state: SharedState) -> Router {
     let public = Router::new()
         .route("/healthz", get(health::live))
         .route("/readyz", get(health::ready))
-        .route("/api/portfolio-stats", get(portfolio::stats));
+        .route("/api/portfolio-stats", axum::routing::post(portfolio::stats));
 
     // Cron routes — Vercel Cron calls these with `Authorization: Bearer <CRON_SECRET>`.
     let cron_routes = Router::new()
