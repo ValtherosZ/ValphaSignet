@@ -1,65 +1,107 @@
 # ValphaSignet Engine
 
-Internal Rust + Actix Web microservice for heavy financial compute and
-real-time market-data streaming. Per the ValpaSignet architecture:
+Internal **Rust + Axum** microservice for heavy financial compute and
+market-data access. Deployed as a **Vercel Serverless Function** (Lambda) —
+the crate is built as a library and wired into the serverless entry in
+`api/engine.rs` at the repo root.
 
-- The **TanStack Start BFF never** calls this service directly.
-- The **Go API gateway** proxies here over HTTP/2 (TLS, ALPN `h2`).
-- Responsibilities: portfolio-stats aggregation, indicator math,
-  trade-tick fan-out over WebSocket.
+> The engine moved off a long-running self-hosted box onto Vercel
+> Serverless. As a result the old `main.rs` binary, axum-server TLS, and the
+> `/ws/market-data` **WebSocket** endpoint were removed — Lambda cannot hold
+> persistent sessions. Real-time streaming is handled upstream of the
+> engine.
+
+## Architectural contract (holds on every code path)
+
+1. This service is **INTERNAL** — it never authenticates end users. The
+   SvelteKit BFF validates the Clerk JWT and forwards typed requests.
+2. The SvelteKit BFF is the **only** caller of `/quotes`, `/candles`,
+   `/admin`, and `/cron` routes (bearer-token gated).
+
+## Routing on Vercel
+
+`vercel.json` rewrites `/engine/(.*) -> /api/engine`. The serverless entry
+nests the engine router under `/engine`, so the live surface is e.g.
+`/engine/quotes/batch`, while route definitions stay prefix-free.
 
 ## Run
 
 ```bash
-# 1. Rust toolchain (one time).
+# 1. Rust toolchain (one time; repo pins the version via rust-toolchain.toml).
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
-# 2. Local dev (HTTP/1.1, no TLS).
-cp .env.example .env
-cargo run
+# 2. There is no standalone binary -- the engine is a library crate. Run the
+#    unit tests to validate the compute/cache/HTTP layers locally:
+cargo test
 
-# 3. Local HTTP/2 with TLS (self-signed).
-openssl req -x509 -newkey rsa:4096 -nodes \
-  -keyout certs/key.pem -out certs/cert.pem \
-  -days 365 -subj '/CN=localhost'
-ENGINE_TLS_CERT=certs/cert.pem ENGINE_TLS_KEY=certs/key.pem cargo run
+# 3. Run the function locally the way Vercel serves it (HTTP via the
+#    platform edge, no in-binary TLS):
+cp .env.example .env   # then fill FINNHUB_API_KEY, DATABASE_URL, secrets
+vercel dev
 ```
 
-Default bind: `127.0.0.1:8789`.
+TLS is terminated at the platform edge; the binary does no TLS.
 
 ## Endpoints
 
-| Method | Path                  | Purpose                                  |
-|--------|-----------------------|------------------------------------------|
-| GET    | `/healthz`            | Liveness                                 |
-| GET    | `/readyz`             | Readiness (upstream reachability)        |
-| GET    | `/api/portfolio-stats`| Heavy portfolio aggregation              |
-| GET    | `/ws/market-data`     | Real-time trade-tick stream (WebSocket)  |
+| Method | Path                       | Purpose                                  | Auth                       |
+|--------|----------------------------|------------------------------------------|----------------------------|
+| GET    | `/healthz`                 | Liveness                                 | none                       |
+| GET    | `/readyz`                  | Readiness (upstream reachability)        | none                       |
+| POST   | `/api/portfolio-stats`     | Heavy portfolio aggregation (JSON body)  | none (Phase 3 will add)    |
+| GET    | `/quotes/batch?symbols=`   | Read-through batch quote (L1->L2->L3)    | `INTERNAL_API_SECRET`      |
+| GET    | `/candles/{symbol}`        | Historical OHLCV (`resolution`,`from`,`to`) | `INTERNAL_API_SECRET`   |
+| POST   | `/admin/refresh`           | Operator cache refresh (force, ignores market hours) | `INTERNAL_API_SECRET` |
+| POST   | `/cron/warm`               | Market-hours-gated cache warm            | `CRON_SECRET`              |
+
+Auth is HMAC-SHA256 bearer compared with `subtle::ConstantTimeEq` (see
+`src/auth.rs`). Quotas: `/quotes/batch` is capped at **50 symbols** per call.
 
 ## Error contract
 
-All errors return a unified JSON envelope, mirrored exactly by the Go
-gateway when proxying to the BFF:
+All errors return a unified JSON envelope:
 
 ```json
 { "error": { "code": "BAD_REQUEST", "message": "invalid request: field `positions`" } }
 ```
 
-Stable codes: `BAD_REQUEST`, `SYMBOL_NOT_FOUND`, `UPSTREAM_TIMEOUT`,
-`ENGINE_CONFIG`, `INTERNAL`. Internal/Config failures never leak
-specifics — only the safe generic message is sent to the client.
+Stable codes and their HTTP status:
+
+| Code                  | HTTP                          |
+|-----------------------|-------------------------------|
+| `BAD_REQUEST`         | 400                           |
+| `SYMBOL_NOT_FOUND`    | 404                           |
+| `UPSTREAM_TIMEOUT`    | 504 Gateway Timeout           |
+| `SERVICE_UNAVAILABLE` | 503                           |
+| `ENGINE_CONFIG`       | 500                           |
+| `INTERNAL`            | 500                           |
+
+Internal/Config failures never leak specifics -- only the safe generic
+message is sent to the client; full diagnostics are logged server-side at
+`WARN`.
 
 ## Layout
 
 ```
 src/
-├── main.rs        # bootstrap: rustls HTTP/2, graceful shutdown
-├── config.rs      # env-driven settings + TLS material loading
-├── state.rs       # AppState (pooled upstream client, settings)
-├── error.rs       # ResponseError + derive_more domain enum
-├── domain.rs      # DTOs (authoritative Go <-> Rust contract)
+├── lib.rs          # crate root; crypto provider + tracing init
+├── config.rs       # env-driven Settings
+├── state.rs        # AppState (pooled client, cache, db, finnhub)
+├── error.rs        # EngineError (thiserror) + IntoResponse
+├── domain.rs       # DTOs (authoritative BFF <-> Rust contract)
+├── auth.rs         # bearer-secret middleware (HMAC + constant-time cmp)
+├── cache.rs        # moka L1 cache (market-hours-aware TTL)
+├── db.rs           # Postgres read/write for cached_quotes
+├── market_hours.rs # NYSE open/close gating
+├── sources/
+│   ├── mod.rs
+│   └── finnhub.rs  # Finnhub /quote, /candle, /news
 └── routes/
-    ├── health.rs   # /healthz /readyz
-    ├── portfolio.rs# /api/portfolio-stats (heavy compute)
-    └── ws.rs       # /ws/market-data (real-time fan-out)
+    ├── mod.rs       # router wiring + per-audience auth layers
+    ├── health.rs    # /healthz /readyz
+    ├── portfolio.rs # /api/portfolio-stats
+    ├── quotes.rs    # /quotes/batch
+    ├── candles.rs   # /candles/{symbol}
+    ├── cron.rs      # /cron/warm
+    └── admin.rs     # /admin/refresh
 ```
