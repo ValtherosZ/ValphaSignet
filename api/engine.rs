@@ -37,7 +37,15 @@ async fn main() -> Result<(), vercel_runtime::Error> {
     // instance here. Subsequent warm invocations reuse this Arc.
     let state = Arc::new(AppState::new(settings).await);
 
-    tracing::info!("valphasignet-engine serverless entry ready");
+    // Force Vercel cache bust + runtime version visibility.
+    // Vercel's Rust function cache keys on this entry file's hash — any
+    // engine/src/*.rs change MUST be accompanied by a version bump in
+    // Cargo.toml to trigger a cargo rebuild (otherwise the stale binary
+    // is restored from the previous deployment's build cache).
+    tracing::info!(
+        "Engine startup — version {}",
+        env!("CARGO_PKG_VERSION")
+    );
 
     let router = axum::Router::new().nest("/engine", routes::router(state));
 
