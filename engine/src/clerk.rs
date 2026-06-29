@@ -122,7 +122,15 @@ impl ClerkAuth {
 
             if let Some(j) = jwk {
                 let key = DecodingKey::from_rsa_components(&j.n, &j.e)?;
-                let validation = Validation::new(Algorithm::RS256);
+                let mut validation = Validation::new(Algorithm::RS256);
+				// jsonwebtoken 9.x defaults `validate_aud` to `true` with
+				// `aud` (expected audience) = `None`, which rejects ANY token
+				// carrying an `aud` claim. Clerk session tokens always
+				// include `aud`, so every browser-direct call would 401. We
+				// bind the token to our origin via `azp` (authorized party)
+				// instead -- Clerk's idiomatic origin pin, enforced
+				// explicitly below. Signature (RS256 vs JWKS) + `exp` remain.
+				validation.validate_aud = false;
                 let TokenData { claims, .. } = decode::<ClerkClaims>(token, &key, &validation)?;
 
                 if let Some(expected) = &self.authorized_party {
@@ -255,6 +263,11 @@ mod tests {
         sub: &'static str,
         azp: Option<&'static str>,
         exp: u64,
+        /// Audience. Omitted from the serialized JWT when `None` (so legacy
+        /// test cases mint tokens without an `aud` claim, matching the prior
+        /// shape); set to `Some` to exercise the audience path.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        aud: Option<&'static str>,
     }
 
     fn mint(key: &TestKey, kid: &str, claims: ClaimSpec) -> String {
@@ -285,7 +298,7 @@ mod tests {
         let token = mint(
             &key,
             "k1",
-            ClaimSpec { sub: "user_1", azp: None, exp: now_plus(3600) },
+            ClaimSpec { sub: "user_1", azp: None, exp: now_plus(3600), aud: None },
         );
         let claims = auth.verify(&token).await.expect("valid token");
         assert_eq!(claims.sub, "user_1");
@@ -299,7 +312,7 @@ mod tests {
         let token = mint(
             &key,
             "k1",
-            ClaimSpec { sub: "user_1", azp: None, exp: now_plus(-1000) },
+            ClaimSpec { sub: "user_1", azp: None, exp: now_plus(-1000), aud: None },
         );
         assert!(auth.verify(&token).await.is_err());
     }
@@ -313,7 +326,7 @@ mod tests {
         let token = mint(
             &signer,
             "k1",
-            ClaimSpec { sub: "user_1", azp: None, exp: now_plus(3600) },
+            ClaimSpec { sub: "user_1", azp: None, exp: now_plus(3600), aud: None },
         );
         // Signature won't validate against the advertised key.
         let _ = &jwks_key; // silence unused
@@ -328,7 +341,7 @@ mod tests {
         let token = mint(
             &key,
             "signer",
-            ClaimSpec { sub: "user_1", azp: None, exp: now_plus(3600) },
+            ClaimSpec { sub: "user_1", azp: None, exp: now_plus(3600), aud: None },
         );
         match auth.verify(&token).await {
             Err(ClerkError::UnknownKid(k)) => assert_eq!(k.as_deref(), Some("signer")),
@@ -348,6 +361,7 @@ mod tests {
                 sub: "user_1",
                 azp: Some("https://evil.example"),
                 exp: now_plus(3600),
+                aud: None,
             },
         );
         assert!(matches!(
@@ -367,9 +381,33 @@ mod tests {
                 sub: "user_1",
                 azp: Some("https://valphasignet.vercel.app"),
                 exp: now_plus(3600),
+                aud: None,
             },
         );
         let claims = auth.verify(&token).await.expect("azp ok");
+        assert_eq!(claims.sub, "user_1");
+    }
+
+    /// Regression: jsonwebtoken 9.x defaults `validate_aud` to `true` with no
+    /// expected audience, which rejected any token carrying an `aud` claim.
+    /// Clerk session tokens always include `aud`, so every browser-direct
+    /// engine call 401'd. With `validate_aud = false` a token shaped like a
+    /// real Clerk session token (carrying `aud` + `azp`) must verify.
+    #[tokio::test]
+    async fn token_with_aud_claim_verifies() {
+        let (key, jwk) = TestKey::generate("k1");
+        let auth = auth_with(vec![jwk], Some("https://valphasignet.vercel.app"));
+        let token = mint(
+            &key,
+            "k1",
+            ClaimSpec {
+                sub: "user_1",
+                azp: Some("https://valphasignet.vercel.app"),
+                exp: now_plus(3600),
+                aud: Some("https://valphasignet.vercel.app"),
+            },
+        );
+        let claims = auth.verify(&token).await.expect("token with aud must verify");
         assert_eq!(claims.sub, "user_1");
     }
 
@@ -417,7 +455,7 @@ mod tests {
         let token = mint(
             &key,
             "k1",
-            ClaimSpec { sub: "user_1", azp: None, exp: now_plus(3600) },
+            ClaimSpec { sub: "user_1", azp: None, exp: now_plus(3600), aud: None },
         );
         let resp = app
             .clone()
