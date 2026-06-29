@@ -110,13 +110,20 @@ export async function getEngineQuotes(
 			console.warn(`[engine] /quotes returned ${res.status}`);
 			return null;
 		}
-		const data = (await res.json()) as Record<string, EngineQuote>;
+		// The engine returns { fresh: [...], stale: [...], missing: [...] },
+		// each entry a quote carrying its own `symbol`. Flatten to a symbol-
+		// keyed map; stale (last-known) first so fresh wins on collision.
+		const data = (await res.json()) as {
+			fresh?: EngineQuote[];
+			stale?: EngineQuote[];
+			missing?: string[];
+		};
 		const map = new Map<string, EngineQuote>();
-		for (const [key, val] of Object.entries(data)) {
-			if (key.startsWith('_')) continue;
-			if (val && typeof val.price === 'number') {
-				map.set(key, val);
-			}
+		for (const q of data.stale ?? []) {
+			if (q?.symbol) map.set(q.symbol, q);
+		}
+		for (const q of data.fresh ?? []) {
+			if (q?.symbol) map.set(q.symbol, q);
 		}
 		return map;
 	} catch (e: any) {
