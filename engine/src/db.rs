@@ -18,9 +18,10 @@
 //! `Decimal` at the function boundary. The conversion is one-way and lossy
 //! only at the f64's inherent precision (~15 digits) — acceptable for prices.
 
-use std::time::Duration;
-
 use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use rust_decimal::prelude::{FromPrimitive, ToPrimitive};
@@ -51,7 +52,32 @@ pub const DEFAULT_IDLE_TIMEOUT_SECS: u64 = 600;
 #[derive(Clone)]
 pub struct Db {
     pool: PgPool,
+    /// Set after the first successful `ensure_schema`, so the idempotent DDL
+    /// runs at most once per process instance (the first DB-needing request).
+    schema_ensured: Arc<AtomicBool>,
 }
+
+/// Idempotent schema bootstrap. Mirrors
+/// `engine/migrations/20240101000000_cached_quotes.sql`. Run lazily via
+/// [`Db::ensure_schema`] so a fresh/empty Postgres (or one where the
+/// Supabase migration pipeline never ran) is brought up automatically,
+/// without any out-of-band CLI step. `IF NOT EXISTS` makes it a cheap
+/// no-op once the table exists.
+const CACHED_QUOTES_DDL: &str = r#"
+CREATE TABLE IF NOT EXISTS cached_quotes (
+    symbol         TEXT        PRIMARY KEY,
+    price          DOUBLE PRECISION NOT NULL DEFAULT 0,
+    change         DOUBLE PRECISION NOT NULL DEFAULT 0,
+    change_percent DOUBLE PRECISION NOT NULL DEFAULT 0,
+    high           DOUBLE PRECISION NOT NULL DEFAULT 0,
+    low            DOUBLE PRECISION NOT NULL DEFAULT 0,
+    open           DOUBLE PRECISION NOT NULL DEFAULT 0,
+    previous_close DOUBLE PRECISION NOT NULL DEFAULT 0,
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS cached_quotes_updated_at_idx
+    ON cached_quotes (updated_at DESC);
+"#;
 
 /// Private wire-shape struct. Columns map 1:1 to the `cached_quotes` table;
 /// the `f64` types match the `DOUBLE PRECISION` schema exactly.
@@ -121,7 +147,10 @@ impl Db {
             .acquire_timeout(Duration::from_secs(DEFAULT_ACQUIRE_TIMEOUT_SECS))
             .idle_timeout(Some(Duration::from_secs(DEFAULT_IDLE_TIMEOUT_SECS)))
             .connect_lazy_with(opts);
-        Ok(Self { pool })
+        Ok(Self {
+            pool,
+            schema_ensured: Arc::new(AtomicBool::new(false)),
+        })
     }
 
     /// Direct access to the underlying pool for callers that need to run
@@ -129,6 +158,24 @@ impl Db {
     pub fn pool(&self) -> &PgPool {
         &self.pool
     }
+
+    /// Ensure the `cached_quotes` table exists. Runs the idempotent DDL at
+    /// most once per process instance (guarded by `schema_ensured`); the
+    /// first DB-needing request pays one extra cheap round-trip, every later
+    /// call is a single relaxed atomic load. A failure leaves the flag unset
+    /// so the next request retries — and callers already treat a DB error as
+    /// a cache miss (best-effort L2), so an unreachable DB never breaks the
+    /// request.
+    async fn ensure_schema(&self) -> Result<(), sqlx::Error> {
+        if self.schema_ensured.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        sqlx::query(CACHED_QUOTES_DDL).execute(&self.pool).await?;
+        self.schema_ensured.store(true, Ordering::Relaxed);
+        tracing::info!("cached_quotes schema ensured");
+        Ok(())
+    }
+
 
     /// Read all quotes for the given symbols fresher than `cutoff`. Symbols
     /// with no row OR a stale row (older than `cutoff`) are absent from the
@@ -142,6 +189,7 @@ impl Db {
         if symbols.is_empty() {
             return Ok(Vec::new());
         }
+        self.ensure_schema().await?;
         let rows: Vec<CachedQuoteRow> = sqlx::query_as(
             r#"SELECT symbol, price, change, change_percent,
                       high, low, open, previous_close, updated_at
@@ -167,6 +215,7 @@ impl Db {
         if symbols.is_empty() {
             return Ok(Vec::new());
         }
+        self.ensure_schema().await?;
         let rows: Vec<CachedQuoteRow> = sqlx::query_as(
             r#"SELECT symbol, price, change, change_percent,
                       high, low, open, previous_close, updated_at
@@ -192,6 +241,7 @@ impl Db {
         if quotes.is_empty() {
             return Ok(0);
         }
+        self.ensure_schema().await?;
 
         let mut qb = QueryBuilder::new(
             "INSERT INTO cached_quotes
