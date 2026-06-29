@@ -85,8 +85,16 @@ pub async fn batch(
     }
 
     // ----- L2: Postgres fresh (within TTL) --------------------------------
+    // Best-effort: a DB error (table missing, connection blip, etc.) is logged
+    // and treated as a total miss so the request still succeeds via L3 Finnhub.
     let cutoff: DateTime<Utc> = Utc::now() - ChronoDuration::seconds(TTL_OPEN_SECS as i64);
-    let db_fresh = db.read_fresh(&cache_miss, cutoff).await?;
+    let db_fresh = match db.read_fresh(&cache_miss, cutoff).await {
+        Ok(v) => v,
+        Err(e) => {
+            tracing::warn!(error = ?e, "quotes/batch: L2 read_fresh failed, skipping to L3");
+            Vec::new()
+        }
+    };
     let db_fresh_syms: HashSet<String> = db_fresh.iter().map(|q| q.symbol.clone()).collect();
 
     // Backfill the L1 cache for the freshly-found rows so the next caller
@@ -106,7 +114,13 @@ pub async fn batch(
     let stale = if stale_candidates.is_empty() {
         Vec::new()
     } else {
-        db.read_stale(&stale_candidates).await?
+        match db.read_stale(&stale_candidates).await {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::warn!(error = ?e, "quotes/batch: L2 read_stale failed, skipping to L3");
+                Vec::new()
+            }
+        }
     };
     let stale_syms: HashSet<String> = stale.iter().map(|q| q.symbol.clone()).collect();
 
