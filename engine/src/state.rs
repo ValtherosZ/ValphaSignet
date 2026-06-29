@@ -6,23 +6,28 @@
 use std::sync::Arc;
 
 use crate::cache::{self, SharedCache};
+use crate::clerk::ClerkAuth;
 use crate::config::Settings;
 use crate::db::Db;
 use crate::sources::finnhub::FinnhubClient;
 
 pub struct AppState {
-    pub settings: Settings,
-    /// Legacy upstream client. Retained for the `/readyz` reachability probe;
-    /// new code should prefer the typed [`FinnhubClient`] below.
-    pub upstream: reqwest::Client,
-    /// Typed Finnhub REST client. Cheap to clone.
-    pub finnhub: FinnhubClient,
-    /// Postgres pool. Constructed at boot; `Option` allows the engine to start
-    /// even when `DATABASE_URL` is unset (the routes that need persistence
-    /// will return 503 in that mode).
-    pub db: Option<Db>,
-    /// L1 in-process cache. L2 is Postgres; L3 is Finnhub upstream.
-    pub cache: SharedCache,
+	pub settings: Settings,
+	/// Legacy upstream client. Retained for the `/readyz` reachability probe;
+	/// new code should prefer the typed [`FinnhubClient`] below.
+	pub upstream: reqwest::Client,
+	/// Typed Finnhub REST client. Cheap to clone.
+	pub finnhub: FinnhubClient,
+	/// Postgres pool. Constructed at boot; `Option` allows the engine to start
+	/// even when `DATABASE_URL` is unset (the routes that need persistence
+	/// will return 503 in that mode).
+	pub db: Option<Db>,
+	/// L1 in-process cache. L2 is Postgres; L3 is Finnhub upstream.
+	pub cache: SharedCache,
+	/// Clerk JWT verifier (RS256 via cached JWKS). `None` when
+	/// `CLERK_JWKS_URL` is unset -- in that mode the data routes fall back to
+	/// `INTERNAL_API_SECRET` only (BFF-proxy topology, no browser-direct calls).
+	pub clerk: Option<Arc<ClerkAuth>>,
 }
 
 impl AppState {
@@ -44,14 +49,14 @@ impl AppState {
         let finnhub = FinnhubClient::new(&settings);
 
         let db = match &settings.database_url {
-            Some(url) if !url.is_empty() => match Db::connect(url).await {
+            Some(url) if !url.is_empty() => match Db::connect(url) {
                 Ok(db) => {
-                    tracing::info!("Postgres pool connected");
+                    tracing::info!("Postgres pool created (lazy; connects on first query)");
                     Some(db)
                 }
                 Err(e) => {
                     tracing::warn!(
-                        "Postgres connection failed: {e}. DB-dependent routes will 503. \
+                        "Postgres pool setup failed: {e}. DB-dependent routes will 503. \
                          Set DATABASE_URL to enable persistence."
                     );
                     None
@@ -66,16 +71,39 @@ impl AppState {
             }
         };
 
-        let cache = cache::build();
+		let cache = cache::build();
 
-        Self {
-            settings,
-            upstream,
-            finnhub,
-            db,
-            cache,
-        }
-    }
+		let clerk = match &settings.clerk_jwks_url {
+			Some(url) if !url.is_empty() => {
+				tracing::info!(
+					jwks_url = %url,
+					authorized_party = ?settings.clerk_authorized_party,
+					"Clerk JWT verification enabled"
+				);
+				Some(Arc::new(ClerkAuth::new(
+					url.clone(),
+					settings.clerk_authorized_party.clone(),
+					upstream.clone(),
+				)))
+			}
+			_ => {
+				tracing::warn!(
+					"CLERK_JWKS_URL not set. Browser-direct engine calls (Clerk JWT) are \
+					 disabled; data routes fall back to INTERNAL_API_SECRET (BFF-proxy only)."
+				);
+				None
+			}
+		};
+
+		Self {
+			settings,
+			upstream,
+			finnhub,
+			db,
+			cache,
+			clerk,
+		}
+	}
 }
 
 /// Convenience alias used in handler signatures.

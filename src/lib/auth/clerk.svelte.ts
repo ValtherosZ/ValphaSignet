@@ -24,6 +24,17 @@ export function useAuth() {
 		/** True only when Clerk is loaded AND a user is signed in. */
 		get isSignedIn() {
 			return ctx.isLoaded && !!ctx.auth.userId;
+		},
+		/**
+		 * Resolves the active Clerk session JWT (RS256) for direct-to-engine
+		 * calls, or `null` when signed out / not yet loaded. Safe to call from
+		 * a `queryFn` — `ctx` is captured at component init (the
+		 * `useClerkContext` constraint), while `session` is read at call time.
+		 */
+		getToken(): Promise<string | null> {
+			const session = ctx.session;
+			if (!session) return Promise.resolve(null);
+			return session.getToken();
 		}
 	};
 }

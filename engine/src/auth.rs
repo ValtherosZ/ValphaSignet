@@ -29,6 +29,8 @@ use axum::middleware::Next;
 use axum::response::Response;
 use subtle::ConstantTimeEq;
 
+use crate::clerk::ClerkAuth;
+
 /// Shared secret string passed as axum middleware state. `Arc<str>` is cheap
 /// to clone and avoids a heap allocation per request.
 pub type Secret = Arc<str>;
@@ -104,6 +106,79 @@ pub use require_secret as require_internal;
 /// Alias used as `from_fn_with_state(cron_secret, auth::require_cron)` on
 /// routes called by Vercel Cron.
 pub use require_secret as require_cron;
+
+/// The authenticated end-user, injected into request extensions when a Clerk
+/// JWT is verified. Handlers read it via `Option<axum::Extension<AuthUser>>`
+/// -- axum makes `Option<E>` an optional extractor, so the same handler serves
+/// both the BFF-secret path (no `AuthUser`) and the browser-JWT path.
+#[derive(Clone, Debug)]
+pub struct AuthUser {
+	/// Clerk user id from the JWT `sub` claim.
+	pub user_id: Arc<str>,
+}
+
+/// Middleware: require a valid Clerk session JWT. On success the verified
+/// user id is attached to request extensions as [`AuthUser`]. Used only when
+/// the data routes are wired for JWT-only auth.
+pub async fn require_clerk(
+	State(clerk): State<Arc<ClerkAuth>>,
+	headers: HeaderMap,
+	mut req: Request<Body>,
+	next: Next,
+) -> Result<Response, StatusCode> {
+	let Some(token) = extract_bearer(&headers) else {
+		return Err(StatusCode::UNAUTHORIZED);
+	};
+	match clerk.verify(token).await {
+		Ok(claims) => {
+			req.extensions_mut().insert(AuthUser {
+				user_id: Arc::from(claims.sub),
+			});
+			Ok(next.run(req).await)
+		}
+		Err(e) => {
+			tracing::warn!(error = ?e, "clerk jwt rejected");
+			Err(StatusCode::UNAUTHORIZED)
+		}
+	}
+}
+
+/// State for the dual-auth middleware. Accepts EITHER a matching shared
+/// secret (the SvelteKit BFF, server-to-server) OR a verifiable Clerk JWT
+/// (browser, direct-to-engine). Passed via `from_fn_with_state`.
+#[derive(Clone)]
+pub struct DualAuth {
+	/// Shared secret for the BFF audience.
+	pub internal: Secret,
+	/// Clerk JWT verifier (RS256/JWKS).
+	pub clerk: Arc<ClerkAuth>,
+}
+
+/// Middleware: accept EITHER a matching `INTERNAL_API_SECRET` bearer OR a
+/// valid Clerk JWT. The BFF (secret) path does NOT set [`AuthUser`]; the
+/// browser (JWT) path does, so handlers that need the end-user id can read
+/// it from extensions and fall back to the request body for the BFF path.
+pub async fn require_internal_or_clerk(
+	State(dual): State<DualAuth>,
+	headers: HeaderMap,
+	mut req: Request<Body>,
+	next: Next,
+) -> Result<Response, StatusCode> {
+	// Fast path: shared secret (constant-time compare, no async work).
+	if verify_bearer(&headers, &dual.internal) {
+		return Ok(next.run(req).await);
+	}
+	// Otherwise try a Clerk JWT.
+	if let Some(token) = extract_bearer(&headers) {
+		if let Ok(claims) = dual.clerk.verify(token).await {
+			req.extensions_mut().insert(AuthUser {
+				user_id: Arc::from(claims.sub),
+			});
+			return Ok(next.run(req).await);
+		}
+	}
+	Err(StatusCode::UNAUTHORIZED)
+}
 
 #[cfg(test)]
 mod tests {

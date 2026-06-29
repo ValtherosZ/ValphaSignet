@@ -102,20 +102,25 @@ impl Db {
     /// Build a pool from a connection string. Configured once at cold start in
     /// [`crate::state::AppState::new`](crate::state::AppState::new).
     ///
+    /// Uses [`PgPoolOptions::connect_lazy_with`] so **no connection is opened
+    /// at boot** — the pool is created instantly and the first query opens the
+    /// connection. This keeps the Postgres handshake off the serverless
+    /// cold-start critical path (boot never blocks on DNS/TCP/TLS to Supabase);
+    /// the first DB-needing request pays the connect instead.
+    ///
     /// We connect via explicit `PgConnectOptions` (rather than
     /// `PgPoolOptions::connect(url)`) so we can disable the prepared-statement
     /// cache. Supabase's transaction-mode pooler (port 6543) multiplexes each
     /// client across backend connections, where prepared statements are NOT
     /// shared — caching them yields "prepared statement does not exist" errors
     /// at runtime. `statement_cache_capacity(0)` makes every query ad-hoc.
-    pub async fn connect(url: &str) -> Result<Self, sqlx::Error> {
+    pub fn connect(url: &str) -> Result<Self, sqlx::Error> {
         let opts = PgConnectOptions::from_str(url)?.statement_cache_capacity(0);
         let pool = PgPoolOptions::new()
             .max_connections(DEFAULT_MAX_CONNECTIONS)
             .acquire_timeout(Duration::from_secs(DEFAULT_ACQUIRE_TIMEOUT_SECS))
             .idle_timeout(Some(Duration::from_secs(DEFAULT_IDLE_TIMEOUT_SECS)))
-            .connect_with(opts)
-            .await?;
+            .connect_lazy_with(opts);
         Ok(Self { pool })
     }
 

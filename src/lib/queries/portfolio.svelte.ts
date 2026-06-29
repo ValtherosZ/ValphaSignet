@@ -3,6 +3,8 @@ import { createAuthQuery } from '$lib/queries/create-auth-query';
 import { queryKeys } from '$lib/queries/keys';
 import { quoteRefetchMs } from '$lib/market-hours';
 import { POLL } from '$lib/config/polling';
+import { useAuth } from '$lib/auth/clerk.svelte';
+import { fetchEngineQuotes } from '$lib/engine-fetch';
 import type { Asset, ClosedTrade, Strategy } from '$lib/db/types';
 
 // ---- Wire types matching the SvelteKit BFF responses -----------------------
@@ -97,18 +99,40 @@ export function usePortfolio(): CreateQueryResult<PortfolioResponse> {
 }
 
 /**
- * Public quotes query (no auth required — `/api/quotes` is market data).
- * Polls at market-aware cadence: fast during US cash session, slow when closed.
+ * Quotes query. Polls at market-aware cadence: fast during US cash session,
+ * slow when closed.
  *
  * Takes a symbol accessor so consumers can pass a `$derived` array (e.g. symbols
  * pulled from a portfolio query) and have the query key update reactively.
+ *
+ * **Direct-to-engine:** when a Clerk session JWT is available, quotes are
+ * fetched directly from the Rust engine at `/engine/quotes/batch` (same-origin),
+ * skipping the BFF hop. If that fails (or no token), it falls back to the BFF
+ * `/api/quotes` aggregator (cache + engine + Yahoo fallback) so reliability is
+ * preserved. `useAuth()` is called here (component-init scope) per the
+ * `useClerkContext` constraint.
  */
 export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesResponse> {
+	const auth = useAuth();
 	return createQuery<QuotesResponse>(() => {
 		const symbols = [...new Set(getSymbols())].sort();
 		return {
 			queryKey: queryKeys.quotes.bySymbols(symbols),
-			queryFn: () => fetchQuotesForSymbols(symbols),
+			queryFn: async () => {
+				if (symbols.length === 0) return {};
+				// Prefer the direct-to-engine path when authenticated.
+				if (auth.isSignedIn) {
+					const token = await auth.getToken();
+					if (token) {
+						try {
+							return await fetchEngineQuotes(symbols, token);
+						} catch (e) {
+							console.warn('[quotes] engine direct failed, falling back to BFF', e);
+						}
+					}
+				}
+				return fetchQuotesForSymbols(symbols);
+			},
 			enabled: symbols.length > 0,
 			staleTime: POLL.quotesOpen,
 			refetchInterval: quoteRefetchMs,

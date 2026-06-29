@@ -57,7 +57,9 @@ rust_decimal = { version = "1.36", features = ["serde"] }
 
 # Persistence. sqlx provides a deadpool-based async connection pool. We use
 # runtime `query_as` (NOT the `query!` macro), so NO `DATABASE_URL` is needed
-# at build time. Pinned to the rustls runtime to share one TLS provider with
+# at build time. The `macros` feature is retained for the `#[derive(FromRow)]`
+# on row structs; `migrate` is omitted (migrations run out-of-band via
+# Supabase). Pinned to the rustls runtime to share one TLS provider with
 # reqwest (aws-lc-rs, installed in lib::install_crypto_provider).
 sqlx = { version = "0.8", default-features = false, features = [
     "runtime-tokio-rustls",
@@ -66,7 +68,6 @@ sqlx = { version = "0.8", default-features = false, features = [
     "uuid",
     "rust_decimal",
     "macros",
-    "migrate",
 ] }
 
 # In-process LRU cache. Replaces the TS Map cache in cached-quotes.ts; moka is
@@ -81,3 +82,16 @@ hmac = "0.12"
 sha2 = "0.10"
 subtle = "2.6"
 hex = "0.4"
+
+# Clerk session JWT verification (RS256 via JWKS) for browser-direct engine
+# calls. Verifies the signature locally against Clerk's cached JWKS -- no
+# per-request Clerk API call.
+jsonwebtoken = "9"
+
+[dev-dependencies]
+# Test-only: mint RS256 tokens + build a JWKS from a freshly generated RSA
+# keypair to exercise ClerkAuth without hitting Clerk's network.
+rsa = "0.9"
+rand = "0.8"
+base64 = "0.22"
+tower = { version = "0.5", features = ["util"] }

@@ -17,6 +17,7 @@
 
 pub mod auth;
 pub mod cache;
+pub mod clerk;
 pub mod config;
 pub mod db;
 pub mod domain;

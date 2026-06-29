@@ -11,7 +11,6 @@
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 /// Top-of-book quote.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -51,7 +50,10 @@ pub enum Resolution {
 /// Aggregated portfolio statistics — the engine's heaviest compute path.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PortfolioStats {
-    pub user_id: Uuid,
+    /// Clerk user id (string, e.g. `user_3DO9...`). String rather than Uuid
+    /// because Clerk identity is opaque text app-wide (Supabase `user_id` is
+    /// TEXT; see migration 005).
+    pub user_id: String,
     pub as_of: DateTime<Utc>,
     pub market_value: Decimal,
     pub total_cost_basis: Decimal,

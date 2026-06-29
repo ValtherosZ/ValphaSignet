@@ -3,14 +3,20 @@
 //!
 //! ## Auth topology
 //!
-//! | Routes                              | Auth                       |
-//! |-------------------------------------|----------------------------|
-//! | `/healthz`, `/readyz`               | none (liveness/readiness)  |
-//! | `/api/portfolio-stats`              | none (Phase 3 will add)    |
-//! | `/cron/*`                           | `CRON_SECRET` bearer       |
-//! | `/quotes/*`, `/candles/*`, `/admin` | `INTERNAL_API_SECRET` bearer |
+//! | Routes                              | Auth                                       |
+//! |-------------------------------------|--------------------------------------------|
+//! | `/healthz`, `/readyz`               | none (liveness/readiness)                  |
+//! | `/cron/*`                           | `CRON_SECRET` bearer                       |
+//! | `/admin/*`                          | `INTERNAL_API_SECRET` bearer               |
+//! | `/quotes/*`, `/candles/*`,          | `INTERNAL_API_SECRET` bearer OR Clerk JWT  |
+//! | `/api/portfolio-stats`              | (dual; JWT path enabled when JWKS configured) |
 //!
-//! Three sub-routers are built with their own auth layers, then merged.
+//! The data routes accept EITHER the BFF shared secret (SvelteKit server code)
+//! OR a verifiable Clerk session JWT (browser, direct-to-engine). The BFF
+//! path never authenticates the end user here; the browser path does, and the
+//! verified `sub` is attached as `AuthUser` for handlers that need it.
+//!
+//! Four sub-routers are built with their own auth layers, then merged.
 //! `route_layer` applies to ALL routes on a Router regardless of insertion
 //! order, so layering MUST happen on sub-routers BEFORE the merge — putting
 //! all routes on one Router and calling `route_layer` twice would stack
@@ -53,27 +59,45 @@ pub fn router(state: SharedState) -> Router {
         );
     }
 
-    // Public routes — no auth (liveness probes, legacy Phase 1 stubs).
-    let public = Router::new()
-        .route("/healthz", get(health::live))
-        .route("/readyz", get(health::ready))
-        .route("/api/portfolio-stats", axum::routing::post(portfolio::stats));
+	// Public routes — no auth (liveness probes).
+	let public = Router::new()
+		.route("/healthz", get(health::live))
+		.route("/readyz", get(health::ready));
 
-    // Cron routes — Vercel Cron calls these with `Authorization: Bearer <CRON_SECRET>`.
-    let cron_routes = Router::new()
-        .route("/cron/warm", axum::routing::post(cron::warm))
-        .route_layer(from_fn_with_state(cron_secret, auth::require_cron));
+	// Cron routes — Vercel Cron calls these with `Authorization: Bearer <CRON_SECRET>`.
+	let cron_routes = Router::new()
+		.route("/cron/warm", axum::routing::post(cron::warm))
+		.route_layer(from_fn_with_state(cron_secret, auth::require_cron));
 
-    // BFF routes — SvelteKit server code calls these with
-    // `Authorization: Bearer <INTERNAL_API_SECRET>`. Never exposed to browsers.
-    let bff_routes = Router::new()
-        .route("/quotes/batch", get(quotes::batch))
-        .route("/candles/{symbol}", get(candles::candles))
-        .route("/admin/refresh", axum::routing::post(admin::refresh))
-        .route_layer(from_fn_with_state(internal_secret, auth::require_internal));
+	// Operator routes — SvelteKit server code only (`Authorization: Bearer
+	// <INTERNAL_API_SECRET>`). Never browser-callable.
+	let admin_routes = Router::new()
+		.route("/admin/refresh", axum::routing::post(admin::refresh))
+		.route_layer(from_fn_with_state(internal_secret.clone(), auth::require_internal));
 
-    public
-        .merge(cron_routes)
-        .merge(bff_routes)
-        .with_state(state)
+	// Data routes — accept EITHER the BFF shared secret (server-to-server) OR
+	// a Clerk session JWT (browser, direct-to-engine). When Clerk isn't
+	// configured (`CLERK_JWKS_URL` unset) this degrades to secret-only so the
+	// BFF-proxy topology keeps working unchanged.
+	let data_routes = Router::new()
+		.route("/quotes/batch", get(quotes::batch))
+		.route("/candles/{symbol}", get(candles::candles))
+		.route("/api/portfolio-stats", axum::routing::post(portfolio::stats));
+	let data_routes = match state.clerk.clone() {
+		Some(clerk) => data_routes.route_layer(from_fn_with_state(
+			auth::DualAuth {
+				internal: internal_secret.clone(),
+				clerk,
+			},
+			auth::require_internal_or_clerk,
+		)),
+		None => data_routes
+			.route_layer(from_fn_with_state(internal_secret.clone(), auth::require_internal)),
+	};
+
+	public
+		.merge(cron_routes)
+		.merge(admin_routes)
+		.merge(data_routes)
+		.with_state(state)
 }

@@ -27,13 +27,26 @@ pub struct Settings {
     /// Shared secret for Vercel Cron → engine calls on `/cron/*`.
     pub cron_secret: Option<String>,
 
-    /// Shared secret for SvelteKit BFF → engine calls on `/quotes/*`,
-    /// `/candles/*`, `/admin/*`. Distinct from `cron_secret` so the two
-    /// audiences can be rotated independently.
-    pub internal_api_secret: Option<String>,
+	/// Shared secret for SvelteKit BFF → engine calls on `/quotes/*`,
+	/// `/candles/*`, `/admin/*`. Distinct from `cron_secret` so the two
+	/// audiences can be rotated independently.
+	pub internal_api_secret: Option<String>,
 
-    /// Request budget for upstream provider calls.
-    pub upstream_timeout: Duration,
+	/// Clerk JWKS endpoint, e.g.
+	/// `https://<frontend-api>.clerk.accounts.dev/.well-known/jwks.json`.
+	/// Required to enable browser-direct engine calls authenticated with a
+	/// Clerk session JWT (RS256, verified locally against the cached JWKS).
+	/// When unset, `/quotes/*`, `/candles/*`, `/api/portfolio-stats` fall
+	/// back to `INTERNAL_API_SECRET` only (BFF-proxy topology).
+	pub clerk_jwks_url: Option<String>,
+
+	/// Origin permitted in the JWT `azp` (authorized party) claim, e.g.
+	/// `https://valphasignet.vercel.app`. When set, tokens whose `azp` does
+	/// not match are rejected. Recommended in production.
+	pub clerk_authorized_party: Option<String>,
+
+	/// Request budget for upstream provider calls.
+	pub upstream_timeout: Duration,
 }
 
 impl Settings {
@@ -50,9 +63,11 @@ impl Settings {
                 .unwrap_or_else(|_| "https://finnhub.io/api/v1".into()),
             finnhub_api_key: std::env::var("FINNHUB_API_KEY").ok(),
             database_url: std::env::var("DATABASE_URL").ok(),
-            cron_secret: std::env::var("CRON_SECRET").ok(),
-            internal_api_secret: std::env::var("INTERNAL_API_SECRET").ok(),
-            upstream_timeout,
+			cron_secret: std::env::var("CRON_SECRET").ok(),
+			internal_api_secret: std::env::var("INTERNAL_API_SECRET").ok(),
+			clerk_jwks_url: std::env::var("CLERK_JWKS_URL").ok(),
+			clerk_authorized_party: std::env::var("CLERK_AUTHORIZED_PARTY").ok(),
+			upstream_timeout,
         })
     }
 }
