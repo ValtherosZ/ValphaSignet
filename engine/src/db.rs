@@ -29,7 +29,7 @@ use rust_decimal::Decimal;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use sqlx::{FromRow, QueryBuilder};
 
-use crate::domain::CachedQuote;
+use crate::domain::{CachedQuote, WarmResult, WarmRunEntry};
 
 /// Default pool size. Sized for a serverless function instance (Vercel
 /// Fluid-Compute, low concurrent demand per instance). The engine is mostly
@@ -77,6 +77,25 @@ CREATE TABLE IF NOT EXISTS cached_quotes (
 );
 CREATE INDEX IF NOT EXISTS cached_quotes_updated_at_idx
     ON cached_quotes (updated_at DESC);
+"#;
+
+/// Idempotent DDL for the `warm_runs` execution-log table. Written on every
+/// warm cycle (cron or admin-triggered) so execution can be verified without
+/// relying on Vercel function logs or the dashboard cron history.
+const WARM_RUNS_DDL: &str = r#"
+CREATE TABLE IF NOT EXISTS warm_runs (
+    id          BIGSERIAL    PRIMARY KEY,
+    ran_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    source      TEXT         NOT NULL,
+    ok          BOOLEAN      NOT NULL,
+    fresh       INTEGER      NOT NULL DEFAULT 0,
+    failed      INTEGER      NOT NULL DEFAULT 0,
+    ms          BIGINT       NOT NULL DEFAULT 0,
+    skipped     BOOLEAN      NOT NULL DEFAULT false,
+    reason      TEXT
+);
+CREATE INDEX IF NOT EXISTS warm_runs_ran_at_idx
+    ON warm_runs (ran_at DESC);
 "#;
 
 /// Private wire-shape struct. Columns map 1:1 to the `cached_quotes` table;
@@ -171,8 +190,9 @@ impl Db {
             return Ok(());
         }
         sqlx::query(CACHED_QUOTES_DDL).execute(&self.pool).await?;
+        sqlx::query(WARM_RUNS_DDL).execute(&self.pool).await?;
         self.schema_ensured.store(true, Ordering::Relaxed);
-        tracing::info!("cached_quotes schema ensured");
+        tracing::info!("schema ensured (cached_quotes, warm_runs)");
         Ok(())
     }
 
@@ -282,5 +302,46 @@ impl Db {
             .execute(&self.pool)
             .await
             .map(|_| ())
+    }
+
+    /// Record a warm-cycle result in the `warm_runs` log table. Best-effort:
+    /// callers should swallow errors (a failed log write must never break a
+    /// warm cycle). `source` is `"cron"` or `"admin"`.
+    pub async fn insert_warm_run(
+        &self,
+        source: &str,
+        result: &WarmResult,
+    ) -> Result<(), sqlx::Error> {
+        self.ensure_schema().await?;
+        sqlx::query(
+            r#"INSERT INTO warm_runs
+                   (source, ok, fresh, failed, ms, skipped, reason)
+               VALUES ($1, $2, $3, $4, $5, $6, $7)"#,
+        )
+        .bind(source)
+        .bind(result.ok)
+        .bind(result.fresh as i32)
+        .bind(result.failed as i32)
+        .bind(result.ms as i64)
+        .bind(result.skipped)
+        .bind(result.reason.as_deref())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Read the most recent warm-run entries (newest first) for observability.
+    pub async fn recent_warm_runs(&self, limit: i64) -> Result<Vec<WarmRunEntry>, sqlx::Error> {
+        self.ensure_schema().await?;
+        let rows: Vec<WarmRunEntry> = sqlx::query_as(
+            r#"SELECT id, ran_at, source, ok, fresh, failed, ms, skipped, reason
+                 FROM warm_runs
+                ORDER BY ran_at DESC
+                LIMIT $1"#,
+        )
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
     }
 }

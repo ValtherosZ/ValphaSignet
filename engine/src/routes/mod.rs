@@ -73,6 +73,7 @@ pub fn router(state: SharedState) -> Router {
 	// <INTERNAL_API_SECRET>`). Never browser-callable.
 	let admin_routes = Router::new()
 		.route("/admin/refresh", axum::routing::post(admin::refresh))
+		.route("/admin/warm-runs", get(admin::warm_runs))
 		.route_layer(from_fn_with_state(internal_secret.clone(), auth::require_internal));
 
 	// Data routes — accept EITHER the BFF shared secret (server-to-server) OR

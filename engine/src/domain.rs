@@ -11,6 +11,7 @@
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
 
 /// Top-of-book quote.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -148,6 +149,26 @@ pub struct WarmResult {
     pub fresh: u32,
     pub failed: u32,
     pub ms: u64,
+    pub skipped: bool,
+    pub reason: Option<String>,
+}
+
+/// One row from the `warm_runs` execution log. Written on every warm cycle
+/// (cron or admin-triggered) for durable observability — queryable via
+/// `GET /admin/warm-runs` without relying on Vercel function logs.
+///
+/// All fields are simple scalar types (no `Decimal`), so this struct serves
+/// double duty as the sqlx `FromRow` row-mapping type AND the JSON response
+/// DTO — no separate private wire-shape struct needed.
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct WarmRunEntry {
+    pub id: i64,
+    pub ran_at: DateTime<Utc>,
+    pub source: String,
+    pub ok: bool,
+    pub fresh: i32,
+    pub failed: i32,
+    pub ms: i64,
     pub skipped: bool,
     pub reason: Option<String>,
 }

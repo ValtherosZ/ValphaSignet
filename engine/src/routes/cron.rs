@@ -61,19 +61,22 @@ pub(crate) async fn do_warm(
     force: bool,
 ) -> Result<WarmResult, EngineError> {
     let start = Instant::now();
+    let source = if force { "admin" } else { "cron" };
 
     // ----- Step 1: market-hours gate --------------------------------------
     if !force && !crate::market_hours::is_open() {
         let reason = "market_closed";
         tracing::debug!(reason, "cron/warm short-circuited");
-        return Ok(WarmResult {
+        let result = WarmResult {
             ok: true,
             fresh: 0,
             failed: 0,
             ms: start.elapsed().as_millis() as u64,
             skipped: true,
             reason: Some(reason.into()),
-        });
+        };
+        log_run(state, source, &result).await;
+        return Ok(result);
     }
 
     // ----- Step 2: DB pool must be wired ----------------------------------
@@ -104,14 +107,16 @@ pub(crate) async fn do_warm(
             fresh_in_db.len(),
             ms
         );
-        return Ok(WarmResult {
+        let result = WarmResult {
             ok: true,
             fresh: fresh_in_db.len() as u32,
             failed: 0,
             ms,
             skipped: false,
             reason: None,
-        });
+        };
+        log_run(state, source, &result).await;
+        return Ok(result);
     }
 
     // ----- Step 4: seed cache with already-fresh DB rows ------------------
@@ -169,14 +174,27 @@ pub(crate) async fn do_warm(
         ms
     );
 
-    Ok(WarmResult {
+    let result = WarmResult {
         ok: failed_count == 0,
         fresh: fresh_count,
         failed: failed_count,
         ms,
         skipped: false,
         reason,
-    })
+    };
+    log_run(state, source, &result).await;
+    Ok(result)
+}
+
+/// Best-effort warm-run observability log. Writes a row to `warm_runs` so
+/// execution can be verified without Vercel function logs. Failures are
+/// warned and swallowed — a logging glitch must never break a warm cycle.
+async fn log_run(state: &SharedState, source: &str, result: &WarmResult) {
+    if let Some(db) = &state.db {
+        if let Err(e) = db.insert_warm_run(source, result).await {
+            tracing::warn!(source, error = %e, "warm_runs log insert failed");
+        }
+    }
 }
 
 #[cfg(test)]
