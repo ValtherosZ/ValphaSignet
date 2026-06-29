@@ -16,12 +16,24 @@
 const ENGINE_TIMEOUT = 5_000;
 
 /**
- * Absolute base URL of the engine (includes the `/engine` prefix).
+ * Coerces a base URL to end with the `/engine` mount prefix. The engine
+ * router is always nested at `/engine` (see `api/engine.rs`), so a bare-host
+ * value like `https://app.vercel.app` must resolve to `https://app.vercel.app/engine`.
+ * A value that already carries the suffix is returned untouched (no double-append).
+ */
+function withEnginePrefix(url: string): string {
+	const trimmed = url.replace(/\/+$/, '');
+	return trimmed.endsWith('/engine') ? trimmed : `${trimmed}/engine`;
+}
+
+/**
+ * Absolute base URL of the engine (guaranteed to end with `/engine`).
  * Returns `null` only when neither `ENGINE_URL` nor `VERCEL_URL` is available.
  */
 export function engineUrl(): string | null {
-	// Absolute override — local dev or a pinned deployment.
-	if (process.env.ENGINE_URL) return process.env.ENGINE_URL.replace(/\/$/, '');
+	// Absolute override — local dev or a pinned deployment. Coerced via
+	// withEnginePrefix so a bare-host ENGINE_URL can't silently 404 the engine.
+	if (process.env.ENGINE_URL) return withEnginePrefix(process.env.ENGINE_URL);
 	// Same-deployment default on Vercel (VERCEL_URL is the current host).
 	if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}/engine`;
 	return null;
