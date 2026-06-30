@@ -3,6 +3,7 @@
 	import { UserButton } from 'svelte-clerk';
 	import { Button } from '$lib/components/ui/button';
 	import { Separator } from '$lib/components/ui/separator';
+	import NewTradeDialog from '$lib/components/NewTradeDialog.svelte';
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
 	import Wallet from '@lucide/svelte/icons/wallet';
 	import LineChart from '@lucide/svelte/icons/chart-line';
@@ -13,7 +14,6 @@
 	import Newspaper from '@lucide/svelte/icons/newspaper';
 	import Settings from '@lucide/svelte/icons/settings';
 	import Menu from '@lucide/svelte/icons/menu';
-	import Plus from '@lucide/svelte/icons/plus';
 	import Search from '@lucide/svelte/icons/search';
 	import X from '@lucide/svelte/icons/x';
 	import { hotkeys } from '$lib/actions/keymap';
@@ -152,10 +152,7 @@
 				<Menu class="h-5 w-5" />
 			</Button>
 		<div class="flex-1"></div>
-		<Button class="gap-1.5">
-				<Plus class="h-4 w-4" />
-				<span class="hidden sm:inline">New Trade</span>
-			</Button>
+		<NewTradeDialog />
 		</header>
 
 		<main class="flex-1 overflow-x-hidden p-4 md:p-6">
