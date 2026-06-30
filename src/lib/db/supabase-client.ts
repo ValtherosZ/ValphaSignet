@@ -11,7 +11,20 @@ if (!supabaseUrl || !supabaseKey) {
   console.warn("[ValphaSignet] Supabase credentials missing — database features disabled")
 }
 
-export const supabase = createClient<Database>(supabaseUrl, supabaseKey)
+/**
+ * Placeholder returned when Supabase credentials are absent. Importing this
+ * module must not throw — SvelteKit evaluates it during the post-build
+ * `analyse` step where secrets are unavailable — so we return a Proxy that
+ * only fails if a DB method is actually invoked.
+ */
+const disabledSupabase = new Proxy(
+  {},
+  { get: () => () => { throw new Error("Supabase not configured: database features are disabled") } }
+) as ReturnType<typeof createClient<Database>>
+
+export const supabase = supabaseUrl && supabaseKey
+  ? createClient<Database>(supabaseUrl, supabaseKey)
+  : disabledSupabase
 
 export const supabaseAdmin = serviceRoleKey
   ? createClient<Database>(supabaseUrl, serviceRoleKey, {
