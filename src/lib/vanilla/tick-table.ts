@@ -16,6 +16,24 @@ export interface TickRowInternal extends TickRow {
 export type SortDir = 'asc' | 'desc';
 type SortType = 'date' | 'number';
 
+/**
+ * Events emitted by <vsl-tick-table>. Names mirror the upstream vanilla-tables
+ * bus so consumers can code against the same contract.
+ */
+export type TickTableEvent =
+	| 'init'
+	| 'change'
+	| 'state:change'
+	| 'destroy'
+	| 'error'
+	| 'search:change'
+	| 'filter:change'
+	| 'sort:change'
+	| 'data:set';
+
+/** Event listener callback. Payload shape varies per event (see emit sites). */
+export type TickTableListener = (detail: unknown) => void;
+
 interface ColumnDef {
 	id: keyof TickRowInternal;
 	label: string;
@@ -218,6 +236,7 @@ export class TickTableElement extends HTMLElementBase {
 	private _mounted = false;
 	private _rowH = 0;
 	private _raf = 0;
+	private _listeners: Map<TickTableEvent, Set<TickTableListener>> = new Map();
 
 	private _scrollEl: HTMLDivElement | null = null;
 	private _inputEl: HTMLInputElement | null = null;
@@ -230,11 +249,22 @@ export class TickTableElement extends HTMLElementBase {
 	}
 
 	set data(value: TickRow[] | null | undefined) {
+		this.setData(value);
+	}
+
+	/**
+	 * Replace the source rows (mirrors vanilla-tables `setData`). Emits
+	 * `data:set` plus the generic `change` / `state:change` events.
+	 */
+	setData(value: TickRow[] | null | undefined): void {
 		this._data = Array.isArray(value) ? value : [];
 		if (this._mounted) {
 			if (this._scrollEl) this._scrollEl.scrollTop = 0;
 			this._renderBody();
 		}
+		this.emit('data:set', { data: this._data });
+		this.emit('change', this.getState());
+		this.emit('state:change', this.getState());
 	}
 
 	private _computeRows(): TickRowInternal[] {
@@ -249,6 +279,7 @@ export class TickTableElement extends HTMLElementBase {
 			this._sortDir = 'desc';
 		}
 		this._afterChange();
+		this.emit('sort:change', { key: this._sortKey, dir: this._sortDir });
 	}
 
 	/**
@@ -262,13 +293,163 @@ export class TickTableElement extends HTMLElementBase {
 		this._sortKey = next;
 		this._sortDir = 'desc';
 		this._afterChange();
+		this.emit('sort:change', { key: this._sortKey, dir: this._sortDir });
 		return next;
+	}
+
+	/**
+	 * Programmatic search (mirrors vanilla-tables `search`). Writes the term
+	 * back into the toolbar input, re-renders, and emits `search:change` +
+	 * `filter:change`.
+	 */
+	search(term: string): void {
+		this._applySearch(term ?? '', true);
+	}
+
+	/**
+	 * Sort by a column (mirrors vanilla-tables `sortBy`). Single-sort table, so
+	 * `additive` is accepted for signature parity but ignored. When `direction`
+	 * is omitted, toggles if the key is already active, else defaults to 'desc'.
+	 */
+	sortBy(
+		key: keyof TickRowInternal,
+		direction?: SortDir,
+		additive?: boolean
+	): void {
+		void additive; // single-sort — ignored
+		if (!COLUMNS.some((c) => c.id === key)) {
+			this.emit('error', new Error(`sortBy: unknown column "${String(key)}"`));
+			return;
+		}
+		if (direction) {
+			this._sortDir = direction;
+		} else if (this._sortKey === key) {
+			this._sortDir = this._sortDir === 'asc' ? 'desc' : 'asc';
+		} else {
+			this._sortDir = 'desc';
+		}
+		this._sortKey = key;
+		this._afterChange();
+		this.emit('sort:change', { key: this._sortKey, dir: this._sortDir });
+	}
+
+	/** Reset sort to defaults (date / desc). Emits `sort:change`. */
+	clearSort(): void {
+		this._sortKey = 'date';
+		this._sortDir = 'desc';
+		this._afterChange();
+		this.emit('sort:change', { key: this._sortKey, dir: this._sortDir });
+	}
+
+	/** Clear the date filter (mirrors vanilla-tables `clearFilters`). */
+	clearFilters(): void {
+		this._applySearch('', true);
+	}
+
+	/**
+	 * Snapshot of the table state (mirrors vanilla-tables `getState`). Round-
+	 * trips with `setState`.
+	 */
+	getState(): { query: string; sortKey: keyof TickRowInternal; sortDir: SortDir } {
+		return { query: this._query, sortKey: this._sortKey, sortDir: this._sortDir };
+	}
+
+	/**
+	 * Apply a state slice (mirrors vanilla-tables `setState`). Unknown keys are
+	 * ignored. Emits the generic `change` / `state:change` events via
+	 * `_afterChange`.
+	 */
+	setState(
+		payload: Partial<{ query: string; sortKey: keyof TickRowInternal; sortDir: SortDir }>
+	): void {
+		if (payload.query !== undefined) {
+			this._query = payload.query;
+			if (this._inputEl) this._inputEl.value = payload.query;
+			if (this._clearEl) this._clearEl.classList.toggle('show', payload.query.length > 0);
+		}
+		if (payload.sortKey !== undefined) this._sortKey = payload.sortKey;
+		if (payload.sortDir !== undefined) this._sortDir = payload.sortDir;
+		this._afterChange();
+	}
+
+	/** Currently visible rows after derive → filter → sort (mirrors `getView`). */
+	getView(): TickRowInternal[] {
+		return this._computeRows();
+	}
+
+	/** Source rows as last provided to `setData` / `el.data` (mirrors `getRows`). */
+	getRows(): TickRow[] {
+		return this._data;
+	}
+
+	/**
+	 * Subscribe to an event (mirrors vanilla-tables `on`). Returns an unsubscribe
+	 * function. Safe to call before the element is mounted or in the SSR base
+	 * (no DOM required).
+	 */
+	on(event: TickTableEvent, cb: TickTableListener): () => void {
+		let set = this._listeners.get(event);
+		if (!set) {
+			set = new Set();
+			this._listeners.set(event, set);
+		}
+		set.add(cb);
+		return () => this.off(event, cb);
+	}
+
+	/** Unsubscribe a previously-registered callback. No-op if not registered. */
+	off(event: TickTableEvent, cb: TickTableListener): void {
+		this._listeners.get(event)?.delete(cb);
+	}
+
+	/**
+	 * Emit an event to all subscribers. Dispatches over a snapshot of the set so
+	 * handlers that (un)subscribe during dispatch don't corrupt the loop. A
+	 * throwing handler is routed to the `error` event without breaking dispatch.
+	 */
+	private emit(event: TickTableEvent, detail: unknown = undefined): void {
+		const set = this._listeners.get(event);
+		if (!set || set.size === 0) return;
+		for (const cb of [...set]) {
+			try {
+				cb(detail);
+			} catch (err) {
+				const errSet = this._listeners.get('error');
+				if (errSet && errSet.size > 0) {
+					for (const e of [...errSet]) {
+						try {
+							e(err);
+						} catch {
+							/* swallow re-thrown errors in the error channel */
+						}
+					}
+				}
+			}
+		}
 	}
 
 	private _afterChange(): void {
 		if (this._scrollEl) this._scrollEl.scrollTop = 0;
 		this._renderHead();
 		this._renderBody();
+		this.emit('change', this.getState());
+		this.emit('state:change', this.getState());
+	}
+
+	/**
+	 * Apply a search term: update state + toolbar, re-render, and emit
+	 * `search:change` + `filter:change` (in addition to the generic events from
+	 * `_afterChange`). `syncInput` writes the value back into the toolbar input
+	 * (programmatic calls); the input's own handler passes `false`.
+	 */
+	private _applySearch(value: string, syncInput: boolean): void {
+		const q = typeof value === 'string' ? value : '';
+		this._query = q;
+		if (syncInput && this._inputEl) this._inputEl.value = q;
+		if (this._clearEl) this._clearEl.classList.toggle('show', q.length > 0);
+		this._afterChange();
+		this.emit('search:change', { query: q });
+		this.emit('filter:change', { query: q });
 	}
 
 	private _measureRowH(): number {
@@ -381,17 +562,10 @@ export class TickTableElement extends HTMLElementBase {
 		this.replaceChildren(toolbar, scroll);
 
 		input.addEventListener('input', () => {
-			this._query = input.value;
-			clear.classList.toggle('show', input.value.length > 0);
-			scroll.scrollTop = 0;
-			this._renderBody();
+			this._applySearch(input.value, false);
 		});
 		clear.addEventListener('click', () => {
-			input.value = '';
-			this._query = '';
-			clear.classList.remove('show');
-			scroll.scrollTop = 0;
-			this._renderBody();
+			this._applySearch('', true);
 			input.focus();
 		});
 		scroll.addEventListener('scroll', () => {
@@ -479,12 +653,28 @@ export class TickTableElement extends HTMLElementBase {
 		this._renderHead();
 		this._mounted = true;
 		this._renderBody();
+		this.emit('init', this.getState());
+	}
+
+	/**
+	 * Explicit teardown (mirrors vanilla-tables `destroy`). Idempotent. Also
+	 * invoked from `disconnectedCallback` so both paths emit `destroy`.
+	 */
+	destroy(): void {
+		this._mounted = false;
+		if (this._raf) cancelAnimationFrame(this._raf);
+		if (typeof this.replaceChildren === 'function') {
+			try {
+				this.replaceChildren();
+			} catch {
+				/* no-op when running on the SSR base (no DOM) */
+			}
+		}
+		this.emit('destroy');
 	}
 
 	disconnectedCallback(): void {
-		this._mounted = false;
-		if (this._raf) cancelAnimationFrame(this._raf);
-		this.replaceChildren();
+		this.destroy();
 	}
 }
 
