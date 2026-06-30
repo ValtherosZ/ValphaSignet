@@ -1,33 +1,31 @@
 <script lang="ts">
-	import { Show, SignInButton, SignUpButton } from 'svelte-clerk';
+	import LandingBackground from '$lib/components/landing/LandingBackground.svelte';
+	import LandingNav from '$lib/components/landing/LandingNav.svelte';
+	import LandingHero from '$lib/components/landing/LandingHero.svelte';
+	import LandingFeatures from '$lib/components/landing/LandingFeatures.svelte';
+	import LandingShowcase from '$lib/components/landing/LandingShowcase.svelte';
+	import LandingCTA from '$lib/components/landing/LandingCTA.svelte';
+	import LandingFooter from '$lib/components/landing/LandingFooter.svelte';
 </script>
 
 <svelte:head>
-	<title>ValphaSignet — Pro Trading Dashboard</title>
-	<meta name="description" content="Real-time trading dashboard" />
+	<title>ValphaSignet — Real-time Portfolio Tracking</title>
+	<meta
+		name="description"
+		content="Track every position in real time. ValphaSignet unifies live quotes, P&L analytics, and trade markers into one powerful trading dashboard."
+	/>
 </svelte:head>
 
-<div class="flex min-h-screen items-center justify-center bg-background p-6">
-	<div class="w-full max-w-md space-y-6 text-center">
-		<h1 class="text-4xl font-bold text-emerald-600">ValphaSignet</h1>
-		<p class="text-muted-foreground text-sm">
-			Pro Trading Dashboard · SvelteKit migration in progress
-		</p>
-
-		<Show when="signed-out">
-			<div class="flex flex-col gap-3 pt-2">
-				<SignInButton class="w-full rounded-md bg-primary px-4 py-2 text-primary-foreground">
-					Sign in
-				</SignInButton>
-				<SignUpButton class="w-full rounded-md border px-4 py-2">
-					Sign up
-				</SignUpButton>
-			</div>
-			{#snippet fallback()}
-				<a href="/dashboard" class="inline-block rounded-md bg-primary px-4 py-2 text-primary-foreground">
-					Go to dashboard
-				</a>
-			{/snippet}
-		</Show>
+<div class="landing-theme">
+	<LandingBackground />
+	<div class="relative z-10">
+		<LandingNav />
+		<main>
+			<LandingHero />
+			<LandingFeatures />
+			<LandingShowcase />
+			<LandingCTA />
+		</main>
+		<LandingFooter />
 	</div>
 </div>

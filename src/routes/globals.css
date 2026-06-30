@@ -143,7 +143,182 @@ html {
 
 /* Monospace tabular numerics for financial figures. */
 .dashboard-theme .num {
-  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum";
+	font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+	font-variant-numeric: tabular-nums;
+	font-feature-settings: "tnum";
+}
+
+/* ===== Landing theme: dark glassmorphism + brand gradients =====
+   Scoped to .landing-theme so it never touches the dashboard. Rebrand of
+   the ValtherosZ portfolio into the ValphaSignet trading product
+   (tracking focus). Fonts: Space Grotesk (display) + Outfit (body). */
+.landing-theme {
+	--ls-bg: #0a0a1a;
+	--ls-text: #ffffff;
+	--ls-text-secondary: rgba(255, 255, 255, 0.7);
+	--ls-text-muted: rgba(255, 255, 255, 0.4);
+	--ls-border: rgba(255, 255, 255, 0.1);
+	--ls-card: rgba(255, 255, 255, 0.05);
+	--ls-accent: #667eea;
+	--ls-accent-2: #f093fb;
+	--ls-accent-3: #4facfe;
+	--ls-accent-4: #00f2fe;
+	--ls-accent-5: #fa709a;
+	--ls-up: #10b981;
+	--ls-down: #ef4444;
+	--ls-grad-1: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+	--ls-grad-2: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+	--ls-grad-3: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+	--ls-grad-4: linear-gradient(135deg, #fa709a 0%, #fee140 100%);
+	--ls-grad-text: linear-gradient(135deg, #fff 0%, #667eea 50%, #f093fb 100%);
+	--ls-font-display: 'Space Grotesk Variable', sans-serif;
+	--ls-font-body: 'Outfit Variable', sans-serif;
+
+	background: radial-gradient(ellipse at center, #1a1a3e 0%, #0a0a1a 60%);
+	color: var(--ls-text);
+	font-family: var(--ls-font-body);
+	min-height: 100vh;
+	overflow-x: hidden;
+}
+
+.landing-theme section,
+.landing-theme footer {
+	position: relative;
+	z-index: 10;
+}
+.landing-theme nav {
+	position: relative;
+	z-index: 50;
+}
+.landing-theme .font-display {
+	font-family: var(--ls-font-display);
+}
+
+/* Animated gradient text */
+.landing-theme .text-gradient {
+	background: var(--ls-grad-text);
+	background-size: 200% auto;
+	-webkit-background-clip: text;
+	background-clip: text;
+	-webkit-text-fill-color: transparent;
+	color: transparent;
+	animation: ls-gradient-shift 6s ease infinite;
+}
+.landing-theme .text-gradient-blue {
+	background: linear-gradient(135deg, #fff 0%, #4facfe 100%);
+	-webkit-background-clip: text;
+	background-clip: text;
+	-webkit-text-fill-color: transparent;
+	color: transparent;
+}
+@keyframes ls-gradient-shift {
+	0%, 100% { background-position: 0% 50%; }
+	50% { background-position: 100% 50%; }
+}
+
+/* Glassmorphism card */
+.landing-theme .glass-card {
+	background: var(--ls-card);
+	backdrop-filter: blur(20px);
+	-webkit-backdrop-filter: blur(20px);
+	border: 1px solid var(--ls-border);
+	border-radius: 20px;
+	box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+	transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.4s, box-shadow 0.4s;
+}
+.landing-theme .glass-card:hover {
+	transform: translateY(-10px);
+	border-color: var(--ls-accent);
+	box-shadow: 0 20px 40px rgba(102, 126, 234, 0.2);
+}
+
+/* Buttons */
+.landing-theme .ls-btn {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	padding: 1rem 2.5rem;
+	border-radius: 9999px;
+	font-weight: 600;
+	font-size: 0.95rem;
+	text-decoration: none;
+	transition: transform 0.3s ease, box-shadow 0.3s ease, background 0.3s ease, border-color 0.3s ease;
+	will-change: transform;
+	cursor: pointer;
+	border: 2px solid transparent;
+}
+.landing-theme .ls-btn-primary {
+	background: var(--ls-grad-1);
+	color: #fff;
+	box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+}
+.landing-theme .ls-btn-primary:hover {
+	transform: translateY(-3px);
+	box-shadow: 0 15px 40px rgba(102, 126, 234, 0.5);
+}
+.landing-theme .ls-btn-secondary {
+	background: transparent;
+	color: var(--ls-text);
+	border-color: var(--ls-border);
+}
+.landing-theme .ls-btn-secondary:hover {
+	border-color: var(--ls-accent);
+	background: rgba(102, 126, 234, 0.1);
+}
+
+/* Scroll indicator line */
+@keyframes ls-scroll-pulse {
+	0%, 100% { opacity: 0.3; transform: scaleY(1); }
+	50% { opacity: 1; transform: scaleY(1.2); }
+}
+.landing-theme .scroll-line {
+	width: 1px;
+	height: 60px;
+	background: linear-gradient(to bottom, var(--ls-accent), transparent);
+	transform-origin: top;
+	animation: ls-scroll-pulse 2s ease-in-out infinite;
+}
+
+/* Reveal-on-scroll */
+.landing-theme .reveal {
+	opacity: 0;
+	transform: translateY(40px);
+	will-change: transform, opacity;
+	transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1), transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.landing-theme .reveal.is-visible {
+	opacity: 1;
+	transform: translateY(0);
+}
+
+/* Hero entrance */
+@keyframes ls-hero-in {
+	from { opacity: 0; transform: translateY(30px); }
+	to { opacity: 1; transform: translateY(0); }
+}
+.landing-theme .hero-in {
+	animation: ls-hero-in 1s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+/* Showcase gradient tiles */
+.landing-theme .grad-1 { background: var(--ls-grad-1); }
+.landing-theme .grad-2 { background: var(--ls-grad-2); }
+.landing-theme .grad-3 { background: var(--ls-grad-3); }
+.landing-theme .grad-4 { background: var(--ls-grad-4); }
+
+@media (prefers-reduced-motion: reduce) {
+	.landing-theme .text-gradient { animation: none; }
+	.landing-theme .scroll-line { animation: none; }
+	.landing-theme .reveal { opacity: 1; transform: none; transition: none; }
+	.landing-theme .hero-in { animation: none; opacity: 1; }
+}
+
+@media (max-width: 768px) {
+	.landing-theme .glass-card {
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
+		background: rgba(255, 255, 255, 0.08);
+	}
 }
