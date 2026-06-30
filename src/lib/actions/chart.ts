@@ -10,6 +10,7 @@ import {
 	type ISeriesApi,
 	type UTCTimestamp
 } from 'lightweight-charts';
+import { createMarkersOverlay, type ChartMarker, type MarkersOverlay } from '$lib/charts/markers-overlay';
 
 type ChartType = 'area' | 'line' | 'candlestick' | 'histogram';
 
@@ -37,6 +38,8 @@ export interface ChartActionParams {
 	seriesOptions?: Record<string, unknown>;
 	chartOptions?: Record<string, unknown>;
 	getBuffer?: () => ChartDataPoint[];
+	/** Trade markers rendered as an HTML overlay (bypasses the #2002 marker bug). */
+	markers?: ChartMarker[];
 }
 
 type AnySeries = ISeriesApi<'Area' | 'Line' | 'Candlestick' | 'Histogram'>;
@@ -58,6 +61,7 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 	let disposed = false;
 	let built = false;
 	let current = params;
+	let overlay: MarkersOverlay | null = null;
 	let lastType: ChartType | undefined;
 	let lastInputData: ChartDataPoint[] | undefined;
 
@@ -80,6 +84,18 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 		chart?.timeScale().fitContent();
 	}
 
+	/** Create / update / destroy the markers overlay to match current.markers. */
+	function syncOverlay() {
+		const want = current.markers?.length ? current.markers : null;
+		if (want && chart && series) {
+			if (overlay) overlay.update(want);
+			else overlay = createMarkersOverlay(chart, series, node, want);
+		} else if (overlay) {
+			overlay.destroy();
+			overlay = null;
+		}
+	}
+
 	function build() {
 		if (chart || disposed) return;
 		chart = createChart(node, {
@@ -94,6 +110,7 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 		applyData();
 		built = true;
 		if (current.getBuffer) startLoop();
+		syncOverlay();
 	}
 
 	function create() {
@@ -143,11 +160,14 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 		applyData();
 		if (current.getBuffer) startLoop();
 		else stopLoop();
+		syncOverlay();
 	}
 
 	function destroy() {
 		disposed = true;
 		stopLoop();
+		overlay?.destroy();
+		overlay = null;
 		observer?.disconnect();
 		observer = null;
 		chart?.remove();

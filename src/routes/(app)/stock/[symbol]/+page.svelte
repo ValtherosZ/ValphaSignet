@@ -5,6 +5,8 @@
 	import { symbolNewsQueryOptions, secFilingsQueryOptions } from '$lib/queries/news';
 	import PriceHistoryChart from '$lib/charts/PriceHistoryChart.svelte';
 	import LightweightChart from '$lib/charts/LightweightChart.svelte';
+	import type { ChartMarker } from '$lib/charts/markers-overlay';
+	import { tradesBySymbolQueryOptions } from '$lib/queries/trades';
 	import NewsList from '$lib/components/NewsList.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '$lib/components/ui/card';
@@ -48,6 +50,37 @@
 		...secFilingsQueryOptions(symbol, filingForm === 'all' ? undefined : filingForm),
 		initialData: filingForm === 'all' ? data.initialFilings : undefined,
 	}));
+
+	// Trade markers: buy (entry) from active positions, sell (exit) from closed trades.
+	// Times are snapped to the daily candle grid (YYYY-MM-DD) so timeToCoordinate resolves.
+	const tradesQuery = createQuery(() => tradesBySymbolQueryOptions(symbol));
+	const markers = $derived.by<ChartMarker[]>(() => {
+		const out: ChartMarker[] = [];
+		const trades = tradesQuery.data;
+		if (!trades) return out;
+		for (const p of trades.positions) {
+			out.push({
+				time: p.created_at.slice(0, 10),
+				price: p.average_cost,
+				direction: 'up',
+				label: 'Buy',
+				quantity: p.quantity
+			});
+		}
+		for (const c of trades.closedTrades) {
+			out.push({
+				time: c.closed_at.slice(0, 10),
+				price: c.exit_price,
+				direction: 'down',
+				label: 'Sell',
+				quantity: c.quantity,
+				entryPrice: c.entry_price,
+				pnl: c.pnl,
+				pnlPercent: c.pnl_percent
+			});
+		}
+		return out;
+	});
 </script>
 
 <div use:hotkeys={stockHotkeys} class="space-y-6">
@@ -86,7 +119,7 @@
 					No data available
 				</div>
 		{:else}
-			<LightweightChart type="candlestick" data={candleData} height={400} valuePrefix="$" />
+			<LightweightChart type="candlestick" data={candleData} height={400} valuePrefix="$" markers={markers} />
 		{/if}
 	</CardContent>
 </Card>

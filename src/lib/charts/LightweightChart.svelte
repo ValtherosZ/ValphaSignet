@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ColorType } from 'lightweight-charts';
 	import { chartAction, type ChartActionParams, type ChartDataPoint } from '$lib/actions/chart';
+	import type { ChartMarker } from '$lib/charts/markers-overlay';
 	import { theme } from '$lib/store/theme.svelte';
 	import { cn } from '$lib/utils';
 
@@ -16,6 +17,7 @@
 		height?: number | string;
 		className?: string;
 		valuePrefix?: string;
+		markers?: ChartMarker[];
 	}
 
 	let {
@@ -27,7 +29,8 @@
 		lineWidth = 2,
 		height = 260,
 		className = '',
-		valuePrefix = ''
+		valuePrefix = '',
+		markers = []
 	}: Props = $props();
 
 	function themeLayout() {
@@ -72,7 +75,8 @@
 		type,
 		data,
 		seriesOptions: seriesOptions(),
-		chartOptions: { layout: themeLayout(), grid: themeGrid() }
+		chartOptions: { layout: themeLayout(), grid: themeGrid() },
+		markers
 	});
 
 	const resolvedHeight = $derived(typeof height === 'number' ? `${height}px` : height);
