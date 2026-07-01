@@ -56,7 +56,7 @@
 				No data available
 			</div>
 		{:else}
-			<ShadcnLineChart data={lineData} {height} color="#f97316" label={symbol} />
+			<ShadcnLineChart data={lineData} {height} label={symbol} />
 			{#if showVolume}
 				<LightweightChart
 					type="histogram"

@@ -44,22 +44,22 @@ const ARROW_DOWN_POINTS = '7,18 0,7 5,7 5,0 9,0 9,7 14,7';
 const STYLES = `
 .vsl-markers-overlay { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:1; }
 .vsl-marker { position:absolute; width:14px; height:18px; pointer-events:auto; cursor:pointer; filter: drop-shadow(0 1px 2px rgba(0,0,0,.55)); }
-.vsl-marker--up { color: var(--chart-1, #10b981); }
-.vsl-marker--down { color: var(--chart-5, #ef4444); }
+.vsl-marker--up { color: var(--lc-up, #10b981); }
+.vsl-marker--down { color: var(--lc-down, #94a3b8); }
 .vsl-marker__svg { display:block; width:14px; height:18px; transition: transform .08s ease; transform-origin:50% 50%; }
 .vsl-marker__svg polygon { fill: currentColor; stroke: rgba(0,0,0,.5); stroke-width:1; stroke-linejoin:round; }
 .vsl-marker:hover .vsl-marker__svg { transform: scale(1.18); }
 .vsl-marker__label { position:absolute; left:50%; transform:translateX(-50%); font-size:9px; font-weight:700; line-height:1; padding:2px 4px; border-radius:4px; color:#fff; background:currentColor; white-space:nowrap; pointer-events:none; letter-spacing:.03em; box-shadow:0 1px 2px rgba(0,0,0,.4); }
 .vsl-marker--up .vsl-marker__label { top:100%; margin-top:3px; }
 .vsl-marker--down .vsl-marker__label { bottom:100%; margin-bottom:3px; }
-.vsl-markers-tooltip { position:absolute; pointer-events:none; z-index:10; min-width:128px; background: var(--popover,#0a0a0a); color: var(--popover-foreground,#fafafa); border:1px solid var(--border,#27272a); border-radius:6px; padding:6px 8px; font-size:11px; line-height:1.45; box-shadow:0 6px 18px rgba(0,0,0,.45); white-space:nowrap; opacity:0; transition:opacity .1s ease; }
+.vsl-markers-tooltip { position:absolute; pointer-events:none; z-index:10; min-width:128px; background: var(--popover,#ffffff); color: var(--popover-foreground,#1f2937); border:1px solid var(--border,#e5e7eb); border-radius:6px; padding:6px 8px; font-size:11px; line-height:1.45; box-shadow:0 6px 18px rgba(0,0,0,.18); white-space:nowrap; opacity:0; transition:opacity .1s ease; }
 .vsl-markers-tooltip--visible { opacity:1; }
 .vsl-markers-tooltip__title { display:flex; align-items:center; gap:5px; font-weight:600; margin-bottom:3px; }
 .vsl-markers-tooltip__dot { width:7px; height:7px; border-radius:50%; display:inline-block; }
 .vsl-markers-tooltip__row { display:flex; justify-content:space-between; gap:14px; }
-.vsl-markers-tooltip__row > span:first-child { color: var(--muted-foreground,#a1a1aa); }
-.vsl-markers-tooltip__pnl--pos { color: var(--chart-1,#10b981); font-weight:600; }
-.vsl-markers-tooltip__pnl--neg { color: var(--chart-5,#ef4444); font-weight:600; }
+.vsl-markers-tooltip__row > span:first-child { color: var(--muted-foreground,#6b7280); }
+.vsl-markers-tooltip__pnl--pos { color: var(--lc-up,#10b981); font-weight:600; }
+.vsl-markers-tooltip__pnl--neg { color: var(--lc-down,#94a3b8); font-weight:600; }
 `;
 
 function ensureStylesheet(): void {
@@ -91,7 +91,7 @@ function tooltipHTML(m: ChartMarker): string {
 	const date = dateLabel(m.time);
 	if (m.direction === 'up') {
 		return (
-			`<div class="vsl-markers-tooltip__title"><span class="vsl-markers-tooltip__dot" style="background:var(--chart-1,#10b981)"></span>Buy${m.label ? ' \u00b7 ' + escapeHtml(m.label) : ''}</div>` +
+			`<div class="vsl-markers-tooltip__title"><span class="vsl-markers-tooltip__dot" style="background:var(--lc-up,#10b981)"></span>Buy${m.label ? ' \u00b7 ' + escapeHtml(m.label) : ''}</div>` +
 			`<div class="vsl-markers-tooltip__row"><span>Date</span><span>${date}</span></div>` +
 			`<div class="vsl-markers-tooltip__row"><span>Price</span><span>${money(m.price)}</span></div>` +
 			(m.quantity != null ? `<div class="vsl-markers-tooltip__row"><span>Qty</span><span>${qty(m.quantity)}</span></div>` : '')
@@ -102,7 +102,7 @@ function tooltipHTML(m: ChartMarker): string {
 	const pnlStr = m.pnl != null ? `${pos ? '+' : ''}${money(m.pnl)}` : '\u2014';
 	const pctStr = m.pnlPercent != null ? `${pos ? '+' : ''}${m.pnlPercent.toFixed(2)}%` : '';
 	return (
-		`<div class="vsl-markers-tooltip__title"><span class="vsl-markers-tooltip__dot" style="background:var(--chart-5,#ef4444)"></span>Sell${m.label ? ' \u00b7 ' + escapeHtml(m.label) : ''}</div>` +
+		`<div class="vsl-markers-tooltip__title"><span class="vsl-markers-tooltip__dot" style="background:var(--lc-down,#94a3b8)"></span>Sell${m.label ? ' \u00b7 ' + escapeHtml(m.label) : ''}</div>` +
 		`<div class="vsl-markers-tooltip__row"><span>Date</span><span>${date}</span></div>` +
 		`<div class="vsl-markers-tooltip__row"><span>Exit</span><span>${money(m.price)}</span></div>` +
 		(m.entryPrice != null ? `<div class="vsl-markers-tooltip__row"><span>Entry</span><span>${money(m.entryPrice)}</span></div>` : '') +
