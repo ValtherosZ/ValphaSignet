@@ -42,4 +42,8 @@ export const queryKeys = {
     symbol: (symbol: string) => [...queryKeys.news.all, symbol] as const,
     filings: (symbol: string, form?: string) => [...queryKeys.news.all, symbol, "filings", form ?? "all"] as const,
   },
+  recommendations: {
+    all: ["recommendations"] as const,
+    bySymbol: (symbol: string) => [...queryKeys.recommendations.all, symbol] as const,
+  },
 }

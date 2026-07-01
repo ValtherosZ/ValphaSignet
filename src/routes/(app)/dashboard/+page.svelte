@@ -1,11 +1,13 @@
 <script lang="ts">
 	import PriceHistoryChart from '$lib/charts/PriceHistoryChart.svelte';
+	import RecommendationsRadial from '$lib/charts/RecommendationsRadial.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import type { DataTableColumn } from '$lib/lit/data-table';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import NewsList from '$lib/components/NewsList.svelte';
+	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useWarmMutation } from '$lib/queries/warm';
@@ -19,6 +21,8 @@
 	let { data } = $props();
 	useHydrate(data.queryClientState);
 	const newsQuery = createQuery(() => marketNewsQueryOptions(6));
+
+	let selectedSymbol = $state('AAPL');
 
 	const message = $derived.by<string>(() => {
 		if (warm.isPending) return 'Refreshing…';
@@ -152,6 +156,20 @@
 			</CardContent>
 		</Card>
 	{/if}
+
+	<!-- Analyst recommendations (Finnhub) -->
+	<Card>
+		<CardHeader>
+			<CardTitle>Analyst Recommendations</CardTitle>
+			<CardDescription>Latest ratings from Finnhub for {selectedSymbol}</CardDescription>
+		</CardHeader>
+		<CardContent>
+			<div class="mx-auto mb-4 max-w-sm">
+				<SymbolSearch onselect={(r) => (selectedSymbol = r.symbol)} />
+			</div>
+			<RecommendationsRadial symbol={selectedSymbol} height={300} />
+		</CardContent>
+	</Card>
 
 	<!-- Always-shown SPY chart -->
 	<PriceHistoryChart
