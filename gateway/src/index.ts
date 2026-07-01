@@ -71,6 +71,10 @@ app.get('/news', requireAuth, (c) => handleNews(c.env, new URL(c.req.url).search
 // --- cron (internal secret via requireAuth) ---
 app.post('/cron/warm', requireAuth, (c) => handleWarm(c.env));
 
+// Operator force-refresh (ignores market hours) — backs the dashboard
+// "Refresh data" button via the BFF `/api/warm/trigger` proxy.
+app.post('/admin/refresh', requireAuth, (c) => handleWarm(c.env, true));
+
 /**
  * Worker entry. Cron Triggers invoke `scheduled` (not `fetch`), so warm is
  * wired here directly — it bypasses HTTP auth since the platform is the caller.

@@ -1,5 +1,6 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import type { AlertRule } from '@/lib/db/types';
+import { getWorkerQuotes, workerBatchToFlat } from '@/lib/server/worker';
 
 // Mirrors the auth pattern in /api/cron/warm — Vercel Cron sends
 // `Authorization: Bearer <CRON_SECRET>` automatically when the env var is set.
@@ -67,15 +68,8 @@ function operatorLabel(op: string): string {
 
 async function fetchQuotes(symbols: string[]): Promise<Record<string, any>> {
 	if (symbols.length === 0) return {};
-	try {
-		const res = await fetch(`${BASE_URL}/api/quotes?symbols=${symbols.join(',')}`, {
-			signal: AbortSignal.timeout(10_000),
-		});
-		if (!res.ok) return {};
-		return await res.json();
-	} catch {
-		return {};
-	}
+	const batch = await getWorkerQuotes(symbols);
+	return batch ? workerBatchToFlat(batch) : {};
 }
 
 async function fetchFundamentals(symbols: string[]): Promise<Map<string, any>> {

@@ -20,13 +20,18 @@ import { fetchQuotes } from '../providers/finnhub';
 /** Symbols to keep warm. Mirrors `WARM_SYMBOLS` in `src/lib/server/warm.ts`. */
 const WARM_SYMBOLS = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA', 'META', 'TSLA', 'BRK.B'];
 
-export async function handleWarm(env: Env): Promise<Response> {
+/**
+ * @param force bypass the market-hours gate (operator-triggered refresh from
+ *   `/admin/refresh`; the scheduled cron leaves it `false` to spare the budget).
+ */
+export async function handleWarm(env: Env, force = false): Promise<Response> {
 	const start = Date.now();
 	const startedAt = new Date().toISOString();
 
 	// Market-hours gate: skip on weekends (the cron runs weekdays only, but
 	// a holiday still wastes fetches). Honour it to spare the Finnhub budget.
-	if (!isMarketOpen()) {
+	// `force` (operator refresh) bypasses it.
+	if (!force && !isMarketOpen()) {
 		const result: WarmResult = {
 			ok: true,
 			fresh: 0,

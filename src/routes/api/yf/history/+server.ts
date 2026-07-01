@@ -5,14 +5,9 @@ export const GET: RequestHandler = async ({ url }) => {
 	const range = url.searchParams.get('range') || '1y';
 	const interval = url.searchParams.get('interval') || '1d';
 	try {
-		// Try the Rust engine first (Finnhub-backed, cached)
-		const { getEngineCandles } = await import('@/lib/server/engine');
-		const engineData = await getEngineCandles(symbol, range, interval);
-		if (engineData && engineData.length > 0) {
-			return Response.json(engineData);
-		}
-
-		// Fall back to Yahoo Finance
+		// Yahoo is the sole OHLCV source for charts now (the Rust engine's
+		// Finnhub candle path was removed with the Lambda). Finnhub free-tier
+		// candle access is restricted, so Yahoo is both simpler and more reliable.
 		const { getHistory } = await import('@/lib/api/yahoo-finance');
 		const data = await getHistory(symbol, range, interval);
 		return Response.json(data);

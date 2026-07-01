@@ -1,11 +1,10 @@
 /**
- * Direct-to-engine fetch helpers (browser path).
+ * Edge-gateway quote fetch helpers (browser path).
  *
- * When `VITE_WORKER_URL` is set, the client calls the Cloudflare Worker
- * gateway (`${VITE_WORKER_URL}/quotes/batch`) directly with a Clerk session
- * JWT as the bearer token — skipping the BFF hop for hot data. Otherwise it
- * falls back to the same-origin Rust engine at `/engine/quotes/batch` (via
- * the `vercel.json` rewrite). Both backends return the identical wire shape.
+ * The client calls the Cloudflare Worker gateway
+ * (`${VITE_WORKER_URL}/quotes/batch`) directly with a Clerk session JWT as
+ * the bearer token, skipping the BFF hop for hot data. The gateway verifies
+ * the JWT locally (RS256/JWKS) — see `gateway/src/auth.ts`.
  *
  * These helpers live OUTSIDE `clerk.svelte.ts` on purpose: they never call
  * Svelte `getContext` (which must run at component init). Callers obtain the
@@ -61,21 +60,21 @@ export function engineBatchToQuotes(data: EngineBatchResponse): QuotesResponse {
 }
 
 /**
- * Fetch batch quotes directly (Worker gateway when `VITE_WORKER_URL` is set,
- * else the Rust engine) using a Clerk JWT bearer. Throws on non-2xx so
- * callers can fall back to the BFF aggregator.
+ * Fetch batch quotes from the edge gateway (`${VITE_WORKER_URL}/quotes/batch`)
+ * using a Clerk JWT bearer. Throws on non-2xx (or if the gateway isn't
+ * configured) so TanStack `retry` / error states surface in the UI.
  */
 export async function fetchEngineQuotes(
 	symbols: string[],
 	token: string
 ): Promise<QuotesResponse> {
 	if (symbols.length === 0) return {};
-	const params = `symbols=${encodeURIComponent(symbols.join(','))}`;
 	const workerUrl = import.meta.env.VITE_WORKER_URL;
-	const url = workerUrl ? `${workerUrl}/quotes/batch?${params}` : `/engine/quotes/batch?${params}`;
+	if (!workerUrl) throw new Error('VITE_WORKER_URL not configured');
+	const url = `${workerUrl}/quotes/batch?symbols=${encodeURIComponent(symbols.join(','))}`;
 	const res = await fetch(url, {
 		headers: { Authorization: `Bearer ${token}` }
 	});
-	if (!res.ok) throw new Error(`${workerUrl ? 'worker' : 'engine'} /quotes/batch returned ${res.status}`);
+	if (!res.ok) throw new Error(`worker /quotes/batch returned ${res.status}`);
 	return engineBatchToQuotes((await res.json()) as EngineBatchResponse);
 }

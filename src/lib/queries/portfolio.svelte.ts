@@ -70,13 +70,6 @@ async function fetchPortfolio(): Promise<PortfolioResponse> {
 	return res.json() as Promise<PortfolioResponse>;
 }
 
-async function fetchQuotesForSymbols(symbols: string[]): Promise<QuotesResponse> {
-	if (symbols.length === 0) return {};
-	const res = await fetch(`/api/quotes?symbols=${encodeURIComponent(symbols.join(','))}`);
-	if (!res.ok) throw new Error(`Quotes fetch failed: ${res.status}`);
-	return res.json() as Promise<QuotesResponse>;
-}
-
 // ---- Hooks -----------------------------------------------------------------
 
 /**
@@ -118,21 +111,15 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 		const symbols = [...new Set(getSymbols())].sort();
 		return {
 			queryKey: queryKeys.quotes.bySymbols(symbols),
-			queryFn: async () => {
-				if (symbols.length === 0) return {};
-				// Prefer the direct-to-engine path when authenticated.
-				if (auth.isSignedIn) {
-					const token = await auth.getToken();
-					if (token) {
-						try {
-							return await fetchEngineQuotes(symbols, token);
-						} catch (e) {
-							console.warn('[quotes] engine direct failed, falling back to BFF', e);
-						}
-					}
-				}
-				return fetchQuotesForSymbols(symbols);
-			},
+		queryFn: async () => {
+			if (symbols.length === 0) return {};
+			// Quotes come from the edge gateway directly (Clerk JWT bearer).
+			// See src/lib/engine-fetch.ts. TanStack `retry` handles transient failures.
+			if (!auth.isSignedIn) return {};
+			const token = await auth.getToken();
+			if (!token) return {};
+			return fetchEngineQuotes(symbols, token);
+		},
 			enabled: symbols.length > 0,
 			staleTime: POLL.quotesOpen,
 			refetchInterval: quoteRefetchMs,
