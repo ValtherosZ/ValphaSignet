@@ -1,16 +1,17 @@
 /**
  * Client for the Rust Axum engine.
  *
- * The engine now runs as a Vercel Serverless Function mounted at `/engine` on
- * the SAME deployment as this SvelteKit BFF (the `vercel.json` rewrite sends
- * `/engine/*` to the Rust function). We therefore prefer a same-deployment
- * absolute URL built from Vercel's `VERCEL_URL` — server-side `fetch` requires
- * an absolute URL, and same-deployment calls avoid cross-origin/DNS hops.
+ * The engine runs as a Vercel Serverless Function mounted at `/engine` on the
+ * SAME deployment as this SvelteKit BFF (the `vercel.json` rewrite sends
+ * `/engine/*` to the Rust function). Server-side `fetch` requires an absolute
+ * URL, so the base is resolved from `ENGINE_URL` → `PUBLIC_SITE_URL` → the
+ * public production domain (see `ENGINE_BASE` below for why `VERCEL_URL` is
+ * deliberately avoided).
  *
- * `ENGINE_URL` remains as an absolute override (local dev against `vercel dev`
- * or a pinned remote instance). All methods return `null` when the engine is
- * unreachable or not configured, so callers fall back to Yahoo / direct
- * Finnhub transparently.
+ * `ENGINE_URL` also serves as a local-dev override (e.g. against `vercel dev`
+ * or a pinned remote instance). Methods return `null` when the engine is
+ * unreachable or the internal secret is not configured, so callers fall back
+ * to Yahoo / direct Finnhub transparently.
  */
 
 const ENGINE_TIMEOUT = 5_000;
@@ -26,17 +27,22 @@ function withEnginePrefix(url: string): string {
 	return trimmed.endsWith('/engine') ? trimmed : `${trimmed}/engine`;
 }
 
+// Internal calls must hit the PUBLIC production alias. The per-deployment
+// VERCEL_URL sits behind Deployment Protection — a server-side fetch to it is
+// redirected to Vercel SSO and never reaches the engine (see the matching
+// workaround in src/routes/api/cron/evaluate-alerts/+server.ts). So we default
+// to the public domain and allow overrides via env. `/engine` is appended if
+// missing so a bare-host ENGINE_URL can't silently 404 the engine.
+const ENGINE_BASE =
+	process.env.ENGINE_URL ||
+	process.env.PUBLIC_SITE_URL ||
+	'https://valphasignet.vercel.app';
+
 /**
  * Absolute base URL of the engine (guaranteed to end with `/engine`).
- * Returns `null` only when neither `ENGINE_URL` nor `VERCEL_URL` is available.
  */
-export function engineUrl(): string | null {
-	// Absolute override — local dev or a pinned deployment. Coerced via
-	// withEnginePrefix so a bare-host ENGINE_URL can't silently 404 the engine.
-	if (process.env.ENGINE_URL) return withEnginePrefix(process.env.ENGINE_URL);
-	// Same-deployment default on Vercel (VERCEL_URL is the current host).
-	if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}/engine`;
-	return null;
+export function engineUrl(): string {
+	return withEnginePrefix(ENGINE_BASE);
 }
 
 export function engineSecret(): string | null {
@@ -108,7 +114,7 @@ export async function getEngineQuotes(
 ): Promise<Map<string, EngineQuote> | null> {
 	const base = engineUrl();
 	const secret = engineSecret();
-	if (!base || !secret || symbols.length === 0) return null;
+	if (!secret || symbols.length === 0) return null;
 
 	try {
 		const res = await fetch(
@@ -168,7 +174,7 @@ export async function getEngineCandles(
 ): Promise<EngineCandle[] | null> {
 	const base = engineUrl();
 	const secret = engineSecret();
-	if (!base || !secret) return null;
+	if (!secret) return null;
 
 	try {
 		const resolution = intervalToResolution(interval);
