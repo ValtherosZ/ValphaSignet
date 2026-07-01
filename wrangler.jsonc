@@ -22,10 +22,6 @@
 			{
 				"name": "FINNHUB_BUDGET",
 				"class_name": "FinnhubBudgetDO"
-			},
-			{
-				"name": "FINNHUB_STREAM",
-				"class_name": "FinnhubStreamDO"
 			}
 		]
 	},
@@ -38,6 +34,10 @@
 		{
 			"tag": "v2",
 			"new_sqlite_classes": ["FinnhubStreamDO"]
+		},
+		{
+			"tag": "v3",
+			"deleted_sqlite_classes": ["FinnhubStreamDO"]
 		}
 	],
 
