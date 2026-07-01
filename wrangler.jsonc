@@ -37,7 +37,7 @@
 		},
 		{
 			"tag": "v3",
-			"deleted_sqlite_classes": ["FinnhubStreamDO"]
+			"deleted_classes": ["FinnhubStreamDO"]
 		}
 	],
 
