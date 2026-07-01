@@ -11,6 +11,26 @@ the crate is built as a library and wired into the serverless entry in
 > persistent sessions. Real-time streaming is handled upstream of the
 > engine.
 
+## Market-data gateway migration (in progress)
+
+Market-data fan-out (quotes, candles, news, warm) is moving off this Vercel
+Lambda engine onto a **TypeScript Cloudflare Worker** edge gateway
+(`gateway/`). The Worker owns Cache API (L1) → D1 (L2) → Finnhub (L3,
+Durable-Object-gated) tiered reads + write-through, Clerk RS256 JWT auth
+(browser-direct) + `INTERNAL_API_SECRET` (BFF/cron), a global Finnhub budget
+gate (concurrency semaphore + token bucket), and pre-open warm via Cloudflare
+Cron Triggers.
+
+Rollout state:
+- ✅ Worker deployed (`valphasignet-gateway`); D1 + DO + cron live.
+- ✅ Client (`src/lib/engine-fetch.ts`) targets `${VITE_WORKER_URL}/quotes/batch`
+  when set, else this engine's `/engine/quotes/batch`.
+- ⏳ **This engine remains the live fallback** (`/engine` rewrite + BFF
+  `/api/quotes`) until the Worker is confirmed serving real traffic, after
+  which both are deleted (Phase 3b). Rollback: unset `VITE_WORKER_URL`.
+
+See `wrangler.jsonc` and `gateway/` for the gateway.
+
 ## Architectural contract (holds on every code path)
 
 1. This service is **INTERNAL** — it never authenticates end users. The
