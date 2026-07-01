@@ -118,6 +118,16 @@ export interface Notification {
   created_at: string
 }
 
+export interface WatchlistRow {
+  id: string
+  user_id: string
+  symbol: string
+  name: string | null
+  notes: string | null
+  sort_order: number
+  added_at: string
+}
+
 export interface WalletSettings {
   id: string
   user_id: string

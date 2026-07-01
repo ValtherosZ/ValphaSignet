@@ -8,6 +8,7 @@
 	import Wallet from '@lucide/svelte/icons/wallet';
 	import LineChart from '@lucide/svelte/icons/chart-line';
 	import History from '@lucide/svelte/icons/history';
+	import Star from '@lucide/svelte/icons/star';
 	import Calendar from '@lucide/svelte/icons/calendar';
 	import Calculator from '@lucide/svelte/icons/calculator';
 	import BellRing from '@lucide/svelte/icons/bell-ring';
@@ -35,6 +36,7 @@
 		{ title: 'Dashboard', to: '/dashboard', icon: BarChart3, section: 'main' },
 		{ title: 'Wallet', to: '/wallet', icon: Wallet, section: 'main' },
 		{ title: 'Analytics', to: '/analytics', icon: LineChart, section: 'main' },
+		{ title: 'Watchlist', to: '/watchlist', icon: Star, section: 'main' },
 		{ title: 'Trade History', to: '/trade-history', icon: History, section: 'main' },
 		{ title: 'Calendar', to: '/calendar', icon: Calendar, section: 'tools' },
 		{ title: 'Calculator', to: '/calculator', icon: Calculator, section: 'tools' },

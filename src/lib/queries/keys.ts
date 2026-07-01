@@ -46,4 +46,7 @@ export const queryKeys = {
     all: ["recommendations"] as const,
     bySymbol: (symbol: string) => [...queryKeys.recommendations.all, symbol] as const,
   },
+  watchlist: {
+    all: ["watchlist"] as const,
+  },
 }
