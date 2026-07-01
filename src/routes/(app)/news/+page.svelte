@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { createQuery } from '@tanstack/svelte-query';
+	import { createQuery, useHydrate } from '@tanstack/svelte-query';
 	import { marketNewsQueryOptions, symbolNewsQueryOptions, secFilingsQueryOptions } from '$lib/queries/news';
 	import NewsList from '$lib/components/NewsList.svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
@@ -11,6 +11,7 @@
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
 	let { data } = $props();
+	useHydrate(data.queryClientState);
 	let symbolInput = $state('');
 	let activeSymbol = $state('');
 	let filingForm = $state<string>('all');
@@ -26,10 +27,7 @@
 		FILING_FORMS.find((f) => f.value === filingForm)?.label ?? 'All Forms'
 	);
 
-	const marketNews = createQuery(() => ({
-		...marketNewsQueryOptions(30),
-		initialData: data.initialMarketNews,
-	}));
+	const marketNews = createQuery(() => marketNewsQueryOptions(30));
 	const symbolNews = createQuery(() => ({
 		...symbolNewsQueryOptions(activeSymbol),
 		enabled: activeSymbol.length > 0,

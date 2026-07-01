@@ -1,13 +1,19 @@
 import type { PageServerLoad } from './$types';
-import { loadMarketNews } from '$lib/queries/news';
-import type { UnifiedNewsItem } from '$lib/api/news';
+import { dehydrate } from '@tanstack/svelte-query';
+import { makeQueryClient } from '$lib/queries/query-client';
+import { marketNewsQueryOptions, loadMarketNews } from '$lib/queries/news';
 
 export const load: PageServerLoad = async ({ fetch }) => {
-	let initialMarketNews: UnifiedNewsItem[] | undefined;
+	const queryClient = makeQueryClient();
 	try {
-		initialMarketNews = await loadMarketNews(6, fetch);
+		const opts = marketNewsQueryOptions(6);
+		await queryClient.prefetchQuery({
+			queryKey: opts.queryKey,
+			queryFn: () => loadMarketNews(6, fetch),
+			staleTime: opts.staleTime
+		});
 	} catch {
-		// server fetch failed — let the client query retry from scratch
+		// server fetch failed — the client query will retry from scratch
 	}
-	return { initialMarketNews };
+	return { queryClientState: dehydrate(queryClient) };
 };

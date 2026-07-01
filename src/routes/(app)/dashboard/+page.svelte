@@ -10,17 +10,15 @@
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useWarmMutation } from '$lib/queries/warm';
 	import { usePortfolioWithQuotes, type Holding } from '$lib/queries/portfolio.svelte';
-	import { createQuery } from '@tanstack/svelte-query';
+	import { createQuery, useHydrate } from '@tanstack/svelte-query';
 	import { marketNewsQueryOptions } from '$lib/queries/news';
 
 	const auth = useAuth();
 	const warm = useWarmMutation();
 	const portfolio = usePortfolioWithQuotes();
 	let { data } = $props();
-	const newsQuery = createQuery(() => ({
-		...marketNewsQueryOptions(6),
-		initialData: data.initialMarketNews,
-	}));
+	useHydrate(data.queryClientState);
+	const newsQuery = createQuery(() => marketNewsQueryOptions(6));
 
 	const message = $derived.by<string>(() => {
 		if (warm.isPending) return 'Refreshing…';
