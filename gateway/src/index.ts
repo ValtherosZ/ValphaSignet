@@ -17,9 +17,11 @@ import { handleQuotesBatch } from './routes/quotes';
 import { handleCandles } from './routes/candles';
 import { handleNews } from './routes/news';
 import { handleWarm } from './routes/warm';
+import { handleWsQuotes } from './routes/ws-quotes';
 
-// Re-export so wrangler can resolve the DO class from the entry module.
+// Re-export so wrangler can resolve the DO classes from the entry module.
 export { FinnhubBudgetDO } from './finnhub-budget.do';
+export { FinnhubStreamDO } from './finnhub-stream.do';
 
 type AppEnv = { Bindings: Env; Variables: { auth: AuthContext } };
 const app = new Hono<AppEnv>();
@@ -67,6 +69,9 @@ app.get('/candles/:symbol', requireAuth, (c) =>
 	handleCandles(c.env, c.req.param('symbol'), new URL(c.req.url).searchParams)
 );
 app.get('/news', requireAuth, (c) => handleNews(c.env, new URL(c.req.url).searchParams));
+
+// --- real-time trades (WS upgrade; inline auth from ?token=) ---
+app.get('/ws/quotes', (c) => handleWsQuotes(c.env, new URL(c.req.url), c.req.raw));
 
 // --- cron (internal secret via requireAuth) ---
 app.post('/cron/warm', requireAuth, (c) => handleWarm(c.env));
