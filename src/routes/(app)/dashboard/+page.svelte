@@ -1,5 +1,5 @@
 <script lang="ts">
-	import PriceHistoryChart from '$lib/charts/PriceHistoryChart.svelte';
+	import ChartAreaInteractive from '$lib/charts/ChartAreaInteractive.svelte';
 	import RecommendationsRadial from '$lib/charts/RecommendationsRadial.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
@@ -171,15 +171,8 @@
 		</CardContent>
 	</Card>
 
-	<!-- Always-shown SPY chart -->
-	<PriceHistoryChart
-		symbol="SPY"
-		range="1y"
-		height={320}
-		showVolume={false}
-		title="SPY — S&P 500 ETF"
-		description="1 Year"
-	/>
+	<!-- Equity growth (interactive area chart) -->
+	<ChartAreaInteractive />
 
 	<!-- Market News -->
 	<Card>
