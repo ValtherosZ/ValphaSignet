@@ -98,11 +98,11 @@ export function usePortfolio(): CreateQueryResult<PortfolioResponse> {
  * Takes a symbol accessor so consumers can pass a `$derived` array (e.g. symbols
  * pulled from a portfolio query) and have the query key update reactively.
  *
- * **Direct-to-engine:** when a Clerk session JWT is available, quotes are
- * fetched directly from the Rust engine at `/engine/quotes/batch` (same-origin),
- * skipping the BFF hop. If that fails (or no token), it falls back to the BFF
- * `/api/quotes` aggregator (cache + engine + Yahoo fallback) so reliability is
- * preserved. `useAuth()` is called here (component-init scope) per the
+ * **Edge gateway:** quotes are fetched directly from the Cloudflare Worker at
+ * `${VITE_WORKER_URL}/quotes/batch` with a Clerk session JWT bearer (see
+ * `engine-fetch.ts`). The Worker owns the Cache API → D1 → Finnhub cascade.
+ * Disabled until signed in; TanStack `retry` handles transient failures.
+ * `useAuth()` is called here (component-init scope) per the
  * `useClerkContext` constraint.
  */
 export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesResponse> {
