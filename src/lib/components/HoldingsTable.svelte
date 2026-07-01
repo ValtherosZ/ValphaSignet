@@ -1,0 +1,330 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import * as Dialog from '$lib/components/ui/dialog';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
+	import { Label } from '$lib/components/ui/label';
+	import MoreVertical from '@lucide/svelte/icons/more-vertical';
+	import ChevronUp from '@lucide/svelte/icons/chevron-up';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
+	import Search from '@lucide/svelte/icons/search';
+	import { getQueryClient } from '$lib/queries/query-client';
+	import { queryKeys } from '$lib/queries/keys';
+	import type { Holding } from '$lib/queries/portfolio.svelte';
+
+	let { holdings }: { holdings: Holding[] } = $props();
+
+	type SortKey = 'symbol' | 'shares' | 'price' | 'changePercent' | 'value' | 'unrealizedPnl';
+	let sortKey = $state<SortKey | null>(null);
+	let sortDir = $state<'asc' | 'desc'>('asc');
+	let query = $state('');
+
+	const currency = (n: number) =>
+		n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
+	const signedPercent = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
+
+	const rows = $derived.by<Holding[]>(() => {
+		const q = query.trim().toLowerCase();
+		let out = holdings;
+		if (q) {
+			out = out.filter((h) => `${h.symbol} ${h.name}`.toLowerCase().includes(q));
+		}
+		const key = sortKey;
+		if (!key) return out;
+		const factor = sortDir === 'asc' ? 1 : -1;
+		return [...out].sort((a, b) => {
+			const av = a[key];
+			const bv = b[key];
+			if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * factor;
+			return String(av).localeCompare(String(bv)) * factor;
+		});
+	});
+
+	function toggleSort(key: SortKey): void {
+		if (sortKey === key) {
+			sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+		} else {
+			sortKey = key;
+			sortDir = 'asc';
+		}
+	}
+
+	function sortIcon(key: SortKey): typeof ChevronsUpDown {
+		if (sortKey !== key) return ChevronsUpDown;
+		return sortDir === 'asc' ? ChevronUp : ChevronDown;
+	}
+
+	// --- refresh helpers -----------------------------------------------------
+	async function invalidateAll(): Promise<void> {
+		const qc = getQueryClient();
+		await Promise.all([
+			qc.invalidateQueries({ queryKey: ['auth'] }),
+			qc.invalidateQueries({ queryKey: queryKeys.quotes.all })
+		]);
+	}
+
+	// --- Edit dialog ---------------------------------------------------------
+	let editOpen = $state(false);
+	let editTarget = $state<Holding | null>(null);
+	let editQty = $state<number | ''>('');
+	let editCost = $state<number | ''>('');
+	let editError = $state<string | null>(null);
+	let editSubmitting = $state(false);
+
+	function openEdit(h: Holding): void {
+		editTarget = h;
+		editQty = h.shares;
+		editCost = h.shares > 0 ? h.costBasis / h.shares : '';
+		editError = null;
+		editOpen = true;
+	}
+
+	async function submitEdit(e: SubmitEvent): Promise<void> {
+		e.preventDefault();
+		if (!editTarget) return;
+		const qty = Number(editQty);
+		const cost = Number(editCost);
+		if (!qty || qty <= 0 || !cost || cost <= 0) {
+			editError = 'Enter a valid quantity and average cost.';
+			return;
+		}
+		editSubmitting = true;
+		editError = null;
+		try {
+			const res = await fetch('/api/assets', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					action: 'update',
+					id: editTarget.id,
+					updates: { quantity: qty, average_cost: cost }
+				})
+			});
+			if (!res.ok) {
+				const j = (await res.json().catch(() => ({}))) as { error?: string };
+				throw new Error(j.error || `Failed (${res.status})`);
+			}
+			await invalidateAll();
+			editOpen = false;
+			editTarget = null;
+		} catch (err) {
+			editError = err instanceof Error ? err.message : 'Failed to update position.';
+		} finally {
+			editSubmitting = false;
+		}
+	}
+
+	// --- Close dialog --------------------------------------------------------
+	let closeOpen = $state(false);
+	let closeTarget = $state<Holding | null>(null);
+	let closeExit = $state<number | ''>('');
+	let closeError = $state<string | null>(null);
+	let closeSubmitting = $state(false);
+
+	function openClose(h: Holding): void {
+		closeTarget = h;
+		closeExit = h.price;
+		closeError = null;
+		closeOpen = true;
+	}
+
+	async function submitClose(e: SubmitEvent): Promise<void> {
+		e.preventDefault();
+		if (!closeTarget) return;
+		const exit = Number(closeExit);
+		if (!exit || exit <= 0) {
+			closeError = 'Enter a valid exit price.';
+			return;
+		}
+		closeSubmitting = true;
+		closeError = null;
+		try {
+			const res = await fetch('/api/assets', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					action: 'close',
+					id: closeTarget.id,
+					exitPrice: exit
+				})
+			});
+			if (!res.ok) {
+				const j = (await res.json().catch(() => ({}))) as { error?: string };
+				throw new Error(j.error || `Failed (${res.status})`);
+			}
+			await invalidateAll();
+			closeOpen = false;
+			closeTarget = null;
+		} catch (err) {
+			closeError = err instanceof Error ? err.message : 'Failed to close position.';
+		} finally {
+			closeSubmitting = false;
+		}
+	}
+
+	function onRowClick(e: MouseEvent, h: Holding): void {
+		// Don't navigate when the click came from the actions menu.
+		if ((e.target as HTMLElement).closest('[data-no-row-click]')) return;
+		goto(`/stock/${h.symbol}`);
+	}
+</script>
+
+<div class="flex flex-col gap-3">
+	<!-- Filter -->
+	<div class="relative max-w-xs">
+		<Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+		<Input
+			type="search"
+			bind:value={query}
+			placeholder="Filter holdings…"
+			class="pl-9"
+			autocomplete="off"
+		/>
+	</div>
+
+	<div class="overflow-x-auto">
+		<table class="w-full text-sm">
+			<thead>
+				<tr class="border-b text-left">
+					{#each [{ k: 'symbol' as const, label: 'Symbol', align: 'left' }, { k: 'shares' as const, label: 'Shares', align: 'right' }, { k: 'price' as const, label: 'Price', align: 'right' }, { k: 'changePercent' as const, label: 'Change', align: 'right' }, { k: 'value' as const, label: 'Value', align: 'right' }, { k: 'unrealizedPnl' as const, label: 'P&L', align: 'right' }] as col (col.k)}
+					{@const Icon = sortIcon(col.k)}
+						<th class="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+							<button
+								type="button"
+								class="inline-flex items-center gap-1 hover:text-foreground {col.align === 'right'
+									? 'flex-row-reverse'
+									: ''}"
+								onclick={() => toggleSort(col.k)}
+							>
+								{col.label}
+								<Icon class="h-3 w-3 {sortKey === col.k ? 'opacity-100' : 'opacity-40'}" />
+							</button>
+						</th>
+					{/each}
+					<th class="w-10 px-3 py-2"></th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each rows as h (h.id)}
+					<tr
+						class="cursor-pointer border-b transition-colors hover:bg-accent/50"
+						role="button"
+						tabindex="0"
+						onclick={(e) => onRowClick(e, h)}
+						onkeydown={(e) => {
+							if (e.key === 'Enter' || e.key === ' ') {
+								e.preventDefault();
+								goto(`/stock/${h.symbol}`);
+							}
+						}}
+					>
+						<td class="px-3 py-2">
+							<a href="/stock/{h.symbol}" class="block" data-no-row-click>
+								<span class="font-semibold">{h.symbol}</span>
+								<span class="block truncate text-xs text-muted-foreground">{h.name}</span>
+							</a>
+						</td>
+						<td class="px-3 py-2 text-right tabular-nums">{h.shares}</td>
+						<td class="px-3 py-2 text-right tabular-nums">{currency(h.price)}</td>
+						<td
+							class="px-3 py-2 text-right tabular-nums {h.changePercent >= 0
+								? 'text-chart-1'
+								: 'text-chart-5'}"
+						>
+							{signedPercent(h.changePercent)}
+						</td>
+						<td class="px-3 py-2 text-right tabular-nums">{currency(h.value)}</td>
+						<td
+							class="px-3 py-2 text-right tabular-nums {h.unrealizedPnl >= 0
+								? 'text-chart-1'
+								: 'text-chart-5'}"
+						>
+							{currency(h.unrealizedPnl)}
+							<span class="text-xs opacity-70">({signedPercent(h.unrealizedPnlPercent)})</span>
+						</td>
+						<td class="px-3 py-2 text-right" data-no-row-click>
+							<DropdownMenu.Root>
+								<DropdownMenu.Trigger class="text-muted-foreground hover:text-foreground">
+									<MoreVertical class="h-4 w-4" />
+								</DropdownMenu.Trigger>
+								<DropdownMenu.Content align="end">
+									<DropdownMenu.Item onclick={() => openEdit(h)}>Edit</DropdownMenu.Item>
+									<DropdownMenu.Item
+										class="text-red-600 focus:text-red-600"
+										onclick={() => openClose(h)}>Close</DropdownMenu.Item
+									>
+								</DropdownMenu.Content>
+							</DropdownMenu.Root>
+						</td>
+					</tr>
+				{:else}
+					<tr>
+						<td colspan="7" class="px-3 py-6 text-center text-sm text-muted-foreground">
+							{query ? `No holdings match "${query}".` : 'No holdings.'}
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+</div>
+
+<!-- Edit dialog -->
+<Dialog.Root bind:open={editOpen}>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>Edit position — {editTarget?.symbol}</Dialog.Title>
+			<Dialog.Description>Update the quantity and average cost.</Dialog.Description>
+		</Dialog.Header>
+		<form onsubmit={submitEdit} class="flex flex-col gap-4">
+			<div class="flex flex-col gap-1.5">
+				<Label for="edit-qty">Quantity</Label>
+				<Input id="edit-qty" type="number" step="any" min="0" bind:value={editQty} placeholder="0" />
+			</div>
+			<div class="flex flex-col gap-1.5">
+				<Label for="edit-cost">Average cost</Label>
+				<Input id="edit-cost" type="number" step="any" min="0" bind:value={editCost} placeholder="0.00" />
+			</div>
+			{#if editError}
+				<p class="text-xs text-destructive">{editError}</p>
+			{/if}
+			<Dialog.Footer>
+				<Button type="button" variant="outline" onclick={() => (editOpen = false)} disabled={editSubmitting}>
+					Cancel
+				</Button>
+				<Button type="submit" disabled={editSubmitting}>{editSubmitting ? 'Saving…' : 'Save'}</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
+
+<!-- Close dialog -->
+<Dialog.Root bind:open={closeOpen}>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>Close position — {closeTarget?.symbol}</Dialog.Title>
+			<Dialog.Description>
+				Close this position at the exit price. Proceeds return to cash.
+			</Dialog.Description>
+		</Dialog.Header>
+		<form onsubmit={submitClose} class="flex flex-col gap-4">
+			<div class="flex flex-col gap-1.5">
+				<Label for="close-exit">Exit price</Label>
+				<Input id="close-exit" type="number" step="any" min="0" bind:value={closeExit} placeholder="0.00" />
+			</div>
+			{#if closeError}
+				<p class="text-xs text-destructive">{closeError}</p>
+			{/if}
+			<Dialog.Footer>
+				<Button type="button" variant="outline" onclick={() => (closeOpen = false)} disabled={closeSubmitting}>
+					Cancel
+				</Button>
+				<Button type="submit" disabled={closeSubmitting}>
+					{closeSubmitting ? 'Closing…' : 'Close position'}
+				</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>

@@ -32,6 +32,7 @@ export interface Quote {
 export type QuotesResponse = Record<string, Quote>;
 
 export interface Holding {
+	id: string;
 	symbol: string;
 	name: string;
 	shares: number;
@@ -149,6 +150,7 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 			const value = price * pos.quantity;
 			const unrealizedPnl = value - costBasis;
 			return {
+				id: pos.id,
 				symbol: pos.symbol,
 				name: pos.name ?? pos.symbol,
 				shares: pos.quantity,

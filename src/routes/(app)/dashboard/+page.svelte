@@ -3,15 +3,14 @@
 	import RecommendationsRadial from '$lib/charts/RecommendationsRadial.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
-	import DataTable from '$lib/components/DataTable.svelte';
-	import type { DataTableColumn } from '$lib/lit/data-table';
+	import HoldingsTable from '$lib/components/HoldingsTable.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import NewsList from '$lib/components/NewsList.svelte';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useWarmMutation } from '$lib/queries/warm';
-	import { usePortfolioWithQuotes, type Holding } from '$lib/queries/portfolio.svelte';
+	import { usePortfolioWithQuotes } from '$lib/queries/portfolio.svelte';
 	import { createQuery, useHydrate } from '@tanstack/svelte-query';
 	import { marketNewsQueryOptions } from '$lib/queries/news';
 
@@ -37,26 +36,6 @@
 	const currency = (n: number) =>
 		n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
 	const signedPercent = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
-
-	const holdingsColumns: DataTableColumn<Holding>[] = [
-		{ key: 'symbol', header: 'Symbol', render: (h) => `<span style="font-weight:600">${h.symbol}</span>` },
-		{ key: 'shares', header: 'Shares', align: 'right', render: (h) => `<span class="num">${h.shares}</span>` },
-		{ key: 'price', header: 'Price', align: 'right', render: (h) => `<span class="num">${currency(h.price)}</span>` },
-		{
-			key: 'changePercent',
-			header: 'Change',
-			align: 'right',
-			render: (h) => `<span class="num ${h.changePercent >= 0 ? 'pos' : 'neg'}">${signedPercent(h.changePercent)}</span>`
-		},
-		{ key: 'value', header: 'Value', align: 'right', render: (h) => `<span class="num">${currency(h.value)}</span>` },
-		{
-			key: 'unrealizedPnl',
-			header: 'P&L',
-			align: 'right',
-			render: (h) =>
-				`<span class="num ${h.unrealizedPnl >= 0 ? 'pos' : 'neg'}">${currency(h.unrealizedPnl)} <span style="font-size:0.75rem;opacity:0.7">(${signedPercent(h.unrealizedPnlPercent)})</span></span>`
-		}
-	];
 </script>
 
 <div class="space-y-6">
@@ -147,11 +126,7 @@
 						No positions yet. Add one from the Wallet page.
 					</p>
 				{:else}
-					<DataTable
-						data={portfolio.holdings}
-						columns={holdingsColumns}
-						gridColumns="2fr 1fr 1fr 1fr 1fr 1.4fr"
-					/>
+					<HoldingsTable holdings={portfolio.holdings} />
 				{/if}
 			</CardContent>
 		</Card>
