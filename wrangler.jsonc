@@ -1,14 +1,47 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "valphasignet-engine",
-  "main": "worker/src/lib.rs",
-  "compatibility_date": "2025-09-01",
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "valphasignet",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
-      "migrations_dir": "worker/migrations"
-    }
-  ]
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "valphasignet-gateway",
+	"main": "gateway/src/index.ts",
+	"compatibility_date": "2025-09-01",
+
+	"observability": {
+		"enabled": true
+	},
+
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "valphasignet",
+			"database_id": "b46e1599-9fc1-46e9-92be-da800239f7e7",
+			"migrations_dir": "gateway/migrations"
+		}
+	],
+
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "FINNHUB_BUDGET",
+				"class_name": "FinnhubBudgetDO"
+			}
+		]
+	},
+
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["FinnhubBudgetDO"]
+		}
+	],
+
+	// Pre-open warm: weekdays 13:25 UTC (just before US cash session).
+	"triggers": {
+		"crons": ["25 13 * * 1-5"]
+	},
+
+	// Non-secret config. Secrets (set via `wrangler secret put`):
+	//   FINNHUB_API_KEY, INTERNAL_API_SECRET, CLERK_JWKS_URL
+	"vars": {
+		"CLERK_AUTHORIZED_PARTY": "https://valphasignet.vercel.app",
+		"SITE_ORIGIN": "https://valphasignet.vercel.app"
+	}
 }

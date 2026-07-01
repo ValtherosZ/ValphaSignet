@@ -1,0 +1,69 @@
+/**
+ * Worker bindings + shared wire types.
+ *
+ * Boundings are declared in `wrangler.jsonc` (root) and surface here as the
+ * Hono `Bindings` generic so handlers get typed access to D1, the Finnhub
+ * budget Durable Object, and config/secrets.
+ */
+export interface Env {
+	/** D1 L2 cache (cached_quotes / cached_news / warm_runs). */
+	DB: D1Database;
+	/** Global Finnhub rate-limit / concurrency gate (single-shard DO). */
+	FINNHUB_BUDGET: DurableObjectNamespace;
+	/** Finnhub API token — server-side only (never shipped to the browser). */
+	FINNHUB_API_KEY: string;
+	/** Shared secret for BFF / cron callers (mirrors the Rust engine). */
+	INTERNAL_API_SECRET: string;
+	/** Clerk JWKS URL, e.g. `https://<clerk-domain>/.well-known/jwks.json`. */
+	CLERK_JWKS_URL: string;
+	/** Expected `azp` (authorized party / origin) for Clerk session JWTs. */
+	CLERK_AUTHORIZED_PARTY?: string;
+	/** Allowed browser origin for CORS (the deployed SvelteKit site). */
+	SITE_ORIGIN: string;
+}
+
+/** `cached_quotes` row (snake_case, matches D1 schema + engine wire shape). */
+export interface CachedQuote {
+	symbol: string;
+	price: number;
+	change: number;
+	change_percent: number;
+	high: number;
+	low: number;
+	open: number;
+	previous_close: number;
+	updated_at: string;
+}
+
+/** `GET /quotes/batch` response — identical shape to the Rust engine. */
+export interface QuoteBatchResponse {
+	fresh: CachedQuote[];
+	stale: CachedQuote[];
+	missing: string[];
+}
+
+/** A unified market-news item (Finnhub `/news` shape, normalised). */
+export interface NewsItem {
+	headline: string;
+	source: string;
+	url: string;
+	image: string;
+	datetime: number | null;
+	summary: string;
+	related: string;
+}
+
+export interface WarmResult {
+	ok: boolean;
+	fresh: number;
+	failed: number;
+	ms: number;
+	skipped?: boolean;
+	reason?: string;
+	error?: string;
+}
+
+/** Result of auth middleware — either an internal caller or a Clerk user. */
+export type AuthContext =
+	| { kind: 'internal' }
+	| { kind: 'clerk'; sub: string };

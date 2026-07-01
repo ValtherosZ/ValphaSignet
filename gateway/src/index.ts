@@ -1,0 +1,84 @@
+/**
+ * ValphaSignet edge gateway — Cloudflare Worker (TypeScript / Hono).
+ *
+ * Market-data fan-out for the app: quotes, candles, news, and the pre-open
+ * warm. Replaces the Vercel Rust Lambda + BFF `/api/quotes` cascade for the
+ * hot read paths. Auth is dual-mode (mirrors the engine): a Clerk RS256 JWT
+ * for browser-direct calls, or `INTERNAL_API_SECRET` for BFF / cron callers.
+ *
+ * Bindings (see root `wrangler.jsonc`): D1 `DB`, DO `FINNHUB_BUDGET`, and the
+ * config/secrets in `Env`.
+ */
+import { Hono } from 'hono';
+import { createMiddleware } from 'hono/factory';
+import type { AuthContext, Env } from './env';
+import { resolveAuth } from './auth';
+import { handleQuotesBatch } from './routes/quotes';
+import { handleCandles } from './routes/candles';
+import { handleNews } from './routes/news';
+import { handleWarm } from './routes/warm';
+
+// Re-export so wrangler can resolve the DO class from the entry module.
+export { FinnhubBudgetDO } from './finnhub-budget.do';
+
+type AppEnv = { Bindings: Env; Variables: { auth: AuthContext } };
+const app = new Hono<AppEnv>();
+
+/** CORS: locked to the deployed site origin (Bearer auth, no cookies). */
+app.options('*', (c) =>
+	new Response(null, {
+		status: 204,
+		headers: corsHeaders(c.env)
+	})
+);
+app.use(
+	'*',
+	createMiddleware<AppEnv>(async (c, next) => {
+		await next();
+		// Attach CORS to every response (including errors).
+		for (const [k, v] of Object.entries(corsHeaders(c.env))) c.header(k, v, { append: false });
+	})
+);
+
+function corsHeaders(env: Env): Record<string, string> {
+	return {
+		'Access-Control-Allow-Origin': env.SITE_ORIGIN || '*',
+		'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+		'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+		'Access-Control-Max-Age': '86400',
+		Vary: 'Origin'
+	};
+}
+
+/** Dual auth: internal secret OR verified Clerk JWT, else 401. */
+const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
+	const ctx = await resolveAuth(c.req.header('authorization'), c.env);
+	if (!ctx) return c.text('Unauthorized', 401);
+	c.set('auth', ctx);
+	await next();
+});
+
+// --- health (no auth) ---
+app.get('/healthz', (c) => c.text('ok'));
+
+// --- market-data (authed) ---
+app.get('/quotes/batch', requireAuth, (c) => handleQuotesBatch(c.env, c.req.query('symbols') ?? ''));
+app.get('/candles/:symbol', requireAuth, (c) =>
+	handleCandles(c.env, c.req.param('symbol'), new URL(c.req.url).searchParams)
+);
+app.get('/news', requireAuth, (c) => handleNews(c.env, new URL(c.req.url).searchParams));
+
+// --- cron (internal secret via requireAuth) ---
+app.post('/cron/warm', requireAuth, (c) => handleWarm(c.env));
+
+/**
+ * Worker entry. Cron Triggers invoke `scheduled` (not `fetch`), so warm is
+ * wired here directly — it bypasses HTTP auth since the platform is the caller.
+ * The POST `/cron/warm` route above remains for manual/internal triggers.
+ */
+export default {
+	fetch: (req: Request, env: Env, ctx: ExecutionContext) => app.fetch(req, env, ctx),
+	async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+		ctx.waitUntil(handleWarm(env));
+	}
+};

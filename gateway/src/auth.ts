@@ -1,0 +1,156 @@
+/**
+ * Auth — mirrors the Rust engine's dual mode (`engine/src/clerk.rs`):
+ *   1. `Authorization: Bearer <INTERNAL_API_SECRET>` → internal caller (BFF / cron)
+ *   2. `Authorization: Bearer <clerk-jwt>`           → a Clerk-authenticated user
+ *
+ * Clerk JWTs are verified locally: RS256 signature against the cached JWKS
+ * (fetched via Workers `fetch`, cached in the Cache API for 1h) + `exp` + `azp`
+ * (authorized party / origin pin). No per-request Clerk API call, so end-user
+ * auth is ~1ms after the first cold JWKS fetch.
+ */
+import type { AuthContext, Env } from './env';
+import { cacheGet, cachePut } from './cache';
+
+const JWKS_CACHE_KEY = 'clerk/jwks';
+const JWKS_TTL_SECS = 3600;
+
+interface ClerkClaims {
+	sub: string;
+	azp?: string;
+	exp?: number;
+}
+
+interface Jwk {
+	kid?: string;
+	kty: string;
+	n: string;
+	e: string;
+	alg?: string;
+}
+
+interface JwkSet {
+	keys: Jwk[];
+}
+
+/** Base64url decode to a byte array (handles missing padding). */
+function b64urlDecode(s: string): Uint8Array {
+	s = s.replace(/-/g, '+').replace(/_/g, '/');
+	while (s.length % 4) s += '=';
+	const bin = atob(s);
+	const out = new Uint8Array(bin.length);
+	for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+	return out;
+}
+
+function parseJwt(token: string): {
+	header: { kid?: string; alg?: string };
+	payload: ClerkClaims;
+	signature: Uint8Array;
+	signingInput: Uint8Array;
+} | null {
+	const parts = token.split('.');
+	if (parts.length !== 3) return null;
+	let header: { kid?: string; alg?: string };
+	let payload: ClerkClaims;
+	try {
+		header = JSON.parse(new TextDecoder().decode(b64urlDecode(parts[0])));
+		payload = JSON.parse(new TextDecoder().decode(b64urlDecode(parts[1])));
+	} catch {
+		return null;
+	}
+	const signingInput = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+	return { header, payload, signature: b64urlDecode(parts[2]), signingInput };
+}
+
+/** Fetch the JWKS (cache-first, 1h TTL). Pass `force=true` to skip the cache. */
+async function getJwks(env: Env, force = false): Promise<JwkSet | null> {
+	if (!force) {
+		const cached = await cacheGet<JwkSet>(JWKS_CACHE_KEY);
+		if (cached && Array.isArray(cached.keys)) return cached;
+	}
+	try {
+		const res = await fetch(env.CLERK_JWKS_URL, { cf: { cacheTtl: JWKS_TTL_SECS } });
+		if (!res.ok) return null;
+		const set = (await res.json()) as JwkSet;
+		await cachePut(JWKS_CACHE_KEY, set, JWKS_TTL_SECS);
+		return set;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Verify a Clerk session JWT. On an unknown `kid` the JWKS is refreshed once
+ * (Clerk may have rotated) and the lookup retried before giving up. Mirrors
+ * `ClerkAuth::verify` in the engine.
+ */
+export async function verifyClerkJwt(token: string, env: Env): Promise<ClerkClaims | null> {
+	const parsed = parseJwt(token);
+	if (!parsed) return null;
+	if (parsed.header.alg !== 'RS256') return null;
+
+	const { header, payload, signature, signingInput } = parsed;
+
+	// `exp` is mandatory; reject already-expired tokens.
+	if (typeof payload.exp !== 'number') return null;
+	if (payload.exp * 1000 < Date.now()) return null;
+
+	let refreshed = false;
+	for (;;) {
+		const set = await getJwks(env, refreshed);
+		if (!set) return null;
+
+		const jwk = set.keys.find((k) => k.kid === header.kid) ?? (header.kid ? undefined : set.keys[0]);
+		if (!jwk) {
+			if (refreshed) return null;
+			refreshed = true;
+			continue;
+		}
+
+		try {
+			const key = await crypto.subtle.importKey(
+				'jwk',
+				{ kty: 'RSA', n: jwk.n, e: jwk.e, ext: true } as JsonWebKey,
+				{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+				false,
+				['verify']
+			);
+			const ok = await crypto.subtle.verify(
+				'RSASSA-PKCS1-v1_5',
+				key,
+				signature as unknown as BufferSource,
+				signingInput as unknown as BufferSource
+			);
+			if (!ok) return null;
+		} catch {
+			return null;
+		}
+
+		// `azp` origin pin (authorized party) when configured.
+		if (env.CLERK_AUTHORIZED_PARTY) {
+			if (payload.azp !== env.CLERK_AUTHORIZED_PARTY) return null;
+		}
+		return payload;
+	}
+}
+
+/**
+ * Resolve an `Authorization` header to an auth context: internal secret OR a
+ * verified Clerk JWT. `null` means the caller is unauthenticated (401).
+ */
+export async function resolveAuth(
+	authorization: string | undefined | null,
+	env: Env
+): Promise<AuthContext | null> {
+	if (!authorization) return null;
+	const m = /^Bearer\s+(.+)$/i.exec(authorization);
+	if (!m) return null;
+	const token = m[1].trim();
+
+	if (env.INTERNAL_API_SECRET && token === env.INTERNAL_API_SECRET) {
+		return { kind: 'internal' };
+	}
+	const claims = await verifyClerkJwt(token, env);
+	if (claims) return { kind: 'clerk', sub: claims.sub };
+	return null;
+}

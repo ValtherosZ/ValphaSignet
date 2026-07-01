@@ -1,0 +1,56 @@
+/**
+ * `GET /news?category=general&limit=15` — market news.
+ *
+ * Port of the BFF route (`src/routes/api/market-news/+server.ts`): D1
+ * `cached_news` (fresh-by-TTL) -> Finnhub `/news` fallback -> write-through.
+ * The cached row is a single JSON blob keyed by category (warmed by cron).
+ */
+import type { Env, NewsItem } from '../env';
+import { readCachedNews, upsertCachedNews } from '../db';
+import { withBudget } from '../providers/finnhub';
+
+const NEWS_TTL_SECS = 5 * 60;
+const FINNHUB_BASE = 'https://finnhub.io/api/v1';
+
+function mapFinnhub(raw: unknown[]): NewsItem[] {
+	return raw.map((n) => ({
+		headline: (n as { headline?: string }).headline || '',
+		source: (n as { source?: string }).source || '',
+		url: (n as { url?: string }).url || '',
+		image: (n as { image?: string }).image || '',
+		datetime: (n as { datetime?: number }).datetime ?? null,
+		summary: (n as { summary?: string }).summary || '',
+		related: (n as { related?: string }).related || ''
+	}));
+}
+
+export async function handleNews(env: Env, search: URLSearchParams): Promise<Response> {
+	const category = search.get('category') || 'general';
+	const limit = Math.min(parseInt(search.get('limit') || '15') || 15, 30);
+
+	const cutoff = new Date(Date.now() - NEWS_TTL_SECS * 1000).toISOString();
+	const persisted = await readCachedNews(env.DB, category, cutoff).catch(() => null);
+	if (persisted && persisted.length > 0) {
+		return Response.json(persisted.slice(0, limit));
+	}
+
+	if (!env.FINNHUB_API_KEY) {
+		return Response.json({ error: 'news unavailable' }, { status: 502 });
+	}
+
+	const items = await withBudget(env, async () => {
+		const res = await fetch(
+			`${FINNHUB_BASE}/news?category=${encodeURIComponent(category)}&token=${env.FINNHUB_API_KEY}`
+		);
+		if (!res.ok) return null;
+		const raw = await res.json();
+		return mapFinnhub(Array.isArray(raw) ? raw : []);
+	});
+
+	if (!items || items.length === 0) {
+		return Response.json({ error: 'news unavailable' }, { status: 502 });
+	}
+
+	await upsertCachedNews(env.DB, category, items).catch(() => {});
+	return Response.json(items.slice(0, limit));
+}

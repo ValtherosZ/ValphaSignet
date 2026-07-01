@@ -1,0 +1,154 @@
+/**
+ * D1 L2 cache helpers (prepared statements).
+ *
+ * `cached_quotes` has `symbol` as PRIMARY KEY (one row per symbol), so fresh
+ * vs stale is purely an `updated_at` comparison — no dedup needed. All public
+ * functions tolerate D1 errors (logged, returned empty) so a DB blip degrades
+ * to an L3 Finnhub fetch rather than failing the request.
+ */
+import type { CachedQuote, NewsItem } from './env';
+
+/** D1 row shape for `cached_quotes`. */
+interface QuoteRow {
+	symbol: string;
+	price: number;
+	change: number;
+	change_percent: number;
+	high: number;
+	low: number;
+	open: number;
+	previous_close: number;
+	updated_at: string;
+}
+
+function rowToQuote(r: QuoteRow): CachedQuote {
+	return {
+		symbol: r.symbol,
+		price: r.price,
+		change: r.change,
+		change_percent: r.change_percent,
+		high: r.high,
+		low: r.low,
+		open: r.open,
+		previous_close: r.previous_close,
+		updated_at: r.updated_at
+	};
+}
+
+function placeholders(n: number): string {
+	return Array.from({ length: n }, () => '?').join(',');
+}
+
+/** Read rows fresher than `cutoffIso` (ISO-8601 UTC) for the given symbols. */
+export async function readFreshQuotes(
+	db: D1Database,
+	symbols: string[],
+	cutoffIso: string
+): Promise<CachedQuote[]> {
+	if (symbols.length === 0) return [];
+	const sql = `SELECT symbol, price, change, change_percent, high, low, open, previous_close, updated_at
+		FROM cached_quotes
+		WHERE symbol IN (${placeholders(symbols.length)}) AND updated_at > ?`;
+	const res = await db
+		.prepare(sql)
+		.bind(...symbols, cutoffIso)
+		.all<QuoteRow>();
+	if (!res.success) return [];
+	return (res.results ?? []).map(rowToQuote);
+}
+
+/** Read any-age rows for symbols missing from the fresh set (last-known fallback). */
+export async function readStaleQuotes(
+	db: D1Database,
+	symbols: string[]
+): Promise<CachedQuote[]> {
+	if (symbols.length === 0) return [];
+	const sql = `SELECT symbol, price, change, change_percent, high, low, open, previous_close, updated_at
+		FROM cached_quotes
+		WHERE symbol IN (${placeholders(symbols.length)})`;
+	const res = await db
+		.prepare(sql)
+		.bind(...symbols)
+		.all<QuoteRow>();
+	if (!res.success) return [];
+	return (res.results ?? []).map(rowToQuote);
+}
+
+/** Upsert quotes in a single batched statement (respects D1 write budget). */
+export async function upsertQuotes(db: D1Database, quotes: CachedQuote[]): Promise<void> {
+	if (quotes.length === 0) return;
+	const stmt = db.prepare(
+		`INSERT INTO cached_quotes (symbol, price, change, change_percent, high, low, open, previous_close, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(symbol) DO UPDATE SET
+			price = excluded.price,
+			change = excluded.change,
+			change_percent = excluded.change_percent,
+			high = excluded.high,
+			low = excluded.low,
+			open = excluded.open,
+			previous_close = excluded.previous_close,
+			updated_at = excluded.updated_at`
+	);
+	const batch = quotes.map((q) =>
+		stmt.bind(
+			q.symbol,
+			q.price,
+			q.change,
+			q.change_percent,
+			q.high,
+			q.low,
+			q.open,
+			q.previous_close,
+			q.updated_at
+		)
+	);
+	await db.batch(batch);
+}
+
+/** Read cached market news for a category, fresher than `cutoffIso`. */
+export async function readCachedNews(
+	db: D1Database,
+	category: string,
+	cutoffIso: string
+): Promise<NewsItem[] | null> {
+	const res = await db
+		.prepare('SELECT items, updated_at FROM cached_news WHERE category = ? AND updated_at > ?')
+		.bind(category, cutoffIso)
+		.first<{ items: string; updated_at: string }>();
+	if (!res) return null;
+	try {
+		return JSON.parse(res.items) as NewsItem[];
+	} catch {
+		return null;
+	}
+}
+
+/** Write-through market news for a category (single row, JSON items). */
+export async function upsertCachedNews(
+	db: D1Database,
+	category: string,
+	items: NewsItem[]
+): Promise<void> {
+	await db
+		.prepare(
+			`INSERT INTO cached_news (category, items, updated_at) VALUES (?, ?, ?)
+			ON CONFLICT(category) DO UPDATE SET items = excluded.items, updated_at = excluded.updated_at`
+		)
+		.bind(category, JSON.stringify(items), new Date().toISOString())
+		.run();
+}
+
+/** Append a warm-cycle run row (telemetry). */
+export async function recordWarmRun(
+	db: D1Database,
+	run: { started_at: string; ms: number; fresh: number; failed: number; skipped: boolean; reason: string | null }
+): Promise<void> {
+	await db
+		.prepare(
+			`INSERT INTO warm_runs (started_at, ms, fresh, failed, skipped, reason)
+			VALUES (?, ?, ?, ?, ?, ?)`
+		)
+		.bind(run.started_at, run.ms, run.fresh, run.failed, run.skipped ? 1 : 0, run.reason)
+		.run();
+}
