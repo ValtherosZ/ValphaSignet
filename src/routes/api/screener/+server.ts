@@ -249,6 +249,60 @@ async function fetchPopular(count: number): Promise<ScreenerResult[]> {
 	});
 }
 
+interface EarningsResult {
+	symbol: string;
+	name: string;
+	date: string;
+	time: 'BMO' | 'AMC' | null;
+	epsEstimated: number | null;
+	marketCap: number;
+}
+
+async function fetchEarnings(from: string, to: string): Promise<EarningsResult[]> {
+	return withCache(`__earnings__${from}:${to}`, async () => {
+		const body = makeBody({
+			columns: [
+				...COLUMNS,
+				'earnings_release_date',
+				'earnings_release_time',
+				'earnings_per_share_fq',
+			],
+			sort: { sortBy: 'market_cap_basic', sortOrder: 'desc' },
+			range: [0, 150],
+			filter: [
+				{ left: 'is_primary', operation: 'equal', right: true },
+				{ left: 'market_cap_basic', operation: 'egreater', right: 1e10 },
+				{ left: 'earnings_release_date', operation: 'nempty' },
+			],
+		});
+
+		const rows = await tvScan(body);
+		const fromTs = Math.floor(new Date(from + 'T00:00:00Z').getTime() / 1000);
+		const toTs = Math.floor(new Date(to + 'T23:59:59Z').getTime() / 1000);
+
+		const results: EarningsResult[] = [];
+		for (const row of rows) {
+			const d = row.d;
+			const earnTs = d[15] as number | null;
+			if (!earnTs || earnTs < fromTs || earnTs > toTs) continue;
+
+			const dateStr = new Date(earnTs * 1000).toISOString().split('T')[0];
+			const earnTime = d[16] as number | null;
+
+			results.push({
+				symbol: row.s?.split(':')[1] || row.s,
+				name: (d[1] as string) || (d[0] as string) || row.s,
+				date: dateStr,
+				time: earnTime === 0 ? 'BMO' : earnTime === 1 ? 'AMC' : null,
+				epsEstimated: (d[17] as number | null) ?? null,
+				marketCap: (d[4] as number | null) ?? 0,
+			});
+		}
+
+		return results;
+	});
+}
+
 export const GET: RequestHandler = async ({ url }) => {
 	const mode = url.searchParams.get('mode');
 	let searchQuery = (url.searchParams.get('q') || '').trim();
@@ -260,6 +314,11 @@ export const GET: RequestHandler = async ({ url }) => {
 		if (mode === 'sectors') return Response.json({ sectors: await fetchSectors() });
 		if (mode === 'movers') return Response.json(await fetchMovers(limit));
 		if (mode === 'popular') return Response.json({ results: await fetchPopular(limit) });
+		if (mode === 'earnings') {
+			const from = url.searchParams.get('from') || new Date().toISOString().split('T')[0];
+			const to = url.searchParams.get('to') || new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
+			return Response.json({ earnings: await fetchEarnings(from, to) });
+		}
 		if (!searchQuery) return Response.json({ results: [] });
 		return Response.json({ results: await fetchScreener(searchQuery, limit) });
 	} catch {

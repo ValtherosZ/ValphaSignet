@@ -7,9 +7,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import AlertCircle from '@lucide/svelte/icons/alert-circle';
 	import Star from '@lucide/svelte/icons/star';
-	import { earningsQueryOptions, majorStocksQueryOptions, type EarningsCalendarItem } from '$lib/queries/calendar';
+	import { earningsCalendarQueryOptions, type EarningsCalendarItem } from '$lib/queries/calendar';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
-	import { useAuth } from '$lib/auth/clerk.svelte';
 
 	type RangeKey = 'week' | 'next' | '30d';
 
@@ -20,7 +19,6 @@
 	];
 
 	let range = $state<RangeKey>('week');
-	const auth = useAuth();
 	const portfolio = usePortfolio();
 
 	function fmtDate(d: Date): string {
@@ -49,29 +47,15 @@
 		return { from: fmtDate(now), to: fmtDate(end) };
 	});
 
-	const earningsQuery = createQuery(() => earningsQueryOptions(from, to));
-	const majorStocksQuery = createQuery(() => majorStocksQueryOptions(50));
+	const earningsQuery = createQuery(() => earningsCalendarQueryOptions(from, to));
 
 	const holdingsSymbols = $derived(
 		new Set((portfolio.data?.positions ?? []).map((p) => p.symbol))
 	);
 
-	const majorSymbols = $derived(majorStocksQuery.data ?? new Map<string, string>());
-
-	function stockName(symbol: string): string {
-		return majorSymbols.get(symbol) ?? holdingsSymbols.has(symbol) ? symbol : symbol;
-	}
-
-	const filtered = $derived.by(() => {
-		const all = earningsQuery.data ?? [];
-		return all.filter(
-			(e) => majorSymbols.has(e.symbol) || holdingsSymbols.has(e.symbol)
-		);
-	});
-
 	const grouped = $derived.by(() => {
 		const map = new Map<string, EarningsCalendarItem[]>();
-		for (const e of filtered) {
+		for (const e of earningsQuery.data ?? []) {
 			const arr = map.get(e.date) ?? [];
 			arr.push(e);
 			map.set(e.date, arr);
@@ -84,20 +68,12 @@
 		return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 	}
 
-	function fmtRevenue(n: number | null): string {
-		if (n == null) return '—';
-		if (n >= 1e9) return `$${(n / 1e9).toFixed(1)}B`;
-		if (n >= 1e6) return `$${(n / 1e6).toFixed(0)}M`;
-		return `$${n.toFixed(0)}`;
-	}
-
-	const loading = $derived(earningsQuery.isPending || majorStocksQuery.isPending);
+	const loading = $derived(earningsQuery.isPending);
 </script>
 
 <div class="space-y-6">
 	<h1 class="text-2xl font-semibold">Earnings Calendar</h1>
 
-	<!-- Date range tabs -->
 	<div class="flex gap-2">
 		{#each RANGES as r (r.value)}
 			<Button
@@ -145,48 +121,27 @@
 										? 'bg-emerald-500/5'
 										: ''}"
 								>
-									<!-- Symbol -->
-									<div class="flex min-w-[100px] flex-col">
+									<div class="flex min-w-[120px] flex-col">
 										<div class="flex items-center gap-1.5">
 											<span class="font-semibold">{e.symbol}</span>
 											{#if isHeld}
 												<Star class="size-3 fill-amber-400 text-amber-400" />
 											{/if}
 										</div>
-										<span class="truncate text-xs text-muted-foreground">
-											{majorSymbols.get(e.symbol) ?? ''}
-										</span>
+										<span class="truncate text-xs text-muted-foreground">{e.name}</span>
 									</div>
 
-									<!-- Time badge -->
 									{#if e.time}
 										<Badge variant="secondary" class="text-[10px] uppercase">
-											{e.time === 'BMC' || e.time === 'BMO' ? 'Pre' : e.time === 'AMC' ? 'Post' : e.time}
+											{e.time === 'BMO' ? 'Pre' : 'Post'}
 										</Badge>
 									{/if}
 
-									<!-- EPS + Revenue -->
-									<div class="ml-auto flex flex-col items-end gap-0.5 text-sm">
-										<div class="flex items-center gap-2">
-											<span class="text-xs text-muted-foreground">EPS</span>
-											<span class="font-medium tabular-nums">
-												{e.epsActual != null
-													? e.epsActual.toFixed(2)
-													: e.epsEstimated != null
-														? `est ${e.epsEstimated.toFixed(2)}`
-														: '—'}
-											</span>
-										</div>
-										<div class="flex items-center gap-2">
-											<span class="text-xs text-muted-foreground">Rev</span>
-											<span class="text-xs tabular-nums text-muted-foreground">
-												{e.revenueActual != null
-													? fmtRevenue(e.revenueActual)
-													: e.revenueEstimated != null
-														? `est ${fmtRevenue(e.revenueEstimated)}`
-														: '—'}
-											</span>
-										</div>
+									<div class="ml-auto flex items-center gap-2 text-sm">
+										<span class="text-xs text-muted-foreground">EPS</span>
+										<span class="font-medium tabular-nums">
+											{e.epsEstimated != null ? `est ${e.epsEstimated.toFixed(2)}` : '—'}
+										</span>
 									</div>
 								</div>
 							{/each}
@@ -197,7 +152,7 @@
 		</div>
 
 		<p class="text-center text-xs text-muted-foreground">
-			Showing {filtered.length} earnings from major companies{#if auth.isSignedIn && holdingsSymbols.size > 0} + your holdings{/if}
+			{earningsQuery.data?.length ?? 0} earnings from major companies (market cap > $10B)
 		</p>
 	{/if}
 </div>
