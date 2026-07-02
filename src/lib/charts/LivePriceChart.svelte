@@ -4,8 +4,10 @@
 	import { Alert, AlertTitle, AlertDescription } from '$lib/components/ui/alert';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { useLiveTrades } from '$lib/live/use-live-trades.svelte';
+	import { useWsAlert } from '$lib/live/use-ws-alert.svelte';
 	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import AlertCircle from '@lucide/svelte/icons/alert-circle';
+	import Info from '@lucide/svelte/icons/info';
 
 	interface Props {
 		symbol: string;
@@ -15,6 +17,7 @@
 	let { symbol, height = 280 }: Props = $props();
 
 	const live = useLiveTrades(() => symbol);
+	const ws = useWsAlert(() => live.status);
 
 	const chartConfig = {
 		value: { label: 'Price', color: 'var(--chart-1)' }
@@ -43,27 +46,6 @@
 					: 'Idle'
 	);
 
-	// --- WS status Alert --------------------------------------------------
-	let wsAlert = $state<{ variant: 'default' | 'destructive'; title: string; description: string } | null>(null);
-
-	$effect(() => {
-		const s = live.status;
-		if (s === 'open') {
-			wsAlert = { variant: 'default', title: 'Connected', description: 'Live price stream is active.' };
-			const t = setTimeout(() => (wsAlert = null), 4000);
-			return () => clearTimeout(t);
-		}
-		if (s === 'closed') {
-			wsAlert = {
-				variant: 'destructive',
-				title: 'Connection lost',
-				description: 'Reconnecting to live stream…'
-			};
-		} else {
-			wsAlert = null;
-		}
-	});
-
 	function fmtPrice(v: number | null): string {
 		return v == null
 			? '—'
@@ -73,15 +55,17 @@
 
 <div class="flex flex-col gap-3">
 	<!-- WS status Alert -->
-	{#if wsAlert}
-		<Alert variant={wsAlert.variant}>
-			{#if wsAlert.variant === 'destructive'}
+	{#if ws.alert}
+		<Alert variant={ws.alert.variant}>
+			{#if ws.alert.icon === 'success'}
+				<CheckCircle2 />
+			{:else if ws.alert.icon === 'error'}
 				<AlertCircle />
 			{:else}
-				<CheckCircle2 />
+				<Info />
 			{/if}
-			<AlertTitle>{wsAlert.title}</AlertTitle>
-			<AlertDescription>{wsAlert.description}</AlertDescription>
+			<AlertTitle>{ws.alert.title}</AlertTitle>
+			<AlertDescription>{ws.alert.description}</AlertDescription>
 		</Alert>
 	{/if}
 
