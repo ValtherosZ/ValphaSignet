@@ -5,9 +5,12 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import * as Alert from '$lib/components/ui/alert';
 	import ArrowDownToLine from '@lucide/svelte/icons/arrow-down-to-line';
 	import ArrowUpFromLine from '@lucide/svelte/icons/arrow-up-from-line';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
+	import AlertCircle from '@lucide/svelte/icons/alert-circle';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 	import { useBalanceEntries } from '$lib/queries/balance-entries';
@@ -29,6 +32,7 @@
 	let transferType = $state<'deposit' | 'withdraw'>('deposit');
 	let transferNote = $state('');
 	let transferError = $state<string | null>(null);
+	let transferSuccess = $state<string | null>(null);
 	let transferSubmitting = $state(false);
 
 	async function submitTransfer(e: SubmitEvent): Promise<void> {
@@ -40,6 +44,7 @@
 		}
 		transferSubmitting = true;
 		transferError = null;
+		transferSuccess = null;
 		try {
 			const res = await fetch('/api/assets', {
 				method: 'POST',
@@ -59,8 +64,10 @@
 				qc.invalidateQueries({ queryKey: ['auth'] }),
 				qc.invalidateQueries({ queryKey: queryKeys.portfolio.balanceEntries() })
 			]);
+			transferSuccess = `${transferType === 'deposit' ? 'Deposit' : 'Withdrawal'} of ${currency(amount)} successful.`;
 			transferAmount = '';
 			transferNote = '';
+			setTimeout(() => (transferSuccess = null), 4000);
 		} catch (err) {
 			transferError = err instanceof Error ? err.message : 'Transfer failed.';
 		} finally {
@@ -173,8 +180,19 @@
 					{transferSubmitting ? 'Processing…' : 'Confirm'}
 				</Button>
 			</form>
+			{#if transferSuccess}
+				<Alert.Root class="mt-3">
+					<CheckCircle2 />
+					<Alert.Title>Success</Alert.Title>
+					<Alert.Description>{transferSuccess}</Alert.Description>
+				</Alert.Root>
+			{/if}
 			{#if transferError}
-				<p class="mt-2 text-xs text-destructive">{transferError}</p>
+				<Alert.Root variant="destructive" class="mt-3">
+					<AlertCircle />
+					<Alert.Title>Error</Alert.Title>
+					<Alert.Description>{transferError}</Alert.Description>
+				</Alert.Root>
 			{/if}
 		</CardContent>
 	</Card>

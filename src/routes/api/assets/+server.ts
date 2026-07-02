@@ -35,6 +35,7 @@ export const GET: RequestHandler = async (event) => {
 export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const body = await event.request.json();
 
 	if (body.action && !VALID_ACTIONS.has(body.action)) {
@@ -176,19 +177,27 @@ export const POST: RequestHandler = async (event) => {
 			wallet = await getWalletSettings(userId);
 			const newBalance = wallet?.cash_balance ?? 0;
 
-			const { addBalanceEntry } = await import('@/lib/db/account-balances');
-			const entry = await addBalanceEntry(
-				{
-					date: new Date().toISOString().slice(0, 10),
-					balance: newBalance,
-					type: isWithdraw ? 'withdrawal' : 'deposit',
-					amount,
-					note: body.note || null,
-				},
-				userId,
-			);
-			return Response.json({ success: true, cash: newBalance, entry });
+			// Ledger entry is non-blocking — the wallet update (above) is the
+			// critical operation. If the ledger fails we still return success
+			// so the user's deposit isn't lost.
+			try {
+				const { addBalanceEntry } = await import('@/lib/db/account-balances');
+				await addBalanceEntry(
+					{
+						date: new Date().toISOString().slice(0, 10),
+						balance: newBalance,
+						type: isWithdraw ? 'withdrawal' : 'deposit',
+						amount,
+						note: body.note || null,
+					},
+					userId,
+				);
+			} catch (ledgerErr) {
+				console.error('[deposit] ledger entry failed (wallet updated OK):', ledgerErr);
+			}
+			return Response.json({ success: true, cash: newBalance });
 		} catch (err: any) {
+			console.error('[deposit/withdraw] error:', err);
 			return Response.json({ error: err.message || 'Failed to process transfer' }, { status: 500 });
 		}
 	}
