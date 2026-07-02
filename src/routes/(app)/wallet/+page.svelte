@@ -1,57 +1,49 @@
 <script lang="ts">
-	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { Button } from '$lib/components/ui/button';
+	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
+	import { Skeleton } from '$lib/components/ui/skeleton';
+	import HoldingsTable from '$lib/components/HoldingsTable.svelte';
+	import WalletSummary from '$lib/components/WalletSummary.svelte';
+	import SetBalanceForm from '$lib/components/SetBalanceForm.svelte';
+	import AddPositionForm from '$lib/components/AddPositionForm.svelte';
+	import { usePortfolioWithQuotes } from '$lib/queries/portfolio.svelte';
+	import { useAuth } from '$lib/auth/clerk.svelte';
+
+	const auth = useAuth();
+	const portfolio = usePortfolioWithQuotes();
 </script>
 
 <div class="space-y-6">
 	<h1 class="text-2xl font-semibold">Wallet</h1>
 
+	<!-- Cash + Position Value -->
+	<WalletSummary />
+
+	<!-- Set Balance -->
+	<SetBalanceForm />
+
+	<!-- Add Position -->
+	<AddPositionForm />
+
+	<!-- Holdings -->
 	<Card>
 		<CardHeader>
-			<CardTitle>Add position</CardTitle>
+			<CardTitle>Holdings</CardTitle>
+			<CardDescription>
+				{portfolio.holdings.length} position{portfolio.holdings.length === 1 ? '' : 's'}
+			</CardDescription>
 		</CardHeader>
 		<CardContent>
-			<form
-				hx-post="/fragments/positions"
-				hx-target="#positions"
-				hx-swap="innerHTML"
-				class="flex flex-wrap items-end gap-3"
-			>
-				<div class="flex flex-col gap-1.5">
-					<Label for="symbol">Symbol</Label>
-					<Input id="symbol" name="symbol" required placeholder="AAPL" class="w-28" />
-				</div>
-				<div class="flex flex-col gap-1.5">
-					<Label for="quantity">Quantity</Label>
-					<Input id="quantity" name="quantity" type="number" step="any" min="0" required class="w-28" />
-				</div>
-				<div class="flex flex-col gap-1.5">
-					<Label for="average_cost">Avg Cost</Label>
-					<Input
-						id="average_cost"
-						name="average_cost"
-						type="number"
-						step="any"
-						min="0"
-						required
-						class="w-28"
-					/>
-				</div>
-				<Button type="submit">Add Position</Button>
-			</form>
+			{#if !auth.isSignedIn}
+				<p class="py-6 text-center text-sm text-muted-foreground">Sign in to view your holdings.</p>
+			{:else if portfolio.portfolioLoading}
+				<Skeleton class="h-48 w-full" />
+			{:else if portfolio.holdings.length === 0}
+				<p class="py-6 text-center text-sm text-muted-foreground">
+					No positions yet. Add one above.
+				</p>
+			{:else}
+				<HoldingsTable holdings={portfolio.holdings} />
+			{/if}
 		</CardContent>
 	</Card>
-
-	<div>
-		<h2 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Open Positions</h2>
-		<Card>
-			<CardContent class="p-0">
-				<div id="positions" hx-get="/fragments/positions" hx-trigger="load" hx-swap="innerHTML">
-					<p class="p-4 text-sm text-muted-foreground">Loading positions…</p>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
 </div>
