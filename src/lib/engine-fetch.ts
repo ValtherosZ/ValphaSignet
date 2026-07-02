@@ -78,3 +78,27 @@ export async function fetchEngineQuotes(
 	if (!res.ok) throw new Error(`worker /quotes/batch returned ${res.status}`);
 	return engineBatchToQuotes((await res.json()) as EngineBatchResponse);
 }
+
+/** Engine `GET /sectors` response (sector performance aggregates). */
+export type EngineSectorsResponse = Array<{
+	sector: string;
+	avgChangePercent: number;
+	avgPe: number | null;
+	totalMarketCap: number;
+	stockCount: number;
+	topStocks: { symbol: string; name: string; changePercent: number }[];
+}>;
+
+/**
+ * Fetch sector performance from the edge gateway (`${VITE_WORKER_URL}/sectors`)
+ * using a Clerk JWT bearer. Throws on non-2xx so TanStack retry surfaces errors.
+ */
+export async function fetchEngineSectors(token: string): Promise<EngineSectorsResponse> {
+	const workerUrl = import.meta.env.VITE_WORKER_URL;
+	if (!workerUrl) throw new Error('VITE_WORKER_URL not configured');
+	const res = await fetch(`${workerUrl}/sectors`, {
+		headers: { Authorization: `Bearer ${token}` }
+	});
+	if (!res.ok) throw new Error(`worker /sectors returned ${res.status}`);
+	return (await res.json()) as EngineSectorsResponse;
+}

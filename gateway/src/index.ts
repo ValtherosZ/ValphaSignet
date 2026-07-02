@@ -16,6 +16,7 @@ import { resolveAuth } from './auth';
 import { handleQuotesBatch } from './routes/quotes';
 import { handleCandles } from './routes/candles';
 import { handleNews } from './routes/news';
+import { handleSectors } from './routes/sectors';
 import { handleWarm } from './routes/warm';
 import { handleWsQuotes } from './routes/ws-quotes';
 
@@ -74,6 +75,7 @@ app.get('/candles/:symbol', requireAuth, (c) =>
 	handleCandles(c.env, c.req.param('symbol'), new URL(c.req.url).searchParams)
 );
 app.get('/news', requireAuth, (c) => handleNews(c.env, new URL(c.req.url).searchParams));
+app.get('/sectors', requireAuth, (c) => handleSectors(c.env));
 
 // --- cron (internal secret via requireAuth) ---
 app.post('/cron/warm', requireAuth, (c) => handleWarm(c.env));

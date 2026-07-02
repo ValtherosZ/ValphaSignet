@@ -6,7 +6,7 @@
  * functions tolerate D1 errors (logged, returned empty) so a DB blip degrades
  * to an L3 Finnhub fetch rather than failing the request.
  */
-import type { CachedQuote, NewsItem } from './env';
+import type { CachedQuote, NewsItem, SectorAggregate } from './env';
 
 /** D1 row shape for `cached_quotes`. */
 interface QuoteRow {
@@ -150,5 +150,36 @@ export async function recordWarmRun(
 			VALUES (?, ?, ?, ?, ?, ?)`
 		)
 		.bind(run.started_at, run.ms, run.fresh, run.failed, run.skipped ? 1 : 0, run.reason)
+		.run();
+}
+
+/** Read cached sector aggregates fresher than `cutoffIso` (single JSON blob). */
+export async function readCachedSectors(
+	db: D1Database,
+	cutoffIso: string
+): Promise<SectorAggregate[] | null> {
+	const res = await db
+		.prepare('SELECT data, updated_at FROM cached_sectors WHERE id = 1 AND updated_at > ?')
+		.bind(cutoffIso)
+		.first<{ data: string; updated_at: string }>();
+	if (!res) return null;
+	try {
+		return JSON.parse(res.data) as SectorAggregate[];
+	} catch {
+		return null;
+	}
+}
+
+/** Write-through sector aggregates (single-row upsert). */
+export async function upsertCachedSectors(
+	db: D1Database,
+	sectors: SectorAggregate[]
+): Promise<void> {
+	await db
+		.prepare(
+			`INSERT INTO cached_sectors (id, data, updated_at) VALUES (1, ?, ?)
+			ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`
+		)
+		.bind(JSON.stringify(sectors), new Date().toISOString())
 		.run();
 }

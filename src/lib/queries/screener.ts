@@ -1,4 +1,6 @@
 import { queryOptions } from '@tanstack/svelte-query';
+import { queryKeys } from './keys';
+import { fetchEngineSectors } from '$lib/engine-fetch';
 
 /**
  * Mirrors the `ScreenerResult` shape returned by `GET /api/screener?q=`
@@ -50,6 +52,32 @@ export function screenerSearchQueryOptions(query: string, limit = 8) {
 		queryKey: ['screener', 'search', q, limit],
 		queryFn: () => fetchScreenerSearch(q, limit),
 		enabled: q.length > 0,
+		staleTime: 60_000,
+		retry: 1
+	});
+}
+
+export interface SectorAggregate {
+	sector: string;
+	avgChangePercent: number;
+	avgPe: number | null;
+	totalMarketCap: number;
+	stockCount: number;
+	topStocks: { symbol: string; name: string; changePercent: number }[];
+}
+
+export function sectorsQueryOptions(
+	getToken: () => Promise<string | null>,
+	enabled = true
+) {
+	return queryOptions({
+		queryKey: queryKeys.market.sectors(),
+		queryFn: async () => {
+			const token = await getToken();
+			if (!token) throw new Error('Not authenticated');
+			return fetchEngineSectors(token);
+		},
+		enabled,
 		staleTime: 60_000,
 		retry: 1
 	});

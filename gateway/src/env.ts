@@ -55,6 +55,16 @@ export interface NewsItem {
 	related: string;
 }
 
+/** Aggregated sector performance (from TradingView top-150 scan). */
+export interface SectorAggregate {
+	sector: string;
+	avgChangePercent: number;
+	avgPe: number | null;
+	totalMarketCap: number;
+	stockCount: number;
+	topStocks: { symbol: string; name: string; changePercent: number }[];
+}
+
 export interface WarmResult {
 	ok: boolean;
 	fresh: number;
