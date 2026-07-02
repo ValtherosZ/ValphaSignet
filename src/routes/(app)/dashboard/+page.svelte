@@ -1,5 +1,4 @@
 <script lang="ts">
-	import ChartAreaInteractive from '$lib/charts/ChartAreaInteractive.svelte';
 	import RecommendationsRadial from '$lib/charts/RecommendationsRadial.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
@@ -133,15 +132,8 @@
 		</Card>
 	{/if}
 
-	<!-- Equity Growth (2/3) + Sector Heatmap (1/3) -->
-	<div class="grid gap-6 lg:grid-cols-3">
-		<div class="lg:col-span-2">
-			<ChartAreaInteractive />
-		</div>
-		<div class="lg:col-span-1">
-			<SectorPerformance />
-		</div>
-	</div>
+	<!-- Sector Performance -->
+	<SectorPerformance />
 
 	<!-- Analyst Recommendations -->
 	<Card>
