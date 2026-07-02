@@ -101,6 +101,47 @@ export async function updateAsset(id: string, updates: Partial<Pick<Asset, "stop
   return data
 }
 
+/**
+ * Update a position AND re-balance cash for the cost-basis delta.
+ *
+ * When quantity or average_cost changes, the wallet's cash must be adjusted by
+ * the difference between the old and new cost basis — otherwise the cash that
+ * was debited at buy time drifts out of sync.
+ *
+ *   cashDelta = oldCostBasis − newCostBasis
+ *
+ * (Increasing cost basis → cash decreases; decreasing → cash credited back.)
+ */
+export async function updateAssetWithCashRebalance(
+  id: string,
+  updates: Partial<Pick<Asset, "stop_loss" | "take_profit" | "quantity" | "average_cost" | "strategy_id" | "notes">>,
+  userId?: string,
+): Promise<Asset> {
+  const uid = requireUserId(userId)
+
+  const { data: current } = await supabaseAdmin
+    .from("assets")
+    .select("quantity, average_cost")
+    .eq("id", id)
+    .eq("user_id", uid)
+    .single()
+  if (!current) throw new Error("Asset not found")
+
+  const oldCostBasis = current.average_cost * current.quantity
+  const newQty = updates.quantity ?? current.quantity
+  const newCost = updates.average_cost ?? current.average_cost
+  const newCostBasis = newCost * newQty
+
+  const updated = await updateAsset(id, updates, uid)
+
+  const cashDelta = oldCostBasis - newCostBasis
+  if (Math.abs(cashDelta) > 0.0001) {
+    await updateCashBalance(cashDelta, uid)
+  }
+
+  return updated
+}
+
 export async function closeAsset(id: string, exitPrice: number, userId?: string): Promise<ClosedTrade> {
   const uid = requireUserId(userId)
   const { data: asset } = await supabaseAdmin.from("assets").select("*").eq("id", id).eq("user_id", uid).single()

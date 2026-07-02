@@ -4,6 +4,7 @@ import { z } from 'zod';
 const VALID_ACTIONS = new Set([
 	'close', 'update', 'createStrategy', 'updateStrategy', 'deleteStrategy',
 	'adjustCash', 'setCash', 'deleteTrade', 'recalculateCash', 'logBalance', 'deleteBalanceEntry',
+	'deposit', 'withdraw',
 ]);
 
 export const GET: RequestHandler = async (event) => {
@@ -52,8 +53,8 @@ export const POST: RequestHandler = async (event) => {
 
 	if (body.action === 'update') {
 		try {
-			const { updateAsset } = await import('@/lib/db/assets');
-			const updated = await updateAsset(body.id, body.updates, userId);
+			const { updateAssetWithCashRebalance } = await import('@/lib/db/assets');
+			const updated = await updateAssetWithCashRebalance(body.id, body.updates, userId);
 			return Response.json(updated);
 		} catch (err: any) {
 			return Response.json({ error: err.message || 'Failed to update position' }, { status: 500 });
@@ -146,6 +147,52 @@ export const POST: RequestHandler = async (event) => {
 		}
 	}
 
+	if (body.action === 'deposit' || body.action === 'withdraw') {
+		try {
+			const amount = Number(body.amount);
+			if (!amount || amount <= 0) {
+				return Response.json({ error: 'Amount must be a positive number.' }, { status: 400 });
+			}
+			const isWithdraw = body.action === 'withdraw';
+			const { getWalletSettings, initWallet, updateCashBalance } = await import('@/lib/db/assets');
+
+			let wallet = await getWalletSettings(userId);
+			if (!wallet) wallet = await initWallet(0, userId);
+			if (!wallet) return Response.json({ error: 'No wallet' }, { status: 500 });
+
+			if (isWithdraw && amount > wallet.cash_balance) {
+				return Response.json(
+					{
+						error: `Insufficient cash. Requested ${amount.toFixed(2)} but only ${wallet.cash_balance.toFixed(2)} available.`,
+					},
+					{ status: 402 },
+				);
+			}
+
+			const delta = isWithdraw ? -amount : amount;
+			await updateCashBalance(delta, userId);
+
+			// Re-read to capture the post-update balance for the ledger entry.
+			wallet = await getWalletSettings(userId);
+			const newBalance = wallet?.cash_balance ?? 0;
+
+			const { addBalanceEntry } = await import('@/lib/db/account-balances');
+			const entry = await addBalanceEntry(
+				{
+					date: new Date().toISOString().slice(0, 10),
+					balance: newBalance,
+					type: isWithdraw ? 'withdrawal' : 'deposit',
+					amount,
+					note: body.note || null,
+				},
+				userId,
+			);
+			return Response.json({ success: true, cash: newBalance, entry });
+		} catch (err: any) {
+			return Response.json({ error: err.message || 'Failed to process transfer' }, { status: 500 });
+		}
+	}
+
 	if (body.action === 'logBalance') {
 		try {
 			const { addBalanceEntry } = await import('@/lib/db/account-balances');
@@ -167,8 +214,21 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	try {
-		const { addOrMergeAsset, updateCashBalance } = await import('@/lib/db/assets');
+		const { getWalletSettings, initWallet, addOrMergeAsset, updateCashBalance } = await import('@/lib/db/assets');
+		let wallet = await getWalletSettings(userId);
+		if (!wallet) wallet = await initWallet(0, userId);
+		if (!wallet) return Response.json({ error: 'No wallet' }, { status: 500 });
+
 		const cost = body.average_cost * body.quantity;
+		if (cost > wallet.cash_balance) {
+			return Response.json(
+				{
+					error: `Insufficient buying power. Cost ${cost.toFixed(2)} exceeds available cash ${wallet.cash_balance.toFixed(2)}.`,
+				},
+				{ status: 402 },
+			);
+		}
+
 		await addOrMergeAsset(body, userId);
 		await updateCashBalance(-cost, userId);
 		return Response.json({ ok: true });
