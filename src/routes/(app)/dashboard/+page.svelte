@@ -9,6 +9,7 @@
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import NewsList from '$lib/components/NewsList.svelte';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
+	import SectorPerformance from '$lib/components/SectorPerformance.svelte';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useWarmMutation } from '$lib/queries/warm';
@@ -28,7 +29,11 @@
 	let selectedSymbol = $state('AAPL');
 	let liveSymbol = $state('AAPL');
 	const liveOptions = $derived([
-		...new Set(['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'SPY', ...(watchlist.data ?? []).map((r) => r.symbol)])
+		...new Set([
+			'AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'SPY',
+			...(watchlist.data ?? []).map((r) => r.symbol),
+			...portfolio.holdings.map((h) => h.symbol)
+		])
 	]);
 
 	const message = $derived.by<string>(() => {
@@ -140,43 +145,51 @@
 		</Card>
 	{/if}
 
-	<!-- Analyst recommendations (Finnhub) -->
-	<Card>
-		<CardHeader>
-			<CardTitle>Analyst Recommendations</CardTitle>
-			<CardDescription>Latest ratings from Finnhub for {selectedSymbol}</CardDescription>
-		</CardHeader>
-		<CardContent>
-			<div class="mx-auto mb-4 max-w-sm">
-				<SymbolSearch onselect={(r) => (selectedSymbol = r.symbol)} />
-			</div>
-			<RecommendationsRadial symbol={selectedSymbol} height={300} />
-		</CardContent>
-	</Card>
+	<!-- Equity Growth (2/3) + Sector Heatmap (1/3) -->
+	<div class="grid gap-6 lg:grid-cols-3">
+		<div class="lg:col-span-2">
+			<ChartAreaInteractive />
+		</div>
+		<div class="lg:col-span-1">
+			<SectorPerformance />
+		</div>
+	</div>
 
-	<!-- Equity growth (interactive area chart) -->
-	<ChartAreaInteractive />
+	<!-- Live Price (1/2) + Analyst Recommendations (1/2) -->
+	<div class="grid gap-6 lg:grid-cols-2">
+		<Card>
+			<CardHeader class="flex items-center justify-between gap-2 space-y-0 sm:flex-row">
+				<div class="grid gap-1">
+					<CardTitle>Live Price</CardTitle>
+					<CardDescription>Real-time trades via Finnhub WebSocket</CardDescription>
+				</div>
+				<Select.Root type="single" bind:value={liveSymbol}>
+					<Select.Trigger class="w-[140px]">{liveSymbol}</Select.Trigger>
+					<Select.Content>
+						{#each liveOptions as sym (sym)}
+							<Select.Item value={sym} label={sym}>{sym}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</CardHeader>
+			<CardContent>
+				<LivePriceChart symbol={liveSymbol} height={280} />
+			</CardContent>
+		</Card>
 
-	<!-- Real-time live price (Finnhub WS via gateway) -->
-	<Card>
-		<CardHeader class="flex items-center justify-between gap-2 space-y-0 sm:flex-row">
-			<div class="grid gap-1">
-				<CardTitle>Live Price</CardTitle>
-				<CardDescription>Real-time trades via Finnhub WebSocket</CardDescription>
-			</div>
-			<Select.Root type="single" bind:value={liveSymbol}>
-				<Select.Trigger class="w-[140px]">{liveSymbol}</Select.Trigger>
-				<Select.Content>
-					{#each liveOptions as sym (sym)}
-						<Select.Item value={sym} label={sym}>{sym}</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
-		</CardHeader>
-		<CardContent>
-			<LivePriceChart symbol={liveSymbol} height={280} />
-		</CardContent>
-	</Card>
+		<Card>
+			<CardHeader>
+				<CardTitle>Analyst Recommendations</CardTitle>
+				<CardDescription>Latest ratings from Finnhub for {selectedSymbol}</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<div class="mx-auto mb-4 max-w-sm">
+					<SymbolSearch onselect={(r) => (selectedSymbol = r.symbol)} />
+				</div>
+				<RecommendationsRadial symbol={selectedSymbol} height={300} />
+			</CardContent>
+		</Card>
+	</div>
 
 	<!-- Market News -->
 	<Card>
