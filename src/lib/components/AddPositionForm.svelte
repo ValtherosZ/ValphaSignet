@@ -8,9 +8,13 @@
 	import AlertCircle from '@lucide/svelte/icons/alert-circle';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { usePortfolioWithQuotes } from '$lib/queries/portfolio.svelte';
 
 	const auth = useAuth();
 	const qc = useQueryClient();
+	const portfolio = usePortfolioWithQuotes();
+
+	const noCash = $derived(auth.isSignedIn && !portfolio.portfolioLoading && portfolio.cash <= 0);
 
 	let symbol = $state('');
 	let quantity = $state<number | ''>('');
@@ -63,6 +67,14 @@
 		<CardTitle>Add Position</CardTitle>
 	</CardHeader>
 	<CardContent>
+		{#if noCash}
+			<Alert variant="destructive" class="mb-4">
+				<AlertCircle class="size-4" />
+				<AlertDescription>
+					No buying power. Set your cash balance above first.
+				</AlertDescription>
+			</Alert>
+		{/if}
 		<form onsubmit={addPosition} class="flex flex-wrap items-end gap-3">
 			<div class="flex flex-col gap-1.5">
 				<Label for="symbol">Symbol</Label>
@@ -72,7 +84,7 @@
 					required
 					placeholder="AAPL"
 					class="w-28"
-					disabled={submitting}
+					disabled={submitting || noCash}
 				/>
 			</div>
 			<div class="flex flex-col gap-1.5">
@@ -86,7 +98,7 @@
 					required
 					placeholder="10"
 					class="w-28"
-					disabled={submitting}
+					disabled={submitting || noCash}
 				/>
 			</div>
 			<div class="flex flex-col gap-1.5">
@@ -100,11 +112,11 @@
 					required
 					placeholder="150.00"
 					class="w-28"
-					disabled={submitting}
+					disabled={submitting || noCash}
 				/>
 			</div>
-			<Button type="submit" disabled={submitting || !auth.isSignedIn}>
-				{submitting ? 'Adding…' : 'Add Position'}
+			<Button type="submit" disabled={submitting || !auth.isSignedIn || noCash}>
+				{noCash ? 'Set balance first' : submitting ? 'Adding…' : 'Add Position'}
 			</Button>
 		</form>
 		{#if successMsg}
