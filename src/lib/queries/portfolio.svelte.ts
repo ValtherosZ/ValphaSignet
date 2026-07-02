@@ -51,12 +51,14 @@ export interface PortfolioWithQuotes {
 	/** Underlying quotes query state. */
 	quotes: CreateQueryResult<QuotesResponse>;
 	holdings: Holding[];
+	holdingsValue: number;
 	totalValue: number;
 	totalCost: number;
 	totalChange: number;
 	totalChangePercent: number;
 	cash: number;
 	loading: boolean;
+	portfolioLoading: boolean;
 	error: string | null;
 	/** Positions exist but no quotes resolved yet — show placeholder values. */
 	isDemo: boolean;
@@ -166,13 +168,15 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	});
 
 	const cash = $derived(portfolio.data?.cash ?? 0);
-	const totalValue = $derived(holdings.reduce((s, h) => s + h.value, 0) + cash);
+	const holdingsValue = $derived(holdings.reduce((s, h) => s + h.value, 0));
+	const totalValue = $derived(holdingsValue + cash);
 	const totalCost = $derived(holdings.reduce((s, h) => s + h.costBasis, 0));
 	const totalChange = $derived(holdings.reduce((s, h) => s + h.change * h.shares, 0));
 	const totalChangePercent = $derived(
-		totalCost > 0 ? ((totalValue - totalCost) / totalCost) * 100 : 0
+		totalCost > 0 ? ((holdingsValue - totalCost) / totalCost) * 100 : 0
 	);
 	const loading = $derived(portfolio.isPending || (positions.length > 0 && quotes.isPending));
+	const portfolioLoading = $derived(portfolio.isPending);
 	const error = $derived(portfolio.error?.message ?? quotes.error?.message ?? null);
 	const isDemo = $derived(
 		positions.length > 0 && Object.keys(quoteMap).filter((k) => !k.startsWith('_')).length === 0 && !quotes.isPending
@@ -186,12 +190,14 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 		portfolio,
 		quotes,
 		get holdings() { return holdings; },
+		get holdingsValue() { return holdingsValue; },
 		get totalValue() { return totalValue; },
 		get totalCost() { return totalCost; },
 		get totalChange() { return totalChange; },
 		get totalChangePercent() { return totalChangePercent; },
 		get cash() { return cash; },
 		get loading() { return loading; },
+		get portfolioLoading() { return portfolioLoading; },
 		get error() { return error; },
 		get isDemo() { return isDemo; },
 		refetch
