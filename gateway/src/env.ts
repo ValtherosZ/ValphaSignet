@@ -10,6 +10,8 @@ export interface Env {
 	DB: D1Database;
 	/** Global Finnhub rate-limit / concurrency gate (single-shard DO). */
 	FINNHUB_BUDGET: DurableObjectNamespace;
+	/** Real-time trade fan-out — bridges Finnhub's WS to browser clients (single-shard DO). */
+	FINNHUB_STREAM: DurableObjectNamespace;
 	/** Finnhub API token — server-side only (never shipped to the browser). */
 	FINNHUB_API_KEY: string;
 	/** Shared secret for BFF / cron callers (mirrors the Rust engine). */

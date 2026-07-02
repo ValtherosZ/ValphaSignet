@@ -17,9 +17,11 @@ import { handleQuotesBatch } from './routes/quotes';
 import { handleCandles } from './routes/candles';
 import { handleNews } from './routes/news';
 import { handleWarm } from './routes/warm';
+import { handleWsQuotes } from './routes/ws-quotes';
 
-// Re-export so wrangler can resolve the DO class from the entry module.
+// Re-export so wrangler can resolve the DO classes from the entry module.
 export { FinnhubBudgetDO } from './finnhub-budget.do';
+export { FinnhubStreamDO } from './finnhub-stream.do';
 
 type AppEnv = { Bindings: Env; Variables: { auth: AuthContext } };
 const app = new Hono<AppEnv>();
@@ -60,6 +62,11 @@ const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 
 // --- health (no auth) ---
 app.get('/healthz', (c) => c.text('ok'));
+
+// --- real-time trade stream (WS upgrade; auth verified inside the handler) ---
+// Hono can't short-circuit a 101 Upgrade through JSON middleware, so this raw
+// handler runs before `requireAuth` and verifies the Clerk JWT itself.
+app.all('/ws/quotes', (c) => handleWsQuotes(c.env, new URL(c.req.url), c.req.raw));
 
 // --- market-data (authed) ---
 app.get('/quotes/batch', requireAuth, (c) => handleQuotesBatch(c.env, c.req.query('symbols') ?? ''));

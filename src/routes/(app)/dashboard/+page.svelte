@@ -1,8 +1,10 @@
 <script lang="ts">
 	import ChartAreaInteractive from '$lib/charts/ChartAreaInteractive.svelte';
 	import RecommendationsRadial from '$lib/charts/RecommendationsRadial.svelte';
+	import LivePriceChart from '$lib/charts/LivePriceChart.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
+	import * as Select from '$lib/components/ui/select';
 	import HoldingsTable from '$lib/components/HoldingsTable.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import NewsList from '$lib/components/NewsList.svelte';
@@ -11,17 +13,23 @@
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useWarmMutation } from '$lib/queries/warm';
 	import { usePortfolioWithQuotes } from '$lib/queries/portfolio.svelte';
+	import { useWatchlist } from '$lib/queries/watchlist.svelte';
 	import { createQuery, useHydrate } from '@tanstack/svelte-query';
 	import { marketNewsQueryOptions } from '$lib/queries/news';
 
 	const auth = useAuth();
 	const warm = useWarmMutation();
 	const portfolio = usePortfolioWithQuotes();
+	const watchlist = useWatchlist();
 	let { data } = $props();
 	useHydrate(data.queryClientState);
 	const newsQuery = createQuery(() => marketNewsQueryOptions(6));
 
 	let selectedSymbol = $state('AAPL');
+	let liveSymbol = $state('AAPL');
+	const liveOptions = $derived([
+		...new Set(['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'SPY', ...(watchlist.data ?? []).map((r) => r.symbol)])
+	]);
 
 	const message = $derived.by<string>(() => {
 		if (warm.isPending) return 'Refreshing…';
@@ -148,6 +156,27 @@
 
 	<!-- Equity growth (interactive area chart) -->
 	<ChartAreaInteractive />
+
+	<!-- Real-time live price (Finnhub WS via gateway) -->
+	<Card>
+		<CardHeader class="flex items-center justify-between gap-2 space-y-0 sm:flex-row">
+			<div class="grid gap-1">
+				<CardTitle>Live Price</CardTitle>
+				<CardDescription>Real-time trades via Finnhub WebSocket</CardDescription>
+			</div>
+			<Select.Root type="single" bind:value={liveSymbol}>
+				<Select.Trigger class="w-[140px]">{liveSymbol}</Select.Trigger>
+				<Select.Content>
+					{#each liveOptions as sym (sym)}
+						<Select.Item value={sym} label={sym}>{sym}</Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
+		</CardHeader>
+		<CardContent>
+			<LivePriceChart symbol={liveSymbol} height={280} />
+		</CardContent>
+	</Card>
 
 	<!-- Market News -->
 	<Card>
