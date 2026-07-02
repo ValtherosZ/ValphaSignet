@@ -49,4 +49,8 @@ export const queryKeys = {
   watchlist: {
     all: ["watchlist"] as const,
   },
+  calendar: {
+    all: ["calendar"] as const,
+    earnings: (from: string, to: string) => [...queryKeys.calendar.all, "earnings", from, to] as const,
+  },
 }
