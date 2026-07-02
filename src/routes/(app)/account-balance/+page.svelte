@@ -5,7 +5,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Skeleton } from '$lib/components/ui/skeleton';
-	import * as Alert from '$lib/components/ui/alert';
+	import { Alert, AlertTitle, AlertDescription } from '$lib/components/ui/alert';
 	import ArrowDownToLine from '@lucide/svelte/icons/arrow-down-to-line';
 	import ArrowUpFromLine from '@lucide/svelte/icons/arrow-up-from-line';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -181,18 +181,18 @@
 				</Button>
 			</form>
 			{#if transferSuccess}
-				<Alert.Root class="mt-3">
+				<Alert class="mt-3">
 					<CheckCircle2 />
-					<Alert.Title>Success</Alert.Title>
-					<Alert.Description>{transferSuccess}</Alert.Description>
-				</Alert.Root>
+					<AlertTitle>Success</AlertTitle>
+					<AlertDescription>{transferSuccess}</AlertDescription>
+				</Alert>
 			{/if}
 			{#if transferError}
-				<Alert.Root variant="destructive" class="mt-3">
+				<Alert variant="destructive" class="mt-3">
 					<AlertCircle />
-					<Alert.Title>Error</Alert.Title>
-					<Alert.Description>{transferError}</Alert.Description>
-				</Alert.Root>
+					<AlertTitle>Error</AlertTitle>
+					<AlertDescription>{transferError}</AlertDescription>
+				</Alert>
 			{/if}
 		</CardContent>
 	</Card>

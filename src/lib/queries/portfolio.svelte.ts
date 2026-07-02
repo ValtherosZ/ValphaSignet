@@ -165,14 +165,13 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 		});
 	});
 
-	const totalValue = $derived(holdings.reduce((s, h) => s + h.value, 0));
+	const cash = $derived(portfolio.data?.cash ?? 0);
+	const totalValue = $derived(holdings.reduce((s, h) => s + h.value, 0) + cash);
 	const totalCost = $derived(holdings.reduce((s, h) => s + h.costBasis, 0));
 	const totalChange = $derived(holdings.reduce((s, h) => s + h.change * h.shares, 0));
 	const totalChangePercent = $derived(
 		totalCost > 0 ? ((totalValue - totalCost) / totalCost) * 100 : 0
 	);
-
-	const cash = $derived(portfolio.data?.cash ?? 0);
 	const loading = $derived(portfolio.isPending || (positions.length > 0 && quotes.isPending));
 	const error = $derived(portfolio.error?.message ?? quotes.error?.message ?? null);
 	const isDemo = $derived(

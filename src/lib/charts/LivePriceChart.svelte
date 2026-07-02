@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { LineChart } from 'layerchart';
 	import * as Chart from '$lib/components/ui/chart';
+	import { Alert, AlertTitle, AlertDescription } from '$lib/components/ui/alert';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { useLiveTrades } from '$lib/live/use-live-trades.svelte';
+	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
+	import AlertCircle from '@lucide/svelte/icons/alert-circle';
 
 	interface Props {
 		symbol: string;
@@ -40,6 +43,27 @@
 					: 'Idle'
 	);
 
+	// --- WS status Alert --------------------------------------------------
+	let wsAlert = $state<{ variant: 'default' | 'destructive'; title: string; description: string } | null>(null);
+
+	$effect(() => {
+		const s = live.status;
+		if (s === 'open') {
+			wsAlert = { variant: 'default', title: 'Connected', description: 'Live price stream is active.' };
+			const t = setTimeout(() => (wsAlert = null), 4000);
+			return () => clearTimeout(t);
+		}
+		if (s === 'closed') {
+			wsAlert = {
+				variant: 'destructive',
+				title: 'Connection lost',
+				description: 'Reconnecting to live stream…'
+			};
+		} else {
+			wsAlert = null;
+		}
+	});
+
 	function fmtPrice(v: number | null): string {
 		return v == null
 			? '—'
@@ -48,6 +72,19 @@
 </script>
 
 <div class="flex flex-col gap-3">
+	<!-- WS status Alert -->
+	{#if wsAlert}
+		<Alert variant={wsAlert.variant}>
+			{#if wsAlert.variant === 'destructive'}
+				<AlertCircle />
+			{:else}
+				<CheckCircle2 />
+			{/if}
+			<AlertTitle>{wsAlert.title}</AlertTitle>
+			<AlertDescription>{wsAlert.description}</AlertDescription>
+		</Alert>
+	{/if}
+
 	<!-- Readout -->
 	<div class="flex items-end justify-between gap-3">
 		<div class="flex items-center gap-2">
