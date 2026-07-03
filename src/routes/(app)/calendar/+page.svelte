@@ -205,9 +205,18 @@
 							</h2>
 							<Card>
 								<CardContent class="divide-y p-0">
-									{#each items as e (e.symbol + e.date)}
+									{#each items.slice(0, 6) as e (e.symbol + e.date)}
 										{@render row(e)}
 									{/each}
+									{#if items.length > 6}
+										<button
+											type="button"
+											class="flex w-full items-center justify-center gap-1 px-4 py-2 text-xs text-muted-foreground transition-colors hover:bg-accent"
+											onclick={() => openDay(date)}
+										>
+											+{items.length - 6} more — show all
+										</button>
+									{/if}
 								</CardContent>
 							</Card>
 						</div>

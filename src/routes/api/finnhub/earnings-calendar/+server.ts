@@ -2,6 +2,11 @@ import type { RequestHandler } from '@sveltejs/kit';
 import type { EarningsCalendarItem } from '$lib/queries/calendar';
 
 const CACHE_TTL = 60 * 60_000;
+// Finnhub's calendar call runs ~2s uncached; edge-cache the JSON so the CDN
+// serves repeat/cross-user hits instantly and revalidates in the background.
+// Failures stay no-store so a transient Finnhub outage isn't cached.
+const EDGE_CACHE = 'public, s-maxage=3600, stale-while-revalidate=86400';
+const NO_STORE = 'no-store';
 
 interface CacheEntry {
 	data: { earnings: EarningsCalendarItem[] };
@@ -49,7 +54,7 @@ export const GET: RequestHandler = async ({ url }) => {
 
 	const hit = cache.get(key);
 	if (hit && Date.now() - hit.ts < CACHE_TTL) {
-		return Response.json(hit.data);
+		return Response.json(hit.data, { headers: { 'Cache-Control': EDGE_CACHE } });
 	}
 
 	const FINNHUB_KEY = process.env.FINNHUB_API_KEY || 'demo';
@@ -58,12 +63,12 @@ export const GET: RequestHandler = async ({ url }) => {
 			`https://finnhub.io/api/v1/calendar/earnings?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&token=${FINNHUB_KEY}`
 		);
 		if (!res.ok) {
-			return Response.json({ earnings: [] });
+			return Response.json({ earnings: [] }, { headers: { 'Cache-Control': NO_STORE } });
 		}
 		const data: { earnings: EarningsCalendarItem[] } = { earnings: normalize(await res.json()) };
 		cache.set(key, { data, ts: Date.now() });
-		return Response.json(data);
+		return Response.json(data, { headers: { 'Cache-Control': EDGE_CACHE } });
 	} catch {
-		return Response.json({ earnings: [] });
+		return Response.json({ earnings: [] }, { headers: { 'Cache-Control': NO_STORE } });
 	}
 };
