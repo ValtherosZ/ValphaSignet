@@ -87,24 +87,8 @@
 					>
 						<title>{sector.sector}: {signedPct(sector.avgChangePercent)}, P/E {sector.avgPe != null ? sector.avgPe.toFixed(0) : '—'}</title>
 					</circle>
-				{/each}
-				<text
-					x={RADIAL.center}
-					y={RADIAL.center - 2}
-					text-anchor="middle"
-					class="fill-foreground text-[11px] font-bold"
-				>
-					{positiveCount}/{top6.length}
-				</text>
-				<text
-					x={RADIAL.center}
-					y={RADIAL.center + 10}
-					text-anchor="middle"
-					class="fill-muted-foreground text-[6px]"
-				>
-					positive
-				</text>
-			</svg>
+			{/each}
+		</svg>
 
 			<div class="mt-4 grid grid-cols-2 gap-x-4 gap-y-1.5">
 				{#each top6 as sector (sector.sector)}
