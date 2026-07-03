@@ -14,7 +14,7 @@ export function earningsCalendarQueryOptions(from: string, to: string) {
 	return queryOptions({
 		queryKey: queryKeys.calendar.earnings(from, to),
 		queryFn: async () => {
-			const res = await fetch(`/api/screener?mode=earnings&from=${from}&to=${to}`);
+			const res = await fetch(`/api/finnhub/earnings-calendar?from=${from}&to=${to}`);
 			if (!res.ok) throw new Error('Failed to load earnings calendar');
 			const data: unknown = await res.json();
 			return (data as { earnings?: EarningsCalendarItem[] })?.earnings ?? [];

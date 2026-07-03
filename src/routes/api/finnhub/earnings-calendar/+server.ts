@@ -1,0 +1,69 @@
+import type { RequestHandler } from '@sveltejs/kit';
+import type { EarningsCalendarItem } from '$lib/queries/calendar';
+
+const CACHE_TTL = 60 * 60_000;
+
+interface CacheEntry {
+	data: { earnings: EarningsCalendarItem[] };
+	ts: number;
+}
+const cache = new Map<string, CacheEntry>();
+
+interface FinnhubEarningsItem {
+	date?: unknown;
+	symbol?: unknown;
+	hour?: unknown;
+	eps?: unknown;
+}
+
+function normalize(raw: unknown): EarningsCalendarItem[] {
+	const arr =
+		raw && typeof raw === 'object' && Array.isArray((raw as { earningsCalendar?: unknown }).earningsCalendar)
+			? ((raw as { earningsCalendar: FinnhubEarningsItem[] }).earningsCalendar)
+			: [];
+	const out: EarningsCalendarItem[] = [];
+	for (const it of arr) {
+		const symbol = typeof it.symbol === 'string' ? it.symbol : '';
+		const date = typeof it.date === 'string' ? it.date : '';
+		if (!symbol || !date) continue;
+		const hour = typeof it.hour === 'string' ? it.hour : '';
+		const eps = typeof it.eps === 'number' && Number.isFinite(it.eps) ? it.eps : null;
+		out.push({
+			symbol,
+			name: '',
+			date,
+			time: hour === 'bmo' ? 'BMO' : hour === 'amc' ? 'AMC' : null,
+			epsEstimated: eps,
+			marketCap: 0
+		});
+	}
+	return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.symbol.localeCompare(b.symbol)));
+}
+
+export const GET: RequestHandler = async ({ url }) => {
+	const from = url.searchParams.get('from') || new Date().toISOString().split('T')[0];
+	const to =
+		url.searchParams.get('to') ||
+		new Date(Date.now() + 30 * 86_400_000).toISOString().split('T')[0];
+	const key = `${from}:${to}`;
+
+	const hit = cache.get(key);
+	if (hit && Date.now() - hit.ts < CACHE_TTL) {
+		return Response.json(hit.data);
+	}
+
+	const FINNHUB_KEY = process.env.FINNHUB_API_KEY || 'demo';
+	try {
+		const res = await fetch(
+			`https://finnhub.io/api/v1/calendar/earnings?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&token=${FINNHUB_KEY}`
+		);
+		if (!res.ok) {
+			return Response.json({ earnings: [] });
+		}
+		const data: { earnings: EarningsCalendarItem[] } = { earnings: normalize(await res.json()) };
+		cache.set(key, { data, ts: Date.now() });
+		return Response.json(data);
+	} catch {
+		return Response.json({ earnings: [] });
+	}
+};
