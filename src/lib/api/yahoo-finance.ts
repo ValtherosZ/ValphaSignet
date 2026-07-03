@@ -66,6 +66,15 @@ export interface OHLCVCandle {
   volume: number
 }
 
+export interface RawCandle {
+  date: string
+  open: number | null
+  high: number | null
+  low: number | null
+  close: number | null
+  volume: number | null
+}
+
 const RANGE_MAP: Record<string, { resolution: string; days: number }> = {
   "5d": { resolution: "15", days: 5 },
   "1mo": { resolution: "60", days: 30 },
@@ -73,6 +82,20 @@ const RANGE_MAP: Record<string, { resolution: string; days: number }> = {
   "6mo": { resolution: "D", days: 180 },
   "1y": { resolution: "D", days: 365 },
   "5y": { resolution: "W", days: 1825 },
+}
+
+export function cleanCandles(raw: RawCandle[]): OHLCVCandle[] {
+  let lastVol = 0
+  const out: OHLCVCandle[] = []
+  for (const r of raw) {
+    const volNum = typeof r.volume === "number" && Number.isFinite(r.volume) ? r.volume : null
+    if (volNum !== null) lastVol = volNum
+    const o = r.open, h = r.high, l = r.low, c = r.close
+    const ohlcOk = [o, h, l, c].every((v) => typeof v === "number" && Number.isFinite(v)) && (c as number) > 0
+    if (!ohlcOk) continue
+    out.push({ date: r.date, open: o as number, high: h as number, low: l as number, close: c as number, volume: lastVol })
+  }
+  return out
 }
 
 async function getHistoryFinnhub(symbol: string, range = "1y"): Promise<OHLCVCandle[]> {
@@ -87,14 +110,15 @@ async function getHistoryFinnhub(symbol: string, range = "1y"): Promise<OHLCVCan
   if (!res.ok) return []
   const data = await res.json()
   if (data.s !== "ok" || !data.t) return []
-  return data.t.map((t: number, i: number) => ({
+  const raw: RawCandle[] = data.t.map((t: number, i: number) => ({
     date: new Date(t * 1000).toISOString().split("T")[0],
-    open: data.o?.[i] ?? 0,
-    high: data.h?.[i] ?? 0,
-    low: data.l?.[i] ?? 0,
-    close: data.c?.[i] ?? 0,
-    volume: data.v?.[i] ?? 0,
+    open: data.o?.[i] ?? null,
+    high: data.h?.[i] ?? null,
+    low: data.l?.[i] ?? null,
+    close: data.c?.[i] ?? null,
+    volume: data.v?.[i] ?? null,
   }))
+  return cleanCandles(raw)
 }
 
 export async function getHistory(symbol: string, range = "1y", interval = "1d"): Promise<OHLCVCandle[]> {
@@ -104,14 +128,15 @@ export async function getHistory(symbol: string, range = "1y", interval = "1d"):
     if (!result) return []
     const timestamps: number[] = result.timestamp || []
     const q = result.indicators?.quote?.[0] || {}
-    const candles = timestamps.map((t, i) => ({
+    const raw: RawCandle[] = timestamps.map((t, i) => ({
       date: new Date(t * 1000).toISOString().split("T")[0],
-      open: q.open?.[i] ?? 0,
-      high: q.high?.[i] ?? 0,
-      low: q.low?.[i] ?? 0,
-      close: q.close?.[i] ?? 0,
-      volume: q.volume?.[i] ?? 0,
+      open: q.open?.[i] ?? null,
+      high: q.high?.[i] ?? null,
+      low: q.low?.[i] ?? null,
+      close: q.close?.[i] ?? null,
+      volume: q.volume?.[i] ?? null,
     }))
+    const candles = cleanCandles(raw)
     if (candles.length > 0) return candles
   } catch {}
   try {
