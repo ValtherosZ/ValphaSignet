@@ -4,6 +4,7 @@
 	import { historyQueryOptions, candlesToCandles } from '$lib/queries/history';
 	import { symbolNewsQueryOptions, secFilingsQueryOptions } from '$lib/queries/news';
 	import PriceHistoryChart from '$lib/charts/PriceHistoryChart.svelte';
+	import LivePriceChart from '$lib/charts/LivePriceChart.svelte';
 	import LightweightChart from '$lib/charts/LightweightChart.svelte';
 	import type { ChartMarker } from '$lib/charts/markers-overlay';
 	import { tradesBySymbolQueryOptions } from '$lib/queries/trades';
@@ -97,6 +98,16 @@
 			{/each}
 		</div>
 	</div>
+
+	<Card>
+		<CardHeader>
+			<CardTitle>Live Price</CardTitle>
+			<CardDescription>Real-time trades via WebSocket</CardDescription>
+		</CardHeader>
+		<CardContent>
+			<LivePriceChart {symbol} height={180} />
+		</CardContent>
+	</Card>
 
 	<PriceHistoryChart
 		symbol={symbol}

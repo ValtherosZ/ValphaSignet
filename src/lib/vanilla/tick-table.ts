@@ -1,3 +1,5 @@
+import { debounce, SEARCH_DEBOUNCE_MS } from './pacer.ts';
+
 /** Row shape accepted by <vsl-tick-table> (the OHLCV candle object from /api/yf/history). */
 export interface TickRow {
 	date: string;
@@ -184,6 +186,24 @@ const STYLE_CSS = `
 .vsl-tt-tr.vsl-up { background: color-mix(in oklch, var(--chart-1, oklch(0.646 0.222 41.116)) 5%, transparent); }
 .vsl-tt-tr.vsl-down { background: color-mix(in oklch, var(--chart-5, oklch(0.769 0.188 70.08)) 5%, transparent); }
 .vsl-tt-tr.vsl-up:hover, .vsl-tt-tr.vsl-down:hover { background: var(--accent); }
+.vsl-tt-tr.vsl-tt-today { box-shadow: inset 3px 0 0 var(--chart-1, oklch(0.646 0.222 41.116)); }
+.vsl-tt-tr.vsl-tt-today .vsl-tt-td:first-child { font-weight: 600; }
+.vsl-tt-today-tag {
+	margin-left: 0.4rem;
+	padding: 0.05rem 0.3rem;
+	border-radius: 0.25rem;
+	font-size: 0.625rem;
+	font-weight: 700;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+	color: var(--background);
+	background: var(--chart-1, oklch(0.646 0.222 41.116));
+}
+.vsl-tt-tr.vsl-tt-flash { animation: vsl-flash 5s ease-out; }
+@keyframes vsl-flash {
+	0%   { background: color-mix(in oklch, var(--chart-1, oklch(0.646 0.222 41.116)) 40%, transparent); }
+	100% { background: transparent; }
+}
 .vsl-tt .vsl-num {
 	font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
 	font-variant-numeric: tabular-nums;
@@ -244,6 +264,16 @@ export class TickTableElement extends HTMLElementBase {
 	private _tbody: HTMLTableSectionElement | null = null;
 	private _thEls: { th: HTMLTableCellElement; glyph: HTMLSpanElement; col: ColumnDef }[] = [];
 
+	/** Debounced search (created on connect, cancelled on clear/destroy). */
+	private _debouncedFilter: { call: (v: string) => void; cancel: () => void } | null = null;
+
+	/** "Today" = the latest row's date in the dataset (handles closed markets). */
+	private _latestDate = '';
+	/** Timestamp through which the latest row should keep its flash styling. */
+	private _flashUntil = 0;
+	/** Timer that ends a flash window and re-renders to strip the flash class. */
+	private _flashTimer: ReturnType<typeof setTimeout> | null = null;
+
 	get data(): TickRow[] {
 		return this._data;
 	}
@@ -258,6 +288,10 @@ export class TickTableElement extends HTMLElementBase {
 	 */
 	setData(value: TickRow[] | null | undefined): void {
 		this._data = Array.isArray(value) ? value : [];
+		// "Today" = the latest row's date in the dataset (string compare on YYYY-MM-DD).
+		this._latestDate = this._data.reduce((max, r) => (r.date > max ? r.date : max), '');
+		// Flash the latest ("today") row for 5s whenever fresh data lands.
+		this._armFlash();
 		if (this._mounted) {
 			if (this._scrollEl) this._scrollEl.scrollTop = 0;
 			this._renderBody();
@@ -265,6 +299,22 @@ export class TickTableElement extends HTMLElementBase {
 		this.emit('data:set', { data: this._data });
 		this.emit('change', this.getState());
 		this.emit('state:change', this.getState());
+	}
+
+	/**
+	 * Arm (or refresh) the 5s flash window for the latest row, and schedule a
+	 * re-render to strip the flash class once it elapses. No-op unless mounted
+	 * (keeps the SSR/Node test base timer-free).
+	 */
+	private _armFlash(): void {
+		if (!this._mounted) return;
+		if (this._flashTimer) clearTimeout(this._flashTimer);
+		this._flashUntil = Date.now() + 5000;
+		this._flashTimer = setTimeout(() => {
+			this._flashTimer = null;
+			this._flashUntil = 0;
+			if (this._mounted) this._renderBody();
+		}, 5000);
 	}
 
 	private _computeRows(): TickRowInternal[] {
@@ -479,12 +529,24 @@ export class TickTableElement extends HTMLElementBase {
 
 	private _buildRow(row: TickRowInternal): HTMLTableRowElement {
 		const tr = document.createElement('tr');
-		tr.className = 'vsl-tt-tr ' + (row.close >= row.open ? 'vsl-up' : 'vsl-down');
+		const isToday = this._latestDate !== '' && row.date === this._latestDate;
+		let cls = 'vsl-tt-tr ' + (row.close >= row.open ? 'vsl-up' : 'vsl-down');
+		if (isToday) {
+			cls += ' vsl-tt-today';
+			if (Date.now() < this._flashUntil) cls += ' vsl-tt-flash';
+		}
+		tr.className = cls;
 		for (const col of COLUMNS) {
 			const td = document.createElement('td');
 			td.className = 'vsl-tt-td';
 			if (col.sortType === 'number') td.classList.add('num');
 			td.innerHTML = col.render(row);
+			if (isToday && col.id === 'date') {
+				const tag = document.createElement('span');
+				tag.className = 'vsl-tt-today-tag';
+				tag.textContent = 'Today';
+				td.appendChild(tag);
+			}
 			tr.appendChild(td);
 		}
 		return tr;
@@ -562,9 +624,10 @@ export class TickTableElement extends HTMLElementBase {
 		this.replaceChildren(toolbar, scroll);
 
 		input.addEventListener('input', () => {
-			this._applySearch(input.value, false);
+			this._debouncedFilter?.call(input.value);
 		});
 		clear.addEventListener('click', () => {
+			this._debouncedFilter?.cancel();
 			this._applySearch('', true);
 			input.focus();
 		});
@@ -650,6 +713,12 @@ export class TickTableElement extends HTMLElementBase {
 			this.classList.add('vsl-tt-host');
 		}
 		this._buildStructure();
+		// Debounce the filter input: re-render once ~250ms after typing settles
+		// (avoids a full derive→filter→sort→virtualized rebuild per keystroke).
+		this._debouncedFilter = debounce(
+			(v: string) => this._applySearch(v, false),
+			SEARCH_DEBOUNCE_MS
+		);
 		this._renderHead();
 		this._mounted = true;
 		this._renderBody();
@@ -662,6 +731,13 @@ export class TickTableElement extends HTMLElementBase {
 	 */
 	destroy(): void {
 		this._mounted = false;
+		this._debouncedFilter?.cancel();
+		this._debouncedFilter = null;
+		if (this._flashTimer) {
+			clearTimeout(this._flashTimer);
+			this._flashTimer = null;
+		}
+		this._flashUntil = 0;
 		if (this._raf) cancelAnimationFrame(this._raf);
 		if (typeof this.replaceChildren === 'function') {
 			try {
