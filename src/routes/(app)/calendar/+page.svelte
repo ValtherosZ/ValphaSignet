@@ -1,12 +1,24 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import { startOfMonth, endOfMonth, startOfWeek, endOfWeek, format, addMonths } from 'date-fns';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { Alert, AlertDescription } from '$lib/components/ui/alert';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
+	import { Tabs, TabsContent, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
+	import {
+		Sheet,
+		SheetContent,
+		SheetHeader,
+		SheetTitle,
+		SheetDescription
+	} from '$lib/components/ui/sheet';
 	import AlertCircle from '@lucide/svelte/icons/alert-circle';
 	import Star from '@lucide/svelte/icons/star';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import EarningsMonthGrid from '$lib/components/EarningsMonthGrid.svelte';
 	import { earningsCalendarQueryOptions, type EarningsCalendarItem } from '$lib/queries/calendar';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 
@@ -15,10 +27,14 @@
 	const RANGES: { value: RangeKey; label: string }[] = [
 		{ value: 'week', label: 'This Week' },
 		{ value: 'next', label: 'Next Week' },
-		{ value: '30d', label: 'Next 30 Days' },
+		{ value: '30d', label: 'Next 30 Days' }
 	];
 
+	let view = $state('month');
 	let range = $state<RangeKey>('week');
+	let cursor = $state(new Date());
+	let selectedDay = $state<string | null>(null);
+	let sheetOpen = $state(false);
 	const portfolio = usePortfolio();
 
 	function fmtDate(d: Date): string {
@@ -26,6 +42,12 @@
 	}
 
 	const { from, to } = $derived.by(() => {
+		if (view === 'month') {
+			return {
+				from: format(startOfWeek(startOfMonth(cursor), { weekStartsOn: 1 }), 'yyyy-MM-dd'),
+				to: format(endOfWeek(endOfMonth(cursor), { weekStartsOn: 1 }), 'yyyy-MM-dd')
+			};
+		}
 		const now = new Date();
 		const day = now.getDay();
 		const monday = new Date(now);
@@ -53,14 +75,18 @@
 		new Set((portfolio.data?.positions ?? []).map((p) => p.symbol))
 	);
 
-	const grouped = $derived.by(() => {
+	const byDate = $derived.by(() => {
 		const map = new Map<string, EarningsCalendarItem[]>();
 		for (const e of earningsQuery.data ?? []) {
 			const arr = map.get(e.date) ?? [];
 			arr.push(e);
 			map.set(e.date, arr);
 		}
-		return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+		return map;
+	});
+
+	const grouped = $derived.by(() => {
+		return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 	});
 
 	function fmtDayHeader(dateStr: string): string {
@@ -68,91 +94,178 @@
 		return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 	}
 
-	const loading = $derived(earningsQuery.isPending);
+	function openDay(dateStr: string): void {
+		selectedDay = dateStr;
+		sheetOpen = true;
+	}
+
+	function prevMonth(): void {
+		cursor = addMonths(cursor, -1);
+	}
+	function nextMonth(): void {
+		cursor = addMonths(cursor, 1);
+	}
+	function goToday(): void {
+		cursor = new Date();
+	}
 </script>
 
 <div class="space-y-6">
 	<h1 class="text-2xl font-semibold">Earnings Calendar</h1>
 
-	<div class="flex gap-2">
-		{#each RANGES as r (r.value)}
-			<Button
-				size="sm"
-				variant={range === r.value ? 'default' : 'outline'}
-				onclick={() => (range = r.value)}
-			>
-				{r.label}
-			</Button>
-		{/each}
-	</div>
+	<Tabs bind:value={view}>
+		<TabsList>
+			<TabsTrigger value="month">Month</TabsTrigger>
+			<TabsTrigger value="list">List</TabsTrigger>
+		</TabsList>
 
-	{#if loading}
-		<div class="space-y-4">
-			{#each Array(3) as _, i (i)}
-				<Skeleton class="h-20 w-full" />
-			{/each}
-		</div>
-	{:else if earningsQuery.isError}
-		<Alert variant="destructive">
-			<AlertCircle class="size-4" />
-			<AlertDescription>Failed to load earnings calendar.</AlertDescription>
-		</Alert>
-	{:else if grouped.length === 0}
-		<Card>
-			<CardContent>
-				<p class="py-8 text-center text-sm text-muted-foreground">
-					No major earnings reports in this period.
-				</p>
-			</CardContent>
-		</Card>
-	{:else}
-		<div class="space-y-4">
-			{#each grouped as [date, items] (date)}
-				<div>
-					<h2 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-						{fmtDayHeader(date)}
-					</h2>
-					<Card>
-						<CardContent class="divide-y p-0">
-							{#each items as e (e.symbol + e.date)}
-								{@const isHeld = holdingsSymbols.has(e.symbol)}
-								<div
-									class="flex items-center gap-3 px-4 py-3 transition-colors {isHeld
-										? 'bg-emerald-500/5'
-										: ''}"
-								>
-									<div class="flex min-w-[120px] flex-col">
-										<div class="flex items-center gap-1.5">
-											<span class="font-semibold">{e.symbol}</span>
-											{#if isHeld}
-												<Star class="size-3 fill-amber-400 text-amber-400" />
-											{/if}
-										</div>
-										<span class="truncate text-xs text-muted-foreground">{e.name}</span>
-									</div>
-
-									{#if e.time}
-										<Badge variant="secondary" class="text-[10px] uppercase">
-											{e.time === 'BMO' ? 'Pre' : 'Post'}
-										</Badge>
-									{/if}
-
-									<div class="ml-auto flex items-center gap-2 text-sm">
-										<span class="text-xs text-muted-foreground">EPS</span>
-										<span class="font-medium tabular-nums">
-											{e.epsEstimated != null ? `est ${e.epsEstimated.toFixed(2)}` : '—'}
-										</span>
-									</div>
-								</div>
-							{/each}
-						</CardContent>
-					</Card>
+		<!-- Month grid view -->
+		<TabsContent value="month">
+			<div class="mb-4 flex items-center justify-between">
+				<Button variant="outline" size="icon-sm" onclick={prevMonth} aria-label="Previous month">
+					<ChevronLeft class="size-4" />
+				</Button>
+				<div class="text-center">
+					<div class="text-lg font-semibold">{format(cursor, 'MMMM yyyy')}</div>
+					<button
+						type="button"
+						class="text-xs text-muted-foreground hover:underline"
+						onclick={goToday}>Today</button
+					>
 				</div>
-			{/each}
-		</div>
+				<Button variant="outline" size="icon-sm" onclick={nextMonth} aria-label="Next month">
+					<ChevronRight class="size-4" />
+				</Button>
+			</div>
 
-		<p class="text-center text-xs text-muted-foreground">
-			{earningsQuery.data?.length ?? 0} earnings from major companies (market cap > $10B)
-		</p>
-	{/if}
+			{#if earningsQuery.isPending}
+				<Skeleton class="h-[420px] w-full" />
+			{:else if earningsQuery.isError}
+				<Alert variant="destructive">
+					<AlertCircle class="size-4" />
+					<AlertDescription>Failed to load earnings calendar.</AlertDescription>
+				</Alert>
+			{:else if byDate.size === 0}
+				<Card>
+					<CardContent>
+						<p class="py-8 text-center text-sm text-muted-foreground">
+							No major earnings reports this month.
+						</p>
+					</CardContent>
+				</Card>
+			{:else}
+				<EarningsMonthGrid
+					items={earningsQuery.data ?? []}
+					{cursor}
+					held={holdingsSymbols}
+					onselectday={openDay}
+				/>
+			{/if}
+		</TabsContent>
+
+		<!-- List view -->
+		<TabsContent value="list">
+			<div class="mb-4 flex gap-2">
+				{#each RANGES as r (r.value)}
+					<Button
+						size="sm"
+						variant={range === r.value ? 'default' : 'outline'}
+						onclick={() => (range = r.value)}
+					>
+						{r.label}
+					</Button>
+				{/each}
+			</div>
+
+			{#if earningsQuery.isPending}
+				<div class="space-y-4">
+					{#each Array(3) as _, i (i)}
+						<Skeleton class="h-20 w-full" />
+					{/each}
+				</div>
+			{:else if earningsQuery.isError}
+				<Alert variant="destructive">
+					<AlertCircle class="size-4" />
+					<AlertDescription>Failed to load earnings calendar.</AlertDescription>
+				</Alert>
+			{:else if grouped.length === 0}
+				<Card>
+					<CardContent>
+						<p class="py-8 text-center text-sm text-muted-foreground">
+							No major earnings reports in this period.
+						</p>
+					</CardContent>
+				</Card>
+			{:else}
+				<div class="space-y-4">
+					{#each grouped as [date, items] (date)}
+						<div>
+							<h2 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+								{fmtDayHeader(date)}
+							</h2>
+							<Card>
+								<CardContent class="divide-y p-0">
+									{#each items as e (e.symbol + e.date)}
+										{@render row(e)}
+									{/each}
+								</CardContent>
+							</Card>
+						</div>
+					{/each}
+				</div>
+
+				<p class="text-center text-xs text-muted-foreground">
+					{earningsQuery.data?.length ?? 0} earnings from major companies (market cap > $10B)
+				</p>
+			{/if}
+		</TabsContent>
+	</Tabs>
+
+	{#snippet row(e: EarningsCalendarItem)}
+		{@const isHeld = holdingsSymbols.has(e.symbol)}
+		<div
+			class="flex items-center gap-3 px-4 py-3 transition-colors {isHeld ? 'bg-emerald-500/5' : ''}"
+		>
+			<div class="flex min-w-[120px] flex-col">
+				<div class="flex items-center gap-1.5">
+					<span class="font-semibold">{e.symbol}</span>
+					{#if isHeld}
+						<Star class="size-3 fill-amber-400 text-amber-400" />
+					{/if}
+				</div>
+				<span class="truncate text-xs text-muted-foreground">{e.name}</span>
+			</div>
+
+			{#if e.time}
+				<Badge variant="secondary" class="text-[10px] uppercase">
+					{e.time === 'BMO' ? 'Pre' : 'Post'}
+				</Badge>
+			{/if}
+
+			<div class="ml-auto flex items-center gap-2 text-sm">
+				<span class="text-xs text-muted-foreground">EPS</span>
+				<span class="font-medium tabular-nums">
+					{e.epsEstimated != null ? `est ${e.epsEstimated.toFixed(2)}` : '—'}
+				</span>
+			</div>
+		</div>
+	{/snippet}
+
+	<Sheet bind:open={sheetOpen}>
+		<SheetContent side="right">
+			<SheetHeader>
+				<SheetTitle>{selectedDay ? fmtDayHeader(selectedDay) : ''}</SheetTitle>
+				<SheetDescription>
+					{selectedDay ? (byDate.get(selectedDay)?.length ?? 0) : 0} earnings
+				</SheetDescription>
+			</SheetHeader>
+			<div class="-mx-1 divide-y overflow-y-auto">
+				{#if selectedDay}
+					{#each byDate.get(selectedDay) ?? [] as e (e.symbol)}
+						{@render row(e)}
+					{/each}
+				{/if}
+			</div>
+		</SheetContent>
+	</Sheet>
 </div>
