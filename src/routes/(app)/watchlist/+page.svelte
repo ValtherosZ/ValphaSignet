@@ -1,17 +1,31 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import { flip } from 'svelte/animate';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useQuotes, type Quote } from '$lib/queries/portfolio.svelte';
 	import { useWatchlist, useWatchlistMutations } from '$lib/queries/watchlist.svelte';
 	import { sparklinesQueryOptions } from '$lib/queries/sparklines';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
-	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
+	import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Input } from '$lib/components/ui/input';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import * as Chart from '$lib/components/ui/chart';
+	import { Area, AreaChart, LinearGradient } from 'layerchart';
+	import { scaleUtc } from 'd3-scale';
+	import { curveNatural } from 'd3-shape';
+	import { motionReveal } from '$lib/actions/motion-reveal';
+	import type { PriceHistory } from '$lib/db/types';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import TrendingUp from '@lucide/svelte/icons/trending-up';
+	import TrendingDown from '@lucide/svelte/icons/trending-down';
+	import ArrowUp from '@lucide/svelte/icons/arrow-up';
+	import ArrowDown from '@lucide/svelte/icons/arrow-down';
+	import Star from '@lucide/svelte/icons/star';
+
+	const timeScale = scaleUtc();
 
 	const auth = useAuth();
 	const watchlist = useWatchlist();
@@ -20,17 +34,91 @@
 	const items = $derived(watchlist.data ?? []);
 	const symbols = $derived(items.map((r) => r.symbol));
 
-	// Live quotes (market-aware polling) + 24h sparklines.
 	const quotes = useQuotes(() => symbols);
-	const sparkQuery = createQuery(() => sparklinesQueryOptions(symbols));
+	const spark24h = createQuery(() => sparklinesQueryOptions(symbols, 24));
+	const spark7d = createQuery(() => sparklinesQueryOptions(symbols, 168));
 
-	// Per-symbol note drafts so inline editing doesn't fight the live query.
+	type SortKey = 'manual' | 'symbol' | 'price' | 'changePercent';
+	let sortKey = $state<SortKey>('manual');
+	let sortDir = $state<'asc' | 'desc'>('asc');
+	let selectedSymbol = $state<string | null>(null);
 	let noteDrafts = $state<Record<string, string>>({});
+
+	const ranked = $derived(
+		[...items]
+			.map((it) => ({ it, q: quotes.data?.[it.symbol] }))
+			.filter((x) => x.q)
+			.sort((a, b) => (b.q!.changePercent ?? -Infinity) - (a.q!.changePercent ?? -Infinity))
+	);
+	const topGainer = $derived(ranked[0]?.it.symbol ?? null);
+	const topLoser = $derived(ranked[ranked.length - 1]?.it.symbol ?? null);
+	const advancers = $derived(ranked.filter((x) => (x.q!.changePercent ?? 0) >= 0).length);
+	const decliners = $derived(ranked.length - advancers);
+
+	$effect(() => {
+		if (!selectedSymbol && topGainer) selectedSymbol = topGainer;
+	});
+
+	const sortedItems = $derived.by(() => {
+		if (sortKey === 'manual') return items;
+		const arr = [...items];
+		arr.sort((a, b) => {
+			let cmp = 0;
+			if (sortKey === 'symbol') cmp = a.symbol.localeCompare(b.symbol);
+			else if (sortKey === 'price')
+				cmp = (quotes.data?.[a.symbol]?.price ?? 0) - (quotes.data?.[b.symbol]?.price ?? 0);
+			else if (sortKey === 'changePercent')
+				cmp =
+					(quotes.data?.[a.symbol]?.changePercent ?? 0) -
+					(quotes.data?.[b.symbol]?.changePercent ?? 0);
+			return sortDir === 'asc' ? cmp : -cmp;
+		});
+		return arr;
+	});
+
+	const selected7d = $derived(
+		selectedSymbol
+			? (spark7d.data?.[selectedSymbol] ?? []).map((p) => ({ date: new Date(p.recorded_at), price: p.price }))
+			: []
+	);
+	const gainer7d = $derived(
+		topGainer
+			? (spark7d.data?.[topGainer] ?? []).map((p) => ({ date: new Date(p.recorded_at), price: p.price }))
+			: []
+	);
+	const avgIndex7d = $derived(buildAvgIndex(symbols, spark7d.data));
+
+	function buildAvgIndex(
+		syms: string[],
+		data: Record<string, PriceHistory[]> | undefined
+	): { date: Date; index: number }[] {
+		if (!data) return [];
+		const dayMap = new Map<string, number[]>();
+		for (const s of syms) {
+			const series = data[s];
+			if (!series || series.length < 2) continue;
+			const first = series[0].price || 1;
+			for (const p of series) {
+				const day = new Date(p.recorded_at);
+				day.setHours(0, 0, 0, 0);
+				const key = day.toISOString();
+				const rel = (p.price / first) * 100;
+				const bucket = dayMap.get(key) ?? [];
+				bucket.push(rel);
+				dayMap.set(key, bucket);
+			}
+		}
+		return [...dayMap.entries()]
+			.map(([k, vals]) => ({
+				date: new Date(k),
+				index: vals.reduce((a, b) => a + b, 0) / vals.length
+			}))
+			.sort((a, b) => a.date.getTime() - b.date.getTime());
+	}
+
 	$effect(() => {
 		const next: Record<string, string> = {};
-		for (const it of items) {
-			next[it.symbol] = it.notes ?? '';
-		}
+		for (const it of items) next[it.symbol] = it.notes ?? '';
 		noteDrafts = next;
 	});
 
@@ -42,7 +130,26 @@
 	function fmtPct(v?: number): string {
 		return v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 	}
+	function fmtMonth(v: unknown): string {
+		return v instanceof Date ? v.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : String(v);
+	}
+	function fmtFull(v: unknown): string {
+		return v instanceof Date
+			? v.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
+			: String(v);
+	}
+	function rangePct(q?: Quote): number {
+		if (!q || !q.high || !q.low || q.high === q.low) return 50;
+		return Math.max(0, Math.min(100, ((q.price - q.low) / (q.high - q.low)) * 100));
+	}
 
+	function setSort(k: SortKey) {
+		if (sortKey === k) sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+		else {
+			sortKey = k;
+			sortDir = 'asc';
+		}
+	}
 	function move(index: number, dir: -1 | 1) {
 		const target = index + dir;
 		if (target < 0 || target >= items.length) return;
@@ -51,17 +158,33 @@
 		order.splice(target, 0, moved);
 		mutations.reorder(order.map((r) => r.symbol));
 	}
-
 	function saveNote(symbol: string) {
-		const draft = noteDrafts[symbol] ?? '';
-		mutations.setNote(symbol, draft);
+		mutations.setNote(symbol, noteDrafts[symbol] ?? '');
 	}
+
+	const gradientConfig = { price: { label: 'Price', color: 'var(--chart-1)' } } satisfies Chart.ChartConfig;
+	const axesConfig = { index: { label: 'Index', color: 'var(--chart-2)' } } satisfies Chart.ChartConfig;
+	const iconsConfig = {
+		price: { label: 'Price', color: 'var(--chart-1)', icon: TrendingUp }
+	} satisfies Chart.ChartConfig;
 </script>
 
 <div class="space-y-6">
-	<div>
-		<h1 class="text-2xl font-semibold">Watchlist</h1>
-		<p class="text-sm text-muted-foreground">Track stocks you're watching — live prices, no position required.</p>
+	<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+		<div>
+			<h1 class="text-2xl font-semibold">Watchlist</h1>
+			<p class="text-sm text-muted-foreground">
+				Track stocks you're watching — live prices, no position required.
+			</p>
+		</div>
+		{#if auth.isSignedIn}
+			<div class="w-full max-w-md">
+				<SymbolSearch
+					onselect={(r) => mutations.add(r.symbol, r.name)}
+					placeholder="Search symbol to track (e.g. AAPL, Tesla)…"
+				/>
+			</div>
+		{/if}
 	</div>
 
 	{#if !auth.isLoaded}
@@ -74,28 +197,221 @@
 			</CardHeader>
 		</Card>
 	{:else}
-		<!-- Add stocks via search -->
-		<Card>
-			<CardHeader>
-				<CardTitle>Add a stock</CardTitle>
-				<CardDescription>Search a symbol to start tracking it.</CardDescription>
-			</CardHeader>
-			<CardContent>
-				<div class="mx-auto max-w-md">
-					<SymbolSearch
-						onselect={(r) => mutations.add(r.symbol, r.name)}
-						placeholder="Search symbol to track (e.g. AAPL, Tesla)…"
-					/>
+		{#if items.length > 0}
+			<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+				<div use:motionReveal={{ delay: 0 }}>
+					<Card class="h-full">
+						<CardHeader class="pb-2">
+							<CardDescription>Tracked</CardDescription>
+							<CardTitle class="text-2xl">{items.length}</CardTitle>
+						</CardHeader>
+					</Card>
 				</div>
-			</CardContent>
-		</Card>
+				<div use:motionReveal={{ delay: 80 }}>
+					<Card class="h-full">
+						<CardHeader class="pb-2">
+							<CardDescription>Advancers / Decliners</CardDescription>
+							<CardTitle class="text-2xl">
+								<span class="text-chart-1">{advancers}</span>
+								<span class="text-muted-foreground"> / </span>
+								<span class="text-chart-5">{decliners}</span>
+							</CardTitle>
+						</CardHeader>
+					</Card>
+				</div>
+				<div use:motionReveal={{ delay: 160 }}>
+					<Card class="h-full">
+						<CardHeader class="pb-2">
+							<CardDescription>Top gainer</CardDescription>
+							<CardTitle class="flex items-center gap-2 text-2xl">
+								{#if topGainer}
+									<button type="button" class="hover:underline" onclick={() => (selectedSymbol = topGainer)}>
+										{topGainer}
+									</button>
+									<span class="text-chart-1 text-sm font-medium">
+										{fmtPct(quotes.data?.[topGainer]?.changePercent)}
+									</span>
+								{:else}
+									—
+								{/if}
+							</CardTitle>
+						</CardHeader>
+					</Card>
+				</div>
+				<div use:motionReveal={{ delay: 240 }}>
+					<Card class="h-full">
+						<CardHeader class="pb-2">
+							<CardDescription>Top loser</CardDescription>
+							<CardTitle class="flex items-center gap-2 text-2xl">
+								{#if topLoser}
+									<button type="button" class="hover:underline" onclick={() => (selectedSymbol = topLoser)}>
+										{topLoser}
+									</button>
+									<span class="text-chart-5 text-sm font-medium">
+										{fmtPct(quotes.data?.[topLoser]?.changePercent)}
+									</span>
+								{:else}
+									—
+								{/if}
+							</CardTitle>
+						</CardHeader>
+					</Card>
+				</div>
+			</div>
+
+			<div class="grid gap-4 lg:grid-cols-2">
+				<Card>
+					<CardHeader>
+						<CardTitle class="flex items-center gap-2">
+							{selectedSymbol ?? '—'}
+							<span class="text-sm font-normal text-muted-foreground">7-day</span>
+						</CardTitle>
+						<CardDescription>Gradient area · click any row to feature it</CardDescription>
+					</CardHeader>
+					<CardContent>
+						{#if selected7d.length < 2}
+							<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
+								Not enough price history yet for {selectedSymbol ?? 'this symbol'}.
+							</div>
+						{:else}
+							<Chart.Container config={gradientConfig} class="aspect-auto h-[250px] w-full">
+								<AreaChart
+									data={selected7d}
+									x="date"
+									xScale={timeScale}
+									yPadding={[0, 25]}
+									series={[{ key: 'price', label: 'Price', color: 'var(--color-price)' }]}
+									seriesLayout="stack"
+									props={{ xAxis: { format: fmtMonth }, yAxis: { format: () => '' } }}
+								>
+									{#snippet tooltip()}
+										<Chart.Tooltip indicator="dot" labelFormatter={fmtFull} />
+									{/snippet}
+									{#snippet marks({ context })}
+										{#each context.series.visibleSeries as s (s.key)}
+											{@const color = s.color ?? ''}
+											<LinearGradient
+												stops={[color, `color-mix(in lch, ${color} 10%, transparent)`]}
+												vertical
+											>
+												{#snippet children({ gradient })}
+													<Area
+														seriesKey={s.key}
+														curve={curveNatural}
+														fillOpacity={0.4}
+														line={{ class: 'stroke-1' }}
+														motion="tween"
+														{...s.props}
+														fill={gradient}
+													/>
+												{/snippet}
+											</LinearGradient>
+										{/each}
+									{/snippet}
+								</AreaChart>
+							</Chart.Container>
+						{/if}
+					</CardContent>
+					<CardFooter>
+						<div class="flex items-center gap-2 text-sm leading-none font-medium">
+							{#if (quotes.data?.[selectedSymbol ?? '']?.changePercent ?? 0) >= 0}
+								<TrendingUp class="size-4 text-chart-1" />
+							{:else}
+								<TrendingDown class="size-4 text-chart-5" />
+							{/if}
+							{fmtPct(quotes.data?.[selectedSymbol ?? '']?.changePercent)} today
+						</div>
+					</CardFooter>
+				</Card>
+
+				<Card>
+					<CardHeader>
+						<CardTitle>Watchlist Index</CardTitle>
+						<CardDescription>Axes · average performance (rebased to 100), 7-day</CardDescription>
+					</CardHeader>
+					<CardContent>
+						{#if avgIndex7d.length < 2}
+							<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
+								Not enough price history yet.
+							</div>
+						{:else}
+							<Chart.Container config={axesConfig} class="aspect-auto h-[250px] w-full">
+								<AreaChart
+									data={avgIndex7d}
+									x="date"
+									xScale={timeScale}
+									series={[{ key: 'index', label: 'Index', color: 'var(--color-index)' }]}
+									seriesLayout="stack"
+									props={{
+										area: {
+											curve: curveNatural,
+											fillOpacity: 0.4,
+											line: { class: 'stroke-1' },
+											motion: 'tween'
+										},
+										xAxis: { format: fmtMonth }
+									}}
+								>
+									{#snippet tooltip()}
+										<Chart.Tooltip indicator="dot" labelFormatter={fmtFull} />
+									{/snippet}
+								</AreaChart>
+							</Chart.Container>
+						{/if}
+					</CardContent>
+				</Card>
+			</div>
+
+			{#if topGainer}
+				<Card>
+					<CardHeader>
+						<CardTitle class="flex items-center gap-2">
+							<Star class="size-4" />
+							{topGainer}
+							<span class="text-sm font-normal text-muted-foreground">leading the watchlist · 7-day</span>
+						</CardTitle>
+						<CardDescription>Icons · legend + tooltip</CardDescription>
+					</CardHeader>
+					<CardContent>
+						{#if gainer7d.length < 2}
+							<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
+								Not enough price history yet for {topGainer}.
+							</div>
+						{:else}
+							<Chart.Container config={iconsConfig} class="aspect-auto h-[250px] w-full">
+								<AreaChart
+									legend
+									data={gainer7d}
+									x="date"
+									xScale={timeScale}
+									series={[{ key: 'price', label: topGainer, color: 'var(--color-price)' }]}
+									seriesLayout="stack"
+									props={{
+										area: {
+											curve: curveNatural,
+											fillOpacity: 0.4,
+											line: { class: 'stroke-1' },
+											motion: 'tween'
+										},
+										xAxis: { format: fmtMonth },
+										yAxis: { format: () => '' }
+									}}
+								>
+									{#snippet tooltip()}
+										<Chart.Tooltip labelFormatter={fmtFull} />
+									{/snippet}
+								</AreaChart>
+							</Chart.Container>
+						{/if}
+					</CardContent>
+				</Card>
+			{/if}
+		{/if}
 
 		<Card>
 			<CardHeader>
 				<CardTitle>Tracked stocks</CardTitle>
-				<CardDescription>
-					{items.length} stock{items.length === 1 ? '' : 's'}
-				</CardDescription>
+				<CardDescription>{items.length} stock{items.length === 1 ? '' : 's'}</CardDescription>
 			</CardHeader>
 			<CardContent>
 				{#if watchlist.isPending}
@@ -110,48 +426,84 @@
 						No tracked stocks yet — search above to add one.
 					</p>
 				{:else}
-					<div class="overflow-x-auto">
+					<div class="hidden overflow-x-auto md:block">
 						<table class="w-full text-sm">
 							<thead>
 								<tr class="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
-									<th class="w-10 px-2 py-2"></th>
-									<th class="px-2 py-2">Symbol</th>
-									<th class="px-2 py-2 text-right">Price</th>
-									<th class="px-2 py-2 text-right">Chg %</th>
+									{#if sortKey === 'manual'}<th class="w-10 px-2 py-2"></th>{/if}
+									<th class="px-2 py-2">
+										<button class="inline-flex items-center gap-1 hover:text-foreground" onclick={() => setSort('symbol')}>
+											Symbol
+											{#if sortKey === 'symbol'}
+												{#if sortDir === 'asc'}<ArrowUp class="size-3" />{:else}<ArrowDown class="size-3" />{/if}
+											{/if}
+										</button>
+									</th>
+									<th class="px-2 py-2 text-right">
+										<button class="inline-flex items-center gap-1 hover:text-foreground" onclick={() => setSort('price')}>
+											Price
+											{#if sortKey === 'price'}
+												{#if sortDir === 'asc'}<ArrowUp class="size-3" />{:else}<ArrowDown class="size-3" />{/if}
+											{/if}
+										</button>
+									</th>
+									<th class="px-2 py-2 text-right">
+										<button class="inline-flex items-center gap-1 hover:text-foreground" onclick={() => setSort('changePercent')}>
+											Chg %
+											{#if sortKey === 'changePercent'}
+												{#if sortDir === 'asc'}<ArrowUp class="size-3" />{:else}<ArrowDown class="size-3" />{/if}
+											{/if}
+										</button>
+									</th>
+									<th class="px-2 py-2">Day range</th>
 									<th class="px-2 py-2 text-center">24h</th>
 									<th class="px-2 py-2">Notes</th>
 									<th class="w-10 px-2 py-2"></th>
 								</tr>
 							</thead>
 							<tbody>
-								{#each items as item, i (item.symbol)}
+								{#each sortedItems as item, i (item.symbol)}
 									{@const q: Quote | undefined = quotes.data?.[item.symbol]}
-									{@const spark = (sparkQuery.data?.[item.symbol] ?? []).map((p) => p.price)}
-									<tr class="border-b last:border-0 hover:bg-accent/40">
+									{@const spark = (spark24h.data?.[item.symbol] ?? []).map((p) => p.price)}
+									<tr
+										animate:flip={{ duration: 200 }}
+										class="cursor-pointer border-b last:border-0 hover:bg-accent/40 {selectedSymbol === item.symbol
+											? 'bg-accent/60'
+											: ''}"
+										onclick={() => (selectedSymbol = item.symbol)}
+									>
+										{#if sortKey === 'manual'}
+											<td class="px-2 py-2 align-middle">
+												<div class="flex flex-col">
+													<button
+														type="button"
+														class="text-muted-foreground hover:text-foreground disabled:opacity-30"
+														disabled={i === 0}
+														onclick={(e) => {
+															e.stopPropagation();
+															move(i, -1);
+														}}
+														aria-label="Move up"
+													>
+														<ChevronUp class="h-4 w-4" />
+													</button>
+													<button
+														type="button"
+														class="text-muted-foreground hover:text-foreground disabled:opacity-30"
+														disabled={i === sortedItems.length - 1}
+														onclick={(e) => {
+															e.stopPropagation();
+															move(i, 1);
+														}}
+														aria-label="Move down"
+													>
+														<ChevronDown class="h-4 w-4" />
+													</button>
+												</div>
+											</td>
+										{/if}
 										<td class="px-2 py-2 align-middle">
-											<div class="flex flex-col">
-												<button
-													type="button"
-													class="text-muted-foreground hover:text-foreground disabled:opacity-30"
-													disabled={i === 0}
-													onclick={() => move(i, -1)}
-													aria-label="Move up"
-												>
-													<ChevronUp class="h-4 w-4" />
-												</button>
-												<button
-													type="button"
-													class="text-muted-foreground hover:text-foreground disabled:opacity-30"
-													disabled={i === items.length - 1}
-													onclick={() => move(i, 1)}
-													aria-label="Move down"
-												>
-													<ChevronDown class="h-4 w-4" />
-												</button>
-											</div>
-										</td>
-										<td class="px-2 py-2 align-middle">
-											<a href="/stock/{item.symbol}" class="block">
+											<a href="/stock/{item.symbol}" class="block" onclick={(e) => e.stopPropagation()}>
 												<span class="font-semibold">{item.symbol}</span>
 												<span class="block truncate text-xs text-muted-foreground">
 													{item.name ?? item.symbol}
@@ -160,13 +512,30 @@
 										</td>
 										<td class="px-2 py-2 text-right align-middle tabular-nums">
 											{fmtPrice(q?.price)}
+											{#if q?._stale}
+												<span class="ml-1 align-middle text-[10px] text-muted-foreground">delayed</span>
+											{/if}
 										</td>
-										<td
-											class="px-2 py-2 text-right align-middle tabular-nums {(q?.changePercent ?? 0) >= 0
-												? 'text-chart-1'
-												: 'text-chart-5'}"
-										>
-											{fmtPct(q?.changePercent)}
+										<td class="px-2 py-2 text-right align-middle tabular-nums">
+											<span
+												class="inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium {(q?.changePercent ?? 0) >= 0
+													? 'bg-chart-1/15 text-chart-1'
+													: 'bg-chart-5/15 text-chart-5'}"
+											>
+												{fmtPct(q?.changePercent)}
+											</span>
+										</td>
+										<td class="px-2 py-2 align-middle">
+											<div class="flex items-center gap-2" title={`L ${fmtPrice(q?.low)} · H ${fmtPrice(q?.high)}`}>
+												<span class="w-8 text-right text-[10px] tabular-nums text-muted-foreground">{fmtPrice(q?.low)}</span>
+												<div class="relative h-1.5 w-20 overflow-hidden rounded-full bg-muted">
+													<div
+														class="absolute inset-y-0 left-0 rounded-full {(q?.changePercent ?? 0) >= 0 ? 'bg-chart-1' : 'bg-chart-5'}"
+														style="width: {rangePct(q)}%"
+													></div>
+												</div>
+												<span class="w-8 text-[10px] tabular-nums text-muted-foreground">{fmtPrice(q?.high)}</span>
+											</div>
 										</td>
 										<td class="px-2 py-2 align-middle">
 											<div class="flex justify-center">
@@ -181,6 +550,7 @@
 												value={noteDrafts[item.symbol] ?? ''}
 												oninput={(e) => (noteDrafts[item.symbol] = (e.target as HTMLInputElement).value)}
 												onblur={() => saveNote(item.symbol)}
+												onclick={(e) => e.stopPropagation()}
 												onkeydown={(e) => {
 													if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
 												}}
@@ -190,7 +560,10 @@
 											<button
 												type="button"
 												class="text-muted-foreground hover:text-red-500"
-												onclick={() => mutations.remove(item.symbol)}
+												onclick={(e) => {
+													e.stopPropagation();
+													mutations.remove(item.symbol);
+												}}
 												aria-label="Remove {item.symbol}"
 											>
 												<Trash2 class="h-4 w-4" />
@@ -200,6 +573,56 @@
 								{/each}
 							</tbody>
 						</table>
+					</div>
+
+					<div class="space-y-3 md:hidden">
+						{#each sortedItems as item, i (item.symbol)}
+							{@const q: Quote | undefined = quotes.data?.[item.symbol]}
+							{@const spark = (spark24h.data?.[item.symbol] ?? []).map((p) => p.price)}
+							<div
+								animate:flip={{ duration: 200 }}
+								class="rounded-lg border p-3 {selectedSymbol === item.symbol ? 'border-primary bg-accent/40' : ''}"
+							>
+								<div class="flex items-start justify-between gap-2">
+									<a href="/stock/{item.symbol}" class="block">
+										<span class="font-semibold">{item.symbol}</span>
+										<span class="block truncate text-xs text-muted-foreground">
+											{item.name ?? item.symbol}
+										</span>
+									</a>
+									<div class="text-right">
+										<div class="tabular-nums">{fmtPrice(q?.price)}</div>
+										<span
+											class="text-xs font-medium {(q?.changePercent ?? 0) >= 0 ? 'text-chart-1' : 'text-chart-5'}"
+										>
+											{fmtPct(q?.changePercent)}
+										</span>
+									</div>
+								</div>
+								<div class="mt-2 flex items-center justify-between gap-2">
+									<Sparkline values={spark} />
+									<button
+										type="button"
+										class="text-muted-foreground hover:text-red-500"
+										onclick={() => mutations.remove(item.symbol)}
+										aria-label="Remove {item.symbol}"
+									>
+										<Trash2 class="h-4 w-4" />
+									</button>
+								</div>
+								<Input
+									type="text"
+									class="mt-2 h-8 text-xs"
+									placeholder="Add a note…"
+									value={noteDrafts[item.symbol] ?? ''}
+									oninput={(e) => (noteDrafts[item.symbol] = (e.target as HTMLInputElement).value)}
+									onblur={() => saveNote(item.symbol)}
+									onkeydown={(e) => {
+										if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+									}}
+								/>
+							</div>
+						{/each}
 					</div>
 				{/if}
 			</CardContent>
