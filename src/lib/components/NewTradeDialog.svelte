@@ -3,6 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
+	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { createQuery } from '@tanstack/svelte-query';
 	import Plus from '@lucide/svelte/icons/plus';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
@@ -130,22 +131,28 @@
 							<div class="font-semibold leading-none">{symbol}</div>
 							<div class="truncate text-xs text-muted-foreground">{name}</div>
 						</div>
-						<div class="text-right">
-							<div class="tabular-nums leading-none">{fmtPrice(quote?.price)}</div>
-							{#if quote}
-								<span
-									class="mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium {(quote.changePercent ?? 0) >= 0
-										? 'bg-chart-1/15 text-chart-1'
-										: 'bg-chart-5/15 text-chart-5'}"
-								>
-									{fmtPct(quote.changePercent)}
-								</span>
-							{/if}
-						</div>
+					<div class="text-right">
+						{#if quote}
+							<div class="tabular-nums leading-none">{fmtPrice(quote.price)}</div>
+							<span
+								class="mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium {(quote.changePercent ?? 0) >= 0
+									? 'bg-chart-1/15 text-chart-1'
+									: 'bg-chart-5/15 text-chart-5'}"
+							>
+								{fmtPct(quote.changePercent)}
+							</span>
+						{:else if quotes.isError}
+							<div class="tabular-nums leading-none text-muted-foreground">—</div>
+						{:else}
+							<Skeleton class="ml-auto h-4 w-16" />
+						{/if}
 					</div>
-					{#if spark.length >= 2}
-						<Sparkline values={spark} width={320} height={36} className="h-9 w-full" />
-					{/if}
+				</div>
+				{#if quote && sparkQuery.isPending}
+					<Skeleton class="h-9 w-full" />
+				{:else if spark.length >= 2}
+					<Sparkline values={spark} width={320} height={36} className="h-9 w-full" />
+				{/if}
 				</div>
 			{/if}
 
