@@ -21,8 +21,9 @@
 	async function submit(e: SubmitEvent): Promise<void> {
 		e.preventDefault();
 		const value = Number(amount);
-		if (!Number.isFinite(value) || value <= 0) {
-			errorMsg = 'Enter a valid amount (greater than 0).';
+		if (!Number.isFinite(value) || value < 0 || (mode === 'deposit' && value === 0)) {
+			errorMsg =
+				mode === 'deposit' ? 'Enter a valid amount (greater than 0).' : 'Enter a valid amount (0 or more).';
 			return;
 		}
 		submitting = true;
