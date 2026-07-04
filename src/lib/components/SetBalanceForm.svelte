@@ -10,37 +10,49 @@
 
 	const qc = useQueryClient();
 
+	type Mode = 'deposit' | 'set';
+	let mode = $state<Mode>('deposit');
 	let amount = $state<number | ''>('');
+	let note = $state('');
 	let submitting = $state(false);
 	let errorMsg = $state<string | null>(null);
 	let successMsg = $state<string | null>(null);
 
-	async function setBalance(e: SubmitEvent): Promise<void> {
+	async function submit(e: SubmitEvent): Promise<void> {
 		e.preventDefault();
 		const value = Number(amount);
-		if (!Number.isFinite(value) || value < 0) {
-			errorMsg = 'Enter a valid amount (0 or more).';
+		if (!Number.isFinite(value) || value <= 0) {
+			errorMsg = 'Enter a valid amount (greater than 0).';
 			return;
 		}
 		submitting = true;
 		errorMsg = null;
 		successMsg = null;
 		try {
+			const body =
+				mode === 'deposit'
+					? { action: 'deposit', amount: value, note: note.trim() || null }
+					: { action: 'setCash', amount: value };
 			const res = await fetch('/api/assets', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ action: 'setCash', amount: value })
+				body: JSON.stringify(body)
 			});
 			if (!res.ok) {
 				const j = (await res.json().catch(() => ({}))) as { error?: string };
 				throw new Error(j.error || `Failed (${res.status})`);
 			}
 			await qc.invalidateQueries({ queryKey: ['auth'] });
-			successMsg = `Balance set to ${value.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}`;
+			const cur = value.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+			successMsg =
+				mode === 'deposit'
+					? `Deposited ${cur}${note ? ` — ${note}` : ''}`
+					: `Balance set to ${cur}`;
 			amount = '';
+			note = '';
 			setTimeout(() => (successMsg = null), 4000);
 		} catch (err) {
-			errorMsg = err instanceof Error ? err.message : 'Failed to set balance.';
+			errorMsg = err instanceof Error ? err.message : 'Failed.';
 		} finally {
 			submitting = false;
 		}
@@ -49,39 +61,77 @@
 
 <Card>
 	<CardHeader>
-		<CardTitle>Set Balance</CardTitle>
+		<CardTitle>Cash</CardTitle>
 	</CardHeader>
 	<CardContent>
-		<form onsubmit={setBalance} class="flex flex-wrap items-end gap-3">
-			<div class="flex flex-col gap-1.5">
-				<Label for="set-amount">Cash Balance</Label>
-				<Input
-					id="set-amount"
-					bind:value={amount}
-					type="number"
-					step="any"
-					min="0"
-					required
-					placeholder="10000.00"
-					class="w-40"
-					disabled={submitting}
-				/>
+		<div class="mb-4 inline-flex rounded-lg border p-0.5">
+			<button
+				type="button"
+				class="rounded-md px-3 py-1 text-sm transition-colors {mode === 'deposit'
+					? 'bg-primary text-primary-foreground'
+					: 'text-muted-foreground hover:text-foreground'}"
+				onclick={() => (mode = 'deposit')}
+			>
+				Deposit
+			</button>
+			<button
+				type="button"
+				class="rounded-md px-3 py-1 text-sm transition-colors {mode === 'set'
+					? 'bg-primary text-primary-foreground'
+					: 'text-muted-foreground hover:text-foreground'}"
+				onclick={() => (mode = 'set')}
+			>
+				Set
+			</button>
+		</div>
+
+		<form onsubmit={submit} class="flex flex-col gap-3">
+			<div class="grid gap-3 sm:grid-cols-2">
+				<div class="flex flex-col gap-1.5">
+					<Label for="cash-amount">Amount</Label>
+					<Input
+						id="cash-amount"
+						bind:value={amount}
+						type="number"
+						step="any"
+						min="0"
+						required
+						placeholder="10000.00"
+						disabled={submitting}
+					/>
+				</div>
+				{#if mode === 'deposit'}
+					<div class="flex flex-col gap-1.5">
+						<Label for="cash-note">Note (optional)</Label>
+						<Input
+							id="cash-note"
+							bind:value={note}
+							type="text"
+							placeholder="e.g. bank transfer"
+							disabled={submitting}
+						/>
+					</div>
+				{/if}
 			</div>
-			<Button type="submit" disabled={submitting}>
-				{submitting ? 'Setting…' : 'Set Balance'}
-			</Button>
+
+			<div>
+				<Button type="submit" disabled={submitting}>
+					{submitting ? 'Saving…' : mode === 'deposit' ? 'Deposit' : 'Set Balance'}
+				</Button>
+			</div>
+
+			{#if successMsg}
+				<Alert>
+					<CheckCircle2 class="size-4" />
+					<AlertDescription>{successMsg}</AlertDescription>
+				</Alert>
+			{/if}
+			{#if errorMsg}
+				<Alert variant="destructive">
+					<AlertCircle class="size-4" />
+					<AlertDescription>{errorMsg}</AlertDescription>
+				</Alert>
+			{/if}
 		</form>
-		{#if successMsg}
-			<Alert class="mt-3">
-				<CheckCircle2 class="size-4" />
-				<AlertDescription>{successMsg}</AlertDescription>
-			</Alert>
-		{/if}
-		{#if errorMsg}
-			<Alert variant="destructive" class="mt-3">
-				<AlertCircle class="size-4" />
-				<AlertDescription>{errorMsg}</AlertDescription>
-			</Alert>
-		{/if}
 	</CardContent>
 </Card>
