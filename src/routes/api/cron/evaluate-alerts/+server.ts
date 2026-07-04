@@ -12,7 +12,7 @@ const CRON_SECRET = process.env.CRON_SECRET || '';
 const BASE_URL =
 	process.env.ALERT_CRON_BASE_URL ||
 	process.env.PUBLIC_SITE_URL ||
-	'https://valphasignet.vercel.app';
+	'https://valphasignet.xyz';
 
 function unauthorized() {
 	return Response.json({ error: 'unauthorized' }, { status: 401 });
