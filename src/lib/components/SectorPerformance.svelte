@@ -11,7 +11,7 @@
 	import { useAuth } from '$lib/auth/clerk.svelte';
 
 	const auth = useAuth();
-	const query = createQuery(() => sectorsQueryOptions(() => auth.getToken(), auth.isSignedIn));
+	const query = createQuery(() => sectorsQueryOptions(auth.isSignedIn));
 
 	const top6 = $derived(
 		[...(query.data ?? [])]

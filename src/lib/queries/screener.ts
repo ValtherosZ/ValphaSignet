@@ -1,6 +1,5 @@
 import { queryOptions } from '@tanstack/svelte-query';
 import { queryKeys } from './keys';
-import { fetchEngineSectors } from '$lib/engine-fetch';
 
 /**
  * Mirrors the `ScreenerResult` shape returned by `GET /api/screener?q=`
@@ -66,16 +65,19 @@ export interface SectorAggregate {
 	topStocks: { symbol: string; name: string; changePercent: number }[];
 }
 
-export function sectorsQueryOptions(
-	getToken: () => Promise<string | null>,
-	enabled = true
-) {
+export function sectorsQueryOptions(enabled = true) {
 	return queryOptions({
 		queryKey: queryKeys.market.sectors(),
 		queryFn: async () => {
-			const token = await getToken();
-			if (!token) throw new Error('Not authenticated');
-			return fetchEngineSectors(token);
+			// Sectors are served from the BFF (`/api/screener?mode=sectors`) on
+			// Vercel egress, NOT the edge gateway: TradingView's scanner blocks
+			// Cloudflare Worker IPs, so the gateway `/sectors` path returns
+			// empty from the Worker. Same aggregation logic, different egress.
+			const res = await fetch('/api/screener?mode=sectors');
+			if (!res.ok) throw new Error(`sector data unavailable (${res.status})`);
+			const json = (await res.json()) as { sectors?: SectorAggregate[] };
+			if (!Array.isArray(json.sectors)) throw new Error('sector data unavailable');
+			return json.sectors;
 		},
 		enabled,
 		staleTime: 60_000,

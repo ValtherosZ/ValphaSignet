@@ -311,7 +311,19 @@ export const GET: RequestHandler = async ({ url }) => {
 	const limit = Math.min(parseInt(url.searchParams.get('limit') || '10') || 10, 50);
 
 	try {
-		if (mode === 'sectors') return Response.json({ sectors: await fetchSectors() });
+		if (mode === 'sectors') {
+			// Public market data shared across users — edge-cache so the CDN
+			// absorbs the fan-out (TradingView only sees ~1 hit/60s). Empty
+			// results stay no-store so a transient scanner outage isn't cached.
+			const sectors = await fetchSectors();
+			const cacheControl = sectors.length > 0
+				? 'public, s-maxage=60, stale-while-revalidate=300'
+				: 'no-store';
+			return Response.json(
+				{ sectors },
+				{ headers: { 'Cache-Control': cacheControl } }
+			);
+		}
 		if (mode === 'movers') return Response.json(await fetchMovers(limit));
 		if (mode === 'popular') return Response.json({ results: await fetchPopular(limit) });
 		if (mode === 'earnings') {
