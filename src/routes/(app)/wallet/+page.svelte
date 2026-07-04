@@ -5,6 +5,7 @@
 	import WalletSummary from '$lib/components/WalletSummary.svelte';
 	import SetBalanceForm from '$lib/components/SetBalanceForm.svelte';
 	import AddPositionForm from '$lib/components/AddPositionForm.svelte';
+	import ChartLineInteractive from '$lib/charts/ChartLineInteractive.svelte';
 	import { usePortfolioWithQuotes } from '$lib/queries/portfolio.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 
@@ -17,6 +18,9 @@
 
 	<!-- Cash + Position Value -->
 	<WalletSummary />
+
+	<!-- Account growth (contributions vs realized P&L) -->
+	<ChartLineInteractive />
 
 	<!-- Set Balance -->
 	<SetBalanceForm />
