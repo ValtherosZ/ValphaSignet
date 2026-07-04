@@ -8,7 +8,7 @@
 	let {
 		onselect,
 		placeholder = 'Search symbol (e.g. AAPL, Apple)…',
-		limit = 8
+		limit = 20
 	}: {
 		onselect: (result: ScreenerResult) => void;
 		placeholder?: string;
@@ -82,12 +82,9 @@
 		/>
 	</div>
 
-	<div class="min-h-[160px] flex-1 overflow-y-auto rounded-md border border-border/60">
-		{#if debounced === ''}
-			<div class="flex min-h-[160px] items-center justify-center p-4 text-center text-xs text-muted-foreground">
-				Start typing to search US stocks.
-			</div>
-		{:else if query.isPending}
+	{#if debounced !== ''}
+	<div class="min-h-[160px] max-h-[360px] flex-1 overflow-y-auto rounded-md border border-border/60">
+		{#if query.isPending}
 			<div class="flex flex-col gap-2 p-2">
 				{#each Array(5) as _, i (i)}
 					<Skeleton class="h-9 w-full" />
@@ -132,4 +129,5 @@
 			</ul>
 		{/if}
 	</div>
+	{/if}
 </div>
