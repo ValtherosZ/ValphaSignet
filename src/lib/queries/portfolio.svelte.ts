@@ -60,6 +60,8 @@ export interface PortfolioWithQuotes {
 	loading: boolean;
 	portfolioLoading: boolean;
 	error: string | null;
+	/** Quote-fetch failure only (does not block showing positions). */
+	quotesError: string | null;
 	/** Positions exist but no quotes resolved yet — show placeholder values. */
 	isDemo: boolean;
 	refetch: () => Promise<void>;
@@ -177,7 +179,8 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	);
 	const loading = $derived(portfolio.isPending || (positions.length > 0 && quotes.isPending));
 	const portfolioLoading = $derived(portfolio.isPending);
-	const error = $derived(portfolio.error?.message ?? quotes.error?.message ?? null);
+	const error = $derived(portfolio.error?.message ?? null);
+	const quotesError = $derived(quotes.error?.message ?? null);
 	const isDemo = $derived(
 		positions.length > 0 && Object.keys(quoteMap).filter((k) => !k.startsWith('_')).length === 0 && !quotes.isPending
 	);
@@ -199,6 +202,7 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 		get loading() { return loading; },
 		get portfolioLoading() { return portfolioLoading; },
 		get error() { return error; },
+		get quotesError() { return quotesError; },
 		get isDemo() { return isDemo; },
 		refetch
 	};

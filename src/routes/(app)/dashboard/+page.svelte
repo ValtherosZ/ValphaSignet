@@ -80,6 +80,11 @@
 		</div>
 		<Skeleton class="h-64 w-full" />
 	{:else}
+		{#if portfolio.quotesError}
+			<p class="text-sm text-muted-foreground">
+				Live prices unavailable ({portfolio.quotesError}). Showing last-known values.
+			</p>
+		{/if}
 		<!-- Summary cards -->
 		<div class="grid gap-4 md:grid-cols-4">
 			<Card>

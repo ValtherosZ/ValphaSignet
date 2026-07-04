@@ -57,7 +57,7 @@
 	// Non-secret config. Secrets (set via `wrangler secret put`):
 	//   FINNHUB_API_KEY, INTERNAL_API_SECRET, CLERK_JWKS_URL
 	"vars": {
-		"CLERK_AUTHORIZED_PARTY": "https://valphasignet.vercel.app",
-		"SITE_ORIGIN": "https://valphasignet.vercel.app"
+		"CLERK_AUTHORIZED_PARTY": "https://valphasignet.xyz",
+		"SITE_ORIGIN": "https://valphasignet.xyz"
 	}
 }
