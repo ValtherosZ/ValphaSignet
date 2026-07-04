@@ -4,7 +4,6 @@
 	import HoldingsTable from '$lib/components/HoldingsTable.svelte';
 	import WalletSummary from '$lib/components/WalletSummary.svelte';
 	import SetBalanceForm from '$lib/components/SetBalanceForm.svelte';
-	import AddPositionForm from '$lib/components/AddPositionForm.svelte';
 	import ChartLineInteractive from '$lib/charts/ChartLineInteractive.svelte';
 	import { usePortfolioWithQuotes } from '$lib/queries/portfolio.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
@@ -25,9 +24,6 @@
 	<!-- Set Balance -->
 	<SetBalanceForm />
 
-	<!-- Add Position -->
-	<AddPositionForm />
-
 	<!-- Holdings -->
 	<Card>
 		<CardHeader>
@@ -43,7 +39,7 @@
 				<Skeleton class="h-48 w-full" />
 			{:else if portfolio.holdings.length === 0}
 				<p class="py-6 text-center text-sm text-muted-foreground">
-					No positions yet. Add one above.
+					No positions yet. Use the &ldquo;New Trade&rdquo; button to add one.
 				</p>
 			{:else}
 				<HoldingsTable holdings={portfolio.holdings} />
