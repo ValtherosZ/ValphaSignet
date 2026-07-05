@@ -3,6 +3,7 @@
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import HoldingsTable from '$lib/components/HoldingsTable.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
 	import NewsList from '$lib/components/NewsList.svelte';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import SectorPerformance from '$lib/components/SectorPerformance.svelte';
@@ -51,12 +52,7 @@
 			</CardHeader>
 		</Card>
 	{:else if portfolio.loading}
-		<div class="grid gap-4 md:grid-cols-4">
-			{#each Array(4) as _}
-				<Skeleton class="h-24 w-full" />
-			{/each}
-		</div>
-		<Skeleton class="h-64 w-full" />
+		<ShimmerPreload label="Loading dashboard" cards={4} cardsClass="md:grid-cols-4" hero heroClass="h-64" />
 	{:else}
 		{#if portfolio.quotesError}
 			<p class="text-sm text-muted-foreground">

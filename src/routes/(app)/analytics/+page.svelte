@@ -2,6 +2,7 @@
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
 	import ChartAnalyticsEquity from '$lib/charts/ChartAnalyticsEquity.svelte';
 	import ChartAnalyticsDrawdown from '$lib/charts/ChartAnalyticsDrawdown.svelte';
 	import ChartWatchlistBars from '$lib/charts/ChartWatchlistBars.svelte';
@@ -103,12 +104,7 @@
 			</CardHeader>
 		</Card>
 	{:else if a.isLoading}
-		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-			{#each Array(6) as _}
-				<Skeleton class="h-24 w-full" />
-			{/each}
-		</div>
-		<Skeleton class="h-[360px] w-full" />
+		<ShimmerPreload label="Loading analytics" cards={6} hero heroClass="h-[360px]" />
 	{:else if a.error}
 		<Card>
 			<CardHeader>

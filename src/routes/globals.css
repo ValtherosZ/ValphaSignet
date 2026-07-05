@@ -131,6 +131,37 @@ html {
 	}
 }
 
+/*
+ * Shimmer-bar: a sweeping highlight across a rectangular placeholder (the
+ * classic "skeleton" replacement). Unlike .shimmer (text), this paints a
+ * moving gradient band over a muted block — use for card/row/chart placeholders
+ * during preload. Reuses the tw-shimmer keyframes so one animation drives both.
+ */
+.shimmer-bar {
+	position: relative;
+	overflow: hidden;
+	background: color-mix(in oklab, currentColor 8%, transparent);
+}
+.shimmer-bar::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	transform: translateX(-100%);
+	background: linear-gradient(
+		90deg,
+		transparent 0%,
+		color-mix(in oklab, currentColor 14%, transparent) 50%,
+		transparent 100%
+	);
+	animation: tw-shimmer var(--shimmer-duration, 1500ms) linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+	.shimmer-bar::after {
+		animation: none;
+		display: none;
+	}
+}
+
 @keyframes ticker {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
