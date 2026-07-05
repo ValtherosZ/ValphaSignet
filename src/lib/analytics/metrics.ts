@@ -64,7 +64,12 @@ export function computeMaxDrawdown(points: DatedValue[]): DrawdownResult {
 				recoveryDate = p.date;
 			}
 		}
-		const dd = peak > 0 ? (p.value - peak) / peak : 0;
+		// Clamp to -1 (i.e. -100%): when equity crosses below zero (realized
+		// losses exceeding cumulative deposits), the raw (value-peak)/peak ratio
+		// can blow past -100% (e.g. -10020%). A drawdown worse than -100% is
+		// meaningless, so cap it at a total-loss-of-peak.
+		const raw = peak > 0 ? (p.value - peak) / peak : 0;
+		const dd = Math.max(-1, raw);
 		series.push({ date: p.date, value: dd });
 		if (dd < maxDd) {
 			maxDd = dd;
@@ -105,11 +110,18 @@ export function computeVolatility(dailyReturns: number[]): number | null {
 
 /**
  * Compound annual growth rate between two equity values over `spanMs`.
- * (end/start)^(year / span) - 1. Returns null when span < 1 day or start <= 0.
+ * (end/start)^(1/years) - 1. Returns null when span < 1 year or start <= 0.
+ *
+ * CAGR is only meaningful for histories of at least a year — for shorter
+ * spans the exponent (1/years) blows up and turns a modest return into an
+ * astronomical annualized figure (e.g. +1269% over a week → 1e19%/yr). We
+ * therefore refuse to compute it below the one-year threshold and let the
+ * UI render "—" instead of a misleading number.
  */
 export function computeCagr(startValue: number, endValue: number, spanMs: number): number | null {
-	if (spanMs < DAY_MS || startValue <= 0) return null;
-	const years = spanMs / (DAY_MS * 365.25);
+	const YEAR_MS = DAY_MS * 365.25;
+	if (spanMs < YEAR_MS || startValue <= 0) return null;
+	const years = spanMs / YEAR_MS;
 	return Math.pow(endValue / startValue, 1 / years) - 1;
 }
 

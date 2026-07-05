@@ -40,13 +40,14 @@
 
 	const hasBenchmark = $derived(!!benchmark && benchmark.length >= 2);
 
-	// Rebase both series to 100 at the first portfolio point so each reads as
-	// "growth of $100" on a shared scale. The toggle then swaps which curve is
-	// plotted; the header numbers carry the period-return comparison.
+	// Plot the portfolio series as RAW $ equity (deposits + realized P&L) so it
+	// renders correctly even when the curve dips below zero — rebasing to a
+	// "growth of $100" baseline breaks on negative values (base <= 0 → empty).
+	// The benchmark stays rebased to 100 since it's only ever shown on its own
+	// toggle, so the two never share an axis. The toggle-card header still
+	// reports each series' period return % for direct comparison.
 	const merged = $derived.by<{ date: Date; portfolio: number; benchmark: number | null }[]>(() => {
 		if (equity.length < 2) return [];
-		const base = equity[0].value;
-		if (base <= 0) return [];
 		const bmByDate = new Map<number, number>();
 		if (benchmark && benchmark.length > 0 && benchmark[0].value > 0) {
 			const bmBase = benchmark[0].value;
@@ -55,7 +56,7 @@
 		const has = bmByDate.size > 0;
 		return equity.map((p) => ({
 			date: p.date,
-			portfolio: (p.value / base) * 100,
+			portfolio: p.value,
 			benchmark: has ? (bmByDate.get(p.date.getTime()) ?? null) : null
 		}));
 	});
@@ -85,7 +86,7 @@
 	<CardHeader class="flex flex-col items-stretch border-b p-0! sm:flex-row">
 		<div class="flex flex-1 flex-col justify-center gap-1 px-6 pb-3 sm:pb-0">
 			<CardTitle>Portfolio vs {benchmarkSymbol}</CardTitle>
-			<CardDescription>Growth of $100 — equity vs market benchmark</CardDescription>
+			<CardDescription>Equity ($ deposits + realized P&amp;L) vs {benchmarkSymbol} benchmark</CardDescription>
 		</div>
 		<div class="flex">
 			<button

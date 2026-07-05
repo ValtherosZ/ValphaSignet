@@ -1,0 +1,124 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+	computeMaxDrawdown,
+	computeCagr,
+	computeReturns,
+	computeTradeStats
+} from './metrics.ts';
+import { groupBySymbol, bestAndWorst, divergingRadius } from './by-symbol.ts';
+import type { ClosedTrade } from '$lib/db/types';
+import type { DatedValue } from './types.ts';
+
+const day = (n: number): Date => new Date(2024, 0, 1 + n);
+
+test('computeMaxDrawdown clamps at -100% when equity crosses below zero', () => {
+	// Equity: 10 -> 5 -> -1000 (huge loss past zero). Old code returned -10020%.
+	// With the clamp, the worst point must never be more negative than -1.
+	const points: DatedValue[] = [
+		{ date: day(0), value: 10 },
+		{ date: day(1), value: 5 },
+		{ date: day(2), value: -1000 }
+	];
+	const dd = computeMaxDrawdown(points);
+	assert.ok(dd.maxDrawdown >= -1, `expected >= -1, got ${dd.maxDrawdown}`);
+	assert.equal(dd.maxDrawdown, -1, 'should clamp fully-below-zero to -1 (total loss)');
+	// The underwater series should also respect the clamp.
+	for (const p of dd.series) {
+		assert.ok(p.value >= -1, `series point ${p.value} below -1`);
+	}
+});
+
+test('computeMaxDrawdown reports a normal peak-to-trough correctly', () => {
+	const points: DatedValue[] = [
+		{ date: day(0), value: 100 },
+		{ date: day(1), value: 120 },
+		{ date: day(2), value: 90 },
+		{ date: day(3), value: 110 }
+	];
+	const dd = computeMaxDrawdown(points);
+	// Peak 120 -> trough 90 = (90-120)/120 = -25%
+	assert.ok(Math.abs(dd.maxDrawdown - (90 - 120) / 120) < 1e-9);
+});
+
+test('computeCagr returns null for sub-year histories (no more 1e19%)', () => {
+	// 7-day span, 1269% return — old code produced ~1e19%.
+	const spanMs = 7 * 86_400_000;
+	assert.equal(computeCagr(13.6, 186.6, spanMs), null);
+	// 30 days still null
+	assert.equal(computeCagr(100, 200, 30 * 86_400_000), null);
+	// exactly 365 days still null (threshold is 365.25 astronomical year)
+	assert.equal(computeCagr(100, 200, 365 * 86_400_000), null);
+	// 400 days (> 1 year): computed and sane
+	const overYear = 400 * 86_400_000;
+	const cagr = computeCagr(100, 200, overYear);
+	assert.ok(cagr !== null && cagr > 0 && cagr < 2, `cagr=${cagr}`);
+});
+
+test('computeCagr guards non-positive start', () => {
+	const overYear = 400 * 86_400_000;
+	assert.equal(computeCagr(0, 100, overYear), null);
+	assert.equal(computeCagr(-5, 100, overYear), null);
+});
+
+test('computeReturns handles the reported scenario ($13.6 -> $186.6)', () => {
+	const r = computeReturns([13.6, 50, 100, 186.6]);
+	// totalReturnPct ~ 12.7 -> the +1269% the user saw; arithmetically real.
+	assert.ok(r.totalReturnPct > 12 && r.totalReturnPct < 13);
+});
+
+test('computeTradeStats: 4W / 1L aggregates correctly', () => {
+	const trades: ClosedTrade[] = [
+		{ symbol: 'A', pnl: 50, closed_at: '2024-01-01' } as ClosedTrade,
+		{ symbol: 'A', pnl: 30, closed_at: '2024-01-02' } as ClosedTrade,
+		{ symbol: 'B', pnl: 20, closed_at: '2024-01-03' } as ClosedTrade,
+		{ symbol: 'C', pnl: 10, closed_at: '2024-01-04' } as ClosedTrade,
+		{ symbol: 'D', pnl: -40, closed_at: '2024-01-05' } as ClosedTrade
+	];
+	const s = computeTradeStats(trades);
+	assert.equal(s.totalTrades, 5);
+	assert.equal(s.wins, 4);
+	assert.equal(s.losses, 1);
+	assert.equal(s.winRate, 0.8);
+	assert.equal(s.profitFactor, (50 + 30 + 20 + 10) / 40);
+});
+
+test('groupBySymbol aggregates by ticker and sorts by |pnl|', () => {
+	const trades: ClosedTrade[] = [
+		{ symbol: 'AAPL', pnl: 45, closed_at: '2024-01-01' } as ClosedTrade,
+		{ symbol: 'AAPL', pnl: -10, closed_at: '2024-01-02' } as ClosedTrade,
+		{ symbol: 'TSLA', pnl: -20, closed_at: '2024-01-03' } as ClosedTrade,
+		{ symbol: 'MSFT', pnl: 5, closed_at: '2024-01-04' } as ClosedTrade
+	];
+	const stats = groupBySymbol(trades);
+	assert.equal(stats.length, 3);
+	// AAPL net +35 should rank first by |pnl|
+	assert.equal(stats[0].symbol, 'AAPL');
+	assert.equal(stats[0].pnl, 35);
+	assert.equal(stats[0].tradeCount, 2);
+	assert.equal(stats[0].winRate, 0.5);
+	// TSLA |−20| > MSFT |5|
+	assert.equal(stats[1].symbol, 'TSLA');
+});
+
+test('bestAndWorst picks extremes', () => {
+	const stats = groupBySymbol([
+		{ symbol: 'A', pnl: 45, closed_at: '2024-01-01' } as ClosedTrade,
+		{ symbol: 'B', pnl: -20, closed_at: '2024-01-02' } as ClosedTrade,
+		{ symbol: 'C', pnl: 5, closed_at: '2024-01-03' } as ClosedTrade
+	]);
+	const { best, worst } = bestAndWorst(stats);
+	assert.equal(best?.symbol, 'A');
+	assert.equal(worst?.symbol, 'B');
+});
+
+test('divergingRadius: 0.5 at breakeven, 1.0 at max profit, 0.0 at max loss', () => {
+	const maxAbs = 100;
+	assert.equal(divergingRadius(0, maxAbs), 0.5);
+	assert.equal(divergingRadius(100, maxAbs), 1.0);
+	assert.equal(divergingRadius(-100, maxAbs), 0.0);
+	assert.equal(divergingRadius(50, maxAbs), 0.75);
+	assert.equal(divergingRadius(-50, maxAbs), 0.25);
+	// degenerate: maxAbs <= 0 -> breakeven ring
+	assert.equal(divergingRadius(5, 0), 0.5);
+});
