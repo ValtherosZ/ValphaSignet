@@ -2,6 +2,8 @@
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import * as Dialog from '$lib/components/ui/dialog';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
 	import ChartAnalyticsEquity from '$lib/charts/ChartAnalyticsEquity.svelte';
 	import ChartAnalyticsDrawdown from '$lib/charts/ChartAnalyticsDrawdown.svelte';
@@ -10,8 +12,10 @@
 	import { useAnalytics, computeScopedMetrics } from '$lib/queries/analytics.svelte';
 	import { useWatchlist } from '$lib/queries/watchlist.svelte';
 	import { useQuotes } from '$lib/queries/portfolio.svelte';
+	import { getQueryClient } from '$lib/queries/query-client';
 	import { RANGE_DEFS, availableRanges, sliceSeries } from '$lib/analytics/ranges';
 	import type { RangeKey } from '$lib/analytics/types';
+	import MoreVertical from '@lucide/svelte/icons/more-vertical';
 
 	const auth = useAuth();
 	const a = useAnalytics();
@@ -68,6 +72,37 @@
 		n === null || n === undefined ? '' : n >= 0 ? 'text-emerald-500' : 'text-red-500';
 
 	const rangeLabel = $derived(effectiveRange === 'all' ? 'All time' : effectiveRange.toUpperCase());
+
+	// --- Reset analytics data (destructive) ---------------------------------
+	let resetOpen = $state(false);
+	let resetSubmitting = $state(false);
+	let resetError = $state<string | null>(null);
+
+	async function submitReset(): Promise<void> {
+		resetSubmitting = true;
+		resetError = null;
+		try {
+			const res = await fetch('/api/assets', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ action: 'reset' })
+			});
+			if (!res.ok) {
+				const j = (await res.json().catch(() => ({}))) as { error?: string };
+				throw new Error(j.error || `Failed (${res.status})`);
+			}
+			// Invalidate all auth-scoped queries (portfolio, watchlist, balance
+			// entries, quotes) so every analytics input refetches empty.
+			const qc = getQueryClient();
+			await qc.invalidateQueries({ queryKey: ['auth'] });
+			await qc.invalidateQueries({ queryKey: ['quotes'] });
+			resetOpen = false;
+		} catch (err) {
+			resetError = err instanceof Error ? err.message : 'Failed to reset data.';
+		} finally {
+			resetSubmitting = false;
+		}
+	}
 </script>
 
 <div class="space-y-6">
@@ -76,7 +111,7 @@
 			<h1 class="text-2xl font-semibold">Analytics</h1>
 			<p class="text-sm text-muted-foreground">Performance, risk, and benchmark-relative returns</p>
 		</div>
-		<div class="flex flex-wrap gap-1">
+		<div class="flex flex-wrap items-center gap-1">
 			{#each RANGE_DEFS as r (r.value)}
 				<button
 					type="button"
@@ -91,8 +126,52 @@
 					{r.label}
 				</button>
 			{/each}
+
+			<!-- Reset (destructive) -->
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger
+					class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+					aria-label="More actions"
+				>
+					<MoreVertical class="h-4 w-4" />
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content align="end">
+					<DropdownMenu.Item
+						variant="destructive"
+						onclick={() => { resetError = null; resetOpen = true; }}
+					>
+						Reset analytics data…
+					</DropdownMenu.Item>
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
 		</div>
 	</div>
+
+<!-- Reset confirmation dialog -->
+<Dialog.Root bind:open={resetOpen}>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>Reset analytics data?</Dialog.Title>
+			<Dialog.Description>
+				This permanently deletes all your <strong>closed trades</strong>, <strong>balance
+				entries</strong>, and <strong>open positions</strong>. Your cash balance is kept.
+				This cannot be undone.
+			</Dialog.Description>
+		</Dialog.Header>
+		{#if resetError}
+			<p class="text-xs text-destructive">{resetError}</p>
+		{/if}
+		<Dialog.Footer>
+			<Button type="button" variant="outline" onclick={() => (resetOpen = false)} disabled={resetSubmitting}>
+				Cancel
+			</Button>
+			<Button type="button" variant="destructive" onclick={submitReset} disabled={resetSubmitting}>
+				{resetSubmitting ? 'Resetting…' : 'Reset data'}
+			</Button>
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>
+
 
 	{#if !auth.isLoaded}
 		<Skeleton class="h-24 w-full" />

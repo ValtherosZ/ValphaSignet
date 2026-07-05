@@ -184,6 +184,40 @@ export async function deleteClosedTrade(id: string, userId?: string): Promise<vo
   if (error) throw error
 }
 
+/**
+ * Wipe a user's analytics state: closed trades, balance entries, and open
+ * positions. The wallet cash balance (wallet_settings) is INTENTIONALLY kept
+ * so the user doesn't lose their funded balance — only their trade history and
+ * holdings. Returns counts per table for the response.
+ *
+ * Not transactional (Supabase REST has no multi-table tx); the deletes run in
+ * sequence. A failure mid-way surfaces as a thrown error so the API handler
+ * returns 500 instead of falsely reporting success.
+ */
+export async function resetAnalyticsData(userId?: string): Promise<{
+  trades: number
+  entries: number
+  positions: number
+}> {
+  const uid = requireUserId(userId)
+
+  const [tradesRes, entriesRes, positionsRes] = await Promise.all([
+    supabaseAdmin.from("closed_trades").delete().eq("user_id", uid).select("id"),
+    supabaseAdmin.from("balance_entries").delete().eq("user_id", uid).select("id"),
+    supabaseAdmin.from("assets").delete().eq("user_id", uid).select("id"),
+  ])
+
+  if (tradesRes.error) throw tradesRes.error
+  if (entriesRes.error) throw entriesRes.error
+  if (positionsRes.error) throw positionsRes.error
+
+  return {
+    trades: tradesRes.data?.length ?? 0,
+    entries: entriesRes.data?.length ?? 0,
+    positions: positionsRes.data?.length ?? 0,
+  }
+}
+
 export async function getClosedTrades(limit = 50, userId?: string): Promise<ClosedTrade[]> {
   const { data, error } = await supabaseAdmin
     .from("closed_trades")

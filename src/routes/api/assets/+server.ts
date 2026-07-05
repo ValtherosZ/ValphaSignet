@@ -2,9 +2,9 @@ import type { RequestHandler } from '@sveltejs/kit';
 import { z } from 'zod';
 
 const VALID_ACTIONS = new Set([
-	'close', 'update', 'createStrategy', 'updateStrategy', 'deleteStrategy',
-	'adjustCash', 'setCash', 'deleteTrade', 'recalculateCash', 'logBalance', 'deleteBalanceEntry',
-	'deposit', 'withdraw',
+  'close', 'update', 'createStrategy', 'updateStrategy', 'deleteStrategy',
+  'adjustCash', 'setCash', 'deleteTrade', 'recalculateCash', 'logBalance', 'deleteBalanceEntry',
+  'deposit', 'withdraw', 'reset',
 ]);
 
 export const GET: RequestHandler = async (event) => {
@@ -219,6 +219,16 @@ export const POST: RequestHandler = async (event) => {
 			return Response.json({ success: true });
 		} catch (err: any) {
 			return Response.json({ error: err.message || 'Failed to delete entry' }, { status: 500 });
+		}
+	}
+
+	if (body.action === 'reset') {
+		try {
+			const { resetAnalyticsData } = await import('@/lib/db/assets');
+			const deleted = await resetAnalyticsData(userId);
+			return Response.json({ success: true, deleted });
+		} catch (err: any) {
+			return Response.json({ error: err.message || 'Failed to reset data' }, { status: 500 });
 		}
 	}
 
