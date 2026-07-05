@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
+	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import ChartAnalyticsEquity from '$lib/charts/ChartAnalyticsEquity.svelte';
 	import ChartAnalyticsDrawdown from '$lib/charts/ChartAnalyticsDrawdown.svelte';
@@ -30,6 +31,12 @@
 		computeScopedMetrics(equitySlice, a.closedTrades, a.benchmarkSeries ? benchmarkSlice : null)
 	);
 
+	// Distinguish "no data yet" from a genuine zero. A flat $0 return with no
+	// closed trades means the user hasn't started trading — show muted
+	// placeholders instead of a wall of misleading zeros.
+	const hasTrades = $derived(scoped.tradeStats.totalTrades > 0);
+	const hasReturn = $derived(Math.abs(scoped.totalReturnPct) > 0.0001);
+
 	const currency = (n: number) =>
 		n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
@@ -44,6 +51,8 @@
 
 	const colorFor = (n: number | null | undefined) =>
 		n === null || n === undefined ? '' : n >= 0 ? 'text-emerald-500' : 'text-red-500';
+
+	const rangeLabel = $derived(effectiveRange === 'all' ? 'All time' : effectiveRange.toUpperCase());
 </script>
 
 <div class="space-y-6">
@@ -94,39 +103,47 @@
 			</CardHeader>
 		</Card>
 	{:else if equitySlice.length < 2}
+		<!-- No equity history at all — onboarding CTA -->
 		<Card>
-			<CardHeader>
+			<CardHeader class="text-center">
 				<CardTitle>No performance history yet</CardTitle>
-				<CardDescription>
+				<CardDescription class="mx-auto max-w-md">
 					Add a deposit or close a trade to start building the equity curve that powers these metrics.
 				</CardDescription>
 			</CardHeader>
+			<CardContent class="flex justify-center">
+				<Button href="/wallet">Go to Wallet</Button>
+			</CardContent>
 		</Card>
 	{:else}
 		<!-- KPI cards -->
 		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 			<Card>
 				<CardHeader class="pb-2">
-					<CardDescription>Total Return ({effectiveRange === 'all' ? 'All time' : effectiveRange.toUpperCase()})</CardDescription>
-					<CardTitle class="text-2xl {colorFor(scoped.totalReturn)}">
-						{currency(scoped.totalReturn)}
+					<CardDescription>Total Return ({rangeLabel})</CardDescription>
+					<CardTitle class="text-2xl tabular-nums {hasReturn ? colorFor(scoped.totalReturn) : 'text-muted-foreground'}">
+						{hasReturn ? currency(scoped.totalReturn) : '—'}
 					</CardTitle>
-					<p class="text-xs {colorFor(scoped.totalReturnPct)}">{signedPct(scoped.totalReturnPct)}</p>
+					<p class="text-xs tabular-nums {hasReturn ? colorFor(scoped.totalReturnPct) : 'text-muted-foreground'}">
+						{hasReturn ? signedPct(scoped.totalReturnPct) : 'No returns yet'}
+					</p>
 				</CardHeader>
 			</Card>
 			<Card>
 				<CardHeader class="pb-2">
 					<CardDescription>Win Rate</CardDescription>
-					<CardTitle class="text-2xl">{pct(scoped.tradeStats.winRate, 1)}</CardTitle>
-					<p class="text-xs text-muted-foreground">
-						{scoped.tradeStats.wins}W / {scoped.tradeStats.losses}L
+					<CardTitle class="text-2xl tabular-nums {hasTrades ? '' : 'text-muted-foreground'}">
+						{hasTrades ? pct(scoped.tradeStats.winRate, 1) : '—'}
+					</CardTitle>
+					<p class="text-xs text-muted-foreground tabular-nums">
+						{hasTrades ? `${scoped.tradeStats.wins}W / ${scoped.tradeStats.losses}L` : 'No closed trades'}
 					</p>
 				</CardHeader>
 			</Card>
 			<Card>
 				<CardHeader class="pb-2">
 					<CardDescription>Sharpe Ratio</CardDescription>
-					<CardTitle class="text-2xl {colorFor(scoped.sharpe)}">
+					<CardTitle class="text-2xl tabular-nums {scoped.sharpe === null ? 'text-muted-foreground' : colorFor(scoped.sharpe)}">
 						{ratio(scoped.sharpe)}
 					</CardTitle>
 					<p class="text-xs text-muted-foreground">Annualized, rf = 0</p>
@@ -135,22 +152,26 @@
 			<Card>
 				<CardHeader class="pb-2">
 					<CardDescription>Max Drawdown</CardDescription>
-					<CardTitle class="text-2xl text-red-500">{pct(scoped.maxDrawdown.maxDrawdown)}</CardTitle>
+					<CardTitle class="text-2xl tabular-nums {scoped.maxDrawdown.maxDrawdown < 0 ? 'text-red-500' : 'text-muted-foreground'}">
+						{pct(scoped.maxDrawdown.maxDrawdown)}
+					</CardTitle>
 					<p class="text-xs text-muted-foreground">Peak to trough</p>
 				</CardHeader>
 			</Card>
 			<Card>
 				<CardHeader class="pb-2">
 					<CardDescription>CAGR</CardDescription>
-					<CardTitle class="text-2xl {colorFor(scoped.cagr)}">{pct(scoped.cagr)}</CardTitle>
+					<CardTitle class="text-2xl tabular-nums {scoped.cagr === null ? 'text-muted-foreground' : colorFor(scoped.cagr)}">
+						{pct(scoped.cagr)}
+					</CardTitle>
 					<p class="text-xs text-muted-foreground">Annualized growth</p>
 				</CardHeader>
 			</Card>
 			<Card>
 				<CardHeader class="pb-2">
 					<CardDescription>Profit Factor</CardDescription>
-					<CardTitle class="text-2xl {colorFor(scoped.tradeStats.profitFactor === Infinity ? null : scoped.tradeStats.profitFactor - 1)}">
-						{ratio(scoped.tradeStats.profitFactor)}
+					<CardTitle class="text-2xl tabular-nums {hasTrades ? colorFor(scoped.tradeStats.profitFactor === Infinity ? null : scoped.tradeStats.profitFactor - 1) : 'text-muted-foreground'}">
+						{hasTrades ? ratio(scoped.tradeStats.profitFactor) : '—'}
 					</CardTitle>
 					<p class="text-xs text-muted-foreground">Gross win / gross loss</p>
 				</CardHeader>
@@ -172,21 +193,27 @@
 			<Card>
 				<CardHeader class="pb-2">
 					<CardTitle>Benchmark Comparison</CardTitle>
-					<CardDescription>vs SPY over {effectiveRange === 'all' ? 'all time' : effectiveRange.toUpperCase()}</CardDescription>
+					<CardDescription>vs SPY over {rangeLabel}</CardDescription>
 				</CardHeader>
 				<CardContent class="pt-0">
 					<dl class="grid grid-cols-3 gap-2 text-sm">
 						<div>
 							<dt class="text-xs text-muted-foreground">Portfolio</dt>
-							<dd class="font-medium {colorFor(scoped.totalReturnPct)}">{signedPct(scoped.totalReturnPct)}</dd>
+							<dd class="font-medium tabular-nums {hasReturn ? colorFor(scoped.totalReturnPct) : 'text-muted-foreground'}">
+								{hasReturn ? signedPct(scoped.totalReturnPct) : '—'}
+							</dd>
 						</div>
 						<div>
 							<dt class="text-xs text-muted-foreground">SPY</dt>
-							<dd class="font-medium {colorFor(scoped.benchmarkReturn)}">{signedPct(scoped.benchmarkReturn)}</dd>
+							<dd class="font-medium tabular-nums {scoped.benchmarkReturn === null ? 'text-muted-foreground' : colorFor(scoped.benchmarkReturn)}">
+								{signedPct(scoped.benchmarkReturn)}
+							</dd>
 						</div>
 						<div>
 							<dt class="text-xs text-muted-foreground">Alpha</dt>
-							<dd class="font-medium {colorFor(scoped.alpha)}">{signedPct(scoped.alpha)}</dd>
+							<dd class="font-medium tabular-nums {scoped.alpha === null ? 'text-muted-foreground' : colorFor(scoped.alpha)}">
+								{signedPct(scoped.alpha)}
+							</dd>
 						</div>
 					</dl>
 				</CardContent>
@@ -195,35 +222,45 @@
 			<Card>
 				<CardHeader class="pb-2">
 					<CardTitle>Trade Statistics</CardTitle>
-					<CardDescription>From {scoped.tradeStats.totalTrades} closed trade{scoped.tradeStats.totalTrades === 1 ? '' : 's'}</CardDescription>
+					<CardDescription>
+						{hasTrades
+							? `From ${scoped.tradeStats.totalTrades} closed trade${scoped.tradeStats.totalTrades === 1 ? '' : 's'}`
+							: 'No closed trades in this range'}
+					</CardDescription>
 				</CardHeader>
 				<CardContent class="pt-0">
-					<dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-						<div>
-							<dt class="text-xs text-muted-foreground">Avg Win</dt>
-							<dd class="font-medium text-emerald-500">{currency(scoped.tradeStats.avgWin)}</dd>
-						</div>
-						<div>
-							<dt class="text-xs text-muted-foreground">Avg Loss</dt>
-							<dd class="font-medium text-red-500">{currency(scoped.tradeStats.avgLoss)}</dd>
-						</div>
-						<div>
-							<dt class="text-xs text-muted-foreground">Expectancy</dt>
-							<dd class="font-medium {colorFor(scoped.tradeStats.expectancy)}">{currency(scoped.tradeStats.expectancy)}</dd>
-						</div>
-						<div>
-							<dt class="text-xs text-muted-foreground">Best Trade</dt>
-							<dd class="font-medium text-emerald-500">{currency(scoped.tradeStats.bestTrade)}</dd>
-						</div>
-						<div>
-							<dt class="text-xs text-muted-foreground">Worst Trade</dt>
-							<dd class="font-medium text-red-500">{currency(scoped.tradeStats.worstTrade)}</dd>
-						</div>
-						<div>
-							<dt class="text-xs text-muted-foreground">Net P&amp;L</dt>
-							<dd class="font-medium {colorFor(scoped.tradeStats.totalPnl)}">{currency(scoped.tradeStats.totalPnl)}</dd>
-						</div>
-					</dl>
+					{#if hasTrades}
+						<dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+							<div>
+								<dt class="text-xs text-muted-foreground">Avg Win</dt>
+								<dd class="font-medium text-emerald-500 tabular-nums">{currency(scoped.tradeStats.avgWin)}</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-muted-foreground">Avg Loss</dt>
+								<dd class="font-medium text-red-500 tabular-nums">{currency(scoped.tradeStats.avgLoss)}</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-muted-foreground">Expectancy</dt>
+								<dd class="font-medium tabular-nums {colorFor(scoped.tradeStats.expectancy)}">{currency(scoped.tradeStats.expectancy)}</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-muted-foreground">Best Trade</dt>
+								<dd class="font-medium text-emerald-500 tabular-nums">{currency(scoped.tradeStats.bestTrade)}</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-muted-foreground">Worst Trade</dt>
+								<dd class="font-medium text-red-500 tabular-nums">{currency(scoped.tradeStats.worstTrade)}</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-muted-foreground">Net P&amp;L</dt>
+								<dd class="font-medium tabular-nums {colorFor(scoped.tradeStats.totalPnl)}">{currency(scoped.tradeStats.totalPnl)}</dd>
+							</div>
+						</dl>
+					{:else}
+						<p class="py-4 text-center text-sm text-muted-foreground">
+							Close a trade to see win rate, profit factor, and expectancy.
+						</p>
+					{/if}
 				</CardContent>
 			</Card>
 		</div>

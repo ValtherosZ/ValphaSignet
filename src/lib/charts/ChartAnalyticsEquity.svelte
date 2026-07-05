@@ -6,11 +6,7 @@
 	import type { DatedValue } from '$lib/analytics/types';
 	import { DEFAULT_BENCHMARK } from '$lib/analytics/benchmark';
 
-	interface Point {
-		date: Date;
-		portfolio: number | null;
-		benchmark: number | null;
-	}
+	type SeriesKey = 'portfolio' | 'benchmark';
 
 	let {
 		equity = [],
@@ -24,32 +20,54 @@
 		loading?: boolean;
 	} = $props();
 
+	let activeKey = $state<SeriesKey>('portfolio');
+
 	const chartConfig = $derived({
 		portfolio: { label: 'Portfolio', color: 'var(--chart-1)' },
 		benchmark: { label: benchmarkSymbol, color: 'var(--chart-2)' }
 	} satisfies Chart.ChartConfig);
 
-	// Rebase both series to 100 at the first portfolio point so the comparison
-	// reads as "growth of $100" — keeps the two curves on a shared scale without
-	// a dual axis. Benchmark points are already date-aligned to equity anchors.
-	const merged = $derived.by<Point[]>(() => {
-		if (equity.length < 2) return [];
-		const base = equity[0].value;
-		if (base <= 0) return equity.map((p) => ({ date: p.date, portfolio: null, benchmark: null }));
-		const bmBase = benchmark && benchmark.length > 0 ? benchmark[0].value : null;
-		const bmByDate = new Map<number, number>();
-		if (benchmark && bmBase && bmBase > 0) {
-			for (const b of benchmark) bmByDate.set(b.date.getTime(), (b.value / bmBase) * 100);
-		}
-		const hasBenchmark = bmByDate.size > 0;
-		return equity.map((p) => ({
-			date: p.date,
-			portfolio: (p.value / base) * 100,
-			benchmark: hasBenchmark ? (bmByDate.get(p.date.getTime()) ?? null) : null
-		}));
+	const portfolioReturnPct = $derived(
+		equity.length >= 2 && equity[0].value > 0
+			? equity[equity.length - 1].value / equity[0].value - 1
+			: 0
+	);
+
+	const benchmarkReturnPct = $derived.by<number | null>(() => {
+		if (!benchmark || benchmark.length < 2 || benchmark[0].value <= 0) return null;
+		return benchmark[benchmark.length - 1].value / benchmark[0].value - 1;
 	});
 
 	const hasBenchmark = $derived(!!benchmark && benchmark.length >= 2);
+
+	// Rebase both series to 100 at the first portfolio point so each reads as
+	// "growth of $100" on a shared scale. The toggle then swaps which curve is
+	// plotted; the header numbers carry the period-return comparison.
+	const merged = $derived.by<{ date: Date; portfolio: number; benchmark: number | null }[]>(() => {
+		if (equity.length < 2) return [];
+		const base = equity[0].value;
+		if (base <= 0) return [];
+		const bmByDate = new Map<number, number>();
+		if (benchmark && benchmark.length > 0 && benchmark[0].value > 0) {
+			const bmBase = benchmark[0].value;
+			for (const b of benchmark) bmByDate.set(b.date.getTime(), (b.value / bmBase) * 100);
+		}
+		const has = bmByDate.size > 0;
+		return equity.map((p) => ({
+			date: p.date,
+			portfolio: (p.value / base) * 100,
+			benchmark: has ? (bmByDate.get(p.date.getTime()) ?? null) : null
+		}));
+	});
+
+	const totals = $derived({
+		portfolio: portfolioReturnPct,
+		benchmark: benchmarkReturnPct ?? 0
+	});
+
+	function signedPct(n: number): string {
+		return `${n >= 0 ? '+' : ''}${(n * 100).toFixed(2)}%`;
+	}
 
 	function fmtDate(value: unknown): string {
 		const d = new Date(value as string | number | Date);
@@ -57,13 +75,46 @@
 			? String(value)
 			: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 	}
+
+	// If benchmark is unavailable, lock focus to portfolio so the toggle doesn't
+	// surface a dead option.
+	const effectiveKey = $derived<SeriesKey>(hasBenchmark ? activeKey : 'portfolio');
 </script>
 
-<Card class="pt-0">
-	<CardHeader class="space-y-0 border-b py-5">
-		<div class="grid flex-1 gap-1">
+<Card class="py-4 sm:py-0">
+	<CardHeader class="flex flex-col items-stretch border-b p-0! sm:flex-row">
+		<div class="flex flex-1 flex-col justify-center gap-1 px-6 pb-3 sm:pb-0">
 			<CardTitle>Portfolio vs {benchmarkSymbol}</CardTitle>
-			<CardDescription>Growth of $100 — equity (deposits + realized P&amp;L) vs market benchmark</CardDescription>
+			<CardDescription>Growth of $100 — equity vs market benchmark</CardDescription>
+		</div>
+		<div class="flex">
+			<button
+				type="button"
+				data-active={effectiveKey === 'portfolio'}
+				class="flex flex-1 flex-col justify-center gap-1 border-t px-6 py-4 text-left even:border-l data-[active=true]:bg-muted/50 sm:border-t-0 sm:border-l sm:px-8 sm:py-6"
+				onclick={() => (activeKey = 'portfolio')}
+			>
+				<span class="text-xs text-muted-foreground">Portfolio</span>
+				<span
+					class="text-lg font-bold leading-none tabular-nums sm:text-3xl {portfolioReturnPct >= 0 ? 'text-emerald-500' : 'text-red-500'}"
+				>
+					{signedPct(totals.portfolio)}
+				</span>
+			</button>
+			<button
+				type="button"
+				data-active={effectiveKey === 'benchmark'}
+				disabled={!hasBenchmark}
+				class="flex flex-1 flex-col justify-center gap-1 border-t border-l px-6 py-4 text-left data-[active=true]:bg-muted/50 sm:border-t-0 sm:border-l sm:px-8 sm:py-6 disabled:cursor-not-allowed disabled:opacity-40"
+				onclick={() => (activeKey = 'benchmark')}
+			>
+				<span class="text-xs text-muted-foreground">{benchmarkSymbol}</span>
+				<span
+					class="text-lg font-bold leading-none tabular-nums sm:text-3xl {(totals.benchmark) >= 0 ? 'text-emerald-500' : 'text-red-500'}"
+				>
+					{benchmarkReturnPct === null ? '—' : signedPct(totals.benchmark)}
+				</span>
+			</button>
 		</div>
 	</CardHeader>
 	<CardContent class="px-2 pt-4 sm:px-6 sm:pt-6">
@@ -79,10 +130,11 @@
 					data={merged}
 					x="date"
 					series={[
-						{ key: 'portfolio', label: 'Portfolio', color: 'var(--color-portfolio)' },
-						...(hasBenchmark
-							? [{ key: 'benchmark', label: benchmarkSymbol, color: 'var(--color-benchmark)' }]
-							: [])
+						{
+							key: effectiveKey,
+							label: effectiveKey === 'portfolio' ? 'Portfolio' : benchmarkSymbol,
+							color: 'var(--color-' + effectiveKey + ')'
+						}
 					]}
 				>
 					{#snippet tooltip()}
