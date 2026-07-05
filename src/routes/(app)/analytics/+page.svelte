@@ -15,7 +15,15 @@
 	const auth = useAuth();
 	const a = useAnalytics();
 	const watchlist = useWatchlist();
-	const watchSymbols = $derived((watchlist.data ?? []).map((r) => r.symbol));
+	// "Stocks you track": watchlist symbols if any, else fall back to the
+	// symbols you've actually traded. Guarantees the movers bar chart always
+	// has something to show rather than a bare placeholder for users who
+	// haven't populated their watchlist yet.
+	const watchSymbols = $derived.by(() => {
+		const wl = (watchlist.data ?? []).map((r) => r.symbol);
+		if (wl.length > 0) return wl;
+		return [...new Set(a.closedTrades.map((t) => t.symbol))];
+	});
 	const watchQuotes = useQuotes(() => watchSymbols);
 
 	let range = $state<RangeKey>('all');
