@@ -95,11 +95,12 @@
 					</p>
 					{#each section.items as item}
 						{@const Icon = item.icon}
-						<a
-							href={item.to}
-							class="flex items-center gap-3 rounded-md px-2 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground
-								{isActive(item.to) ? 'bg-accent text-accent-foreground' : 'text-sidebar-foreground/80'}"
-						>
+					<a
+						href={item.to}
+						data-sveltekit-preload-data="hover"
+						class="flex items-center gap-3 rounded-md px-2 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground
+							{isActive(item.to) ? 'bg-accent text-accent-foreground' : 'text-sidebar-foreground/80'}"
+					>
 							<Icon class="h-4 w-4 shrink-0" />
 							<span>{item.title}</span>
 						</a>
