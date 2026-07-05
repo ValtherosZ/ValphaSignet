@@ -91,14 +91,44 @@ html {
   }
 }
 
-@keyframes shimmer {
-  0% { opacity: 0.5; }
-  50% { opacity: 1; }
-  100% { opacity: 0.5; }
+/*
+ * Text-shimmer: a highlight band sweeps left→right across the text on a loop.
+ * Mirrors the shadcn `shimmer` utility (background-clip: text + animated
+ * gradient). Built on currentColor so it adapts to any text color/theme.
+ * Falls back to dimmed text under prefers-reduced-motion.
+ */
+@keyframes tw-shimmer {
+	0% { background-position: -150% 0; }
+	100% { background-position: 250% 0; }
 }
 
-.animate-shimmer {
-  animation: shimmer 1.5s ease-in-out infinite;
+.shimmer {
+	--shimmer-duration: 2000ms;
+	background-image: linear-gradient(
+		90deg,
+		color-mix(in oklab, currentColor 30%, transparent) 0%,
+		color-mix(in oklab, currentColor 30%, transparent) 42%,
+		currentColor 50%,
+		color-mix(in oklab, currentColor 30%, transparent) 58%,
+		color-mix(in oklab, currentColor 30%, transparent) 100%
+	);
+	background-size: 200% 100%;
+	background-repeat: no-repeat;
+	background-position: -150% 0;
+	background-clip: text;
+	-webkit-background-clip: text;
+	-webkit-text-fill-color: transparent;
+	color: currentColor;
+	animation: tw-shimmer var(--shimmer-duration) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.shimmer {
+		animation: none;
+		background-image: none;
+		-webkit-text-fill-color: currentColor;
+		opacity: 0.55;
+	}
 }
 
 @keyframes ticker {

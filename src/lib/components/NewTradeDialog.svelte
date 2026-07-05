@@ -3,7 +3,6 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
-	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { createQuery } from '@tanstack/svelte-query';
 	import Plus from '@lucide/svelte/icons/plus';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
@@ -144,13 +143,11 @@
 						{:else if quotes.isError}
 							<div class="tabular-nums leading-none text-muted-foreground">—</div>
 						{:else}
-							<Skeleton class="ml-auto h-4 w-16" />
+							<span class="shimmer ml-auto text-sm tabular-nums text-muted-foreground">Loading…</span>
 						{/if}
 					</div>
 				</div>
-				{#if quote && sparkQuery.isPending}
-					<Skeleton class="h-9 w-full" />
-				{:else if spark.length >= 2}
+				{#if spark.length >= 2}
 					<Sparkline values={spark} width={320} height={36} className="h-9 w-full" />
 				{/if}
 				</div>
