@@ -42,7 +42,7 @@
 					No positions yet. Use the &ldquo;New Trade&rdquo; button to add one.
 				</p>
 			{:else}
-				<HoldingsTable holdings={portfolio.holdings} />
+				<HoldingsTable holdings={portfolio.holdings} getLivePrice={(sym) => portfolio.quotes.data?.[sym]?.price} />
 			{/if}
 		</CardContent>
 	</Card>

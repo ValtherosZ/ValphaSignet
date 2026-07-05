@@ -14,7 +14,17 @@
 	import { queryKeys } from '$lib/queries/keys';
 	import type { Holding } from '$lib/queries/portfolio.svelte';
 
-	let { holdings }: { holdings: Holding[] } = $props();
+	let {
+		holdings,
+		getLivePrice
+	}: {
+		holdings: Holding[];
+		/** Accessor for the freshest live quote price for a symbol, if available.
+		 *  Used to auto-sync the close exit price to the current mark when the user
+		 *  hasn't manually edited it, so closing settles at the live price and the
+		 *  total value stays flat instead of dropping by the mark/exit spread. */
+		getLivePrice?: (symbol: string) => number | undefined;
+	} = $props();
 
 	type SortKey = 'symbol' | 'shares' | 'price' | 'changePercent' | 'value' | 'unrealizedPnl';
 	let sortKey = $state<SortKey | null>(null);
@@ -120,20 +130,49 @@
 	let closeOpen = $state(false);
 	let closeTarget = $state<Holding | null>(null);
 	let closeExit = $state<number | ''>('');
+	// True once the user manually edits the exit price. Until then, submit uses
+	// the freshest live quote (getLivePrice) so closing tracks the current mark.
+	let closeExitTouched = $state(false);
 	let closeError = $state<string | null>(null);
 	let closeSubmitting = $state(false);
 
 	function openClose(h: Holding): void {
 		closeTarget = h;
 		closeExit = h.price;
+		closeExitTouched = false;
 		closeError = null;
 		closeOpen = true;
+	}
+
+	// The effective mark: latest live quote if available, else the snapshot
+	// captured when the dialog opened.
+	const liveMark = $derived<number | undefined>(
+		closeTarget ? (getLivePrice?.(closeTarget.symbol) ?? closeTarget.price) : undefined
+	);
+	// Live spread between the (auto-synced) mark and whatever the user typed.
+	const markSpread = $derived.by(() => {
+		if (!closeTarget || liveMark === undefined) return null;
+		const exit = Number(closeExit);
+		if (!exit) return null;
+		return (exit - liveMark) * closeTarget.shares;
+	});
+
+	function fmtMoney(n: number): string {
+		const sign = n >= 0 ? '+' : '-';
+		return `${sign}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 	}
 
 	async function submitClose(e: SubmitEvent): Promise<void> {
 		e.preventDefault();
 		if (!closeTarget) return;
-		const exit = Number(closeExit);
+		// If the user never manually edited the exit price, settle at the latest
+		// live mark so closing tracks the current quote and total value stays
+		// flat (instead of dropping by the stale-snapshot spread).
+		let exit = Number(closeExit);
+		if (!closeExitTouched && getLivePrice) {
+			const mark = getLivePrice(closeTarget.symbol);
+			if (mark && mark > 0) exit = mark;
+		}
 		if (!exit || exit <= 0) {
 			closeError = 'Enter a valid exit price.';
 			return;
@@ -311,8 +350,35 @@
 		</Dialog.Header>
 		<form onsubmit={submitClose} class="flex flex-col gap-4">
 			<div class="flex flex-col gap-1.5">
-				<Label for="close-exit">Exit price</Label>
-				<Input id="close-exit" type="number" step="any" min="0" bind:value={closeExit} placeholder="0.00" />
+				<div class="flex items-center justify-between">
+					<Label for="close-exit">Exit price</Label>
+					{#if liveMark !== undefined}
+						<span class="text-xs text-muted-foreground tabular-nums">
+							Live: <span class="font-medium text-foreground">
+								${liveMark.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+							</span>
+						</span>
+					{/if}
+				</div>
+				<Input
+					id="close-exit"
+					type="number"
+					step="any"
+					min="0"
+					bind:value={closeExit}
+					oninput={() => (closeExitTouched = true)}
+					placeholder="0.00"
+				/>
+				{#if !closeExitTouched && liveMark !== undefined}
+					<p class="text-xs text-muted-foreground">
+						Auto-syncs to the live price at close. Edit to override.
+					</p>
+				{/if}
+				{#if markSpread !== null && Math.abs(markSpread) >= 0.005}
+					<p class="text-xs tabular-nums {markSpread >= 0 ? 'text-emerald-500' : 'text-red-500'}">
+						Vs live mark: {fmtMoney(markSpread)}
+					</p>
+				{/if}
 			</div>
 			{#if closeError}
 				<p class="text-xs text-destructive">{closeError}</p>
