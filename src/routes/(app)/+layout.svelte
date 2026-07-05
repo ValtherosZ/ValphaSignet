@@ -4,6 +4,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Separator } from '$lib/components/ui/separator';
 	import NewTradeDialog from '$lib/components/NewTradeDialog.svelte';
+	import NotificationsDropdown from '$lib/components/NotificationsDropdown.svelte';
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
 	import Wallet from '@lucide/svelte/icons/wallet';
 	import LineChart from '@lucide/svelte/icons/chart-line';
@@ -155,6 +156,7 @@
 				<Menu class="h-5 w-5" />
 			</Button>
 		<div class="flex-1"></div>
+		<NotificationsDropdown />
 		<NewTradeDialog />
 		</header>
 
