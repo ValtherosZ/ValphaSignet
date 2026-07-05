@@ -107,12 +107,10 @@
 			<Chart.Container config={chartConfig} class="aspect-auto h-[280px] w-full">
 				<BarChart
 					data={points}
-					x="health"
 					y="symbol"
-					orientation="horizontal"
-					xDomain={[0, 100]}
-					bandPadding={0.35}
 					series={[{ key: 'health', color: 'var(--chart-1)' }]}
+					orientation="horizontal"
+					bandPadding={0.35}
 				>
 					{#snippet tooltip()}
 						<Chart.Tooltip />
