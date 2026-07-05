@@ -4,14 +4,19 @@
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import ChartAnalyticsEquity from '$lib/charts/ChartAnalyticsEquity.svelte';
 	import ChartAnalyticsDrawdown from '$lib/charts/ChartAnalyticsDrawdown.svelte';
-	import ChartAnalyticsRadar from '$lib/charts/ChartAnalyticsRadar.svelte';
+	import ChartWatchlistBars from '$lib/charts/ChartWatchlistBars.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useAnalytics, computeScopedMetrics } from '$lib/queries/analytics.svelte';
+	import { useWatchlist } from '$lib/queries/watchlist.svelte';
+	import { useFundamentals } from '$lib/queries/fundamentals.svelte';
 	import { RANGE_DEFS, availableRanges, sliceSeries } from '$lib/analytics/ranges';
 	import type { RangeKey } from '$lib/analytics/types';
 
 	const auth = useAuth();
 	const a = useAnalytics();
+	const watchlist = useWatchlist();
+	const watchSymbols = $derived((watchlist.data ?? []).map((r) => r.symbol));
+	const fundamentals = useFundamentals(() => watchSymbols);
 
 	let range = $state<RangeKey>('all');
 
@@ -31,17 +36,6 @@
 	const scoped = $derived(
 		computeScopedMetrics(equitySlice, a.closedTrades, a.benchmarkSeries ? benchmarkSlice : null)
 	);
-
-	// Closed trades within the selected range — feeds the per-symbol radar so it
-	// stays in sync with the KPI cards / equity chart when the range changes.
-	const scopedTrades = $derived.by(() => {
-		if (equitySlice.length === 0) return [];
-		const start = equitySlice[0].date.getTime();
-		return a.closedTrades.filter((t) => {
-			const ts = new Date(t.closed_at).getTime();
-			return !Number.isNaN(ts) && ts >= start;
-		});
-	});
 
 	// Distinguish "no data yet" from a genuine zero. A flat $0 return with no
 	// closed trades means the user hasn't started trading — show muted
@@ -200,8 +194,12 @@
 		<!-- Drawdown -->
 		<ChartAnalyticsDrawdown series={scoped.maxDrawdown.series} loading={a.isLoading} />
 
-		<!-- Per-symbol P&L radar -->
-		<ChartAnalyticsRadar trades={scopedTrades} loading={a.isLoading} />
+		<!-- Watchlist health (stocks you track) -->
+		<ChartWatchlistBars
+			symbols={watchSymbols}
+			fundamentals={fundamentals.data ?? {}}
+			loading={watchlist.isPending || fundamentals.isPending}
+		/>
 
 		<!-- Benchmark-relative + trade stats -->
 		<div class="grid gap-4 lg:grid-cols-2">
