@@ -157,6 +157,19 @@
 		return (exit - liveMark) * closeTarget.shares;
 	});
 
+	// Realized P&L if closed at the effective exit (auto-synced mark unless the
+	// user edited). This is the gain/loss locked in vs the cost basis — the
+	// number that actually moves when you close, distinct from total value
+	// (which stays flat because the live mark already priced it in).
+	const realizedPnl = $derived.by<{ usd: number; pct: number } | null>(() => {
+		if (!closeTarget || closeTarget.costBasis <= 0) return null;
+		const exit = Number(closeExit);
+		if (!exit || exit <= 0) return null;
+		const usd = exit * closeTarget.shares - closeTarget.costBasis;
+		const pct = (usd / closeTarget.costBasis) * 100;
+		return { usd, pct };
+	});
+
 	function fmtMoney(n: number): string {
 		const sign = n >= 0 ? '+' : '-';
 		return `${sign}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -374,12 +387,33 @@
 						Auto-syncs to the live price at close. Edit to override.
 					</p>
 				{/if}
-				{#if markSpread !== null && Math.abs(markSpread) >= 0.005}
-					<p class="text-xs tabular-nums {markSpread >= 0 ? 'text-emerald-500' : 'text-red-500'}">
-						Vs live mark: {fmtMoney(markSpread)}
-					</p>
-				{/if}
+			{#if markSpread !== null && Math.abs(markSpread) >= 0.005}
+				<p class="text-xs tabular-nums {markSpread >= 0 ? 'text-emerald-500' : 'text-red-500'}">
+					Vs live mark: {fmtMoney(markSpread)}
+				</p>
+			{/if}
+		</div>
+
+		{#if realizedPnl}
+			<div class="flex items-center justify-between rounded-lg border bg-muted/40 px-4 py-3">
+				<div>
+					<div class="text-xs text-muted-foreground">Realized P&amp;L</div>
+					<div class="text-[11px] text-muted-foreground">gain locked in vs your cost basis</div>
+				</div>
+				<div class="text-right">
+					<div class="text-lg font-bold tabular-nums {realizedPnl.usd >= 0 ? 'text-emerald-500' : 'text-red-500'}">
+						{fmtMoney(realizedPnl.usd)}
+					</div>
+					<div class="text-xs tabular-nums {realizedPnl.usd >= 0 ? 'text-emerald-500' : 'text-red-500'}">
+						{realizedPnl.pct >= 0 ? '+' : ''}{realizedPnl.pct.toFixed(2)}%
+					</div>
+				</div>
 			</div>
+			<p class="-mt-2 text-[11px] text-muted-foreground">
+				Total value stays flat — this gain was already reflected in your live-marked position. Closing converts it to cash.
+			</p>
+		{/if}
+
 			{#if closeError}
 				<p class="text-xs text-destructive">{closeError}</p>
 			{/if}
