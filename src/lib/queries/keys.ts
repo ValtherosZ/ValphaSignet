@@ -53,4 +53,10 @@ export const queryKeys = {
     all: ["calendar"] as const,
     earnings: (from: string, to: string) => [...queryKeys.calendar.all, "earnings", from, to] as const,
   },
+  analytics: {
+    all: ["analytics"] as const,
+    /** Per-symbol benchmark (SPY) price history, keyed by symbol + lookback hours. */
+    benchmark: (symbol: string, hours: number) =>
+      [...queryKeys.analytics.all, "benchmark", symbol, hours] as const,
+  },
 }

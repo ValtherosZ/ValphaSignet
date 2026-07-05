@@ -1,0 +1,211 @@
+import type { ClosedTrade } from '$lib/db/types';
+import type { DatedValue, DrawdownResult, PerformanceMetrics, TradeStats } from './types';
+
+const DAY_MS = 86_400_000;
+const TRADING_DAYS = 252;
+
+/** Population standard deviation (full sample, not Bessel-corrected). */
+function stdDev(xs: number[]): number {
+	if (xs.length === 0) return 0;
+	const mean = xs.reduce((s, x) => s + x, 0) / xs.length;
+	const variance = xs.reduce((s, x) => s + (x - mean) ** 2, 0) / xs.length;
+	return Math.sqrt(variance);
+}
+
+function mean(xs: number[]): number {
+	return xs.length === 0 ? 0 : xs.reduce((s, x) => s + x, 0) / xs.length;
+}
+
+/**
+ * Convert an equity curve (cumulative values) into period-over-period
+ * fractional returns. A flat or empty series yields an empty array.
+ */
+export function computePeriodReturns(values: number[]): number[] {
+	const out: number[] = [];
+	for (let i = 1; i < values.length; i++) {
+		const prev = values[i - 1];
+		if (prev === 0) continue;
+		out.push((values[i] - prev) / prev);
+	}
+	return out;
+}
+
+/**
+ * Peak-to-trough scan. Walks the value series tracking the running high-water
+ * mark; for each point the drawdown is `(value - peak) / peak`. Returns the
+ * worst observed decline plus dated context and the full underwater series.
+ */
+export function computeMaxDrawdown(points: DatedValue[]): DrawdownResult {
+	const empty: DrawdownResult = {
+		maxDrawdown: 0,
+		peakDate: null,
+		troughDate: null,
+		recoveryDate: null,
+		series: []
+	};
+	if (points.length === 0) return empty;
+
+	let peak = points[0].value;
+	let peakDate = points[0].date;
+	let maxDd = 0;
+	let maxDdPeakDate: Date | null = null;
+	let maxDdTroughDate: Date | null = null;
+	let troughDate: Date | null = null;
+	let recovered = false;
+	let recoveryDate: Date | null = null;
+
+	const series: DatedValue[] = [];
+	for (const p of points) {
+		if (p.value >= peak) {
+			peak = p.value;
+			peakDate = p.date;
+			if (troughDate !== null && !recovered) {
+				recovered = true;
+				recoveryDate = p.date;
+			}
+		}
+		const dd = peak > 0 ? (p.value - peak) / peak : 0;
+		series.push({ date: p.date, value: dd });
+		if (dd < maxDd) {
+			maxDd = dd;
+			maxDdPeakDate = peakDate;
+			maxDdTroughDate = p.date;
+			troughDate = p.date;
+			recovered = false;
+			recoveryDate = null;
+		}
+	}
+
+	return {
+		maxDrawdown: maxDd,
+		peakDate: maxDdPeakDate,
+		troughDate: maxDdTroughDate,
+		recoveryDate,
+		series
+	};
+}
+
+/**
+ * Annualized Sharpe ratio (rf = 0): mean(daily returns) / std * sqrt(252).
+ * Returns null when the series is too short or has zero variance to avoid
+ * dividing by zero.
+ */
+export function computeSharpe(dailyReturns: number[]): number | null {
+	if (dailyReturns.length < 2) return null;
+	const sd = stdDev(dailyReturns);
+	if (sd === 0) return null;
+	return (mean(dailyReturns) / sd) * Math.sqrt(TRADING_DAYS);
+}
+
+/** Annualized volatility = std-dev of daily returns * sqrt(252). */
+export function computeVolatility(dailyReturns: number[]): number | null {
+	if (dailyReturns.length < 2) return null;
+	return stdDev(dailyReturns) * Math.sqrt(TRADING_DAYS);
+}
+
+/**
+ * Compound annual growth rate between two equity values over `spanMs`.
+ * (end/start)^(year / span) - 1. Returns null when span < 1 day or start <= 0.
+ */
+export function computeCagr(startValue: number, endValue: number, spanMs: number): number | null {
+	if (spanMs < DAY_MS || startValue <= 0) return null;
+	const years = spanMs / (DAY_MS * 365.25);
+	return Math.pow(endValue / startValue, 1 / years) - 1;
+}
+
+/** Total fractional return across a value series: last/first - 1. */
+export function computeReturns(values: number[]): { totalReturn: number; totalReturnPct: number } {
+	if (values.length < 2 || values[0] === 0) {
+		return { totalReturn: 0, totalReturnPct: 0 };
+	}
+	const totalReturn = values[values.length - 1] - values[0];
+	const totalReturnPct = totalReturn / values[0];
+	return { totalReturn, totalReturnPct };
+}
+
+/** Aggregate closed trades into win-rate, profit factor, expectancy, etc. */
+export function computeTradeStats(trades: ClosedTrade[]): TradeStats {
+	const stats: TradeStats = {
+		totalTrades: trades.length,
+		wins: 0,
+		losses: 0,
+		breakEven: 0,
+		winRate: 0,
+		avgWin: 0,
+		avgLoss: 0,
+		profitFactor: 0,
+		expectancy: 0,
+		bestTrade: 0,
+		worstTrade: 0,
+		totalPnl: 0
+	};
+	if (trades.length === 0) return stats;
+
+	let grossWin = 0;
+	let grossLoss = 0;
+	for (const t of trades) {
+		const pnl = t.pnl ?? 0;
+		stats.totalPnl += pnl;
+		if (pnl > 0) {
+			stats.wins++;
+			grossWin += pnl;
+		} else if (pnl < 0) {
+			stats.losses++;
+			grossLoss += Math.abs(pnl);
+		} else {
+			stats.breakEven++;
+		}
+		if (pnl > stats.bestTrade) stats.bestTrade = pnl;
+		if (pnl < stats.worstTrade) stats.worstTrade = pnl;
+	}
+
+	stats.winRate = trades.length > 0 ? stats.wins / trades.length : 0;
+	stats.avgWin = stats.wins > 0 ? grossWin / stats.wins : 0;
+	stats.avgLoss = stats.losses > 0 ? grossLoss / stats.losses : 0;
+	stats.profitFactor = grossLoss > 0 ? grossWin / grossLoss : grossWin > 0 ? Infinity : 0;
+	const lossRate = 1 - stats.winRate;
+	stats.expectancy = stats.winRate * stats.avgWin - lossRate * stats.avgLoss;
+	return stats;
+}
+
+/** Excess return of portfolio over benchmark for the same period. */
+export function computeBenchmarkRelative(
+	portfolioReturn: number,
+	benchmarkReturn: number | null
+): number | null {
+	if (benchmarkReturn === null) return null;
+	return portfolioReturn - benchmarkReturn;
+}
+
+/**
+ * Bundle every metric the analytics page renders from an equity value series
+ * + closed-trade list + (optional) benchmark period return.
+ */
+export function computePerformance(
+	equityPoints: DatedValue[],
+	trades: ClosedTrade[],
+	benchmarkReturn: number | null
+): PerformanceMetrics {
+	const values = equityPoints.map((p) => p.value);
+	const dailyReturns = computePeriodReturns(values);
+	const dd = computeMaxDrawdown(equityPoints);
+	const { totalReturn, totalReturnPct } = computeReturns(values);
+	const spanMs =
+		equityPoints.length >= 2
+			? equityPoints[equityPoints.length - 1].date.getTime() - equityPoints[0].date.getTime()
+			: 0;
+	const startVal = values.length > 0 ? values[0] : 0;
+	const endVal = values.length > 0 ? values[values.length - 1] : 0;
+
+	return {
+		totalReturn,
+		totalReturnPct,
+		cagr: computeCagr(startVal, endVal, spanMs),
+		sharpe: computeSharpe(dailyReturns),
+		volatility: computeVolatility(dailyReturns),
+		maxDrawdown: dd,
+		tradeStats: computeTradeStats(trades),
+		benchmarkReturn,
+		alpha: computeBenchmarkRelative(totalReturnPct, benchmarkReturn)
+	};
+}
