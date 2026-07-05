@@ -1,37 +1,23 @@
 <script lang="ts">
 	import RecommendationsRadial from '$lib/charts/RecommendationsRadial.svelte';
-	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import HoldingsTable from '$lib/components/HoldingsTable.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import NewsList from '$lib/components/NewsList.svelte';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import SectorPerformance from '$lib/components/SectorPerformance.svelte';
-	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { useAuth } from '$lib/auth/clerk.svelte';
-	import { useWarmMutation } from '$lib/queries/warm';
 	import { usePortfolioWithQuotes } from '$lib/queries/portfolio.svelte';
 	import { createQuery, useHydrate } from '@tanstack/svelte-query';
 	import { marketNewsQueryOptions } from '$lib/queries/news';
 
 	const auth = useAuth();
-	const warm = useWarmMutation();
 	const portfolio = usePortfolioWithQuotes();
 	let { data } = $props();
 	useHydrate(data.queryClientState);
 	const newsQuery = createQuery(() => marketNewsQueryOptions(6));
 
 	let selectedSymbol = $state('AAPL');
-
-	const message = $derived.by<string>(() => {
-		if (warm.isPending) return 'Refreshing…';
-		if (warm.isError) return `Refresh failed: ${warm.error?.message ?? 'unknown'}`;
-		const data = warm.data;
-		if (!data) return '';
-		if (data.skipped) return `Skipped: ${data.reason ?? 'market closed'}`;
-		if (data.ok) return `Refreshed ${data.fresh ?? 0} quotes (${data.failed ?? 0} failed, ${data.ms ?? 0}ms)`;
-		return `Refresh failed: ${data.error ?? 'unknown'}`;
-	});
 
 	const currency = (n: number) =>
 		n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
@@ -43,17 +29,9 @@
 	<div class="flex items-center justify-between">
 		<div>
 			<h1 class="text-2xl font-semibold">Dashboard</h1>
-			<p class="text-sm text-muted-foreground">Portfolio overview</p>
+			<p class="text-sm text-muted-foreground">Portfolio overview · prices auto-refresh</p>
 		</div>
-		<Button onclick={() => warm.mutate()} disabled={warm.isPending || !auth.isSignedIn}>
-			<RefreshCw class="size-4 {warm.isPending ? 'animate-spin' : ''}" />
-			{warm.isPending ? 'Refreshing…' : 'Refresh data'}
-		</Button>
 	</div>
-
-	{#if message}
-		<p class="text-sm text-muted-foreground">{message}</p>
-	{/if}
 
 	<!-- Auth gate: ClerkProvider is loading -->
 	{#if !auth.isLoaded}
