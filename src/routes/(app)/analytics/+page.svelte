@@ -8,7 +8,7 @@
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useAnalytics, computeScopedMetrics } from '$lib/queries/analytics.svelte';
 	import { useWatchlist } from '$lib/queries/watchlist.svelte';
-	import { useFundamentals } from '$lib/queries/fundamentals.svelte';
+	import { useQuotes } from '$lib/queries/portfolio.svelte';
 	import { RANGE_DEFS, availableRanges, sliceSeries } from '$lib/analytics/ranges';
 	import type { RangeKey } from '$lib/analytics/types';
 
@@ -16,7 +16,7 @@
 	const a = useAnalytics();
 	const watchlist = useWatchlist();
 	const watchSymbols = $derived((watchlist.data ?? []).map((r) => r.symbol));
-	const fundamentals = useFundamentals(() => watchSymbols);
+	const watchQuotes = useQuotes(() => watchSymbols);
 
 	let range = $state<RangeKey>('all');
 
@@ -194,11 +194,11 @@
 		<!-- Drawdown -->
 		<ChartAnalyticsDrawdown series={scoped.maxDrawdown.series} loading={a.isLoading} />
 
-		<!-- Watchlist health (stocks you track) -->
+		<!-- Watchlist movers (stocks you track) -->
 		<ChartWatchlistBars
 			symbols={watchSymbols}
-			fundamentals={fundamentals.data ?? {}}
-			loading={watchlist.isPending || fundamentals.isPending}
+			quotes={watchQuotes.data ?? {}}
+			loading={watchlist.isPending || watchQuotes.isPending}
 		/>
 
 		<!-- Benchmark-relative + trade stats -->
