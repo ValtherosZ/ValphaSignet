@@ -171,8 +171,15 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 
 	const cash = $derived(portfolio.data?.cash ?? 0);
 	const holdingsValue = $derived(holdings.reduce((s, h) => s + h.value, 0));
-	const totalValue = $derived(holdingsValue + cash);
 	const totalCost = $derived(holdings.reduce((s, h) => s + h.costBasis, 0));
+	// Total = Cash + Unrealized P&L (NOT net worth). Open positions count only
+	// their gain/loss vs cost basis — the principal is treated as "locked
+	// capital" that left cash when you bought. So opening a position DROPS the
+	// total by the cost (cash out, no offsetting value since unrealized starts
+	// at 0); closing returns the principal + gain to cash. This makes buys
+	// visibly reduce the total and closes visibly increase it, per the user's
+	// mental model, while live gains still show while holding.
+	const totalValue = $derived(cash + (holdingsValue - totalCost));
 	const totalChange = $derived(holdings.reduce((s, h) => s + h.change * h.shares, 0));
 	const totalChangePercent = $derived(
 		totalCost > 0 ? ((holdingsValue - totalCost) / totalCost) * 100 : 0

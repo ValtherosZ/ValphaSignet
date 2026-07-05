@@ -87,12 +87,12 @@
 		{/if}
 		<!-- Summary cards -->
 		<div class="grid gap-4 md:grid-cols-4">
-			<Card>
-				<CardHeader class="pb-2">
-					<CardDescription>Total value</CardDescription>
-					<CardTitle class="text-2xl">{currency(portfolio.totalValue)}</CardTitle>
-				</CardHeader>
-			</Card>
+		<Card>
+			<CardHeader class="pb-2">
+				<CardDescription>Cash + open P&amp;L</CardDescription>
+				<CardTitle class="text-2xl">{currency(portfolio.totalValue)}</CardTitle>
+			</CardHeader>
+		</Card>
 			<Card>
 				<CardHeader class="pb-2">
 					<CardDescription>Today's change</CardDescription>
