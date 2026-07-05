@@ -109,10 +109,10 @@
 					data={points}
 					x="health"
 					y="symbol"
-					c="fill"
 					orientation="horizontal"
 					xDomain={[0, 100]}
 					bandPadding={0.35}
+					series={[{ key: 'health', color: 'var(--chart-1)' }]}
 				>
 					{#snippet tooltip()}
 						<Chart.Tooltip />
