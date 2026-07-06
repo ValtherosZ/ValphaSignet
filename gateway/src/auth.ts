@@ -126,9 +126,12 @@ export async function verifyClerkJwt(token: string, env: Env): Promise<ClerkClai
 			return null;
 		}
 
-		// `azp` origin pin (authorized party) when configured.
+		// `azp` origin pin (authorized party) when configured. Normalize www.
+		// so that https://valphasignet.xyz and https://www.valphasignet.xyz are
+		// treated as equivalent (the production domain redirects to www).
 		if (env.CLERK_AUTHORIZED_PARTY) {
-			if (payload.azp !== env.CLERK_AUTHORIZED_PARTY) return null;
+			const norm = (u: string) => u.replace('://www.', '://');
+			if (norm(payload.azp ?? '') !== norm(env.CLERK_AUTHORIZED_PARTY)) return null;
 		}
 		return payload;
 	}
