@@ -53,6 +53,7 @@ app.use(
 function corsHeaders(env: Env, requestOrigin?: string): Record<string, string> {
 	const isAllowed = (o: string) =>
 		o === env.SITE_ORIGIN ||
+		/^https:\/\/(www\.)?valphasignet\.xyz$/.test(o) ||
 		o === 'https://valphasignet.vercel.app' ||
 		/^https:\/\/valphasignet-[a-z0-9]+-.*\.vercel\.app$/i.test(o) ||
 		/^http:\/\/localhost:\d+$/.test(o);
