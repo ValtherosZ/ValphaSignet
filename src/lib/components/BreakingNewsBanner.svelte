@@ -69,10 +69,12 @@
 		retry: 1
 	}));
 
-	// Breaking items about YOUR stocks only.
+	// News items about YOUR tracked stocks only (any headline that mentions a
+	// symbol you track — no breaking-keyword gate, so the banner shows more
+	// often whenever any news hits your tickers).
 	const breaking = $derived(
 		(query.data ?? [])
-			.filter((n) => mentionsTrackedSymbol(n) && isBreaking(n))
+			.filter((n) => mentionsTrackedSymbol(n))
 			.slice(0, 5)
 	);
 
