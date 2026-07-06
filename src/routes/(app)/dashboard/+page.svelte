@@ -7,6 +7,7 @@
 	import NewsList from '$lib/components/NewsList.svelte';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import SectorPerformance from '$lib/components/SectorPerformance.svelte';
+	import BreakingNewsBanner from '$lib/components/BreakingNewsBanner.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { usePortfolioWithQuotes } from '$lib/queries/portfolio.svelte';
 	import { createQuery, useHydrate } from '@tanstack/svelte-query';
@@ -26,6 +27,9 @@
 </script>
 
 <div class="space-y-6">
+	<!-- Breaking news banner (high-impact headlines only) -->
+	<BreakingNewsBanner />
+
 	<!-- Header -->
 	<div class="flex items-center justify-between">
 		<div>

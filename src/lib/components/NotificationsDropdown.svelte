@@ -8,6 +8,7 @@
 	import Info from '@lucide/svelte/icons/info';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import Sparkles from '@lucide/svelte/icons/sparkles';
 
 	const auth = useAuth();
 
@@ -29,8 +30,13 @@
 	const unread = $derived(items.length);
 
 	type SeverityLook = { icon: typeof Info; variant: 'default' | 'destructive'; cls: string };
-	function lookFor(sev: string | undefined | null): SeverityLook {
-		const s = (sev ?? '').toLowerCase();
+	function lookFor(n: Notification): SeverityLook {
+		// Daily digest gets a distinct Sparkles icon so it stands out from
+		// price alerts in the bell dropdown.
+		if (n.type === 'daily_digest') {
+			return { icon: Sparkles, variant: 'default', cls: 'text-chart-2' };
+		}
+		const s = (n.severity ?? '').toLowerCase();
 		if (s === 'critical' || s === 'danger')
 			return { icon: TriangleAlert, variant: 'destructive', cls: 'text-red-500' };
 		if (s === 'warning')
@@ -97,7 +103,7 @@
 			{:else}
 				<div class="flex flex-col gap-2">
 					{#each items as n (n.id)}
-						{@const look = lookFor(n.severity)}
+						{@const look = lookFor(n)}
 						{@const Icon = look.icon}
 						<Alert variant={look.variant} class="gap-1">
 							<Icon class={look.cls} />
