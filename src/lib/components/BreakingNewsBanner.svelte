@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import { Alert, AlertTitle, AlertDescription, AlertAction } from '$lib/components/ui/alert';
+	import { Button } from '$lib/components/ui/button';
 	import { useWatchlist } from '$lib/queries/watchlist.svelte';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 	import Zap from '@lucide/svelte/icons/zap';
 	import X from '@lucide/svelte/icons/x';
+	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 
 	interface NewsItem {
 		headline: string;
@@ -14,16 +17,6 @@
 		related?: string;
 	}
 
-	// High-impact keywords that elevate a headline into "breaking".
-	const BREAKING_KEYWORDS = [
-		'earnings', 'beats', 'misses', 'guidance',
-		'upgrade', 'downgrade', 'target price',
-		'merger', 'acquisition', 'deal', 'buyout',
-		'fda', 'approval', 'trial',
-		'lawsuit', 'settlement', 'probe', 'investigation',
-		'recession', 'surge', 'soars', 'plunge', 'crash'
-	];
-
 	// --- Tracked symbols (watchlist + open positions) ---
 	const watchlist = useWatchlist();
 	const portfolio = usePortfolio();
@@ -33,11 +26,6 @@
 		const pos = (portfolio.data?.positions ?? []).map((p) => p.symbol.toUpperCase());
 		return [...new Set([...wl, ...pos])];
 	});
-
-	function isBreaking(n: NewsItem): boolean {
-		const hay = `${n.headline} ${n.summary ?? ''}`.toLowerCase();
-		return BREAKING_KEYWORDS.some((k) => hay.includes(k));
-	}
 
 	function mentionsTrackedSymbol(n: NewsItem): boolean {
 		if (trackedSymbols.length === 0) return false;
@@ -54,9 +42,6 @@
 		return `${Math.floor(secs / 86400)}d ago`;
 	}
 
-	// Fetch general market news, filter to ONLY headlines about YOUR tracked
-	// stocks that also match breaking keywords. If you don't track any stocks,
-	// the banner collapses entirely (no random market noise).
 	const query = createQuery<NewsItem[]>(() => ({
 		queryKey: ['market-news', 'breaking', trackedSymbols.join(',')],
 		queryFn: async () => {
@@ -69,9 +54,6 @@
 		retry: 1
 	}));
 
-	// News items about YOUR tracked stocks only (any headline that mentions a
-	// symbol you track — no breaking-keyword gate, so the banner shows more
-	// often whenever any news hits your tickers).
 	const breaking = $derived(
 		(query.data ?? [])
 			.filter((n) => mentionsTrackedSymbol(n))
@@ -110,7 +92,6 @@
 			?? breaking.find((n) => !dismissedHeadlines.has(n.headline))
 	);
 
-	// Find which tracked symbol the headline mentions (for the badge).
 	const matchedSymbol = $derived.by(() => {
 		if (!visible) return '';
 		const hay = `${visible.headline} ${visible.summary ?? ''} ${visible.related ?? ''}`.toUpperCase();
@@ -119,38 +100,42 @@
 </script>
 
 {#if trackedSymbols.length > 0 && query.data && visible}
-	<div
-		class="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm"
-		role="alert"
-	>
-		<span class="flex shrink-0 items-center gap-1.5 font-semibold text-red-500">
-			<Zap class="h-4 w-4" />
-			<span class="hidden sm:inline">{matchedSymbol || 'Breaking'}</span>
-		</span>
-		<a
-			href={visible.url || '#'}
-			target="_blank"
-			rel="noopener"
-			class="min-w-0 flex-1 truncate font-medium text-foreground hover:underline"
-			title={visible.headline}
-		>
-			{visible.headline}
-		</a>
-		<span class="hidden shrink-0 items-center gap-2 text-xs text-muted-foreground sm:flex">
-			<span class="truncate">{visible.source}</span>
-			<span>·</span>
-			<span class="tabular-nums">{timeAgo(visible.datetime)}</span>
-		</span>
-		{#if breaking.length > 1}
-			<span class="shrink-0 text-xs tabular-nums text-muted-foreground">
-				{activeIdx + 1}/{breaking.length}
-			</span>
-		{/if}
+	<div class="relative">
+		<Alert class="items-center gap-3 pr-24">
+			<Zap class="h-4 w-4 shrink-0 text-red-500" />
+			<div class="min-w-0 flex-1">
+				<AlertTitle class="truncate text-sm font-medium">
+					{#if matchedSymbol}
+						<span class="mr-1.5 inline-block rounded bg-red-500/15 px-1.5 py-0.5 text-xs font-bold text-red-500">
+							{matchedSymbol}
+						</span>
+					{/if}
+					{visible.headline}
+				</AlertTitle>
+				<AlertDescription class="flex items-center gap-2 text-xs text-muted-foreground">
+					<span class="truncate">{visible.source}</span>
+					<span>·</span>
+					<span class="tabular-nums">{timeAgo(visible.datetime)}</span>
+					{#if breaking.length > 1}
+						<span>·</span>
+						<span class="tabular-nums">{activeIdx + 1}/{breaking.length}</span>
+					{/if}
+				</AlertDescription>
+			</div>
+			<AlertAction>
+				<a href={visible.url || '#'} target="_blank" rel="noopener">
+					<Button variant="outline" size="sm" class="h-7 gap-1 text-xs">
+						Read
+						<ArrowUpRight class="h-3 w-3" />
+					</Button>
+				</a>
+			</AlertAction>
+		</Alert>
 		<button
 			type="button"
 			onclick={dismiss}
-			aria-label="Dismiss breaking news"
-			class="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-foreground"
+			aria-label="Dismiss"
+			class="absolute right-1 top-1 z-10 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
 		>
 			<X class="h-3.5 w-3.5" />
 		</button>
