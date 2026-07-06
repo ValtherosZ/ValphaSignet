@@ -29,10 +29,14 @@
 	// the watchlist page already renders. This is the most reliable data path
 	// (the persisted `health_score` column is never written, so a health-based
 	// chart would always be empty).
+	// Modern minimal diverging palette: muted emerald (gain) vs muted coral
+	// (loss) — desaturated so the pair reads calm/sophisticated, diverging on
+	// the green↔red axis so +/- is instantly legible. ChartStyle generates
+	// --color-gain / --color-loss from these for the per-bar fills + legend.
 	const chartConfig = {
 		change: { label: 'Today %', color: 'var(--chart-1)' },
-		gain: { label: 'Gainer', color: 'var(--chart-2)' },
-		loss: { label: 'Loser', color: 'var(--chart-4)' }
+		gain: { label: 'Gainer', color: 'oklch(0.70 0.14 162)' },
+		loss: { label: 'Loser', color: 'oklch(0.66 0.17 27)' }
 	} satisfies Chart.ChartConfig;
 
 	const points = $derived.by<BarPoint[]>(() => {
@@ -100,7 +104,8 @@
 				<BarChart
 					data={points}
 					y="symbol"
-					series={[{ key: 'change', color: 'var(--chart-1)' }]}
+					series={[{ key: 'change' }]}
+					c="fill"
 					orientation="horizontal"
 					bandPadding={0.35}
 				>
@@ -110,16 +115,16 @@
 				</BarChart>
 			</Chart.Container>
 
-			<div class="mt-4 flex flex-wrap items-center gap-4">
-				<div class="flex items-center gap-2 text-xs">
-					<span class="size-2.5 rounded-[2px]" style="background: var(--chart-2)"></span>
-					<span class="text-muted-foreground">Gainer</span>
-				</div>
-				<div class="flex items-center gap-2 text-xs">
-					<span class="size-2.5 rounded-[2px]" style="background: var(--chart-4)"></span>
-					<span class="text-muted-foreground">Loser</span>
-				</div>
+		<div class="mt-4 flex flex-wrap items-center gap-4">
+			<div class="flex items-center gap-2 text-xs">
+				<span class="size-2.5 rounded-[2px]" style="background: var(--color-gain)"></span>
+				<span class="text-muted-foreground">Gainer</span>
 			</div>
+			<div class="flex items-center gap-2 text-xs">
+				<span class="size-2.5 rounded-[2px]" style="background: var(--color-loss)"></span>
+				<span class="text-muted-foreground">Loser</span>
+			</div>
+		</div>
 		{/if}
 	</CardContent>
 </Card>
