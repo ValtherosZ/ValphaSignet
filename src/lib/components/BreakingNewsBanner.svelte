@@ -78,16 +78,14 @@
 	});
 
 	function dismiss() {
-		const cur = breaking[activeIdx];
-		if (!cur) return;
+		// Dismiss ALL current breaking items at once so the banner collapses
+		// immediately — not one-at-a-time (which felt like you couldn't close it).
 		const next = new Set(dismissedHeadlines);
-		next.add(cur.headline);
+		for (const n of breaking) next.add(n.headline);
 		dismissedHeadlines = next;
 		try {
 			sessionStorage.setItem(DISMISS_KEY, JSON.stringify([...next]));
 		} catch {}
-		// Advance to the next non-dismissed item (or let the list empty out).
-		activeIdx = 0;
 	}
 
 	// The visible item: skip dismissed headlines.
