@@ -181,7 +181,7 @@
 	</CardContent>
 	{#if hasData && weekly.length >= 2}
 		<CardFooter class="flex-col items-start gap-1 border-t px-6 py-4 text-sm">
-			<div class="flex items-center gap-2 leading-none font-medium {#if wow === null}{:else if wow >= 0}text-emerald-500{:else}text-red-500{/if}">
+			<div class="flex items-center gap-2 leading-none font-medium {wow === null ? '' : wow >= 0 ? 'text-emerald-500' : 'text-red-500'}">
 				{#if wow !== null && wow >= 0}
 					<TrendingUp class="h-4 w-4" />
 					Up {fmtCurrency(wow)} vs last week
