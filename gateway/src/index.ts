@@ -31,7 +31,7 @@ const app = new Hono<AppEnv>();
 app.options('*', (c) =>
 	new Response(null, {
 		status: 204,
-		headers: corsHeaders(c.env)
+		headers: corsHeaders(c.env, c.req.header('origin'))
 	})
 );
 app.use(
@@ -39,13 +39,26 @@ app.use(
 	createMiddleware<AppEnv>(async (c, next) => {
 		await next();
 		// Attach CORS to every response (including errors).
-		for (const [k, v] of Object.entries(corsHeaders(c.env))) c.header(k, v, { append: false });
+		for (const [k, v] of Object.entries(corsHeaders(c.env, c.req.header('origin')))) c.header(k, v, { append: false });
 	})
 );
 
-function corsHeaders(env: Env): Record<string, string> {
+/**
+ * Reflective CORS: echo the request Origin back IF it matches an allowlist
+ * (production domain, main Vercel domain, any valphasignet-* Vercel preview
+ * deployment URL, localhost for dev). Unknown origins fall back to the
+ * hardcoded SITE_ORIGIN (which won't match their request → browser blocks).
+ * Still secure: the gateway is Clerk-JWT-authed regardless of CORS.
+ */
+function corsHeaders(env: Env, requestOrigin?: string): Record<string, string> {
+	const isAllowed = (o: string) =>
+		o === env.SITE_ORIGIN ||
+		o === 'https://valphasignet.vercel.app' ||
+		/^https:\/\/valphasignet-[a-z0-9]+-.*\.vercel\.app$/i.test(o) ||
+		/^http:\/\/localhost:\d+$/.test(o);
+	const allow = requestOrigin && isAllowed(requestOrigin) ? requestOrigin : env.SITE_ORIGIN || '*';
 	return {
-		'Access-Control-Allow-Origin': env.SITE_ORIGIN || '*',
+		'Access-Control-Allow-Origin': allow,
 		'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 		'Access-Control-Allow-Headers': 'Authorization, Content-Type',
 		'Access-Control-Max-Age': '86400',
