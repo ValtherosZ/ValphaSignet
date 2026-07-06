@@ -89,7 +89,7 @@
 		</div>
 
 		<div class="max-h-[360px] overflow-y-auto p-2">
-			{#if query.isPending}
+			{#if query.isLoading}
 				<div class="px-1 py-3 text-center">
 					<span class="shimmer text-sm text-muted-foreground">Loading…</span>
 				</div>

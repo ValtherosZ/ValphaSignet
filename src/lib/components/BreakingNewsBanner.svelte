@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import { useWatchlist } from '$lib/queries/watchlist.svelte';
+	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 	import Zap from '@lucide/svelte/icons/zap';
 	import X from '@lucide/svelte/icons/x';
 
@@ -12,21 +14,35 @@
 		related?: string;
 	}
 
-	// High-impact keywords that elevate a generic headline into "breaking".
-	// Matched case-insensitively against headline + summary.
+	// High-impact keywords that elevate a headline into "breaking".
 	const BREAKING_KEYWORDS = [
 		'earnings', 'beats', 'misses', 'guidance',
 		'upgrade', 'downgrade', 'target price',
 		'merger', 'acquisition', 'deal', 'buyout',
 		'fda', 'approval', 'trial',
 		'lawsuit', 'settlement', 'probe', 'investigation',
-		'fed', 'cpi', 'inflation', 'rate cut', 'rate hike',
-		'recession', 'bubble', 'crash', 'plunge', 'surge', 'soars'
+		'recession', 'surge', 'soars', 'plunge', 'crash'
 	];
+
+	// --- Tracked symbols (watchlist + open positions) ---
+	const watchlist = useWatchlist();
+	const portfolio = usePortfolio();
+
+	const trackedSymbols = $derived.by<string[]>(() => {
+		const wl = (watchlist.data ?? []).map((r) => r.symbol.toUpperCase());
+		const pos = (portfolio.data?.positions ?? []).map((p) => p.symbol.toUpperCase());
+		return [...new Set([...wl, ...pos])];
+	});
 
 	function isBreaking(n: NewsItem): boolean {
 		const hay = `${n.headline} ${n.summary ?? ''}`.toLowerCase();
 		return BREAKING_KEYWORDS.some((k) => hay.includes(k));
+	}
+
+	function mentionsTrackedSymbol(n: NewsItem): boolean {
+		if (trackedSymbols.length === 0) return false;
+		const hay = `${n.headline} ${n.summary ?? ''} ${n.related ?? ''}`.toUpperCase();
+		return trackedSymbols.some((sym) => hay.includes(sym));
 	}
 
 	function timeAgo(ts?: number): string {
@@ -38,10 +54,13 @@
 		return `${Math.floor(secs / 86400)}d ago`;
 	}
 
+	// Fetch general market news, filter to ONLY headlines about YOUR tracked
+	// stocks that also match breaking keywords. If you don't track any stocks,
+	// the banner collapses entirely (no random market noise).
 	const query = createQuery<NewsItem[]>(() => ({
-		queryKey: ['market-news', 'breaking-banner'],
+		queryKey: ['market-news', 'breaking', trackedSymbols.join(',')],
 		queryFn: async () => {
-			const res = await fetch('/api/market-news?limit=30');
+			const res = await fetch('/api/market-news?limit=50');
 			if (!res.ok) return [];
 			return (await res.json()) as NewsItem[];
 		},
@@ -50,12 +69,13 @@
 		retry: 1
 	}));
 
-	// Breaking items, newest first, capped at 5 for rotation.
+	// Breaking items about YOUR stocks only.
 	const breaking = $derived(
-		(query.data ?? []).filter(isBreaking).slice(0, 5)
+		(query.data ?? [])
+			.filter((n) => mentionsTrackedSymbol(n) && isBreaking(n))
+			.slice(0, 5)
 	);
 
-	// Rotate the active headline every 6s when there are multiple items.
 	let activeIdx = $state(0);
 	$effect(() => {
 		if (breaking.length <= 1) return;
@@ -65,12 +85,9 @@
 		return () => clearInterval(t);
 	});
 
-	// Per-session dismiss: store the headline text so a re-render (e.g. rotation)
-	// doesn't re-show it, but a fresh tab/load does.
 	const DISMISS_KEY = 'breaking-news-dismissed';
 	let dismissedHeadlines = $state<Set<string>>(new Set());
 	$effect(() => {
-		// Read once on mount; sessionStorage is browser-only.
 		try {
 			const raw = sessionStorage.getItem(DISMISS_KEY);
 			if (raw) dismissedHeadlines = new Set(JSON.parse(raw));
@@ -78,8 +95,6 @@
 	});
 
 	function dismiss() {
-		// Dismiss ALL current breaking items at once so the banner collapses
-		// immediately — not one-at-a-time (which felt like you couldn't close it).
 		const next = new Set(dismissedHeadlines);
 		for (const n of breaking) next.add(n.headline);
 		dismissedHeadlines = next;
@@ -88,21 +103,27 @@
 		} catch {}
 	}
 
-	// The visible item: skip dismissed headlines.
 	const visible = $derived(
 		breaking.find((n, i) => i >= activeIdx && !dismissedHeadlines.has(n.headline))
 			?? breaking.find((n) => !dismissedHeadlines.has(n.headline))
 	);
+
+	// Find which tracked symbol the headline mentions (for the badge).
+	const matchedSymbol = $derived.by(() => {
+		if (!visible) return '';
+		const hay = `${visible.headline} ${visible.summary ?? ''} ${visible.related ?? ''}`.toUpperCase();
+		return trackedSymbols.find((sym) => hay.includes(sym)) ?? '';
+	});
 </script>
 
-{#if query.data && visible}
+{#if trackedSymbols.length > 0 && query.data && visible}
 	<div
 		class="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm"
 		role="alert"
 	>
 		<span class="flex shrink-0 items-center gap-1.5 font-semibold text-red-500">
 			<Zap class="h-4 w-4" />
-			<span class="hidden sm:inline">Breaking</span>
+			<span class="hidden sm:inline">{matchedSymbol || 'Breaking'}</span>
 		</span>
 		<a
 			href={visible.url || '#'}
