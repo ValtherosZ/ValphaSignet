@@ -12,53 +12,35 @@
 
 	type SeriesKey = 'deposits' | 'realizedPnl';
 
-	interface WeekBucket {
-		week: string; // formatted week-start label, e.g. "Apr 6"
-		ts: number; // week-start timestamp (for ordering)
-		deposits: number; // delta that week
-		realizedPnl: number; // delta that week
+	interface DayBucket {
+		date: string; // formatted label, e.g. "Apr 6"
+		deposits: number; // delta that day
+		realizedPnl: number; // delta that day
 	}
 
-	const MAX_WEEKS = 12;
-
-	/** Monday-of-week for any date (ISO week start). */
-	function weekStart(d: Date): Date {
-		const x = new Date(d);
-		x.setHours(0, 0, 0, 0);
-		const day = x.getDay(); // 0=Sun ... 6=Sat
-		const diff = day === 0 ? -6 : 1 - day; // shift back to Monday
-		x.setDate(x.getDate() + diff);
-		return x;
-	}
+	const MAX_DAYS = 14;
 
 	/**
-	 * Collapse the daily forward-filled equity series into one bucket per ISO
-	 * week (Mon–Sun), each holding the DELTA vs the prior week's end — i.e. how
-	 * much was deposited / realized *that week*. Returns the most recent
-	 * MAX_WEEKS weeks, oldest first so the chart reads left→right / top→bottom.
+	 * Day-over-day deltas from the forward-filled equity series — how much was
+	 * deposited / realized *each day*. The source series is already one point
+	 * per day, so this is just the first difference. Returns the most recent
+	 * MAX_DAYS days, oldest first so the chart reads top→bottom chronologically.
 	 */
-	function bucketWeekly(points: EquityPoint[]): WeekBucket[] {
+	function bucketDaily(points: EquityPoint[]): DayBucket[] {
 		if (points.length === 0) return [];
-		// Last point per ISO week wins (forward-filled → last day = week's end).
-		const byWeek = new Map<number, EquityPoint>();
-		for (const p of points) {
-			byWeek.set(weekStart(p.date).getTime(), p);
-		}
-		const ordered = [...byWeek.entries()].sort((a, b) => a[0] - b[0]);
-		const out: WeekBucket[] = [];
+		const out: DayBucket[] = [];
 		let prevDep = 0;
 		let prevPnl = 0;
-		for (const [ts, p] of ordered) {
+		for (const p of points) {
 			out.push({
-				ts,
-				week: new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+				date: p.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
 				deposits: p.deposits - prevDep,
 				realizedPnl: p.realizedPnl - prevPnl
 			});
 			prevDep = p.deposits;
 			prevPnl = p.realizedPnl;
 		}
-		return out.slice(-MAX_WEEKS);
+		return out.slice(-MAX_DAYS);
 	}
 
 	// Two toggleable series — per-week deltas rendered as horizontal bars.
@@ -76,7 +58,7 @@
 
 	const closedTrades = $derived(portfolio.data?.closedTrades ?? []);
 	const dailySeries = $derived(buildEquitySeries(entries.data ?? [], closedTrades));
-	const weekly = $derived(bucketWeekly(dailySeries));
+	const daily = $derived(bucketDaily(dailySeries));
 
 	// Cumulative totals (last daily point) for the toggle cards.
 	const totals = $derived({
@@ -84,11 +66,11 @@
 		realizedPnl: dailySeries.length ? dailySeries[dailySeries.length - 1].realizedPnl : 0
 	});
 
-	// Week-over-week delta of the ACTIVE series, for the footer trend line.
-	const wow = $derived.by(() => {
-		if (weekly.length < 2) return null;
-		const cur = weekly[weekly.length - 1][activeChart];
-		const prev = weekly[weekly.length - 2][activeChart];
+	// Day-over-day delta of the ACTIVE series, for the footer trend line.
+	const dod = $derived.by(() => {
+		if (daily.length < 2) return null;
+		const cur = daily[daily.length - 1][activeChart];
+		const prev = daily[daily.length - 2][activeChart];
 		return cur - prev;
 	});
 
@@ -108,7 +90,7 @@
 	<CardHeader class="flex flex-col items-stretch border-b p-0! sm:flex-row">
 		<div class="flex flex-1 flex-col justify-center gap-1 px-6 pb-3 sm:pb-0">
 			<CardTitle>Account Growth</CardTitle>
-			<CardDescription>Weekly contributions and realized P&amp;L (last {MAX_WEEKS} weeks)</CardDescription>
+			<CardDescription>Daily contributions and realized P&amp;L (last {MAX_DAYS} days)</CardDescription>
 		</div>
 		{#if hasData}
 			<!-- Toggle cards: click to swap the active series. Hidden when no data
@@ -144,15 +126,15 @@
 		{:else if !hasData}
 			<div class="flex h-[250px] flex-col items-center justify-center gap-3 px-6 text-center">
 				<p class="text-sm text-muted-foreground">
-					No account activity yet. Add a deposit or close a trade to see your weekly growth.
+					No account activity yet. Add a deposit or close a trade to see your daily growth.
 				</p>
 				<Button href="/wallet" size="sm">Go to Wallet</Button>
 			</div>
 		{:else}
 			<Chart.Container config={chartConfig} class="aspect-auto h-[250px] w-full">
 				<BarChart
-					data={weekly}
-					y="week"
+					data={daily}
+					y="date"
 					series={[
 						{
 							key: activeChart,
@@ -179,19 +161,19 @@
 			</div>
 		{/if}
 	</CardContent>
-	{#if hasData && weekly.length >= 2}
+	{#if hasData && daily.length >= 2}
 		<CardFooter class="flex-col items-start gap-1 border-t px-6 py-4 text-sm">
-			<div class="flex items-center gap-2 leading-none font-medium {wow === null ? '' : wow >= 0 ? 'text-emerald-500' : 'text-red-500'}">
-				{#if wow !== null && wow >= 0}
+			<div class="flex items-center gap-2 leading-none font-medium {dod === null ? '' : dod >= 0 ? 'text-emerald-500' : 'text-red-500'}">
+				{#if dod !== null && dod >= 0}
 					<TrendingUp class="h-4 w-4" />
-					Up {fmtCurrency(wow)} vs last week
-				{:else if wow !== null}
+					Up {fmtCurrency(dod)} vs yesterday
+				{:else if dod !== null}
 					<TrendingDown class="h-4 w-4" />
-					Down {fmtCurrency(Math.abs(wow))} vs last week
+					Down {fmtCurrency(Math.abs(dod))} vs yesterday
 				{/if}
 			</div>
 			<div class="leading-none text-muted-foreground">
-				Showing weekly {chartConfig[activeChart].label.toLowerCase()} for the last {weekly.length} weeks
+				Showing daily {chartConfig[activeChart].label.toLowerCase()} for the last {daily.length} days
 			</div>
 		</CardFooter>
 	{/if}
