@@ -1,6 +1,23 @@
 import { sequence } from '@sveltejs/kit/hooks';
 import { withClerkHandler } from 'svelte-clerk/server';
 
+// Redirect any *.vercel.app deployment URL to the custom domain so users
+// never see the raw Vercel deployment hostname in their address bar. Skips
+// API routes (server-to-server calls must not redirect) and non-GET methods.
+const redirectToCustomDomain: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
+	const host = event.url.hostname;
+	if (
+		host.endsWith('.vercel.app') &&
+		event.request.method === 'GET' &&
+		!event.url.pathname.startsWith('/api/') &&
+		!event.url.pathname.startsWith('/_/')
+	) {
+		const dest = `https://www.valphasignet.xyz${event.url.pathname}${event.url.search}`;
+		return Response.redirect(dest, 307);
+	}
+	return resolve(event);
+};
+
 const cors: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 	if (event.request.method === 'OPTIONS' && event.url.pathname.startsWith('/api')) {
 		return new Response(null, {
@@ -25,4 +42,4 @@ const cors: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 	return response;
 };
 
-export const handle = sequence(cors, withClerkHandler());
+export const handle = sequence(redirectToCustomDomain, cors, withClerkHandler());
