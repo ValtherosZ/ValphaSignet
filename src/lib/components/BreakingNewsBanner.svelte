@@ -43,7 +43,11 @@
 	}
 
 	const query = createQuery<NewsItem[]>(() => ({
-		queryKey: ['market-news', 'breaking', trackedSymbols.join(',')],
+		// Query key is just ['market-news', 'breaking'] — the data is no longer
+		// filtered by tracked symbols (we render every headline), so the cache
+		// doesn't need to fragment per-symbol-set. Means adding/removing a
+		// watchlist item no longer invalidates the news cache.
+		queryKey: ['market-news', 'breaking'],
 		queryFn: async () => {
 			const res = await fetch('/api/market-news?limit=50');
 			if (!res.ok) return [];
@@ -54,11 +58,13 @@
 		retry: 1
 	}));
 
-	const breaking = $derived(
-		(query.data ?? [])
-			.filter((n) => mentionsTrackedSymbol(n))
-			.slice(0, 5)
-	);
+	// Show latest headlines unfiltered — the banner was previously gated on
+	// whether a headline mentioned a tracked symbol, which left it invisible
+	// for users with no watchlist/positions AND on macro-heavy news days when
+	// no ticker happens to appear. Now we always surface the latest news; the
+	// optional per-symbol highlight badge (below) still fires when a tracked
+	// ticker does happen to appear in the headline.
+	const breaking = $derived((query.data ?? []).slice(0, 5));
 
 	let activeIdx = $state(0);
 	$effect(() => {
@@ -99,7 +105,7 @@
 	});
 </script>
 
-{#if trackedSymbols.length > 0 && query.data && visible}
+{#if query.data && visible}
 	<div class="relative">
 		<Alert class="items-center gap-3 pr-24">
 			<Zap class="h-4 w-4 shrink-0 text-red-500" />
