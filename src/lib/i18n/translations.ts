@@ -94,6 +94,8 @@ export const messages: Record<Lang, Record<string, string>> = {
 		'page.settings.subtitle': 'Manage your account and preferences.',
 		'page.settings.language': 'Language',
 		'page.settings.language.subtitle': 'Select your preferred dashboard language',
+		'page.settings.account': 'Account',
+		'page.settings.account.subtitle': 'Sign out of your session on this device.',
 
 		// --- Common actions ---
 		'action.cancel': 'Cancel',
@@ -210,6 +212,8 @@ export const messages: Record<Lang, Record<string, string>> = {
 		'page.settings.subtitle': 'จัดการบัญชีและการตั้งค่าของคุณ',
 		'page.settings.language': 'ภาษา',
 		'page.settings.language.subtitle': 'เลือกภาษาที่ต้องการใช้สำหรับแดชบอร์ด',
+		'page.settings.account': 'บัญชี',
+		'page.settings.account.subtitle': 'ออกจากระบบในอุปกรณ์นี้',
 
 		// --- การกระทำทั่วไป ---
 		'action.cancel': 'ยกเลิก',
