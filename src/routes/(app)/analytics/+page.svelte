@@ -4,6 +4,8 @@
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { Alert, AlertTitle, AlertDescription } from '$lib/components/ui/alert';
+	import { Input } from '$lib/components/ui/input';
 	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
 	import ChartAnalyticsEquity from '$lib/charts/ChartAnalyticsEquity.svelte';
 	import ChartAnalyticsDrawdown from '$lib/charts/ChartAnalyticsDrawdown.svelte';
@@ -16,6 +18,7 @@
 	import { RANGE_DEFS, availableRanges, sliceSeries } from '$lib/analytics/ranges';
 	import type { RangeKey } from '$lib/analytics/types';
 	import MoreVertical from '@lucide/svelte/icons/more-vertical';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 
 	const auth = useAuth();
 	const a = useAnalytics();
@@ -73,10 +76,23 @@
 
 	const rangeLabel = $derived(effectiveRange === 'all' ? 'All time' : effectiveRange.toUpperCase());
 
-	// --- Reset analytics data (destructive) ---------------------------------
+	// --- Reset analytics data (destructive, type-to-confirm) ----------------
 	let resetOpen = $state(false);
 	let resetSubmitting = $state(false);
 	let resetError = $state<string | null>(null);
+	let resetConfirmText = $state('');
+	let resetResult = $state<{ trades: number; entries: number; positions: number } | null>(null);
+
+	const canExecuteReset = $derived(
+		resetConfirmText.trim().toUpperCase() === 'RESET' && !resetSubmitting
+	);
+
+	function openReset() {
+		resetError = null;
+		resetConfirmText = '';
+		resetResult = null;
+		resetOpen = true;
+	}
 
 	async function submitReset(): Promise<void> {
 		resetSubmitting = true;
@@ -91,12 +107,11 @@
 				const j = (await res.json().catch(() => ({}))) as { error?: string };
 				throw new Error(j.error || `Failed (${res.status})`);
 			}
-			// Invalidate all auth-scoped queries (portfolio, watchlist, balance
-			// entries, quotes) so every analytics input refetches empty.
+			const data = (await res.json()) as { deleted?: { trades: number; entries: number; positions: number } };
+			resetResult = data.deleted ?? { trades: 0, entries: 0, positions: 0 };
 			const qc = getQueryClient();
 			await qc.invalidateQueries({ queryKey: ['auth'] });
 			await qc.invalidateQueries({ queryKey: ['quotes'] });
-			resetOpen = false;
 		} catch (err) {
 			resetError = err instanceof Error ? err.message : 'Failed to reset data.';
 		} finally {
@@ -138,7 +153,7 @@
 				<DropdownMenu.Content align="end">
 					<DropdownMenu.Item
 						variant="destructive"
-						onclick={() => { resetError = null; resetOpen = true; }}
+						onclick={openReset}
 					>
 						Reset analytics data…
 					</DropdownMenu.Item>
@@ -147,30 +162,73 @@
 		</div>
 	</div>
 
-<!-- Reset confirmation dialog -->
-<Dialog.Root bind:open={resetOpen}>
-	<Dialog.Content class="sm:max-w-md">
-		<Dialog.Header>
-			<Dialog.Title>Reset analytics data?</Dialog.Title>
-			<Dialog.Description>
-				This permanently deletes all your <strong>closed trades</strong>, <strong>balance
-				entries</strong>, and <strong>open positions</strong>. Your cash balance is kept.
-				This cannot be undone.
-			</Dialog.Description>
-		</Dialog.Header>
-		{#if resetError}
-			<p class="text-xs text-destructive">{resetError}</p>
-		{/if}
-		<Dialog.Footer>
-			<Button type="button" variant="outline" onclick={() => (resetOpen = false)} disabled={resetSubmitting}>
-				Cancel
-			</Button>
-			<Button type="button" variant="destructive" onclick={submitReset} disabled={resetSubmitting}>
-				{resetSubmitting ? 'Resetting…' : 'Reset data'}
-			</Button>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+	<!-- Reset confirmation dialog (type-to-confirm) -->
+	<Dialog.Root bind:open={resetOpen}>
+		<Dialog.Content class="sm:max-w-md">
+			{#if resetResult}
+				<!-- Success state -->
+				<Dialog.Header>
+					<Dialog.Title>Data reset complete</Dialog.Title>
+					<Dialog.Description>
+						Deleted {resetResult.trades} trade{resetResult.trades === 1 ? '' : 's'},
+						{resetResult.positions} position{resetResult.positions === 1 ? '' : 's'},
+						{resetResult.entries} balance entr{resetResult.entries === 1 ? 'y' : 'ies'}.
+						Your cash balance was kept.
+					</Dialog.Description>
+				</Dialog.Header>
+				<Dialog.Footer>
+					<Button variant="outline" onclick={() => { resetOpen = false; resetResult = null; }}>
+						Done
+					</Button>
+				</Dialog.Footer>
+			{:else}
+				<!-- Confirmation state -->
+				<Dialog.Header>
+					<Dialog.Title>Reset all data?</Dialog.Title>
+				</Dialog.Header>
+
+				<Alert variant="destructive" class="mb-4">
+					<TriangleAlert class="h-4 w-4" />
+					<AlertTitle>This action cannot be undone</AlertTitle>
+					<AlertDescription>
+						Will permanently delete:
+						<ul class="mt-1 list-inside list-disc">
+							<li>All closed trades</li>
+							<li>All open positions</li>
+							<li>All balance entries</li>
+						</ul>
+						<span class="mt-1 block font-medium text-emerald-600">Cash balance is kept.</span>
+					</AlertDescription>
+				</Alert>
+
+				<div class="flex flex-col gap-2">
+					<label for="reset-confirm" class="text-sm font-medium">
+						Type <kbd class="rounded border bg-muted px-1.5 py-0.5 text-xs font-bold">RESET</kbd> to confirm
+					</label>
+					<Input
+						id="reset-confirm"
+						bind:value={resetConfirmText}
+						placeholder="RESET"
+						autocomplete="off"
+						class="uppercase"
+					/>
+				</div>
+
+				{#if resetError}
+					<p class="text-xs text-destructive">{resetError}</p>
+				{/if}
+
+				<Dialog.Footer>
+					<Button type="button" variant="outline" onclick={() => (resetOpen = false)} disabled={resetSubmitting}>
+						Cancel
+					</Button>
+					<Button type="button" variant="destructive" onclick={submitReset} disabled={!canExecuteReset}>
+						{resetSubmitting ? 'Deleting…' : 'Permanently delete'}
+					</Button>
+				</Dialog.Footer>
+			{/if}
+		</Dialog.Content>
+	</Dialog.Root>
 
 
 	{#if !auth.isLoaded}
