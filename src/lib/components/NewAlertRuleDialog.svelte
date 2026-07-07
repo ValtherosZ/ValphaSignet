@@ -1,0 +1,244 @@
+<script lang="ts">
+	import * as Dialog from '$lib/components/ui/dialog';
+	import * as Select from '$lib/components/ui/select';
+	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
+	import { Label } from '$lib/components/ui/label';
+	import { Badge } from '$lib/components/ui/badge';
+	import Plus from '@lucide/svelte/icons/plus';
+	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
+	import { useAlertRuleMutations, type NewAlertRuleInput } from '$lib/queries/alert-rules.svelte';
+	import type { AlertMetric, AlertOperator, AlertChannel } from '$lib/db/types';
+
+	let open = $state(false);
+
+	let symbol = $state('');
+	let name = $state('');
+	let metric = $state<AlertMetric>('price');
+	let operator = $state<AlertOperator>('gt');
+	let threshold = $state<number | ''>('');
+	let cooldown = $state<number | ''>(60);
+	let channels = $state<Set<AlertChannel>>(new Set<AlertChannel>(['in_app']));
+	let submitting = $state(false);
+	let error = $state<string | null>(null);
+
+	const mutations = useAlertRuleMutations();
+
+	const METRICS: { value: AlertMetric; label: string; hint: string }[] = [
+		{ value: 'price', label: 'Price', hint: 'Last trade price ($)' },
+		{ value: 'change_percent', label: 'Day Change %', hint: "Today's % move" },
+		{ value: 'rsi', label: 'RSI (14)', hint: 'Relative Strength Index, 0–100' },
+		{ value: 'pe_ratio', label: 'P/E Ratio', hint: 'Price / trailing EPS' },
+		{ value: 'volume', label: 'Volume', hint: 'Today\'s share volume' },
+		{ value: 'market_cap', label: 'Market Cap', hint: 'Shares × price ($)' },
+		{ value: 'dividend_yield', label: 'Dividend Yield', hint: 'Annual yield (%)' }
+	];
+
+	const OPERATORS: { value: AlertOperator; label: string }[] = [
+		{ value: 'gt', label: 'rises above' },
+		{ value: 'lt', label: 'falls below' },
+		{ value: 'gte', label: 'reaches or exceeds' },
+		{ value: 'lte', label: 'drops to or below' },
+		{ value: 'crosses_above', label: 'crosses above' },
+		{ value: 'crosses_below', label: 'crosses below' },
+		{ value: 'eq', label: 'equals' }
+	];
+
+	const CHANNELS: { value: AlertChannel; label: string }[] = [
+		{ value: 'in_app', label: 'In-app' },
+		{ value: 'email', label: 'Email' }
+	];
+
+	const metricHint = $derived(METRICS.find((m) => m.value === metric)?.hint ?? '');
+
+	const canSubmit = $derived(
+		!!symbol &&
+			threshold !== '' &&
+			Number.isFinite(Number(threshold)) &&
+			channels.size > 0 &&
+			!submitting
+	);
+
+	function onPick(r: { symbol: string; name?: string | null }): void {
+		symbol = r.symbol;
+		name = r.name ?? r.symbol;
+		error = null;
+	}
+
+	function toggleChannel(c: AlertChannel): void {
+		const next = new Set(channels);
+		if (next.has(c)) next.delete(c);
+		else next.add(c);
+		channels = next;
+	}
+
+	function reset(): void {
+		symbol = '';
+		name = '';
+		metric = 'price';
+		operator = 'gt';
+		threshold = '';
+		cooldown = 60;
+		channels = new Set<AlertChannel>(['in_app']);
+		submitting = false;
+		error = null;
+	}
+
+	async function submit(e: SubmitEvent): Promise<void> {
+		e.preventDefault();
+		error = null;
+		if (!symbol || threshold === '') {
+			error = 'Pick a symbol and enter a threshold.';
+			return;
+		}
+		const payload: NewAlertRuleInput = {
+			symbol: symbol.toUpperCase(),
+			metric,
+			operator,
+			threshold: Number(threshold),
+			channels: [...channels],
+			cooldown_minutes: cooldown === '' ? 60 : Math.max(0, Math.floor(Number(cooldown) || 60))
+		};
+		submitting = true;
+		try {
+			await mutations.create(payload);
+			open = false;
+			reset();
+		} catch (err) {
+			error = err instanceof Error ? err.message : 'Failed to create rule.';
+		} finally {
+			submitting = false;
+		}
+	}
+</script>
+
+<Dialog.Root
+	bind:open
+	onOpenChange={(v) => {
+		if (!v) reset();
+	}}
+>
+	<Button class="gap-1.5" onclick={() => (open = true)}>
+		<Plus class="h-4 w-4" />
+		<span class="hidden sm:inline">New Rule</span>
+	</Button>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>New Alert Rule</Dialog.Title>
+			<Dialog.Description>
+				Get notified when a stock hits your condition.
+			</Dialog.Description>
+		</Dialog.Header>
+
+		<form onsubmit={submit} class="flex flex-col gap-4">
+			<!-- Symbol -->
+			<div class="flex flex-col gap-1.5">
+				<Label>Symbol</Label>
+				<SymbolSearch onselect={onPick} />
+				{#if symbol}
+					<p class="text-xs text-muted-foreground">{name}</p>
+				{/if}
+			</div>
+
+			<!-- Condition row -->
+			<div class="flex flex-col gap-1.5">
+				<Label>Condition</Label>
+				<div class="grid grid-cols-2 gap-2">
+					<Select.Root type="single" bind:value={metric}>
+						<Select.Trigger class="w-full">{METRICS.find((m) => m.value === metric)?.label}</Select.Trigger>
+						<Select.Content>
+							{#each METRICS as m (m.value)}
+								<Select.Item value={m.value} label={m.label}>{m.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+					<Select.Root type="single" bind:value={operator}>
+						<Select.Trigger class="w-full">{OPERATORS.find((o) => o.value === operator)?.label}</Select.Trigger>
+						<Select.Content>
+							{#each OPERATORS as o (o.value)}
+								<Select.Item value={o.value} label={o.label}>{o.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				</div>
+			</div>
+
+			<!-- Threshold -->
+			<div class="flex flex-col gap-1.5">
+				<Label for="ar-threshold">Threshold</Label>
+				<Input
+					id="ar-threshold"
+					type="number"
+					step="any"
+					bind:value={threshold}
+					placeholder="0.00"
+					class="h-9"
+				/>
+				<p class="text-xs text-muted-foreground">{metricHint}</p>
+			</div>
+
+			<!-- Cooldown -->
+			<div class="flex flex-col gap-1.5">
+				<Label for="ar-cooldown">Cooldown (minutes)</Label>
+				<Input
+					id="ar-cooldown"
+					type="number"
+					min="0"
+					step="1"
+					bind:value={cooldown}
+					placeholder="60"
+					class="h-9"
+				/>
+				<p class="text-xs text-muted-foreground">Minimum gap between repeat notifications.</p>
+			</div>
+
+			<!-- Channels -->
+			<div class="flex flex-col gap-1.5">
+				<Label>Channels</Label>
+				<div class="flex gap-2">
+					{#each CHANNELS as c (c.value)}
+						<button
+							type="button"
+							onclick={() => toggleChannel(c.value)}
+							class="flex-1 rounded-md border px-3 py-2 text-sm font-medium transition-colors
+								{channels.has(c.value)
+								? 'border-foreground/20 bg-foreground text-background'
+								: 'border-input bg-background hover:bg-accent'}"
+						>
+							{c.label}
+						</button>
+					{/each}
+				</div>
+			</div>
+
+			<!-- Summary -->
+			{#if symbol && threshold !== ''}
+				<div class="rounded-lg border bg-muted/40 p-3 text-sm">
+					<span class="text-muted-foreground">Notify me when </span>
+					<span class="font-semibold">{symbol}</span>
+					<span class="text-muted-foreground"> {OPERATORS.find((o) => o.value === operator)?.label} </span>
+					<span class="font-semibold tabular-nums">{threshold}</span>
+					<div class="mt-1 flex flex-wrap gap-1">
+						<Badge variant="secondary" class="text-[10px]">{METRICS.find((m) => m.value === metric)?.label}</Badge>
+						{#each [...channels] as c (c)}
+							<Badge variant="outline" class="text-[10px]">{CHANNELS.find((x) => x.value === c)?.label}</Badge>
+						{/each}
+					</div>
+				</div>
+			{/if}
+
+			{#if error}
+				<p class="text-xs text-destructive">{error}</p>
+			{/if}
+
+			<div class="flex justify-end gap-2 pt-1">
+				<Button type="button" variant="outline" onclick={() => (open = false)} disabled={submitting}>
+					Cancel
+				</Button>
+				<Button type="submit" disabled={!canSubmit}>
+					{#if submitting}Creating…{:else}Create Rule{/if}
+				</Button>
+			</div>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
