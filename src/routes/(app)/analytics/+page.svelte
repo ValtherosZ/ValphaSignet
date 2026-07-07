@@ -4,7 +4,6 @@
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Alert, AlertTitle, AlertDescription } from '$lib/components/ui/alert';
 	import { Input } from '$lib/components/ui/input';
 	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
 	import ChartAnalyticsEquity from '$lib/charts/ChartAnalyticsEquity.svelte';
@@ -19,6 +18,7 @@
 	import type { RangeKey } from '$lib/analytics/types';
 	import MoreVertical from '@lucide/svelte/icons/more-vertical';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
 
 	const auth = useAuth();
 	const a = useAnalytics();
@@ -162,70 +162,101 @@
 		</div>
 	</div>
 
-	<!-- Reset confirmation dialog (type-to-confirm) -->
+	<!-- Reset dialog — modern destructive UX -->
 	<Dialog.Root bind:open={resetOpen}>
-		<Dialog.Content class="sm:max-w-md">
+		<Dialog.Content class="sm:max-w-md gap-0 overflow-hidden p-0">
 			{#if resetResult}
-				<!-- Success state -->
-				<Dialog.Header>
-					<Dialog.Title>Data reset complete</Dialog.Title>
-					<Dialog.Description>
-						Deleted {resetResult.trades} trade{resetResult.trades === 1 ? '' : 's'},
-						{resetResult.positions} position{resetResult.positions === 1 ? '' : 's'},
-						{resetResult.entries} balance entr{resetResult.entries === 1 ? 'y' : 'ies'}.
-						Your cash balance was kept.
-					</Dialog.Description>
-				</Dialog.Header>
-				<Dialog.Footer>
-					<Button variant="outline" onclick={() => { resetOpen = false; resetResult = null; }}>
+				<!-- ===== Success state ===== -->
+				<div class="flex flex-col items-center gap-4 p-8 text-center">
+					<div class="flex size-14 items-center justify-center rounded-full bg-emerald-500/15">
+						<CircleCheck class="size-7 text-emerald-500" />
+					</div>
+					<div>
+						<h2 class="text-lg font-semibold">Data reset complete</h2>
+						<p class="mt-1 text-sm text-muted-foreground">
+							Deleted {resetResult.trades} trade{resetResult.trades === 1 ? '' : 's'},
+							{resetResult.positions} position{resetResult.positions === 1 ? '' : 's'},
+							{resetResult.entries} entr{resetResult.entries === 1 ? 'y' : 'ies'}.
+						</p>
+						<p class="mt-0.5 text-xs text-emerald-500">Cash balance kept.</p>
+					</div>
+					<Button class="mt-2 w-full" onclick={() => { resetOpen = false; resetResult = null; }}>
 						Done
 					</Button>
-				</Dialog.Footer>
+				</div>
 			{:else}
-				<!-- Confirmation state -->
-				<Dialog.Header>
-					<Dialog.Title>Reset all data?</Dialog.Title>
-				</Dialog.Header>
-
-				<Alert variant="destructive" class="mb-4">
-					<TriangleAlert class="h-4 w-4" />
-					<AlertTitle>This action cannot be undone</AlertTitle>
-					<AlertDescription>
-						Will permanently delete:
-						<ul class="mt-1 list-inside list-disc">
-							<li>All closed trades</li>
-							<li>All open positions</li>
-							<li>All balance entries</li>
-						</ul>
-						<span class="mt-1 block font-medium text-emerald-600">Cash balance is kept.</span>
-					</AlertDescription>
-				</Alert>
-
-				<div class="flex flex-col gap-2">
-					<label for="reset-confirm" class="text-sm font-medium">
-						Type <kbd class="rounded border bg-muted px-1.5 py-0.5 text-xs font-bold">RESET</kbd> to confirm
-					</label>
-					<Input
-						id="reset-confirm"
-						bind:value={resetConfirmText}
-						placeholder="RESET"
-						autocomplete="off"
-						class="uppercase"
-					/>
+				<!-- ===== Warning header (gradient) ===== -->
+				<div class="flex flex-col items-center gap-3 bg-gradient-to-b from-red-500/15 to-transparent px-8 pb-5 pt-8 text-center">
+					<div class="flex size-14 animate-pulse items-center justify-center rounded-full bg-red-500/20 ring-4 ring-red-500/10">
+						<TriangleAlert class="size-7 text-red-500" />
+					</div>
+					<div>
+						<h2 class="text-lg font-semibold text-red-500">Reset All Data</h2>
+						<p class="text-sm text-muted-foreground">This action cannot be undone</p>
+					</div>
 				</div>
 
-				{#if resetError}
-					<p class="text-xs text-destructive">{resetError}</p>
-				{/if}
+				<!-- ===== Impact list ===== -->
+				<div class="space-y-4 px-8 py-5">
+					<div class="space-y-2">
+						<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Will permanently delete</p>
+						<div class="space-y-1.5">
+							<div class="flex items-center gap-2.5 rounded-lg bg-red-500/5 px-3 py-2 text-sm">
+								<span class="size-1.5 rounded-full bg-red-500"></span>
+								<span class="flex-1">All closed trades</span>
+							</div>
+							<div class="flex items-center gap-2.5 rounded-lg bg-red-500/5 px-3 py-2 text-sm">
+								<span class="size-1.5 rounded-full bg-red-500"></span>
+								<span class="flex-1">All open positions</span>
+							</div>
+							<div class="flex items-center gap-2.5 rounded-lg bg-red-500/5 px-3 py-2 text-sm">
+								<span class="size-1.5 rounded-full bg-red-500"></span>
+								<span class="flex-1">All balance entries</span>
+							</div>
+						</div>
+						<div class="flex items-center gap-2.5 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm">
+							<span class="size-1.5 rounded-full bg-emerald-500"></span>
+							<span class="flex-1 font-medium text-emerald-600">Cash balance is kept</span>
+						</div>
+					</div>
 
-				<Dialog.Footer>
-					<Button type="button" variant="outline" onclick={() => (resetOpen = false)} disabled={resetSubmitting}>
-						Cancel
-					</Button>
-					<Button type="button" variant="destructive" onclick={submitReset} disabled={!canExecuteReset}>
-						{resetSubmitting ? 'Deleting…' : 'Permanently delete'}
-					</Button>
-				</Dialog.Footer>
+					<!-- ===== Type to confirm ===== -->
+					<div class="space-y-2">
+						<label for="reset-confirm" class="text-xs font-medium text-muted-foreground">
+							Type <span class="font-bold text-foreground">RESET</span> to confirm
+						</label>
+						<Input
+							id="reset-confirm"
+							bind:value={resetConfirmText}
+							placeholder="RESET"
+							autocomplete="off"
+							class="text-center font-bold tracking-widest uppercase transition-colors
+								{resetConfirmText.trim().toUpperCase() === 'RESET'
+								? 'border-emerald-500/50 bg-emerald-500/5 text-emerald-600'
+								: ''}"
+						/>
+					</div>
+
+					{#if resetError}
+						<p class="text-xs text-destructive">{resetError}</p>
+					{/if}
+
+					<!-- ===== Buttons ===== -->
+					<div class="flex gap-3 pt-1">
+						<Button type="button" variant="outline" class="flex-1" onclick={() => (resetOpen = false)} disabled={resetSubmitting}>
+							Cancel
+						</Button>
+						<Button
+							type="button"
+							variant="destructive"
+							class="flex-1"
+							onclick={submitReset}
+							disabled={!canExecuteReset}
+						>
+							{resetSubmitting ? 'Deleting…' : 'Delete everything'}
+						</Button>
+					</div>
+				</div>
 			{/if}
 		</Dialog.Content>
 	</Dialog.Root>
