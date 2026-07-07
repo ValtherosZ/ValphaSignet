@@ -2,10 +2,9 @@
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
-	import * as Dialog from '$lib/components/ui/dialog';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Input } from '$lib/components/ui/input';
 	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
+	import ResetDataDialog from '$lib/components/ResetDataDialog.svelte';
 	import ChartAnalyticsEquity from '$lib/charts/ChartAnalyticsEquity.svelte';
 	import ChartAnalyticsDrawdown from '$lib/charts/ChartAnalyticsDrawdown.svelte';
 	import ChartWatchlistBars from '$lib/charts/ChartWatchlistBars.svelte';
@@ -13,12 +12,9 @@
 	import { useAnalytics, computeScopedMetrics } from '$lib/queries/analytics.svelte';
 	import { useWatchlist } from '$lib/queries/watchlist.svelte';
 	import { useQuotes } from '$lib/queries/portfolio.svelte';
-	import { getQueryClient } from '$lib/queries/query-client';
 	import { RANGE_DEFS, availableRanges, sliceSeries } from '$lib/analytics/ranges';
 	import type { RangeKey } from '$lib/analytics/types';
 	import MoreVertical from '@lucide/svelte/icons/more-vertical';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-	import CircleCheck from '@lucide/svelte/icons/circle-check';
 
 	const auth = useAuth();
 	const a = useAnalytics();
@@ -76,48 +72,7 @@
 
 	const rangeLabel = $derived(effectiveRange === 'all' ? 'All time' : effectiveRange.toUpperCase());
 
-	// --- Reset analytics data (destructive, type-to-confirm) ----------------
 	let resetOpen = $state(false);
-	let resetSubmitting = $state(false);
-	let resetError = $state<string | null>(null);
-	let resetConfirmText = $state('');
-	let resetResult = $state<{ trades: number; entries: number; positions: number } | null>(null);
-
-	const canExecuteReset = $derived(
-		resetConfirmText.trim().toUpperCase() === 'RESET' && !resetSubmitting
-	);
-
-	function openReset() {
-		resetError = null;
-		resetConfirmText = '';
-		resetResult = null;
-		resetOpen = true;
-	}
-
-	async function submitReset(): Promise<void> {
-		resetSubmitting = true;
-		resetError = null;
-		try {
-			const res = await fetch('/api/assets', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ action: 'reset' })
-			});
-			if (!res.ok) {
-				const j = (await res.json().catch(() => ({}))) as { error?: string };
-				throw new Error(j.error || `Failed (${res.status})`);
-			}
-			const data = (await res.json()) as { deleted?: { trades: number; entries: number; positions: number } };
-			resetResult = data.deleted ?? { trades: 0, entries: 0, positions: 0 };
-			const qc = getQueryClient();
-			await qc.invalidateQueries({ queryKey: ['auth'] });
-			await qc.invalidateQueries({ queryKey: ['quotes'] });
-		} catch (err) {
-			resetError = err instanceof Error ? err.message : 'Failed to reset data.';
-		} finally {
-			resetSubmitting = false;
-		}
-	}
 </script>
 
 <div class="space-y-6">
@@ -153,7 +108,7 @@
 				<DropdownMenu.Content align="end">
 					<DropdownMenu.Item
 						variant="destructive"
-						onclick={openReset}
+						onclick={() => (resetOpen = true)}
 					>
 						Reset analytics data…
 					</DropdownMenu.Item>
@@ -162,104 +117,7 @@
 		</div>
 	</div>
 
-	<!-- Reset dialog — modern destructive UX -->
-	<Dialog.Root bind:open={resetOpen}>
-		<Dialog.Content class="sm:max-w-md gap-0 overflow-hidden p-0">
-			{#if resetResult}
-				<!-- ===== Success state ===== -->
-				<div class="flex flex-col items-center gap-4 p-8 text-center">
-					<div class="flex size-14 items-center justify-center rounded-full bg-emerald-500/15">
-						<CircleCheck class="size-7 text-emerald-500" />
-					</div>
-					<div>
-						<h2 class="text-lg font-semibold">Data reset complete</h2>
-						<p class="mt-1 text-sm text-muted-foreground">
-							Deleted {resetResult.trades} trade{resetResult.trades === 1 ? '' : 's'},
-							{resetResult.positions} position{resetResult.positions === 1 ? '' : 's'},
-							{resetResult.entries} entr{resetResult.entries === 1 ? 'y' : 'ies'}.
-						</p>
-						<p class="mt-0.5 text-xs text-emerald-500">Cash balance kept.</p>
-					</div>
-					<Button class="mt-2 w-full" onclick={() => { resetOpen = false; resetResult = null; }}>
-						Done
-					</Button>
-				</div>
-			{:else}
-				<!-- ===== Warning header (gradient) ===== -->
-				<div class="flex flex-col items-center gap-3 bg-gradient-to-b from-red-500/15 to-transparent px-8 pb-5 pt-8 text-center">
-					<div class="flex size-14 animate-pulse items-center justify-center rounded-full bg-red-500/20 ring-4 ring-red-500/10">
-						<TriangleAlert class="size-7 text-red-500" />
-					</div>
-					<div>
-						<h2 class="text-lg font-semibold text-red-500">Reset All Data</h2>
-						<p class="text-sm text-muted-foreground">This action cannot be undone</p>
-					</div>
-				</div>
-
-				<!-- ===== Impact list ===== -->
-				<div class="space-y-4 px-8 py-5">
-					<div class="space-y-2">
-						<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Will permanently delete</p>
-						<div class="space-y-1.5">
-							<div class="flex items-center gap-2.5 rounded-lg bg-red-500/5 px-3 py-2 text-sm">
-								<span class="size-1.5 rounded-full bg-red-500"></span>
-								<span class="flex-1">All closed trades</span>
-							</div>
-							<div class="flex items-center gap-2.5 rounded-lg bg-red-500/5 px-3 py-2 text-sm">
-								<span class="size-1.5 rounded-full bg-red-500"></span>
-								<span class="flex-1">All open positions</span>
-							</div>
-							<div class="flex items-center gap-2.5 rounded-lg bg-red-500/5 px-3 py-2 text-sm">
-								<span class="size-1.5 rounded-full bg-red-500"></span>
-								<span class="flex-1">All balance entries</span>
-							</div>
-						</div>
-						<div class="flex items-center gap-2.5 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm">
-							<span class="size-1.5 rounded-full bg-emerald-500"></span>
-							<span class="flex-1 font-medium text-emerald-600">Cash balance is kept</span>
-						</div>
-					</div>
-
-					<!-- ===== Type to confirm ===== -->
-					<div class="space-y-2">
-						<label for="reset-confirm" class="text-xs font-medium text-muted-foreground">
-							Type <span class="font-bold text-foreground">RESET</span> to confirm
-						</label>
-						<Input
-							id="reset-confirm"
-							bind:value={resetConfirmText}
-							placeholder="RESET"
-							autocomplete="off"
-							class="text-center font-bold tracking-widest uppercase transition-colors
-								{resetConfirmText.trim().toUpperCase() === 'RESET'
-								? 'border-emerald-500/50 bg-emerald-500/5 text-emerald-600'
-								: ''}"
-						/>
-					</div>
-
-					{#if resetError}
-						<p class="text-xs text-destructive">{resetError}</p>
-					{/if}
-
-					<!-- ===== Buttons ===== -->
-					<div class="flex gap-3 pt-1">
-						<Button type="button" variant="outline" class="flex-1" onclick={() => (resetOpen = false)} disabled={resetSubmitting}>
-							Cancel
-						</Button>
-						<Button
-							type="button"
-							variant="destructive"
-							class="flex-1"
-							onclick={submitReset}
-							disabled={!canExecuteReset}
-						>
-							{resetSubmitting ? 'Deleting…' : 'Delete everything'}
-						</Button>
-					</div>
-				</div>
-			{/if}
-		</Dialog.Content>
-	</Dialog.Root>
+	<ResetDataDialog bind:open={resetOpen} />
 
 
 	{#if !auth.isLoaded}
