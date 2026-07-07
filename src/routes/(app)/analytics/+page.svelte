@@ -10,6 +10,7 @@
 	import ChartAnalyticsEquity from '$lib/charts/ChartAnalyticsEquity.svelte';
 	import ChartAnalyticsDrawdown from '$lib/charts/ChartAnalyticsDrawdown.svelte';
 	import ChartWatchlistBars from '$lib/charts/ChartWatchlistBars.svelte';
+	import { t } from '$lib/i18n/index.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useAnalytics, computeScopedMetrics } from '$lib/queries/analytics.svelte';
 	import { useWatchlist } from '$lib/queries/watchlist.svelte';
@@ -120,8 +121,8 @@
 	<!-- Page header (title + overflow menu only — range selector lives in hero) -->
 	<div class="flex items-center justify-between">
 		<div>
-			<h1 class="text-2xl font-semibold">Analytics</h1>
-			<p class="text-sm text-muted-foreground">Performance, risk, and benchmark-relative returns</p>
+			<h1 class="text-2xl font-semibold">{t('page.analytics.title')}</h1>
+			<p class="text-sm text-muted-foreground">{t('page.analytics.subtitle')}</p>
 		</div>
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger

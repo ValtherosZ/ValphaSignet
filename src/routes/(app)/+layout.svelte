@@ -5,6 +5,8 @@
 	import { Separator } from '$lib/components/ui/separator';
 	import NewTradeDialog from '$lib/components/NewTradeDialog.svelte';
 	import NotificationsDropdown from '$lib/components/NotificationsDropdown.svelte';
+	import LanguageSwitcher from '$lib/components/LanguageSwitcher.svelte';
+	import { t } from '$lib/i18n/index.svelte';
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
 	import Wallet from '@lucide/svelte/icons/wallet';
 	import LineChart from '@lucide/svelte/icons/chart-line';
@@ -30,26 +32,26 @@
 		Escape: () => (paletteOpen = false)
 	};
 
-	type NavItem = { title: string; to: string; icon: typeof BarChart3; section: string };
-	type NavSection = { label: string; items: NavItem[] };
+	type NavItem = { titleKey: string; to: string; icon: typeof BarChart3; section: string };
+	type NavSection = { labelKey: string; items: NavItem[] };
 
 	const nav: NavItem[] = [
-		{ title: 'Dashboard', to: '/dashboard', icon: BarChart3, section: 'main' },
-		{ title: 'Wallet', to: '/wallet', icon: Wallet, section: 'main' },
-		{ title: 'Analytics', to: '/analytics', icon: LineChart, section: 'main' },
-		{ title: 'Watchlist', to: '/watchlist', icon: Star, section: 'main' },
-		{ title: 'Trade History', to: '/trade-history', icon: History, section: 'main' },
-		{ title: 'Calendar', to: '/calendar', icon: Calendar, section: 'tools' },
-		{ title: 'Calculator', to: '/calculator', icon: Calculator, section: 'tools' },
-		{ title: 'News', to: '/news', icon: Newspaper, section: 'tools' },
-		{ title: 'Notifications', to: '/notifications', icon: BellRing, section: 'tools' },
-		{ title: 'Settings', to: '/settings', icon: Settings, section: 'system' }
+		{ titleKey: 'nav.dashboard', to: '/dashboard', icon: BarChart3, section: 'main' },
+		{ titleKey: 'nav.wallet', to: '/wallet', icon: Wallet, section: 'main' },
+		{ titleKey: 'nav.analytics', to: '/analytics', icon: LineChart, section: 'main' },
+		{ titleKey: 'nav.watchlist', to: '/watchlist', icon: Star, section: 'main' },
+		{ titleKey: 'nav.tradeHistory', to: '/trade-history', icon: History, section: 'main' },
+		{ titleKey: 'nav.calendar', to: '/calendar', icon: Calendar, section: 'tools' },
+		{ titleKey: 'nav.calculator', to: '/calculator', icon: Calculator, section: 'tools' },
+		{ titleKey: 'nav.news', to: '/news', icon: Newspaper, section: 'tools' },
+		{ titleKey: 'nav.notifications', to: '/notifications', icon: BellRing, section: 'tools' },
+		{ titleKey: 'nav.settings', to: '/settings', icon: Settings, section: 'system' }
 	];
 
 	const sections: NavSection[] = [
-		{ label: 'Navigation', items: nav.filter((i) => i.section === 'main') },
-		{ label: 'Tools', items: nav.filter((i) => i.section === 'tools') },
-		{ label: 'System', items: nav.filter((i) => i.section === 'system') }
+		{ labelKey: 'section.navigation', items: nav.filter((i) => i.section === 'main') },
+		{ labelKey: 'section.tools', items: nav.filter((i) => i.section === 'tools') },
+		{ labelKey: 'section.system', items: nav.filter((i) => i.section === 'system') }
 	];
 
 	function isActive(to: string) {
@@ -64,7 +66,7 @@
 			<img src="/logo.png" alt="ValphaSignet" class="h-8 w-8 rounded-lg object-cover" />
 			<div class="flex flex-col leading-tight">
 				<span class="text-sm font-semibold">ValphaSignet</span>
-				<span class="text-xs text-muted-foreground">Pro Trading</span>
+				<span class="text-xs text-muted-foreground">{t('brand.tagline')}</span>
 			</div>
 			<Button
 				variant="ghost"
@@ -84,7 +86,7 @@
 			aria-label="Open command palette"
 		>
 			<Search class="h-4 w-4" />
-			<span class="flex-1 text-left">Search stocks…</span>
+			<span class="flex-1 text-left">{t('nav.searchPlaceholder')}</span>
 			<kbd class="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium">⌘K</kbd>
 		</button>
 		<!-- Nav -->
@@ -92,7 +94,7 @@
 			{#each sections as section}
 				<div class="mb-2">
 					<p class="px-2 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-						{section.label}
+						{t(section.labelKey)}
 					</p>
 					{#each section.items as item}
 						{@const Icon = item.icon}
@@ -103,7 +105,7 @@
 							{isActive(item.to) ? 'bg-accent text-accent-foreground' : 'text-sidebar-foreground/80'}"
 					>
 							<Icon class="h-4 w-4 shrink-0" />
-							<span>{item.title}</span>
+							<span>{t(item.titleKey)}</span>
 						</a>
 					{/each}
 				</div>
@@ -111,7 +113,8 @@
 		</nav>
 		<Separator />
 		<!-- Footer -->
-		<div class="p-3">
+		<div class="space-y-2 p-3">
+			<LanguageSwitcher />
 			<div class="flex items-center gap-3">
 				<UserButton />
 				<div class="flex-1 leading-tight">
@@ -165,20 +168,21 @@
 		</main>
 	</div>
 
-	<Command.Dialog bind:open={paletteOpen} title="Command Palette" description="Jump to a page…">
+  <Command.Dialog bind:open={paletteOpen} title="Command Palette" description="Jump to a page…">
 		<Command.Input placeholder="Type a command or search…" />
 		<Command.List>
 			<Command.Empty>No results found.</Command.Empty>
-			<Command.Group heading="Navigation">
+			<Command.Group heading={t('section.navigation')}>
 				{#each nav as item}
 					{@const Icon = item.icon}
+					{@const title = t(item.titleKey)}
 					<Command.LinkItem
 						href={item.to}
 						onSelect={() => (paletteOpen = false)}
-						value={item.title}
+						{title}
 					>
 						<Icon class="h-4 w-4 shrink-0" />
-						<span>{item.title}</span>
+						<span>{title}</span>
 						<Command.Shortcut></Command.Shortcut>
 					</Command.LinkItem>
 				{/each}

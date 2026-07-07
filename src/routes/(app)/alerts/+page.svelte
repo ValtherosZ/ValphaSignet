@@ -2,6 +2,7 @@
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useAlertRules, useAlertRuleMutations } from '$lib/queries/alert-rules.svelte';
 	import NewAlertRuleDialog from '$lib/components/NewAlertRuleDialog.svelte';
+	import { t } from '$lib/i18n/index.svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
@@ -105,12 +106,10 @@
 
 <div class="space-y-6">
 	<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-		<div>
-			<h1 class="text-2xl font-semibold">Alerts</h1>
-			<p class="text-sm text-muted-foreground">
-				Rules fire on the next evaluate-alerts cron tick (weekdays, 14:00 UTC).
-			</p>
-		</div>
+	<div>
+		<h1 class="text-2xl font-semibold">{t('page.alerts.title')}</h1>
+		<p class="text-sm text-muted-foreground">{t('page.alerts.subtitle')}</p>
+	</div>
 		{#if auth.isSignedIn}
 			<NewAlertRuleDialog />
 		{/if}
