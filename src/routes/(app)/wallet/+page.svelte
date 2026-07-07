@@ -7,14 +7,13 @@
 	import ChartLineInteractive from '$lib/charts/ChartLineInteractive.svelte';
 	import { usePortfolioWithQuotes } from '$lib/queries/portfolio.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
-	import { t } from '$lib/i18n/index.svelte';
 
 	const auth = useAuth();
 	const portfolio = usePortfolioWithQuotes();
 </script>
 
 <div class="space-y-6">
-	<h1 class="text-2xl font-semibold">{t('page.wallet.title')}</h1>
+	<h1 class="text-2xl font-semibold">Wallet</h1>
 
 	<!-- Cash + Position Value -->
 	<WalletSummary />
