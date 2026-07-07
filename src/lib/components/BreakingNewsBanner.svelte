@@ -1,12 +1,9 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
-	import { Alert, AlertTitle, AlertDescription, AlertAction } from '$lib/components/ui/alert';
-	import { Button } from '$lib/components/ui/button';
 	import { useWatchlist } from '$lib/queries/watchlist.svelte';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 	import Zap from '@lucide/svelte/icons/zap';
 	import X from '@lucide/svelte/icons/x';
-	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 
 	interface NewsItem {
 		headline: string;
@@ -106,42 +103,42 @@
 </script>
 
 {#if query.data && visible}
-	<div class="relative">
-		<Alert class="items-center gap-3 pr-24">
-			<Zap class="h-4 w-4 shrink-0 text-red-500" />
-			<div class="min-w-0 flex-1">
-				<AlertTitle class="truncate text-sm font-medium">
-					{#if matchedSymbol}
-						<span class="mr-1.5 inline-block rounded bg-red-500/15 px-1.5 py-0.5 text-xs font-bold text-red-500">
-							{matchedSymbol}
-						</span>
-					{/if}
-					{visible.headline}
-				</AlertTitle>
-				<AlertDescription class="flex items-center gap-2 text-xs text-muted-foreground">
-					<span class="truncate">{visible.source}</span>
-					<span>·</span>
-					<span class="tabular-nums">{timeAgo(visible.datetime)}</span>
-					{#if breaking.length > 1}
-						<span>·</span>
-						<span class="tabular-nums">{activeIdx + 1}/{breaking.length}</span>
-					{/if}
-				</AlertDescription>
-			</div>
-			<AlertAction>
-				<a href={visible.url || '#'} target="_blank" rel="noopener">
-					<Button variant="outline" size="sm" class="h-7 gap-1 text-xs">
-						Read
-						<ArrowUpRight class="h-3 w-3" />
-					</Button>
-				</a>
-			</AlertAction>
-		</Alert>
+	<div
+		class="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm"
+		role="alert"
+	>
+		<span class="flex shrink-0 items-center gap-1.5 font-semibold text-red-500">
+			<Zap class="h-4 w-4 animate-pulse" />
+			<span class="hidden sm:inline">Breaking</span>
+		</span>
+		<a
+			href={visible.url || '#'}
+			target="_blank"
+			rel="noopener"
+			class="min-w-0 flex-1 truncate font-medium text-foreground hover:underline"
+			title={visible.headline}
+		>
+			{#if matchedSymbol}
+				<span class="mr-1.5 inline-block rounded bg-red-500/20 px-1.5 py-0.5 align-middle text-xs font-bold text-red-600">
+					{matchedSymbol}
+				</span>
+			{/if}
+			{visible.headline}
+		</a>
+		<span class="hidden shrink-0 items-center gap-2 text-xs text-muted-foreground sm:flex">
+			<span class="truncate">{visible.source}</span>
+			<span>·</span>
+			<span class="tabular-nums">{timeAgo(visible.datetime)}</span>
+			{#if breaking.length > 1}
+				<span>·</span>
+				<span class="tabular-nums">{activeIdx + 1}/{breaking.length}</span>
+			{/if}
+		</span>
 		<button
 			type="button"
 			onclick={dismiss}
-			aria-label="Dismiss"
-			class="absolute right-1 top-1 z-10 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+			aria-label="Dismiss breaking news"
+			class="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-red-500/15 hover:text-foreground"
 		>
 			<X class="h-3.5 w-3.5" />
 		</button>
