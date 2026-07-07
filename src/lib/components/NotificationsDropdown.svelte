@@ -9,6 +9,8 @@
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
+	import TrendingUp from '@lucide/svelte/icons/trending-up';
+	import TrendingDown from '@lucide/svelte/icons/trending-down';
 
 	const auth = useAuth();
 
@@ -31,10 +33,18 @@
 
 	type SeverityLook = { icon: typeof Info; variant: 'default' | 'destructive'; cls: string };
 	function lookFor(n: Notification): SeverityLook {
-		// Daily digest gets a distinct Sparkles icon so it stands out from
-		// price alerts in the bell dropdown.
+		// Daily digest gets a distinct Sparkles icon.
 		if (n.type === 'daily_digest') {
 			return { icon: Sparkles, variant: 'default', cls: 'text-chart-2' };
+		}
+		// Big-move alerts: TrendingUp for gains, TrendingDown for losses.
+		if (n.type === 'big_move') {
+			const isGain = (n.current_value ?? 0) >= 0;
+			return {
+				icon: isGain ? TrendingUp : TrendingDown,
+				variant: isGain ? 'default' : 'destructive',
+				cls: isGain ? 'text-emerald-500' : 'text-red-500'
+			};
 		}
 		const s = (n.severity ?? '').toLowerCase();
 		if (s === 'critical' || s === 'danger')

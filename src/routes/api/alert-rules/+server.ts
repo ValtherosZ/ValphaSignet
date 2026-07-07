@@ -2,14 +2,12 @@ import type { RequestHandler } from '@sveltejs/kit';
 import { z } from 'zod';
 
 const createRuleSchema = z.object({
-	name: z.string().min(1).max(200),
-	type: z.string().min(1).max(50),
 	symbol: z.string().min(1).max(20),
-	condition: z.string().min(1).max(100),
-	value: z.number(),
-	severity: z.enum(['info', 'warning', 'critical']).default('info'),
-	enabled: z.boolean().default(true),
-	strategy_id: z.string().nullable().optional(),
+	metric: z.enum(['price', 'rsi', 'pe_ratio', 'market_cap', 'dividend_yield', 'change_percent', 'volume']),
+	operator: z.enum(['gt', 'lt', 'gte', 'lte', 'eq', 'crosses_above', 'crosses_below']),
+	threshold: z.number(),
+	channels: z.array(z.enum(['in_app', 'email'])).default(['in_app']),
+	cooldown_minutes: z.number().int().min(0).default(60),
 });
 
 const updateRuleSchema = z.object({
