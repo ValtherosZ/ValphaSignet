@@ -96,6 +96,13 @@
 	const loading = $derived(portfolio.isPending || entries.isPending);
 	const errored = $derived(!!portfolio.error || !!entries.error);
 	const hasData = $derived(dailySeries.length >= 2);
+	// Distinguish "wallet has cash but no contribution history" (e.g. user used
+	// Set Balance, which updates cash_balance without writing a ledger entry)
+	// from a genuinely empty wallet. The chart can only plot events that flow
+	// through `buildEquitySeries` — deposits, withdrawals, and closed-trade
+	// P&L — so a Set-only wallet has zero bars even when the cash card is full.
+	const cash = $derived(portfolio.data?.cash ?? 0);
+	const hasCashNoHistory = $derived(!hasData && cash > 0);
 
 	function fmtCurrency(n: number): string {
 		return `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US', {
@@ -144,9 +151,17 @@
 			</div>
 		{:else if !hasData}
 			<div class="flex h-[250px] flex-col items-center justify-center gap-3 px-6 text-center">
-				<p class="text-sm text-muted-foreground">
-					No account activity yet. Add a deposit or close a trade to see your daily growth.
-				</p>
+				{#if hasCashNoHistory}
+					<p class="text-sm text-muted-foreground">
+						You have <span class="font-medium text-foreground">{fmtCurrency(cash)}</span> cash, but no
+						contribution history yet. Use <span class="font-medium">Deposit</span> (not Set Balance)
+						below — deposits show up here as bars over time.
+					</p>
+				{:else}
+					<p class="text-sm text-muted-foreground">
+						No account activity yet. Add a deposit or close a trade to see your daily growth.
+					</p>
+				{/if}
 				<Button href="/wallet" size="sm">Go to Wallet</Button>
 			</div>
 		{:else}
