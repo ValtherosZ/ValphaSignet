@@ -5,6 +5,8 @@
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
 	import ResetDataDialog from '$lib/components/ResetDataDialog.svelte';
+	import AnalyticsHero from '$lib/components/AnalyticsHero.svelte';
+	import AnalyticsKpiStrip from '$lib/components/AnalyticsKpiStrip.svelte';
 	import ChartAnalyticsEquity from '$lib/charts/ChartAnalyticsEquity.svelte';
 	import ChartAnalyticsDrawdown from '$lib/charts/ChartAnalyticsDrawdown.svelte';
 	import ChartWatchlistBars from '$lib/charts/ChartWatchlistBars.svelte';
@@ -12,8 +14,17 @@
 	import { useAnalytics, computeScopedMetrics } from '$lib/queries/analytics.svelte';
 	import { useWatchlist } from '$lib/queries/watchlist.svelte';
 	import { useQuotes } from '$lib/queries/portfolio.svelte';
-	import { RANGE_DEFS, availableRanges, sliceSeries } from '$lib/analytics/ranges';
+	import { availableRanges, sliceSeries } from '$lib/analytics/ranges';
 	import type { RangeKey } from '$lib/analytics/types';
+	import {
+		equityToReturnSparkline,
+		rollingSharpe,
+		drawdownSparkline,
+		cumulativeWinRate,
+		cumulativeProfitFactor,
+		rollingCagr,
+		tail
+	} from '$lib/analytics/sparklines';
 	import MoreVertical from '@lucide/svelte/icons/more-vertical';
 
 	const auth = useAuth();
@@ -55,6 +66,18 @@
 		computeScopedMetrics(equitySlice, a.closedTrades, a.benchmarkSeries ? benchmarkSlice : null)
 	);
 
+	// Range-filtered closed trades (mirrors the filter inside computeScopedMetrics
+	// so per-trade sparklines — cumulativeWinRate, cumulativeProfitFactor — see
+	// the same set the trade-stats KPIs were computed from).
+	const scopedTrades = $derived.by(() => {
+		if (equitySlice.length === 0) return [];
+		const rangeStart = equitySlice[0].date.getTime();
+		return a.closedTrades.filter((t) => {
+			const ts = new Date(t.closed_at).getTime();
+			return !Number.isNaN(ts) && ts >= rangeStart;
+		});
+	});
+
 	// Distinguish "no data yet" from a genuine zero. A flat $0 return with no
 	// closed trades means the user hasn't started trading — show muted
 	// placeholders instead of a wall of misleading zeros.
@@ -78,53 +101,44 @@
 
 	const rangeLabel = $derived(effectiveRange === 'all' ? 'All time' : effectiveRange.toUpperCase());
 
+	// --- Sparkline derivations (per KPI) --------------------------------------
+	// Hero: cumulative return % trajectory across the slice.
+	const heroSparkline = $derived(equityToReturnSparkline(equitySlice));
+
+	// KPI strip values + sparklines.
+	const sharpeSpark = $derived(tail(rollingSharpe(scoped.dailyReturns, 30)));
+	const winRateSpark = $derived(tail(cumulativeWinRate(scopedTrades)));
+	const ddSpark = $derived(tail(drawdownSparkline(scoped.maxDrawdown.series)));
+	const cagrSparkRaw = $derived(rollingCagr(equitySlice));
+	const cagrSpark = $derived(tail(cagrSparkRaw.filter((v): v is number => v !== null)));
+	const pfSpark = $derived(tail(cumulativeProfitFactor(scopedTrades)));
+
 	let resetOpen = $state(false);
 </script>
 
 <div class="space-y-6">
-	<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+	<!-- Page header (title + overflow menu only — range selector lives in hero) -->
+	<div class="flex items-center justify-between">
 		<div>
 			<h1 class="text-2xl font-semibold">Analytics</h1>
 			<p class="text-sm text-muted-foreground">Performance, risk, and benchmark-relative returns</p>
 		</div>
-		<div class="flex flex-wrap items-center gap-1">
-			{#each RANGE_DEFS as r (r.value)}
-				<button
-					type="button"
-					disabled={!enabledRanges.has(r.value)}
-					class="rounded-md border px-2.5 py-1 text-xs font-medium transition-colors
-						{effectiveRange === r.value
-						? 'border-foreground/20 bg-foreground text-background'
-						: 'border-input bg-background hover:bg-accent'}
-						disabled:cursor-not-allowed disabled:opacity-40"
-					onclick={() => (range = r.value)}
-				>
-					{r.label}
-				</button>
-			{/each}
-
-			<!-- Reset (destructive) -->
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger
-					class="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-					aria-label="More actions"
-				>
-					<MoreVertical class="h-4 w-4" />
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content align="end">
-					<DropdownMenu.Item
-						variant="destructive"
-						onclick={() => (resetOpen = true)}
-					>
-						Reset analytics data…
-					</DropdownMenu.Item>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
-		</div>
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger
+				class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+				aria-label="More actions"
+			>
+				<MoreVertical class="h-4 w-4" />
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end">
+				<DropdownMenu.Item variant="destructive" onclick={() => (resetOpen = true)}>
+					Reset analytics data…
+				</DropdownMenu.Item>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
 	</div>
 
 	<ResetDataDialog bind:open={resetOpen} />
-
 
 	{#if !auth.isLoaded}
 		<Skeleton class="h-24 w-full" />
@@ -158,69 +172,70 @@
 			</CardContent>
 		</Card>
 	{:else}
-		<!-- KPI cards -->
-		<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-			<Card>
-				<CardHeader class="pb-2">
-					<CardDescription>Total Return ({rangeLabel})</CardDescription>
-					<CardTitle class="text-2xl tabular-nums {hasReturn ? colorFor(scoped.totalReturn) : 'text-muted-foreground'}">
-						{hasReturn ? currency(scoped.totalReturn) : '—'}
-					</CardTitle>
-					<p class="text-xs tabular-nums {hasReturn ? colorFor(scoped.totalReturnPct) : 'text-muted-foreground'}">
-						{hasReturn ? signedPct(scoped.totalReturnPct) : 'No returns yet'}
-					</p>
-				</CardHeader>
-			</Card>
-			<Card>
-				<CardHeader class="pb-2">
-					<CardDescription>Win Rate</CardDescription>
-					<CardTitle class="text-2xl tabular-nums {hasTrades ? '' : 'text-muted-foreground'}">
-						{hasTrades ? pct(scoped.tradeStats.winRate, 1) : '—'}
-					</CardTitle>
-					<p class="text-xs text-muted-foreground tabular-nums">
-						{hasTrades ? `${scoped.tradeStats.wins}W / ${scoped.tradeStats.losses}L` : 'No closed trades'}
-					</p>
-				</CardHeader>
-			</Card>
-			<Card>
-				<CardHeader class="pb-2">
-					<CardDescription>Sharpe Ratio</CardDescription>
-					<CardTitle class="text-2xl tabular-nums {scoped.sharpe === null ? 'text-muted-foreground' : colorFor(scoped.sharpe)}">
-						{ratio(scoped.sharpe)}
-					</CardTitle>
-					<p class="text-xs text-muted-foreground">Annualized, rf = 0</p>
-				</CardHeader>
-			</Card>
-			<Card>
-				<CardHeader class="pb-2">
-					<CardDescription>Max Drawdown</CardDescription>
-					<CardTitle class="text-2xl tabular-nums {scoped.maxDrawdown.maxDrawdown < 0 ? 'text-red-500' : 'text-muted-foreground'}">
-						{pct(scoped.maxDrawdown.maxDrawdown)}
-					</CardTitle>
-					<p class="text-xs text-muted-foreground">Peak to trough</p>
-				</CardHeader>
-			</Card>
-			<Card>
-				<CardHeader class="pb-2">
-					<CardDescription>CAGR</CardDescription>
-					<CardTitle class="text-2xl tabular-nums {scoped.cagr === null ? 'text-muted-foreground' : colorFor(scoped.cagr)}">
-						{pct(scoped.cagr)}
-					</CardTitle>
-					<p class="text-xs text-muted-foreground">Annualized growth</p>
-				</CardHeader>
-			</Card>
-			<Card>
-				<CardHeader class="pb-2">
-					<CardDescription>Profit Factor</CardDescription>
-					<CardTitle class="text-2xl tabular-nums {hasTrades ? colorFor(scoped.tradeStats.profitFactor === Infinity ? null : scoped.tradeStats.profitFactor - 1) : 'text-muted-foreground'}">
-						{hasTrades ? ratio(scoped.tradeStats.profitFactor) : '—'}
-					</CardTitle>
-					<p class="text-xs text-muted-foreground">Gross win / gross loss</p>
-				</CardHeader>
-			</Card>
-		</div>
+		<!-- HERO: big Total Return + sparkline watermark + range selector -->
+		<AnalyticsHero
+			totalReturn={scoped.totalReturn}
+			totalReturnPct={scoped.totalReturnPct}
+			{hasReturn}
+			alpha={scoped.alpha}
+			sparkline={heroSparkline}
+			range={effectiveRange}
+			enabledRanges={enabledRanges}
+			onRangeChange={(k) => (range = k)}
+		/>
 
-		<!-- Equity vs benchmark -->
+		<!-- KPI STRIP: 5 compact cards with sparklines -->
+		<AnalyticsKpiStrip
+			cards={[
+				{
+					key: 'sharpe',
+					label: 'Sharpe',
+					value: ratio(scoped.sharpe),
+					sparkline: sharpeSpark,
+					trend: scoped.sharpe === null ? 'muted' : scoped.sharpe >= 1 ? 'up' : scoped.sharpe < 0 ? 'down' : 'flat',
+					hint: 'Annualized',
+					valueClass: scoped.sharpe === null ? 'text-muted-foreground' : colorFor(scoped.sharpe)
+				},
+				{
+					key: 'winRate',
+					label: 'Win Rate',
+					value: hasTrades ? pct(scoped.tradeStats.winRate, 1) : '—',
+					sparkline: winRateSpark,
+					trend: hasTrades ? (scoped.tradeStats.winRate >= 0.5 ? 'up' : 'down') : 'muted',
+					hint: hasTrades ? `${scoped.tradeStats.wins}W / ${scoped.tradeStats.losses}L` : 'No closed trades',
+					valueClass: hasTrades ? '' : 'text-muted-foreground'
+				},
+				{
+					key: 'maxDD',
+					label: 'Max Drawdown',
+					value: pct(scoped.maxDrawdown.maxDrawdown),
+					sparkline: ddSpark,
+					trend: scoped.maxDrawdown.maxDrawdown < -0.1 ? 'down' : scoped.maxDrawdown.maxDrawdown < 0 ? 'flat' : 'muted',
+					hint: 'Peak to trough',
+					valueClass: scoped.maxDrawdown.maxDrawdown < 0 ? 'text-red-500' : 'text-muted-foreground'
+				},
+				{
+					key: 'cagr',
+					label: 'CAGR',
+					value: pct(scoped.cagr),
+					sparkline: cagrSpark,
+					trend: scoped.cagr === null ? 'muted' : scoped.cagr >= 0.1 ? 'up' : scoped.cagr < 0 ? 'down' : 'flat',
+					hint: 'Annualized growth',
+					valueClass: scoped.cagr === null ? 'text-muted-foreground' : colorFor(scoped.cagr)
+				},
+				{
+					key: 'profitFactor',
+					label: 'Profit Factor',
+					value: hasTrades ? ratio(scoped.tradeStats.profitFactor) : '—',
+					sparkline: pfSpark,
+					trend: hasTrades ? (scoped.tradeStats.profitFactor >= 1.5 ? 'up' : scoped.tradeStats.profitFactor < 1 ? 'down' : 'flat') : 'muted',
+					hint: 'Gross win / loss',
+					valueClass: hasTrades ? '' : 'text-muted-foreground'
+				}
+			]}
+		/>
+
+		<!-- Equity vs benchmark (full-width visual centerpiece) -->
 		<ChartAnalyticsEquity
 			equity={equityChartSlice}
 			benchmark={benchmarkSlice}
@@ -228,17 +243,17 @@
 			loading={a.isLoading}
 		/>
 
-		<!-- Drawdown -->
-		<ChartAnalyticsDrawdown series={scoped.maxDrawdown.series} loading={a.isLoading} />
+		<!-- Row: Drawdown | Watchlist Movers -->
+		<div class="grid gap-4 lg:grid-cols-2">
+			<ChartAnalyticsDrawdown series={scoped.maxDrawdown.series} loading={a.isLoading} />
+			<ChartWatchlistBars
+				symbols={watchSymbols}
+				quotes={watchQuotes.data ?? {}}
+				loading={watchlist.isPending || watchQuotes.isPending}
+			/>
+		</div>
 
-		<!-- Watchlist movers (stocks you track) -->
-		<ChartWatchlistBars
-			symbols={watchSymbols}
-			quotes={watchQuotes.data ?? {}}
-			loading={watchlist.isPending || watchQuotes.isPending}
-		/>
-
-		<!-- Benchmark-relative + trade stats -->
+		<!-- Row: Benchmark Comparison | Trade Statistics -->
 		<div class="grid gap-4 lg:grid-cols-2">
 			<Card>
 				<CardHeader class="pb-2">

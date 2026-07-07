@@ -242,6 +242,7 @@ export function computePerformance(
 		cagr: computeCagr(startVal, endVal, spanMs),
 		sharpe: computeSharpe(dailyReturns),
 		volatility: computeVolatility(dailyReturns),
+		dailyReturns,
 		maxDrawdown: dd,
 		tradeStats: computeTradeStats(trades),
 		benchmarkReturn,

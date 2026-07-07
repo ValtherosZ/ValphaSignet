@@ -60,6 +60,12 @@ export interface PerformanceMetrics {
 	sharpe: number | null;
 	/** Annualized std-dev of daily returns. */
 	volatility: number | null;
+	/**
+	 * Raw period-over-period fractional returns (e.g. 0.01 = +1%) the annualized
+	 * figures above are computed from. Exposed so the page can derive rolling
+	 * sparklines (e.g. rolling 30-day Sharpe) without recomputing locally.
+	 */
+	dailyReturns: number[];
 	maxDrawdown: DrawdownResult;
 	tradeStats: TradeStats;
 	/** Period return of the benchmark series, or null if unavailable. */

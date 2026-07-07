@@ -96,13 +96,34 @@
 	// If benchmark is unavailable, lock focus to portfolio so the toggle doesn't
 	// surface a dead option.
 	const effectiveKey = $derived<SeriesKey>(hasBenchmark ? activeKey : 'portfolio');
+
+	// "Growth of $100" rebase mode: scales the *displayed* portfolio curve so
+	// its first point = $100, making it directly comparable to the always-rebased
+	// benchmark. Off by default — toggled in the card header. Rebase factor is
+	// derived from the first portfolio value; falls back to 1 when missing.
+	let rebased = $state(false);
+	const rebaseFactor = $derived(
+		merged.length > 0 && merged[0].portfolio > 0 ? 100 / merged[0].portfolio : 1
+	);
+	const rebasedData = $derived(
+		rebased
+			? merged.map((p) => ({
+				date: p.date,
+				portfolio: p.portfolio * rebaseFactor,
+				benchmark: p.benchmark
+			}))
+			: merged
+	);
+	const rebaseHint = $derived(
+		rebased ? 'Both series rebased to $100 at range start' : 'Portfolio shown as raw $ equity'
+	);
 </script>
 
 <Card class="py-4 sm:py-0">
 	<CardHeader class="flex flex-col items-stretch border-b p-0! sm:flex-row">
 		<div class="flex flex-1 flex-col justify-center gap-1 px-6 pb-3 sm:pb-0">
 			<CardTitle>Portfolio vs {benchmarkSymbol}</CardTitle>
-			<CardDescription>Equity ($ deposits + realized P&amp;L) vs {benchmarkSymbol} benchmark</CardDescription>
+			<CardDescription>{rebaseHint}</CardDescription>
 		</div>
 		<div class="flex">
 			<button
@@ -136,23 +157,28 @@
 	</CardHeader>
 	<CardContent class="px-2 pt-4 sm:px-6 sm:pt-6">
 		{#if loading}
-			<Skeleton class="aspect-auto h-[280px] w-full" />
+			<Skeleton class="aspect-auto h-[340px] w-full" />
 		{:else if merged.length < 2}
-			<div class="flex h-[280px] items-center justify-center text-center text-sm text-muted-foreground">
+			<div class="flex h-[340px] items-center justify-center text-center text-sm text-muted-foreground">
 				Not enough account activity yet to chart performance.
 			</div>
 		{:else}
-			<Chart.Container config={chartConfig} class="aspect-auto h-[280px] w-full">
+			<Chart.Container config={chartConfig} class="aspect-auto h-[340px] w-full">
 				<AreaChart
-					data={merged}
+					data={rebasedData}
 					x="date"
-					series={[
-						{
-							key: effectiveKey,
-							label: effectiveKey === 'portfolio' ? 'Portfolio' : benchmarkSymbol,
-							color: 'var(--color-' + effectiveKey + ')'
-						}
-					]}
+					series={rebased && hasBenchmark
+						? [
+							{ key: 'portfolio', label: 'Portfolio ($100 base)', color: 'var(--color-portfolio)' },
+							{ key: 'benchmark', label: `${benchmarkSymbol} ($100 base)`, color: 'var(--color-benchmark)' }
+						]
+						: [
+							{
+								key: effectiveKey,
+								label: effectiveKey === 'portfolio' ? 'Portfolio' : benchmarkSymbol,
+								color: 'var(--color-' + effectiveKey + ')'
+							}
+						]}
 				>
 					{#snippet tooltip()}
 						<Chart.Tooltip labelFormatter={(v) => fmtDate(v)} />
@@ -160,16 +186,31 @@
 				</AreaChart>
 			</Chart.Container>
 
-			<div class="mt-4 flex flex-wrap items-center gap-4">
-				<div class="flex items-center gap-2 text-xs">
-					<span class="size-2.5 rounded-[2px]" style="background: var(--chart-1)"></span>
-					<span class="text-muted-foreground">Portfolio</span>
+			<div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+				<div class="flex flex-wrap items-center gap-4">
+					<div class="flex items-center gap-2 text-xs">
+						<span class="size-2.5 rounded-[2px]" style="background: var(--chart-1)"></span>
+						<span class="text-muted-foreground">Portfolio</span>
+					</div>
+					{#if hasBenchmark}
+						<div class="flex items-center gap-2 text-xs">
+							<span class="size-2.5 rounded-[2px]" style="background: var(--chart-2)"></span>
+							<span class="text-muted-foreground">{benchmarkSymbol}</span>
+						</div>
+					{/if}
 				</div>
 				{#if hasBenchmark}
-					<div class="flex items-center gap-2 text-xs">
-						<span class="size-2.5 rounded-[2px]" style="background: var(--chart-2)"></span>
-						<span class="text-muted-foreground">{benchmarkSymbol}</span>
-					</div>
+					<button
+						type="button"
+						onclick={() => (rebased = !rebased)}
+						class="rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors
+							{rebased
+							? 'border-foreground/20 bg-foreground text-background'
+							: 'border-input bg-background text-muted-foreground hover:bg-accent hover:text-foreground'}"
+						title="Rebase both series to $100 at range start for apples-to-apples comparison"
+					>
+						$100 base
+					</button>
 				{/if}
 			</div>
 		{/if}
