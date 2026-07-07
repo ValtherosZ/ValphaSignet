@@ -3,7 +3,7 @@ import { createQuery } from '@tanstack/svelte-query';
 import { queryKeys } from '$lib/queries/keys';
 import { usePortfolio } from '$lib/queries/portfolio.svelte';
 import { useBalanceEntries } from '$lib/queries/balance-entries';
-import { buildEquitySeries } from '$lib/charts/equity-series';
+import { buildEquitySeries, type EquityPoint } from '$lib/charts/equity-series';
 import {
 	DEFAULT_BENCHMARK,
 	buildBenchmarkSeries,
@@ -29,23 +29,20 @@ function useBenchmark(symbol: string = DEFAULT_BENCHMARK, hours = 365 * 24 + 24)
 }
 
 /**
- * Flatten the daily equity series into total equity (deposits + realized P&L)
- * per day — the value curve the analytics metrics operate on. The underlying
- * `EquityPoint` splits contributions and P&L; analytics rolls them up.
+ * Daily equity series (one `EquityPoint` per day, forward-filled). Each point
+ * splits contributions (`deposits`) from realized P&L so downstream metrics
+ * can compute returns against capital deployed rather than first-day equity.
  */
-function toEquityValues(
+function toEquityPoints(
 	entries: Parameters<typeof buildEquitySeries>[0],
 	trades: Parameters<typeof buildEquitySeries>[1]
-): DatedValue[] {
-	return buildEquitySeries(entries, trades).map((p) => ({
-		date: p.date,
-		value: p.deposits + p.realizedPnl
-	}));
+): EquityPoint[] {
+	return buildEquitySeries(entries, trades);
 }
 
 export interface AnalyticsState {
-	/** Full (unsliced) equity value series — page slices by range. */
-	equitySeries: DatedValue[];
+	/** Full (unsliced) equity series — page slices by range. */
+	equitySeries: EquityPoint[];
 	/** Closed trades backing the trade-stats table. */
 	closedTrades: Parameters<typeof buildEquitySeries>[1];
 	/** Rebased benchmark series aligned to equity dates, or null if unavailable. */
@@ -69,7 +66,7 @@ export function useAnalytics(benchmarkSymbol: string = DEFAULT_BENCHMARK): Analy
 	const benchmark = useBenchmark(benchmarkSymbol);
 
 	const closedTrades = $derived(portfolio.data?.closedTrades ?? []);
-	const equitySeries = $derived(toEquityValues(entries.data ?? [], closedTrades));
+	const equitySeries = $derived(toEquityPoints(entries.data ?? [], closedTrades));
 
 	const benchmarkSeries = $derived.by<DatedValue[] | null>(() => {
 		if (!benchmark.data || benchmark.data.length < 2 || equitySeries.length === 0) return null;
@@ -108,7 +105,7 @@ export function useAnalytics(benchmarkSymbol: string = DEFAULT_BENCHMARK): Analy
 
 /** Convenience: recompute the full performance bundle for a pre-sliced series. */
 export function computeScopedMetrics(
-	equitySlice: DatedValue[],
+	equitySlice: EquityPoint[],
 	closedTrades: Parameters<typeof buildEquitySeries>[1],
 	benchmarkSlice: DatedValue[] | null
 ): PerformanceMetrics {

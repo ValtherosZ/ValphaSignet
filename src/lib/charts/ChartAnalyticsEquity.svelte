@@ -12,11 +12,19 @@
 		equity = [],
 		benchmark = null,
 		benchmarkSymbol = DEFAULT_BENCHMARK,
+		portfolioReturnPct = null,
 		loading = false
 	}: {
 		equity?: DatedValue[];
 		benchmark?: DatedValue[] | null;
 		benchmarkSymbol?: string;
+		/**
+		 * Pre-computed portfolio return for the period, as a fraction (0.1 = 10%).
+		 * The page owns this because Total Return must be divided by *capital
+		 * deployed*, not first-day equity — see `computeReturns` in metrics.ts.
+		 * When null/omitted, falls back to the (naive) first/last ratio.
+		 */
+		portfolioReturnPct?: number | null;
 		loading?: boolean;
 	} = $props();
 
@@ -27,10 +35,18 @@
 		benchmark: { label: benchmarkSymbol, color: 'var(--chart-2)' }
 	} satisfies Chart.ChartConfig);
 
-	const portfolioReturnPct = $derived(
+	const naivePortfolioReturnPct = $derived(
 		equity.length >= 2 && equity[0].value > 0
 			? equity[equity.length - 1].value / equity[0].value - 1
 			: 0
+	);
+
+	// Prefer the page-supplied (capital-deployed) return; fall back to the
+	// naive ratio only when the caller didn't pass one.
+	const portfolioReturn = $derived(
+		portfolioReturnPct !== null && portfolioReturnPct !== undefined
+			? portfolioReturnPct
+			: naivePortfolioReturnPct
 	);
 
 	const benchmarkReturnPct = $derived.by<number | null>(() => {
@@ -62,7 +78,7 @@
 	});
 
 	const totals = $derived({
-		portfolio: portfolioReturnPct,
+		portfolio: portfolioReturn,
 		benchmark: benchmarkReturnPct ?? 0
 	});
 
@@ -97,7 +113,7 @@
 			>
 				<span class="text-xs text-muted-foreground">Portfolio</span>
 				<span
-					class="text-lg font-bold leading-none tabular-nums sm:text-3xl {portfolioReturnPct >= 0 ? 'text-emerald-500' : 'text-red-500'}"
+					class="text-lg font-bold leading-none tabular-nums sm:text-3xl {portfolioReturn >= 0 ? 'text-emerald-500' : 'text-red-500'}"
 				>
 					{signedPct(totals.portfolio)}
 				</span>

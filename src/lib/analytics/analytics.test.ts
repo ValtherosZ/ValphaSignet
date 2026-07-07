@@ -9,8 +9,17 @@ import {
 import { groupBySymbol, bestAndWorst, divergingRadius } from './by-symbol.ts';
 import type { ClosedTrade } from '$lib/db/types';
 import type { DatedValue } from './types.ts';
+import type { EquityPoint } from '$lib/charts/equity-series.ts';
 
 const day = (n: number): Date => new Date(2024, 0, 1 + n);
+
+/** Build an EquityPoint series from (deposits, pnl) tuples for compactness. */
+const pts = (rows: Array<[number, number, number]>): EquityPoint[] =>
+	rows.map(([d, deposits, pnl]) => ({
+		date: day(d),
+		deposits,
+		realizedPnl: pnl
+	}));
 
 test('computeMaxDrawdown clamps at -100% when equity crosses below zero', () => {
 	// Equity: 10 -> 5 -> -1000 (huge loss past zero). Old code returned -10020%.
@@ -61,10 +70,47 @@ test('computeCagr guards non-positive start', () => {
 	assert.equal(computeCagr(-5, 100, overYear), null);
 });
 
-test('computeReturns handles the reported scenario ($13.6 -> $186.6)', () => {
-	const r = computeReturns([13.6, 50, 100, 186.6]);
-	// totalReturnPct ~ 12.7 -> the +1269% the user saw; arithmetically real.
-	assert.ok(r.totalReturnPct > 12 && r.totalReturnPct < 13);
+test('computeReturns divides by total deposits (not first-day equity)', () => {
+	// Reproduces the user's +1269% bug: $13.6 first deposit, then $100 more,
+	// ending at $186.6 equity. The old `last/first - 1` ratio saw a ~1270%
+	// return because it divided growth by the tiny $13.6 base. Correct math:
+	// pnl grew $50 on $113.6 deployed → ~44%.
+	const r = computeReturns(
+		pts([
+			[0, 13.6, 0], // first day: $13.6 deposited, no P&L yet
+			[1, 13.6, 0],
+			[2, 113.6, 0], // $100 added mid-period
+			[3, 113.6, 50] // $50 realized gain
+		])
+	);
+	assert.equal(r.totalReturn, 50, 'dollar return = pnl growth only');
+	assert.ok(
+		Math.abs(r.totalReturnPct - 50 / 113.6) < 1e-9,
+		`expected ${50 / 113.6}, got ${r.totalReturnPct}`
+	);
+});
+
+test('computeReturns handles withdrawals (net contributions shrink)', () => {
+	// $200 in, $100 withdrawn → net $100 deployed. $30 of P&L on $100 = 30%.
+	const r = computeReturns(
+		pts([
+			[0, 200, 0],
+			[1, 100, 30]
+		])
+	);
+	assert.equal(r.totalReturn, 30);
+	assert.ok(Math.abs(r.totalReturnPct - 0.3) < 1e-9);
+});
+
+test('computeReturns returns 0 when no capital deployed', () => {
+	const r = computeReturns(
+		pts([
+			[0, 0, 0],
+			[1, 0, 0]
+		])
+	);
+	assert.equal(r.totalReturn, 0);
+	assert.equal(r.totalReturnPct, 0);
 });
 
 test('computeTradeStats: 4W / 1L aggregates correctly', () => {

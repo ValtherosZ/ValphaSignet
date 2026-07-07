@@ -41,6 +41,12 @@
 	);
 
 	const equitySlice = $derived(sliceSeries(a.equitySeries, effectiveRange));
+	// Chart components render against a flat {date, value} series; project out
+	// the deposits+realized P&L roll-up here rather than inside the chart so the
+	// chart stays generic and reusable.
+	const equityChartSlice = $derived(
+		equitySlice.map((p) => ({ date: p.date, value: p.deposits + p.realizedPnl }))
+	);
 	const benchmarkSlice = $derived(
 		a.benchmarkSeries ? sliceSeries(a.benchmarkSeries, effectiveRange) : null
 	);
@@ -216,8 +222,9 @@
 
 		<!-- Equity vs benchmark -->
 		<ChartAnalyticsEquity
-			equity={equitySlice}
+			equity={equityChartSlice}
 			benchmark={benchmarkSlice}
+			portfolioReturnPct={scoped.totalReturnPct}
 			loading={a.isLoading}
 		/>
 

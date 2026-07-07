@@ -1,4 +1,5 @@
 import type { ClosedTrade } from '$lib/db/types';
+import type { EquityPoint } from '$lib/charts/equity-series';
 import type { DatedValue, DrawdownResult, PerformanceMetrics, TradeStats } from './types';
 
 const DAY_MS = 86_400_000;
@@ -125,13 +126,31 @@ export function computeCagr(startValue: number, endValue: number, spanMs: number
 	return Math.pow(endValue / startValue, 1 / years) - 1;
 }
 
-/** Total fractional return across a value series: last/first - 1. */
-export function computeReturns(values: number[]): { totalReturn: number; totalReturnPct: number } {
-	if (values.length < 2 || values[0] === 0) {
-		return { totalReturn: 0, totalReturnPct: 0 };
-	}
-	const totalReturn = values[values.length - 1] - values[0];
-	const totalReturnPct = totalReturn / values[0];
+/**
+ * Total realized return over a period.
+ *
+ * `totalReturn` (dollars) = growth in realized P&L across the window
+ * (`lastPnl - firstPnl`); cash deposits/withdrawals are NOT returns, they're
+ * the capital base, so they're excluded from the numerator.
+ *
+ * `totalReturnPct` = `totalReturn / lastDeposits` where `lastDeposits` is the
+ * cumulative *net* contributions (deposits − withdrawals) as of the final
+ * point. This matches the user's mental model — "how much I made on the money
+ * I've actually put in" — and is robust to mid-period deposits which broke the
+ * old `lastValue / firstValue - 1` ratio (a small first-deposit day inflated
+ * the percentage by 100x+).
+ *
+ * Returns zero for empty/short series or when no capital has been deployed.
+ */
+export function computeReturns(points: EquityPoint[]): {
+	totalReturn: number;
+	totalReturnPct: number;
+} {
+	if (points.length < 2) return { totalReturn: 0, totalReturnPct: 0 };
+	const first = points[0];
+	const last = points[points.length - 1];
+	const totalReturn = last.realizedPnl - first.realizedPnl;
+	const totalReturnPct = last.deposits > 0 ? totalReturn / last.deposits : 0;
 	return { totalReturn, totalReturnPct };
 }
 
@@ -190,18 +209,26 @@ export function computeBenchmarkRelative(
 }
 
 /**
- * Bundle every metric the analytics page renders from an equity value series
- * + closed-trade list + (optional) benchmark period return.
+ * Bundle every metric the analytics page renders from an equity series
+ * (deposits + realized P&L per day) + closed-trade list + (optional) benchmark
+ * period return.
+ *
+ * Accepts `EquityPoint[]` rather than a flat `DatedValue[]` so `computeReturns`
+ * can divide by total deposits instead of the (often tiny) first-day equity —
+ * see that function's doc for why this matters. Other metrics (Sharpe, max
+ * drawdown, CAGR) operate on the derived `value = deposits + realizedPnl`
+ * series and are unaffected.
  */
 export function computePerformance(
-	equityPoints: DatedValue[],
+	equityPoints: EquityPoint[],
 	trades: ClosedTrade[],
 	benchmarkReturn: number | null
 ): PerformanceMetrics {
-	const values = equityPoints.map((p) => p.value);
+	const values = equityPoints.map((p) => p.deposits + p.realizedPnl);
+	const datedValues: DatedValue[] = equityPoints.map((p) => ({ date: p.date, value: p.deposits + p.realizedPnl }));
 	const dailyReturns = computePeriodReturns(values);
-	const dd = computeMaxDrawdown(equityPoints);
-	const { totalReturn, totalReturnPct } = computeReturns(values);
+	const dd = computeMaxDrawdown(datedValues);
+	const { totalReturn, totalReturnPct } = computeReturns(equityPoints);
 	const spanMs =
 		equityPoints.length >= 2
 			? equityPoints[equityPoints.length - 1].date.getTime() - equityPoints[0].date.getTime()
