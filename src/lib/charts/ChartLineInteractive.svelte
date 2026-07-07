@@ -7,24 +7,29 @@
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 	import { useBalanceEntries } from '$lib/queries/balance-entries';
 	import { buildEquitySeries, type EquityPoint } from '$lib/charts/equity-series';
+	import { scaleUtc } from 'd3-scale';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
+
+	const timeScale = scaleUtc();
 
 	type SeriesKey = 'deposits' | 'realizedPnl';
 
 	interface DayBucket {
-		date: string; // formatted label, e.g. "Apr 6"
+		date: Date; // raw date — drives the UTC time scale on X
 		deposits: number; // delta that day
 		realizedPnl: number; // delta that day
 	}
 
-	const MAX_DAYS = 14;
+	const MAX_DAYS = 90;
 
 	/**
 	 * Day-over-day deltas from the forward-filled equity series — how much was
 	 * deposited / realized *each day*. The source series is already one point
 	 * per day, so this is just the first difference. Returns the most recent
-	 * MAX_DAYS days, oldest first so the chart reads top→bottom chronologically.
+	 * MAX_DAYS days, oldest first so the time-scale X-axis renders left→right
+	 * chronologically. Keeps `date` as a real Date (not a formatted string) so
+	 * scaleUtc can place ticks correctly.
 	 */
 	function bucketDaily(points: EquityPoint[]): DayBucket[] {
 		if (points.length === 0) return [];
@@ -33,7 +38,7 @@
 		let prevPnl = 0;
 		for (const p of points) {
 			out.push({
-				date: p.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+				date: p.date,
 				deposits: p.deposits - prevDep,
 				realizedPnl: p.realizedPnl - prevPnl
 			});
@@ -41,6 +46,20 @@
 			prevPnl = p.realizedPnl;
 		}
 		return out.slice(-MAX_DAYS);
+	}
+
+	function fmtMonth(value: unknown): string {
+		const d = new Date(value as string | number | Date);
+		return Number.isNaN(d.getTime())
+			? String(value)
+			: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+	}
+
+	function fmtFull(value: unknown): string {
+		const d = new Date(value as string | number | Date);
+		return Number.isNaN(d.getTime())
+			? String(value)
+			: d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 	}
 
 	// Two toggleable series — per-week deltas rendered as horizontal bars.
@@ -134,7 +153,8 @@
 			<Chart.Container config={chartConfig} class="aspect-auto h-[250px] w-full">
 				<BarChart
 					data={daily}
-					y="date"
+					x="date"
+					xScale={timeScale}
 					series={[
 						{
 							key: activeChart,
@@ -142,11 +162,11 @@
 							color: 'var(--color-' + activeChart + ')'
 						}
 					]}
-					orientation="horizontal"
-					bandPadding={0.35}
+					bandPadding={0.2}
+					props={{ xAxis: { format: fmtMonth } }}
 				>
 					{#snippet tooltip()}
-						<Chart.Tooltip />
+						<Chart.Tooltip labelFormatter={fmtFull} />
 					{/snippet}
 				</BarChart>
 			</Chart.Container>
