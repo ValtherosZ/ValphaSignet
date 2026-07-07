@@ -5,6 +5,6 @@
     { "path": "/api/cron/warm-news", "schedule": "26 13 * * 1-5" },
     { "path": "/api/cron/evaluate-alerts", "schedule": "0 14 * * 1-5" },
     { "path": "/api/cron/daily-digest", "schedule": "0 22 * * 1-5" },
-    { "path": "/api/cron/big-moves", "schedule": "*/15 14-21 * * 1-5" }
+    { "path": "/api/cron/big-moves", "schedule": "30 16 * * 1-5" }
   ]
 }
