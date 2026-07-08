@@ -7,7 +7,7 @@
 
 	let {
 		onselect,
-		placeholder = 'Search symbol (e.g. AAPL, Apple)…',
+		placeholder = 'Search stocks…',
 		limit = 20
 	}: {
 		onselect: (result: ScreenerResult) => void;
@@ -77,7 +77,7 @@
 			bind:value={term}
 			{placeholder}
 			onkeydown={onKeydown}
-			class="pl-9"
+			class="pl-9 text-center"
 			autocomplete="off"
 		/>
 	</div>
