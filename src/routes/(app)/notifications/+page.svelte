@@ -172,7 +172,7 @@
 				<button
 					type="button"
 					onclick={() => clickNotification(n)}
-					class="text-left transition-opacity {!n.is_read ? '' : 'opacity-60'}"
+					class="block w-full cursor-pointer text-left transition-opacity hover:opacity-80 {!n.is_read ? '' : 'opacity-60'}"
 				>
 					<Alert variant={look.variant} class="gap-1.5 {!n.is_read ? 'border-l-4 border-l-chart-2' : ''}">
 						<Icon class={look.cls} />
