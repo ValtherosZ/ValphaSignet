@@ -32,14 +32,18 @@ export const POST: RequestHandler = async (event) => {
 	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const raw = await event.request.json();
 	const body = insertNotificationSchema.parse(raw);
-	const { insertSmartNotification } = await import('@/lib/db/alert-rules');
-	const notification = await insertSmartNotification(
+	// Use createNotification (respects `type` field) instead of
+	// insertSmartNotification (hardcodes type='smart_alert'). This ensures
+	// big_move notifications get type='big_move' so NotificationWatcher can
+	// skip them (avoiding duplicate toasts with BigMoveWatcher).
+	const { createNotification } = await import('@/lib/db/alert-rules');
+	const notification = await createNotification(
 		{
-			type: body.type,
 			symbol: body.symbol.toUpperCase(),
 			title: body.title,
 			message: body.message,
-			aiAnalysis: body.ai_analysis || null,
+			metric: 'price',
+			type: body.type,
 			severity: body.severity,
 			action_url: body.action_url || null,
 		},

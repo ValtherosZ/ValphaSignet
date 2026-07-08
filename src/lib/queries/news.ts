@@ -9,7 +9,7 @@ import {
 } from '$lib/api/news';
 
 export function normalizeMarketNewsResponse(data: unknown[]): UnifiedNewsItem[] {
-	return (data as Record<string, unknown>[]).map((n) =>
+	const mapped = (data as Record<string, unknown>[]).map((n) =>
 		normalizeFinnhub({
 			headline: (n.headline as string) || '',
 			source: (n.source as string) || '',
@@ -20,6 +20,14 @@ export function normalizeMarketNewsResponse(data: unknown[]): UnifiedNewsItem[] 
 			related: (n.related as string) || '',
 		})
 	);
+	// Dedup by ID — prevents Svelte each_key_duplicate when Finnhub returns
+	// articles with the same URL (syndicated content).
+	const seen = new Set<string>();
+	return mapped.filter((item) => {
+		if (seen.has(item.id)) return false;
+		seen.add(item.id);
+		return true;
+	});
 }
 
 export type SymbolNewsResult = { items: UnifiedNewsItem[]; partialFailure: boolean };
