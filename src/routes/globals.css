@@ -5,6 +5,11 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Toast popups are clickable (onclick navigates to stock page) — show pointer */
+[data-sonner-toast] {
+  cursor: pointer;
+}
+
 :root {
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
