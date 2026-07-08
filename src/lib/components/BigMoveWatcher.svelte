@@ -72,8 +72,31 @@
 		placeholderData: (prev: QuotesLike | undefined) => prev
 	}));
 
-	// --- Track which symbols have been alerted this session ---
-	let alerted = new Set<string>();
+	// --- Track which symbols have been alerted (persisted to localStorage daily) ---
+	const STORAGE_KEY = 'bigmove-alerted';
+
+	function todayKey(): string {
+		return new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+	}
+
+	function loadAlerted(): Set<string> {
+		if (typeof localStorage === 'undefined') return new Set();
+		try {
+			const raw = localStorage.getItem(`${STORAGE_KEY}-${todayKey()}`);
+			return new Set(raw ? (JSON.parse(raw) as string[]) : []);
+		} catch {
+			return new Set();
+		}
+	}
+
+	function saveAlerted(set: Set<string>): void {
+		if (typeof localStorage === 'undefined') return;
+		try {
+			localStorage.setItem(`${STORAGE_KEY}-${todayKey()}`, JSON.stringify([...set]));
+		} catch {}
+	}
+
+	let alerted = loadAlerted();
 
 	$effect(() => {
 		const quotes = quotesQ.data;
@@ -85,6 +108,7 @@
 
 			if (Math.abs(q.changePercent) >= MOVE_THRESHOLD && !alerted.has(symbol)) {
 				alerted.add(symbol);
+				saveAlerted(alerted);
 				const isGain = q.changePercent >= 0;
 				const pctStr = `${isGain ? '+' : ''}${q.changePercent.toFixed(1)}%`;
 				const desc = `Big move detected — now trading at $${q.price.toFixed(2)}`;
@@ -123,6 +147,7 @@
 			// can re-fire if it crosses again later.
 			if (Math.abs(q.changePercent) < MOVE_THRESHOLD - 0.5 && alerted.has(symbol)) {
 				alerted.delete(symbol);
+				saveAlerted(alerted);
 			}
 		}
 	});
