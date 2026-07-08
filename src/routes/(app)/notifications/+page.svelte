@@ -38,27 +38,41 @@
 	const unreadCount = $derived(items.filter((n) => !n.is_read).length);
 
 	async function markAllRead() {
+		const key = ['notifications', view];
+		const prev = qc.getQueryData<Notification[]>(key);
+		// Optimistic: instantly mark all as read
+		if (prev) qc.setQueryData(key, prev.map((n) => ({ ...n, is_read: true })));
 		try {
 			await fetch('/api/notifications', {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ markAllRead: true })
 			});
-			await qc.invalidateQueries({ queryKey: ['notifications'] });
-		} catch {}
+		} catch {
+			// Rollback on failure
+			if (prev) qc.setQueryData(key, prev);
+		} finally {
+			qc.invalidateQueries({ queryKey: ['notifications'] });
+		}
 	}
 
 	async function clickNotification(n: Notification) {
-		// Mark read if unread
+		// Optimistic: instantly mark as read
 		if (!n.is_read) {
+			const key = ['notifications', view];
+			const prev = qc.getQueryData<Notification[]>(key);
+			if (prev) qc.setQueryData(key, prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
 			try {
 				await fetch('/api/notifications', {
 					method: 'PUT',
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify({ id: n.id })
 				});
-				await qc.invalidateQueries({ queryKey: ['notifications'] });
-			} catch {}
+			} catch {
+				if (prev) qc.setQueryData(key, prev);
+			} finally {
+				qc.invalidateQueries({ queryKey: ['notifications'] });
+			}
 		}
 		// Navigate to the action URL if available
 		if (n.action_url) goto(n.action_url);
