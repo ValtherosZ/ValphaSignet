@@ -20,6 +20,16 @@
 	const newsQuery = createQuery(() => marketNewsQueryOptions(6));
 
 	let selectedSymbol = $state('AAPL');
+	let userPicked = $state(false);
+
+	// Default to the user's largest holding (by position value) once the
+	// portfolio loads. Stops overriding after the user manually picks a symbol.
+	$effect(() => {
+		if (!userPicked && portfolio.holdings.length > 0) {
+			const top = [...portfolio.holdings].sort((a, b) => b.value - a.value)[0];
+			selectedSymbol = top.symbol;
+		}
+	});
 
 	const currency = (n: number) =>
 		n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
@@ -126,7 +136,7 @@
 		</CardHeader>
 		<CardContent>
 			<div class="mx-auto mb-4 max-w-sm">
-				<SymbolSearch onselect={(r) => (selectedSymbol = r.symbol)} />
+				<SymbolSearch onselect={(r) => { userPicked = true; selectedSymbol = r.symbol; }} />
 			</div>
 			<RecommendationsRadial symbol={selectedSymbol} height={300} />
 		</CardContent>
