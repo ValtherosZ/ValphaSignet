@@ -95,9 +95,6 @@ export const GET: RequestHandler = async ({ request }) => {
 	}
 
 	const ms = Date.now() - start;
-	console.log(
-		`[cron/big-moves] users: ${byUser.size} | symbols: ${allSymbols.length} | alerts: ${alerts} | skipped(dedup): ${skipped} | ${ms}ms`
-	);
 
 	return Response.json({ ok: true, users: byUser.size, symbols: allSymbols.length, alerts, skipped, ms });
 };

@@ -48,7 +48,6 @@ export async function warmMarketNews(limit = 30): Promise<WarmNewsResult> {
 		}
 		await upsertCachedNews('general', items);
 		const ms = Date.now() - start;
-		console.log(`[warm-news] warmed ${items.length} items ${ms}ms`);
 		return { ok: true, count: items.length, ms };
 	} catch (e: any) {
 		const ms = Date.now() - start;

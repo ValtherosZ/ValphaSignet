@@ -123,9 +123,6 @@ export const GET: RequestHandler = async ({ request }) => {
 	}
 
 	const ms = Date.now() - start;
-	console.log(
-		`[cron/daily-digest] users: ${byUser.size} | digests: ${digests} | skipped: ${skipped} | errors: ${errors.length} | ${ms}ms`
-	);
 
 	return Response.json({ ok: true, users: byUser.size, digests, skipped, errors, ms });
 };

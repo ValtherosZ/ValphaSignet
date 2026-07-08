@@ -254,9 +254,6 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		}
 
 		const ms = Date.now() - start;
-		console.log(
-			`[cron/evaluate-alerts] rules: ${rules.length} | symbols: ${symbols.length} | triggered: ${triggeredCount} | emails: ${emailsSent} | email-skipped(channel): ${emailsSkippedChannel} | unresolved: ${unresolved} | macd-skipped: ${skippedMacd} | ${ms}ms`,
-		);
 		return Response.json({
 			ok: true,
 			rules: rules.length,
