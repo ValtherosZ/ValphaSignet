@@ -87,10 +87,26 @@
 				alerted.add(symbol);
 				const isGain = q.changePercent >= 0;
 				const pctStr = `${isGain ? '+' : ''}${q.changePercent.toFixed(1)}%`;
+				const desc = `Big move detected — now trading at $${q.price.toFixed(2)}`;
+
+				// Persist to DB so it appears in the bell dropdown + /notifications
+				// list. NotificationWatcher skips big_move toasts, so no duplicate.
+				fetch('/api/notifications', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						type: 'big_move',
+						symbol,
+						title: `${isGain ? 'Surge' : 'Drop'} detected`,
+						message: `${pctStr} — ${desc}`,
+						severity: isGain ? 'info' : 'critical',
+						action_url: `/stock/${symbol}`
+					})
+				}).catch(() => {});
 
 				if (isGain) {
 					toast.success(`${symbol} surging ${pctStr}`, {
-						description: `Big move detected — now trading at $${q.price.toFixed(2)}`,
+						description: desc,
 						duration: 8000,
 						action: {
 							label: 'View',
@@ -99,7 +115,7 @@
 					});
 				} else {
 					toast.error(`${symbol} dropping ${pctStr}`, {
-						description: `Big move detected — now trading at $${q.price.toFixed(2)}`,
+						description: desc,
 						duration: 8000,
 						action: {
 							label: 'View',
