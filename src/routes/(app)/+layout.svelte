@@ -28,6 +28,17 @@
 	let sidebarOpen = $state(false);
 	let paletteOpen = $state(false);
 
+	// Lock body scroll when the mobile sidebar is open to prevent scroll
+	// chaining (sidebar + page scrolling together on mobile).
+	$effect(() => {
+		if (sidebarOpen) {
+			document.body.style.overflow = 'hidden';
+			return () => {
+				document.body.style.overflow = '';
+			};
+		}
+	});
+
 	// Initialize i18n from the persisted cookie on mount. Cookie-only — no SSR
 	// data path (the root layout is intentionally untouched to avoid the
 	// $props<>() regression). The rune store updates reactively so all t()
