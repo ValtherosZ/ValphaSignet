@@ -108,19 +108,13 @@
 					toast.success(`${symbol} surging ${pctStr}`, {
 						description: desc,
 						duration: 8000,
-						action: {
-							label: 'View',
-							onClick: () => goto(`/stock/${symbol}`)
-						}
+						onclick: () => goto(`/stock/${symbol}`)
 					});
 				} else {
 					toast.error(`${symbol} dropping ${pctStr}`, {
 						description: desc,
 						duration: 8000,
-						action: {
-							label: 'View',
-							onClick: () => goto(`/stock/${symbol}`)
-						}
+						onclick: () => goto(`/stock/${symbol}`)
 					});
 				}
 			}

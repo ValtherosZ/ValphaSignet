@@ -61,23 +61,13 @@
 			toast[isGain ? 'success' : 'error'](title, {
 				description: n.message,
 				duration: 8000,
-				action: n.action_url
-					? {
-							label: 'View',
-							onClick: () => goto(n.action_url!)
-						}
-					: undefined
+				onclick: n.action_url ? () => goto(n.action_url!) : undefined
 			});
 		} else {
 			toast(title, {
 				description: n.message,
 				duration: 6000,
-				action: n.action_url
-					? {
-							label: 'View',
-							onClick: () => goto(n.action_url!)
-						}
-					: undefined
+				onclick: n.action_url ? () => goto(n.action_url!) : undefined
 			});
 		}
 	}
