@@ -12,6 +12,7 @@
 	import { usePortfolioWithQuotes } from '$lib/queries/portfolio.svelte';
 	import { createQuery, useHydrate } from '@tanstack/svelte-query';
 	import { marketNewsQueryOptions } from '$lib/queries/news';
+	import { lang, locale } from '$lib/i18n';
 
 	const auth = useAuth();
 	const portfolio = usePortfolioWithQuotes();
@@ -32,7 +33,7 @@
 	});
 
 	const currency = (n: number) =>
-		n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
+		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
 	const signedPercent = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 </script>
 

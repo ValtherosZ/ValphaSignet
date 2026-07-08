@@ -6,6 +6,7 @@
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
+	import { lang, locale } from '$lib/i18n';
 
 	let {
 		items = [],
@@ -35,7 +36,7 @@
 		if (hr < 24) return `${hr}h ago`;
 		const days = Math.floor(hr / 24);
 		if (days < 7) return `${days}d ago`;
-		return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+		return new Date(ts).toLocaleDateString(locale($lang), { month: 'short', day: 'numeric' });
 	}
 </script>
 

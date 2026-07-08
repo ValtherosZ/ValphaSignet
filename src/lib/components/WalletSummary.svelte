@@ -3,12 +3,13 @@
 	import { Card, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { lang, locale } from '$lib/i18n';
 
 	const auth = useAuth();
 	const portfolio = usePortfolioWithQuotes();
 
 	const currency = (n: number) =>
-		n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
+		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
 </script>
 
 {#if !auth.isSignedIn}

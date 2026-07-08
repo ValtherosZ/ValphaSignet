@@ -7,6 +7,7 @@
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 	import type { ClosedTrade } from '$lib/db/types';
+	import { lang, locale } from '$lib/i18n';
 
 	const portfolio = usePortfolio();
 
@@ -18,7 +19,7 @@
 	let query = $state('');
 
 	const currency = (n: number) =>
-		n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
+		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
 	const signedCurrency = (n: number) => `${n >= 0 ? '+' : '−'}${currency(Math.abs(n))}`;
 	const signedPercent = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 
@@ -150,7 +151,7 @@
 											{signedPercent(t.pnl_percent)}
 										</td>
 										<td class="px-3 py-2 text-muted-foreground">
-											{new Date(t.closed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+											{new Date(t.closed_at).toLocaleDateString(locale($lang), { month: 'short', day: 'numeric', year: 'numeric' })}
 										</td>
 									</tr>
 								{/each}

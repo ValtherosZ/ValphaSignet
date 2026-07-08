@@ -26,6 +26,7 @@
 		tail
 	} from '$lib/analytics/sparklines';
 	import MoreVertical from '@lucide/svelte/icons/more-vertical';
+	import { lang, locale } from '$lib/i18n';
 
 	const auth = useAuth();
 	const a = useAnalytics();
@@ -85,7 +86,7 @@
 	const hasReturn = $derived(Math.abs(scoped.totalReturnPct) > 0.0001);
 
 	const currency = (n: number) =>
-		n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
 	const signedPct = (n: number | null) =>
 		n === null ? '—' : `${n >= 0 ? '+' : ''}${(n * 100).toFixed(2)}%`;

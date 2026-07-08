@@ -13,6 +13,7 @@
 	import { getQueryClient } from '$lib/queries/query-client';
 	import { queryKeys } from '$lib/queries/keys';
 	import type { Holding } from '$lib/queries/portfolio.svelte';
+	import { lang, locale } from '$lib/i18n';
 
 	let {
 		holdings,
@@ -32,7 +33,7 @@
 	let query = $state('');
 
 	const currency = (n: number) =>
-		n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
+		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
 	const signedPercent = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 
 	const rows = $derived.by<Holding[]>(() => {
@@ -172,7 +173,7 @@
 
 	function fmtMoney(n: number): string {
 		const sign = n >= 0 ? '+' : '-';
-		return `${sign}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+		return `${sign}$${Math.abs(n).toLocaleString(locale($lang), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 	}
 
 	async function submitClose(e: SubmitEvent): Promise<void> {
@@ -368,7 +369,7 @@
 					{#if liveMark !== undefined}
 						<span class="text-xs text-muted-foreground tabular-nums">
 							Live: <span class="font-medium text-foreground">
-								${liveMark.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+								${liveMark.toLocaleString(locale($lang), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
 							</span>
 						</span>
 					{/if}

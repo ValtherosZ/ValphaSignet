@@ -24,6 +24,7 @@
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import Star from '@lucide/svelte/icons/star';
+	import { lang, locale } from '$lib/i18n';
 
 	const timeScale = scaleUtc();
 
@@ -131,11 +132,11 @@
 		return v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 	}
 	function fmtMonth(v: unknown): string {
-		return v instanceof Date ? v.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : String(v);
+		return v instanceof Date ? v.toLocaleDateString(locale($lang), { month: 'short', day: 'numeric' }) : String(v);
 	}
 	function fmtFull(v: unknown): string {
 		return v instanceof Date
-			? v.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
+			? v.toLocaleDateString(locale($lang), { month: 'long', day: 'numeric' })
 			: String(v);
 	}
 	function rangePct(q?: Quote): number {

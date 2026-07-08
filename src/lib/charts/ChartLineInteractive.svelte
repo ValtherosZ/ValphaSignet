@@ -10,6 +10,7 @@
 	import { scaleUtc } from 'd3-scale';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
+	import { lang, locale } from '$lib/i18n';
 
 	const timeScale = scaleUtc();
 
@@ -52,14 +53,14 @@
 		const d = new Date(value as string | number | Date);
 		return Number.isNaN(d.getTime())
 			? String(value)
-			: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+			: d.toLocaleDateString(locale($lang), { month: 'short', day: 'numeric' });
 	}
 
 	function fmtFull(value: unknown): string {
 		const d = new Date(value as string | number | Date);
 		return Number.isNaN(d.getTime())
 			? String(value)
-			: d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+			: d.toLocaleDateString(locale($lang), { month: 'long', day: 'numeric', year: 'numeric' });
 	}
 
 	// Two toggleable series — per-week deltas rendered as horizontal bars.
@@ -105,7 +106,7 @@
 	const hasCashNoHistory = $derived(!hasData && cash > 0);
 
 	function fmtCurrency(n: number): string {
-		return `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US', {
+		return `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString(locale($lang), {
 			minimumFractionDigits: 0,
 			maximumFractionDigits: 0
 		})}`;

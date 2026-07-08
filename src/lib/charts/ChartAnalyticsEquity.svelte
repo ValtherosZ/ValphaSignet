@@ -5,6 +5,7 @@
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import type { DatedValue } from '$lib/analytics/types';
 	import { DEFAULT_BENCHMARK } from '$lib/analytics/benchmark';
+	import { lang, locale } from '$lib/i18n';
 
 	type SeriesKey = 'portfolio' | 'benchmark';
 
@@ -90,7 +91,7 @@
 		const d = new Date(value as string | number | Date);
 		return Number.isNaN(d.getTime())
 			? String(value)
-			: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+			: d.toLocaleDateString(locale($lang), { month: 'short', day: 'numeric', year: 'numeric' });
 	}
 
 	// If benchmark is unavailable, lock focus to portfolio so the toggle doesn't

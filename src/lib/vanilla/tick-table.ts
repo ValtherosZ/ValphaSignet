@@ -1,4 +1,6 @@
 import { debounce, SEARCH_DEBOUNCE_MS } from './pacer.ts';
+import { get } from 'svelte/store';
+import { lang, locale } from '$lib/i18n';
 
 /** Row shape accepted by <vsl-tick-table> (the OHLCV candle object from /api/yf/history). */
 export interface TickRow {
@@ -68,7 +70,7 @@ function fmtDate(s: string): string {
 	const d = new Date(s + 'T00:00:00');
 	return Number.isNaN(d.getTime())
 		? s
-		: d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+		: d.toLocaleDateString(locale(get(lang)), { month: 'short', day: '2-digit', year: 'numeric' });
 }
 
 function fmtNum(n: number): string {

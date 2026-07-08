@@ -7,6 +7,7 @@
 	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import AlertCircle from '@lucide/svelte/icons/alert-circle';
 	import { useQueryClient } from '@tanstack/svelte-query';
+	import { lang, locale } from '$lib/i18n';
 
 	const qc = useQueryClient();
 
@@ -44,7 +45,7 @@
 				throw new Error(j.error || `Failed (${res.status})`);
 			}
 			await qc.invalidateQueries({ queryKey: ['auth'] });
-			const cur = value.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+			const cur = value.toLocaleString(locale($lang), { style: 'currency', currency: 'USD' });
 			successMsg =
 				mode === 'deposit'
 					? `Deposited ${cur}${note ? ` — ${note}` : ''}`

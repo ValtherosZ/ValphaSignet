@@ -17,6 +17,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
+	import { lang, locale } from '$lib/i18n';
 
 	const auth = useAuth();
 	const rules = useAlertRules();
@@ -70,10 +71,10 @@
 			const abs = Math.abs(v);
 			if ((m === 'market_cap' || abs >= 1_000_000) && abs >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
 			if (abs >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
-			return v.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+			return v.toLocaleString(locale($lang), { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 		}
-		if (m === 'volume') return v.toLocaleString('en-US');
-		return v.toLocaleString('en-US', { maximumFractionDigits: 4 });
+		if (m === 'volume') return v.toLocaleString(locale($lang));
+		return v.toLocaleString(locale($lang), { maximumFractionDigits: 4 });
 	}
 
 	function fmtRelative(iso: string | null): string {
@@ -87,7 +88,7 @@
 		if (hrs < 24) return `${hrs}h ago`;
 		const days = Math.floor(hrs / 24);
 		if (days < 30) return `${days}d ago`;
-		return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+		return d.toLocaleDateString(locale($lang), { month: 'short', day: 'numeric' });
 	}
 
 	async function toggle(rule: AlertRule): Promise<void> {

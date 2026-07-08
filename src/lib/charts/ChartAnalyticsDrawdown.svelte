@@ -4,6 +4,7 @@
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import type { DatedValue } from '$lib/analytics/types';
+	import { lang, locale } from '$lib/i18n';
 
 	type SeriesKey = 'max' | 'current';
 
@@ -42,7 +43,7 @@
 		const d = new Date(value as string | number | Date);
 		return Number.isNaN(d.getTime())
 			? String(value)
-			: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+			: d.toLocaleDateString(locale($lang), { month: 'short', day: 'numeric', year: 'numeric' });
 	}
 </script>
 

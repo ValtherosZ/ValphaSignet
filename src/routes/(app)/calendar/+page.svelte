@@ -21,6 +21,7 @@
 	import EarningsMonthGrid from '$lib/components/EarningsMonthGrid.svelte';
 	import { earningsCalendarQueryOptions, type EarningsCalendarItem } from '$lib/queries/calendar';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
+	import { lang, locale } from '$lib/i18n';
 
 	type RangeKey = 'week' | 'next' | '30d';
 
@@ -91,7 +92,7 @@
 
 	function fmtDayHeader(dateStr: string): string {
 		const d = new Date(dateStr + 'T00:00:00');
-		return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+		return d.toLocaleDateString(locale($lang), { weekday: 'long', month: 'short', day: 'numeric' });
 	}
 
 	function openDay(dateStr: string): void {

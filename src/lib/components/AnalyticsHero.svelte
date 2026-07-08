@@ -3,6 +3,7 @@
 	import type { RangeKey } from '$lib/analytics/types';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
+	import { lang, locale } from '$lib/i18n';
 
 	interface Props {
 		/** Dollar return over the range (numerator). */
@@ -35,7 +36,7 @@
 	}: Props = $props();
 
 	const currency = (n: number) =>
-		n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
 	const signedPct = (n: number) => `${n >= 0 ? '+' : ''}${(n * 100).toFixed(2)}%`;
 

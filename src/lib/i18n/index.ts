@@ -18,6 +18,8 @@ import { writable, derived } from 'svelte/store';
 import { browser } from '$app/environment';
 import { messages, type Lang } from './translations';
 
+export { locale, formatCurrency, formatDateShort, formatDateMedium, formatDateLong, formatNumber } from './format';
+
 const COOKIE_NAME = 'language';
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
 

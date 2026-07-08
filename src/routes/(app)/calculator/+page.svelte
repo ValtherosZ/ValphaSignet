@@ -14,6 +14,7 @@
 		type RiskMode,
 		type Direction
 	} from '$lib/calc/trade';
+	import { lang, locale } from '$lib/i18n';
 
 	const portfolio = usePortfolioWithQuotes();
 
@@ -77,7 +78,7 @@
 	const currency = (n: number | null | undefined) =>
 		n == null || !Number.isFinite(n)
 			? '—'
-			: n.toLocaleString('en-US', {
+			: n.toLocaleString(locale($lang), {
 					style: 'currency',
 					currency: 'USD',
 					maximumFractionDigits: 2
@@ -85,7 +86,7 @@
 	const pct = (n: number | null | undefined) =>
 		n == null || !Number.isFinite(n) ? '—' : `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 	const num = (n: number | null | undefined, d = 2) =>
-		n == null || !Number.isFinite(n) ? '—' : n.toLocaleString('en-US', { maximumFractionDigits: d });
+		n == null || !Number.isFinite(n) ? '—' : n.toLocaleString(locale($lang), { maximumFractionDigits: d });
 </script>
 
 <div class="space-y-6">
