@@ -5,6 +5,7 @@
 	import { Separator } from '$lib/components/ui/separator';
 	import NewTradeDialog from '$lib/components/NewTradeDialog.svelte';
 	import NotificationsDropdown from '$lib/components/NotificationsDropdown.svelte';
+	import NotificationWatcher from '$lib/components/NotificationWatcher.svelte';
 	import { initLang, readCookieLang, t } from '$lib/i18n';
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
 	import Wallet from '@lucide/svelte/icons/wallet';
@@ -132,6 +133,7 @@
 {/snippet}
 
 <div use:hotkeys={hotkeyTable} class="dashboard-theme flex min-h-screen bg-background text-foreground">
+	<NotificationWatcher />
 	<!-- Desktop sidebar -->
 	<aside class="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar md:block">
 		{@render sidebarContent()}
