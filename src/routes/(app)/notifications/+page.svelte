@@ -7,7 +7,6 @@
 	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import type { Notification } from '$lib/db/types';
-	import { toast } from 'svelte-sonner';
 	import Info from '@lucide/svelte/icons/info';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -47,29 +46,6 @@
 			});
 			await qc.invalidateQueries({ queryKey: ['notifications'] });
 		} catch {}
-	}
-
-	async function sendTestNotification() {
-		try {
-			const isGain = Math.random() > 0.3;
-			const pct = isGain ? (3 + Math.random() * 5).toFixed(1) : -(2 + Math.random() * 4).toFixed(1);
-			await fetch('/api/notifications', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					type: 'big_move',
-					symbol: ['AAPL', 'TSLA', 'NVDA', 'MSFT', 'AMZN'][Math.floor(Math.random() * 5)],
-					title: `Test: ${isGain ? 'Surge' : 'Drop'} detected`,
-					message: `${isGain ? '+' : ''}${pct}% move in the last hour`,
-					severity: isGain ? 'info' : 'critical',
-					action_url: '/analytics'
-				})
-			});
-			await qc.invalidateQueries({ queryKey: ['notifications'] });
-			toast.success('Test notification sent!');
-		} catch {
-			toast.error('Failed to send test notification');
-		}
 	}
 
 	async function clickNotification(n: Notification) {
@@ -155,11 +131,7 @@
 					All
 				</button>
 			</div>
-			<Button variant="outline" size="sm" onclick={sendTestNotification}>
-				<Sparkles class="h-3.5 w-3.5" />
-				<span class="hidden sm:inline">Test</span>
-			</Button>
-			{#if unreadCount > 0}
+		{#if unreadCount > 0}
 				<Button variant="outline" size="sm" onclick={markAllRead}>
 					<CheckCheck class="h-3.5 w-3.5" />
 					Mark all read

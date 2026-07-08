@@ -44,6 +44,9 @@
 
 		for (const n of fresh) {
 			seenIds.add(n.id);
+			// Skip big_move type — BigMoveWatcher handles those in real-time
+			// to avoid double-popups when the cron also creates a row.
+			if (n.type === 'big_move') continue;
 			fireToast(n);
 		}
 	});
