@@ -4,14 +4,20 @@
 	import { goto } from '$app/navigation';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { fetchEngineQuotes } from '$lib/engine-fetch';
-	import type { Quote, QuotesResponse } from '$lib/queries/portfolio.svelte';
 	import { quoteRefetchMs } from '$lib/market-hours';
+
+	interface QuoteLike {
+		symbol: string;
+		price: number;
+		changePercent: number;
+	}
+	type QuotesLike = Record<string, QuoteLike>;
 
 	const MOVE_THRESHOLD = 3; // |changePercent| >= 3%
 	const auth = useAuth();
 
 	// --- Fetch watchlist symbols ---
-	const watchlistQ = createQuery({
+	const watchlistQ = createQuery<string[]>(() => ({
 		queryKey: ['bigmove', 'watchlist'],
 		queryFn: async () => {
 			if (!auth.isSignedIn) return [];
@@ -23,10 +29,10 @@
 		enabled: auth.isSignedIn,
 		staleTime: 60_000,
 		retry: 1
-	});
+	}));
 
 	// --- Fetch portfolio holdings symbols ---
-	const portfolioQ = createQuery({
+	const portfolioQ = createQuery<string[]>(() => ({
 		queryKey: ['bigmove', 'portfolio'],
 		queryFn: async () => {
 			if (!auth.isSignedIn) return [];
@@ -40,7 +46,7 @@
 		enabled: auth.isSignedIn,
 		staleTime: 30_000,
 		retry: 1
-	});
+	}));
 
 	// --- Merge tracked symbols ---
 	const trackedSymbols = $derived.by(() => {
@@ -51,19 +57,19 @@
 	});
 
 	// --- Poll quotes for tracked symbols ---
-	const quotesQ = createQuery<QuotesResponse>(() => ({
+	const quotesQ = createQuery<QuotesLike>(() => ({
 		queryKey: ['bigmove', 'quotes', trackedSymbols],
 		queryFn: async () => {
 			if (trackedSymbols.length === 0 || !auth.isSignedIn) return {};
 			const token = await auth.getToken();
 			if (!token) return {};
-			return fetchEngineQuotes(trackedSymbols, token);
+			return fetchEngineQuotes(trackedSymbols, token) as Promise<QuotesLike>;
 		},
 		enabled: trackedSymbols.length > 0 && auth.isSignedIn,
 		refetchInterval: quoteRefetchMs,
 		staleTime: 30_000,
 		retry: 1,
-		placeholderData: (prev: QuotesResponse | undefined) => prev
+		placeholderData: (prev: QuotesLike | undefined) => prev
 	}));
 
 	// --- Track which symbols have been alerted this session ---
@@ -74,7 +80,7 @@
 		if (!quotes) return;
 
 		for (const symbol of trackedSymbols) {
-			const q: Quote | undefined = quotes[symbol];
+			const q = quotes[symbol];
 			if (!q || typeof q.changePercent !== 'number') continue;
 
 			if (Math.abs(q.changePercent) >= MOVE_THRESHOLD && !alerted.has(symbol)) {
