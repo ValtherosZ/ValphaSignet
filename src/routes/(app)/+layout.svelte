@@ -5,7 +5,7 @@
 	import { Separator } from '$lib/components/ui/separator';
 	import NewTradeDialog from '$lib/components/NewTradeDialog.svelte';
 	import NotificationsDropdown from '$lib/components/NotificationsDropdown.svelte';
-	import { initLang, readCookieLang, t } from '$lib/i18n/index.svelte';
+	import { initLang, readCookieLang, t } from '$lib/i18n';
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
 	import Wallet from '@lucide/svelte/icons/wallet';
 	import LineChart from '@lucide/svelte/icons/chart-line';
@@ -73,7 +73,7 @@
 			<img src="/logo.png" alt="ValphaSignet" class="h-8 w-8 rounded-lg object-cover" />
 			<div class="flex flex-col leading-tight">
 				<span class="text-sm font-semibold">ValphaSignet</span>
-				<span class="text-xs text-muted-foreground">{t('brand.tagline')}</span>
+				<span class="text-xs text-muted-foreground">{$t('brand.tagline')}</span>
 			</div>
 			<Button
 				variant="ghost"
@@ -93,7 +93,7 @@
 			aria-label="Open command palette"
 		>
 			<Search class="h-4 w-4" />
-			<span class="flex-1 text-left">{t('nav.searchPlaceholder')}</span>
+			<span class="flex-1 text-left">{$t('nav.searchPlaceholder')}</span>
 			<kbd class="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium">⌘K</kbd>
 		</button>
 		<!-- Nav -->
@@ -101,7 +101,7 @@
 			{#each sections as section}
 				<div class="mb-2">
 					<p class="px-2 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-					{t(section.labelKey)}
+					{$t(section.labelKey)}
 				</p>
 				{#each section.items as item}
 					{@const Icon = item.icon}
@@ -112,7 +112,7 @@
 						{isActive(item.to) ? 'bg-accent text-accent-foreground' : 'text-sidebar-foreground/80'}"
 				>
 						<Icon class="h-4 w-4 shrink-0" />
-						<span>{t(item.titleKey)}</span>
+						<span>{$t(item.titleKey)}</span>
 					</a>
 				{/each}
 				</div>
@@ -178,10 +178,10 @@
 		<Command.Input placeholder="Type a command or search…" />
 		<Command.List>
 			<Command.Empty>No results found.</Command.Empty>
-			<Command.Group heading={t('section.navigation')}>
+			<Command.Group heading={$t('section.navigation')}>
 				{#each nav as item}
 					{@const Icon = item.icon}
-					{@const title = t(item.titleKey)}
+					{@const title = $t(item.titleKey)}
 					<Command.LinkItem
 						href={item.to}
 						onSelect={() => (paletteOpen = false)}
