@@ -83,7 +83,7 @@
 	<div class="flex h-full flex-col">
 		<!-- Brand -->
 		<div class="flex items-center gap-2 px-4 py-3">
-			<img src="/logo.png" alt="ValphaSignet" class="h-8 w-8 rounded-lg object-cover" />
+			<img src="/logo-square.png" alt="ValphaSignet" class="h-9 w-9 rounded-xl object-cover ring-2 ring-primary/30 shadow-[0_0_15px_rgba(20,184,166,0.15)]" />
 			<div class="flex flex-col leading-tight">
 				<span class="text-sm font-semibold">ValphaSignet</span>
 				<span class="text-xs text-muted-foreground">{$t('brand.tagline')}</span>
