@@ -34,7 +34,7 @@
 			<span class="text-sm font-semibold uppercase tracking-[0.2em] text-[var(--ls-accent)]">
 				Loved by traders
 			</span>
-			<h2 class="mt-3 font-display text-4xl font-bold text-white md:text-5xl">
+			<h2 class="mt-3 font-display text-4xl font-bold text-[var(--ls-text)] md:text-5xl">
 				Built for serious tracking
 			</h2>
 			<p class="mt-4 text-lg text-[var(--ls-text-secondary)]">
@@ -50,7 +50,7 @@
 				>
 					<Quote
 						size={28}
-						class="absolute right-5 top-5 text-white/5"
+						class="absolute right-5 top-5 text-black/5"
 						fill="currentColor"
 					/>
 
@@ -71,7 +71,7 @@
 							{t.initials}
 						</span>
 						<div>
-							<p class="text-sm font-semibold text-white">{t.name}</p>
+							<p class="text-sm font-semibold text-[var(--ls-text)]">{t.name}</p>
 							<p class="text-xs text-[var(--ls-text-muted)]">{t.role}</p>
 						</div>
 					</div>

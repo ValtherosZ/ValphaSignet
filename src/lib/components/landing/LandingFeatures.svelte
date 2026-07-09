@@ -39,7 +39,7 @@
 			<span class="text-sm font-semibold uppercase tracking-[0.2em] text-[var(--ls-accent)]">
 				Everything you need
 			</span>
-			<h2 class="mt-3 font-display text-4xl font-bold text-white md:text-5xl">
+			<h2 class="mt-3 font-display text-4xl font-bold text-[var(--ls-text)] md:text-5xl">
 				Built for traders who track every detail
 			</h2>
 			<p class="mt-4 text-lg text-[var(--ls-text-secondary)]">
@@ -58,7 +58,7 @@
 					>
 						<feature.icon size={22} />
 					</div>
-					<h3 class="mb-2 font-display text-lg font-semibold text-white">
+					<h3 class="mb-2 font-display text-lg font-semibold text-[var(--ls-text)]">
 						{feature.title}
 					</h3>
 					<p class="text-sm leading-relaxed text-[var(--ls-text-secondary)]">

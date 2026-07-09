@@ -35,7 +35,7 @@
 			<span class="text-sm font-semibold uppercase tracking-[0.2em] text-[var(--ls-accent-2)]">
 				Get started in minutes
 			</span>
-			<h2 class="mt-3 font-display text-4xl font-bold text-white md:text-5xl">
+			<h2 class="mt-3 font-display text-4xl font-bold text-[var(--ls-text)] md:text-5xl">
 				From zero to live tracking in three steps
 			</h2>
 			<p class="mt-4 text-lg text-[var(--ls-text-secondary)]">
@@ -54,7 +54,7 @@
 					use:reveal={{ delay: i * 150 }}
 					class="glass-card relative rounded-2xl p-8 text-center"
 				>
-					<span class="absolute right-6 top-6 font-display text-4xl font-bold text-white/5">
+					<span class="absolute right-6 top-6 font-display text-4xl font-bold text-black/5">
 						{step.num}
 					</span>
 					<div
@@ -62,7 +62,7 @@
 					>
 						<Icon size={22} class="text-white" />
 					</div>
-					<h3 class="mb-2 font-display text-xl font-bold text-white">
+					<h3 class="mb-2 font-display text-xl font-bold text-[var(--ls-text)]">
 						{step.title}
 					</h3>
 					<p class="text-sm leading-relaxed text-[var(--ls-text-secondary)]">

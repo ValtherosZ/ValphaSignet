@@ -30,7 +30,7 @@
 					<Icon size={18} />
 				</span>
 				<div>
-					<p class="text-sm font-semibold text-white">{stat.label}</p>
+					<p class="text-sm font-semibold text-[var(--ls-text)]">{stat.label}</p>
 					<p class="text-xs text-[var(--ls-text-muted)]">{stat.sub}</p>
 				</div>
 			</div>

@@ -6,19 +6,19 @@
 	<div class="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
 		<a href="/" class="group flex items-center gap-3">
 			<img src="/logo-square.png" alt="ValphaSignet" class="h-9 w-9 rounded-lg" />
-			<span class="font-display text-xl font-bold tracking-tight text-white">
+			<span class="font-display text-xl font-bold tracking-tight text-[var(--ls-text)]">
 				Valpha<span class="text-gradient-blue">Signet</span>
 			</span>
 		</a>
 
 		<div class="hidden items-center gap-8 md:flex">
-			<a href="#features" class="text-sm text-[var(--ls-text-secondary)] transition-colors hover:text-white">
+			<a href="#features" class="text-sm text-[var(--ls-text-secondary)] transition-colors hover:text-[var(--ls-text)]">
 				Features
 			</a>
-			<a href="#showcase" class="text-sm text-[var(--ls-text-secondary)] transition-colors hover:text-white">
+			<a href="#showcase" class="text-sm text-[var(--ls-text-secondary)] transition-colors hover:text-[var(--ls-text)]">
 				Showcase
 			</a>
-			<a href="/dashboard" class="text-sm text-[var(--ls-text-secondary)] transition-colors hover:text-white">
+			<a href="/dashboard" class="text-sm text-[var(--ls-text-secondary)] transition-colors hover:text-[var(--ls-text)]">
 				Dashboard
 			</a>
 		</div>

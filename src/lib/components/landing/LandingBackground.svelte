@@ -87,7 +87,7 @@
 				ctx.strokeStyle = s.color;
 				ctx.shadowColor = s.color;
 				ctx.shadowBlur = 16;
-				ctx.globalAlpha = 0.35;
+				ctx.globalAlpha = 0.15;
 				ctx.beginPath();
 				for (let x = 0; x <= w; x += 8) {
 					const y =

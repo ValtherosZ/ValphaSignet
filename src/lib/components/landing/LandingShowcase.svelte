@@ -40,7 +40,7 @@
 			<span class="text-sm font-semibold uppercase tracking-[0.2em] text-[var(--ls-accent-3)]">
 				One workspace
 			</span>
-			<h2 class="mt-3 font-display text-4xl font-bold text-white md:text-5xl">
+			<h2 class="mt-3 font-display text-4xl font-bold text-[var(--ls-text)] md:text-5xl">
 				A surface for every decision
 			</h2>
 			<p class="mt-4 text-lg text-[var(--ls-text-secondary)]">
@@ -61,10 +61,10 @@
 							{item.label}
 						</span>
 						<div class="mt-2 flex items-center justify-between">
-							<h3 class="font-display text-2xl font-bold text-white">{item.title}</h3>
+							<h3 class="font-display text-2xl font-bold text-[var(--ls-text)]">{item.title}</h3>
 							<ArrowUpRight
 								size={20}
-								class="text-[var(--ls-text-secondary)] transition-all duration-300 group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-white"
+								class="text-[var(--ls-text-secondary)] transition-all duration-300 group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-[var(--ls-text)]"
 							/>
 						</div>
 						<p class="mt-2 text-sm text-[var(--ls-text-secondary)]">{item.body}</p>

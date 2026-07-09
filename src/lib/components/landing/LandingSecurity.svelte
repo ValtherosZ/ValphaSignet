@@ -47,7 +47,7 @@
 				>
 					<ShieldCheck size={26} class="text-[var(--ls-accent-3)]" />
 				</div>
-				<h2 class="font-display text-4xl font-bold text-white md:text-5xl">
+				<h2 class="font-display text-4xl font-bold text-[var(--ls-text)] md:text-5xl">
 					Your portfolio, your privacy
 				</h2>
 				<p class="mt-4 text-lg text-[var(--ls-text-secondary)]">
@@ -68,7 +68,7 @@
 							<Icon size={18} />
 						</span>
 						<div>
-							<h3 class="font-display text-base font-semibold text-white">
+							<h3 class="font-display text-base font-semibold text-[var(--ls-text)]">
 								{item.title}
 							</h3>
 							<p class="mt-1 text-sm leading-relaxed text-[var(--ls-text-secondary)]">

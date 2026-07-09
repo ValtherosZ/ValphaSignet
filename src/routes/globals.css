@@ -248,7 +248,7 @@ html {
 	--ls-grad-2: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
 	--ls-grad-3: linear-gradient(135deg, #2dd4bf 0%, #14b8a6 100%);
 	--ls-grad-4: linear-gradient(135deg, #fbbf24 0%, #f97316 100%);
-	--ls-grad-text: linear-gradient(135deg, #1a1a1a 0%, #14b8a6 50%, #f97316 100%);
+	--ls-grad-text: linear-gradient(135deg, #14b8a6 0%, #0d9488 100%);
 	--ls-font-display: 'Space Grotesk Variable', sans-serif;
 	--ls-font-body: 'Outfit Variable', sans-serif;
 

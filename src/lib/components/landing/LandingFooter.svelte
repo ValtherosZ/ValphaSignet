@@ -29,7 +29,7 @@
 			<div>
 				<a href="/" class="flex items-center gap-3">
 					<img src="/logo-square.png" alt="ValphaSignet" class="h-8 w-8 rounded-lg" />
-					<span class="font-display text-lg font-bold text-white">
+					<span class="font-display text-lg font-bold text-[var(--ls-text)]">
 						Valpha<span class="text-gradient-blue">Signet</span>
 					</span>
 				</a>
@@ -48,7 +48,7 @@
 							<li>
 								<a
 									href={link.href}
-									class="text-sm text-[var(--ls-text-secondary)] transition-colors hover:text-white"
+									class="text-sm text-[var(--ls-text-secondary)] transition-colors hover:text-[var(--ls-text)]"
 								>
 									{link.label}
 								</a>

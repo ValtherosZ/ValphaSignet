@@ -62,7 +62,7 @@
 						Cash + Open P&amp;L
 					</p>
 					<div class="mt-1 flex items-baseline gap-3">
-						<span class="font-display text-3xl font-bold text-white">$127,432</span>
+						<span class="font-display text-3xl font-bold text-[var(--ls-text)]">$127,432</span>
 						<span class="flex items-center gap-1 text-sm font-semibold text-[var(--ls-up)]">
 							<TrendingUp size={14} />
 							+2.34%
@@ -97,7 +97,7 @@
 				<div class="space-y-2">
 					{#each holdings as h}
 						<div class="flex items-center justify-between rounded-lg bg-black/5 px-3 py-2">
-							<span class="text-sm font-semibold text-white">{h.symbol}</span>
+							<span class="text-sm font-semibold text-[var(--ls-text)]">{h.symbol}</span>
 							<div class="flex items-center gap-3">
 								<span class="text-sm text-[var(--ls-text-secondary)]">${h.price}</span>
 								<span
@@ -131,7 +131,7 @@
 			</span>
 			<div>
 				<p class="text-[10px] text-[var(--ls-text-muted)]">Alert</p>
-				<p class="text-xs font-semibold text-white">NVDA +3.87%</p>
+				<p class="text-xs font-semibold text-[var(--ls-text)]">NVDA +3.87%</p>
 			</div>
 		</div>
 	</div>

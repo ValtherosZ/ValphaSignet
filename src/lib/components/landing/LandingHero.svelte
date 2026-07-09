@@ -18,7 +18,7 @@
 			</div>
 
 			<h1
-				class="hero-in font-display text-5xl font-bold leading-[1.05] tracking-tight text-white sm:text-6xl"
+				class="hero-in font-display text-5xl font-bold leading-[1.05] tracking-tight text-[var(--ls-text)] sm:text-6xl"
 				style="animation-delay: 0.25s"
 			>
 				Track every position

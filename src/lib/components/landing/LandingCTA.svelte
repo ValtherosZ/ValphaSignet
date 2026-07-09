@@ -14,7 +14,7 @@
 			style="background: radial-gradient(circle at 30% 20%, var(--ls-accent), transparent 60%), radial-gradient(circle at 70% 80%, var(--ls-accent-2), transparent 60%);"
 		></div>
 
-		<h2 class="font-display text-4xl font-bold text-white md:text-5xl">
+		<h2 class="font-display text-4xl font-bold text-[var(--ls-text)] md:text-5xl">
 			Ready to take control of your portfolio?
 		</h2>
 		<p class="mx-auto mt-4 max-w-xl text-lg text-[var(--ls-text-secondary)]">
