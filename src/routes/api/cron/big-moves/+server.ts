@@ -33,7 +33,7 @@ export const GET: RequestHandler = async ({ request }) => {
 		.eq('is_active', true);
 
 	const byUser = new Map<string, Set<string>>();
-	for (const r of [...(watchlistRows ?? []), ...(positionRows ?? [])]) {
+	for (const r of [...(watchlistRows ?? []), ...(positionRows ?? [])] as Array<{ user_id: string; symbol: string }>) {
 		if (!r.user_id || !r.symbol) continue;
 		if (!byUser.has(r.user_id)) byUser.set(r.user_id, new Set());
 		byUser.get(r.user_id)!.add(r.symbol.toUpperCase());

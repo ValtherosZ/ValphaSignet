@@ -35,6 +35,8 @@ export const motionReveal: Action<HTMLElement, MotionRevealOptions | undefined> 
 	const stop = inView(node, () => {
 		animate(
 			node,
+			// @ts-expect-error — `y` is a framer-motion transform shorthand, valid at
+			// runtime but omitted from CSSStyleDeclarationWithTransform in the .d.ts.
 			{ opacity: [0, 1], y: [y, 0] },
 			{ duration: 0.45, delay, easing: [0.22, 1, 0.36, 1] }
 		);

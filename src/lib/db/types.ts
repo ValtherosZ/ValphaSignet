@@ -183,6 +183,7 @@ export interface Database {
   public: {
     Tables: {
       assets: { Row: Asset; Insert: Omit<Asset, "id" | "created_at" | "updated_at">; Update: Partial<Omit<Asset, "id" | "created_at">>; Relationships: [] }
+      watchlist: { Row: WatchlistRow; Insert: Omit<WatchlistRow, "id" | "added_at">; Update: Partial<Omit<WatchlistRow, "id">>; Relationships: [] }
       closed_trades: { Row: ClosedTrade; Insert: Omit<ClosedTrade, "id" | "closed_at">; Update: Partial<Omit<ClosedTrade, "id">>; Relationships: [] }
       strategies: { Row: Strategy; Insert: Omit<Strategy, "id" | "created_at">; Update: Partial<Omit<Strategy, "id" | "created_at">>; Relationships: [] }
       fundamental_data: { Row: FundamentalData; Insert: Omit<FundamentalData, "id" | "recorded_at">; Update: Partial<Omit<FundamentalData, "id" | "recorded_at">>; Relationships: [] }

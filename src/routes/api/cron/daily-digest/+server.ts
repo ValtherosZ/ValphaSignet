@@ -35,7 +35,7 @@ export const GET: RequestHandler = async ({ request }) => {
 
 	// user_id → set of symbols
 	const byUser = new Map<string, Set<string>>();
-	for (const r of userRows ?? []) {
+	for (const r of (userRows ?? []) as Array<{ user_id: string; symbol: string }>) {
 		if (!r.user_id || !r.symbol) continue;
 		if (!byUser.has(r.user_id)) byUser.set(r.user_id, new Set());
 		byUser.get(r.user_id)!.add(r.symbol.toUpperCase());

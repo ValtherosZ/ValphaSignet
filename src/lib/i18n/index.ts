@@ -53,12 +53,12 @@ export function setLang(l: Lang, opts: { syncClerk?: boolean } = { syncClerk: tr
  * Derived translate function. Re-evaluates whenever `lang` changes.
  * Usage: {$t('key')} or $t('key', { name: value })
  */
-export const t = derived<typeof translateFn, typeof translateFn>(lang, ($lang) => {
-	return translateFn($lang);
-});
+export type TranslateFn = (key: string, params?: Record<string, string | number>) => string;
+
+export const t = derived(lang, ($lang): TranslateFn => translateFn($lang));
 
 /** Non-reactive translate — reads current lang value. Use inside $derived/$effect. */
-function translateFn(l: Lang) {
+export function translateFn(l: Lang): TranslateFn {
 	return (key: string, params?: Record<string, string | number>): string => {
 		const dict = messages[l] ?? messages.en;
 		let s = dict[key] ?? messages.en[key] ?? key;
