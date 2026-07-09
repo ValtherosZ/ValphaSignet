@@ -20,12 +20,12 @@
 	<!-- Glow -->
 	<div
 		class="pointer-events-none absolute -inset-4 -z-10 rounded-3xl opacity-30 blur-2xl"
-		style="background: linear-gradient(135deg, var(--ls-accent), var(--ls-accent-3));"
+		style="background: linear-gradient(135deg, #14b8a6, #2dd4bf);"
 	></div>
 
 	<!-- Browser frame -->
 	<div
-		class="overflow-hidden rounded-2xl border border-[var(--ls-border)] bg-[#0d0d22] shadow-2xl"
+		class="overflow-hidden rounded-2xl border border-[var(--ls-border)] bg-[#121a18] shadow-2xl"
 	>
 		<!-- Title bar -->
 		<div class="flex items-center gap-2 border-b border-[var(--ls-border)] px-4 py-3">
@@ -122,7 +122,7 @@
 
 	<!-- Floating alert badge -->
 	<div
-		class="hero-in absolute -right-3 top-20 hidden rounded-xl border border-[var(--ls-border)] bg-[#0d0d22] px-3 py-2 shadow-xl sm:block"
+		class="hero-in absolute -right-3 top-20 hidden rounded-xl border border-[var(--ls-border)] bg-[#121a18] px-3 py-2 shadow-xl sm:block"
 		style="animation-delay: 0.8s"
 	>
 		<div class="flex items-center gap-2">
