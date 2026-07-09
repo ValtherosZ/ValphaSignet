@@ -1,0 +1,39 @@
+<script lang="ts">
+	import { reveal } from '$lib/actions/reveal';
+	import Zap from '@lucide/svelte/icons/zap';
+	import TrendingUp from '@lucide/svelte/icons/trending-up';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
+	import Download from '@lucide/svelte/icons/download';
+
+	const stats = [
+		{ icon: Zap, label: 'Real-time quotes', sub: 'Streaming, no refresh' },
+		{ icon: TrendingUp, label: 'Multi-market', sub: 'Stocks, ETFs & crypto' },
+		{ icon: ShieldCheck, label: 'Bank-grade security', sub: '256-bit encryption' },
+		{ icon: Download, label: 'CSV export', sub: 'Your data, anytime' }
+	];
+</script>
+
+<section class="px-6 pb-16">
+	<div
+		use:reveal
+		class="mx-auto grid max-w-6xl gap-px overflow-hidden rounded-2xl border border-[var(--ls-border)] bg-[var(--ls-border)] sm:grid-cols-2 lg:grid-cols-4"
+	>
+		{#each stats as stat, i}
+			{@const Icon = stat.icon}
+			<div
+				class="flex items-center gap-3 bg-[#0d0d22] px-5 py-4 transition-colors hover:bg-[#12122a]"
+			>
+				<span
+					class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/5 text-[var(--ls-accent-3)]"
+					style="transition-delay: {i * 50}ms"
+				>
+					<Icon size={18} />
+				</span>
+				<div>
+					<p class="text-sm font-semibold text-white">{stat.label}</p>
+					<p class="text-xs text-[var(--ls-text-muted)]">{stat.sub}</p>
+				</div>
+			</div>
+		{/each}
+	</div>
+</section>

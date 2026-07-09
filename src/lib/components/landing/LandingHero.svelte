@@ -2,52 +2,61 @@
 	import { Show, SignUpButton } from 'svelte-clerk';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
+	import LandingHeroPreview from './LandingHeroPreview.svelte';
 </script>
 
-<section class="relative flex min-h-screen items-center justify-center px-6 pt-20">
-	<div class="mx-auto max-w-4xl text-center">
-		<div
-			class="hero-in mb-6 inline-flex items-center gap-2 rounded-full border border-[var(--ls-border)] bg-[var(--ls-card)] px-4 py-1.5 text-sm text-[var(--ls-text-secondary)]"
-			style="animation-delay: 0.1s"
-		>
-			<Sparkles size={14} class="text-[var(--ls-accent)]" />
-			Real-time portfolio tracking, reimagined
+<section class="relative flex min-h-screen items-center px-6 pt-24 md:pt-20">
+	<div class="mx-auto grid w-full max-w-7xl items-center gap-12 lg:grid-cols-2">
+		<!-- Left: Text -->
+		<div class="text-center lg:text-left">
+			<div
+				class="hero-in mb-6 inline-flex items-center gap-2 rounded-full border border-[var(--ls-border)] bg-[var(--ls-card)] px-4 py-1.5 text-sm text-[var(--ls-text-secondary)]"
+				style="animation-delay: 0.1s"
+			>
+				<Sparkles size={14} class="text-[var(--ls-accent)]" />
+				Real-time portfolio tracking, reimagined
+			</div>
+
+			<h1
+				class="hero-in font-display text-5xl font-bold leading-[1.05] tracking-tight text-white sm:text-6xl"
+				style="animation-delay: 0.25s"
+			>
+				Track every position
+				<br />
+				in <span class="text-gradient">real time</span>
+			</h1>
+
+			<p
+				class="hero-in mx-auto mt-7 max-w-xl text-lg text-[var(--ls-text-secondary)] md:text-xl lg:mx-0"
+				style="animation-delay: 0.4s"
+			>
+				ValphaSignet unifies live quotes, P&amp;L analytics, and trade markers into one
+				powerful dashboard — so you always know exactly where your portfolio stands.
+			</p>
+
+			<div
+				class="hero-in mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row lg:justify-start"
+				style="animation-delay: 0.55s"
+			>
+				<Show when="signed-out">
+					<SignUpButton class="ls-btn ls-btn-primary">
+						Start tracking free
+						<ArrowRight size={18} />
+					</SignUpButton>
+					<a href="#features" class="ls-btn ls-btn-secondary">Explore features</a>
+					{#snippet fallback()}
+						<a href="/dashboard" class="ls-btn ls-btn-primary">
+							Go to dashboard
+							<ArrowRight size={18} />
+						</a>
+					{/snippet}
+				</Show>
+			</div>
 		</div>
 
-		<h1
-			class="hero-in font-display text-5xl font-bold leading-[1.05] tracking-tight text-white sm:text-6xl md:text-7xl"
-			style="animation-delay: 0.25s"
-		>
-			Track every position
-			<br />
-			in <span class="text-gradient">real time</span>
-		</h1>
-
-		<p
-			class="hero-in mx-auto mt-7 max-w-2xl text-lg text-[var(--ls-text-secondary)] md:text-xl"
-			style="animation-delay: 0.4s"
-		>
-			ValphaSignet unifies live quotes, P&amp;L analytics, and trade markers into one
-			powerful dashboard — so you always know exactly where your portfolio stands.
-		</p>
-
-		<div
-			class="hero-in mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row"
-			style="animation-delay: 0.55s"
-		>
-			<Show when="signed-out">
-				<SignUpButton class="ls-btn ls-btn-primary">
-					Start tracking free
-					<ArrowRight size={18} />
-				</SignUpButton>
-				<a href="#features" class="ls-btn ls-btn-secondary">Explore features</a>
-				{#snippet fallback()}
-					<a href="/dashboard" class="ls-btn ls-btn-primary">
-						Go to dashboard
-						<ArrowRight size={18} />
-					</a>
-				{/snippet}
-			</Show>
+		<!-- Right: Dashboard mockup -->
+		<div class="flex justify-center lg:justify-end">
+			<LandingHeroPreview />
 		</div>
 	</div>
 
