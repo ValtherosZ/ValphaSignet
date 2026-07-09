@@ -1,5 +1,15 @@
 <script lang="ts">
 	import { SignIn } from 'svelte-clerk';
+	import { goto } from '$app/navigation';
+	import { useAuth } from '$lib/auth/clerk.svelte';
+
+	const auth = useAuth();
+
+	$effect(() => {
+		if (auth.isSignedIn) {
+			goto('/dashboard', { replaceState: true });
+		}
+	});
 </script>
 
 <svelte:head>
