@@ -28,7 +28,7 @@
 		<div class="grid gap-10 md:grid-cols-[1.5fr_1fr_1fr]">
 			<div>
 				<a href="/" class="flex items-center gap-3">
-					<img src="/logo-square.png" alt="ValphaSignet" class="h-9 w-9 rounded-xl object-cover ring-2 ring-teal-500/30 shadow-[0_0_20px_rgba(20,184,166,0.2)] transition-all duration-300 hover:scale-110 hover:shadow-[0_0_25px_rgba(20,184,166,0.35)]" />
+					<img src="/logo-square.png" alt="ValphaSignet" class="h-9 w-9 object-contain transition-transform duration-300 hover:scale-110" />
 					<span class="font-display text-lg font-bold text-[var(--ls-text)]">
 						Valpha<span class="text-gradient-blue">Signet</span>
 					</span>
