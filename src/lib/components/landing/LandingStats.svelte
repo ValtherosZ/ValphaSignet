@@ -21,7 +21,7 @@
 		{#each stats as stat, i}
 			{@const Icon = stat.icon}
 			<div
-				class="flex items-center gap-3 bg-[#121a18] px-5 py-4 transition-colors hover:bg-[#15221f]"
+				class="flex items-center gap-3 bg-white px-5 py-4 transition-colors hover:bg-[var(--ls-bg)]"
 			>
 				<span
 					class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/5 text-[var(--ls-accent-3)]"

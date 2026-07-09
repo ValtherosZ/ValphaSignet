@@ -25,7 +25,7 @@
 
 	<!-- Browser frame -->
 	<div
-		class="overflow-hidden rounded-2xl border border-[var(--ls-border)] bg-[#121a18] shadow-2xl"
+		class="overflow-hidden rounded-2xl border border-[var(--ls-border)] bg-white shadow-2xl"
 	>
 		<!-- Title bar -->
 		<div class="flex items-center gap-2 border-b border-[var(--ls-border)] px-4 py-3">
@@ -35,7 +35,7 @@
 				<span class="h-3 w-3 rounded-full bg-green-400/80"></span>
 			</div>
 			<div
-				class="mx-auto flex items-center gap-1.5 rounded-md bg-white/5 px-3 py-1 text-[11px] text-[var(--ls-text-muted)]"
+				class="mx-auto flex items-center gap-1.5 rounded-md bg-black/5 px-3 py-1 text-[11px] text-[var(--ls-text-muted)]"
 			>
 				<span class="h-2.5 w-2.5 rounded-full bg-green-400/60"></span>
 				valphasignet.xyz/dashboard
@@ -46,7 +46,7 @@
 		<div class="flex">
 			<!-- Mini sidebar -->
 			<div class="hidden w-12 shrink-0 flex-col items-center gap-4 border-r border-[var(--ls-border)] py-5 sm:flex">
-				<div class="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--ls-accent)]/20">
+				<div 		class="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-500/15">
 					<LayoutDashboard size={14} class="text-[var(--ls-accent-3)]" />
 				</div>
 				<Wallet size={14} class="text-[var(--ls-text-muted)]" />
@@ -96,7 +96,7 @@
 				<!-- Holdings list -->
 				<div class="space-y-2">
 					{#each holdings as h}
-						<div class="flex items-center justify-between rounded-lg bg-white/5 px-3 py-2">
+						<div class="flex items-center justify-between rounded-lg bg-black/5 px-3 py-2">
 							<span class="text-sm font-semibold text-white">{h.symbol}</span>
 							<div class="flex items-center gap-3">
 								<span class="text-sm text-[var(--ls-text-secondary)]">${h.price}</span>
@@ -122,7 +122,7 @@
 
 	<!-- Floating alert badge -->
 	<div
-		class="hero-in absolute -right-3 top-20 hidden rounded-xl border border-[var(--ls-border)] bg-[#121a18] px-3 py-2 shadow-xl sm:block"
+		class="hero-in absolute -right-3 top-20 hidden rounded-xl border border-[var(--ls-border)] bg-white px-3 py-2 shadow-xl sm:block"
 		style="animation-delay: 0.8s"
 	>
 		<div class="flex items-center gap-2">

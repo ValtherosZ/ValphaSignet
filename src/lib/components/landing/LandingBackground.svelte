@@ -61,7 +61,7 @@
 
 		const drawGrid = () => {
 			ctx.save();
-			ctx.strokeStyle = 'rgba(255,255,255,0.028)';
+			ctx.strokeStyle = 'rgba(0,0,0,0.03)';
 			ctx.lineWidth = 1;
 			const gap = 64;
 			const offset = (t * 0.15) % gap;
@@ -87,7 +87,7 @@
 				ctx.strokeStyle = s.color;
 				ctx.shadowColor = s.color;
 				ctx.shadowBlur = 16;
-				ctx.globalAlpha = 0.55;
+				ctx.globalAlpha = 0.35;
 				ctx.beginPath();
 				for (let x = 0; x <= w; x += 8) {
 					const y =
@@ -107,8 +107,8 @@
 				const a = Math.sin((c.life / c.max) * Math.PI) * 0.8;
 				ctx.save();
 				ctx.globalAlpha = Math.max(a, 0);
-				ctx.fillStyle = c.up ? '#10b981' : '#ef4444';
-				ctx.shadowColor = c.up ? '#10b981' : '#ef4444';
+				ctx.fillStyle = c.up ? '#14b8a6' : '#ef4444';
+				ctx.shadowColor = c.up ? '#14b8a6' : '#ef4444';
 				ctx.shadowBlur = 8;
 				const bw = c.size;
 				const bh = c.size * 2.2;

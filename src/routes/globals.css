@@ -11,24 +11,24 @@ html {
 }
 
 :root {
-  --background: oklch(0.14 0.008 185);
-  --foreground: oklch(0.97 0 0);
-  --card: oklch(0.18 0.01 185);
-  --card-foreground: oklch(0.97 0 0);
-  --popover: oklch(0.18 0.01 185);
-  --popover-foreground: oklch(0.97 0 0);
+  --background: oklch(0.97 0.004 75);
+  --foreground: oklch(0.18 0.008 185);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.008 185);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0.008 185);
   --primary: oklch(0.69 0.12 184);
-  --primary-foreground: oklch(0.14 0.008 185);
-  --secondary: oklch(0.22 0.01 185);
-  --secondary-foreground: oklch(0.95 0 0);
-  --muted: oklch(0.22 0.01 185);
-  --muted-foreground: oklch(0.6 0.01 185);
+  --primary-foreground: oklch(0.98 0.001 75);
+  --secondary: oklch(0.94 0.005 75);
+  --secondary-foreground: oklch(0.2 0.008 185);
+  --muted: oklch(0.95 0.005 75);
+  --muted-foreground: oklch(0.52 0.008 75);
   --accent: oklch(0.73 0.17 55);
-  --accent-foreground: oklch(0.14 0.008 185);
+  --accent-foreground: oklch(0.98 0.001 75);
   --destructive: oklch(0.55 0.22 25);
-  --destructive-foreground: oklch(0.97 0 0);
-  --border: oklch(0.28 0.01 185);
-  --input: oklch(0.25 0.01 185);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: oklch(0.9 0.005 75);
+  --input: oklch(0.92 0.005 75);
   --ring: oklch(0.69 0.12 184);
   --chart-1: oklch(0.69 0.12 184);
   --chart-2: oklch(0.73 0.17 55);
@@ -36,13 +36,13 @@ html {
   --chart-4: oklch(0.78 0.15 70);
   --chart-5: oklch(0.62 0.22 25);
   --radius: 0.625rem;
-  --sidebar: oklch(0.16 0.008 185);
-  --sidebar-foreground: oklch(0.97 0 0);
+  --sidebar: oklch(0.95 0.005 75);
+  --sidebar-foreground: oklch(0.18 0.008 185);
   --sidebar-primary: oklch(0.69 0.12 184);
-  --sidebar-primary-foreground: oklch(0.14 0.008 185);
-  --sidebar-accent: oklch(0.22 0.01 185);
-  --sidebar-accent-foreground: oklch(0.97 0 0);
-  --sidebar-border: oklch(0.26 0.01 185);
+  --sidebar-primary-foreground: oklch(0.98 0.001 75);
+  --sidebar-accent: oklch(0.94 0.005 75);
+  --sidebar-accent-foreground: oklch(0.2 0.008 185);
+  --sidebar-border: oklch(0.88 0.005 75);
   --sidebar-ring: oklch(0.69 0.12 184);
 }
 
@@ -181,24 +181,24 @@ html {
    truth: DESIGN.md (Primary emerald, Accent amber, Positive emerald-500,
    Negative red-500). All tokens in oklch. */
 .dashboard-theme {
-  --background: oklch(0.14 0.008 185);
-  --foreground: oklch(0.97 0 0);
-  --card: oklch(0.18 0.01 185);
-  --card-foreground: oklch(0.97 0 0);
-  --popover: oklch(0.18 0.01 185);
-  --popover-foreground: oklch(0.97 0 0);
+  --background: oklch(0.97 0.004 75);
+  --foreground: oklch(0.18 0.008 185);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.008 185);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0.008 185);
   --primary: oklch(0.69 0.12 184);             /* teal-400 #14b8a6 */
-  --primary-foreground: oklch(0.14 0.008 185);
-  --secondary: oklch(0.22 0.01 185);
-  --secondary-foreground: oklch(0.95 0 0);
-  --muted: oklch(0.22 0.01 185);
-  --muted-foreground: oklch(0.6 0.01 185);
+  --primary-foreground: oklch(0.98 0.001 75);
+  --secondary: oklch(0.94 0.005 75);
+  --secondary-foreground: oklch(0.2 0.008 185);
+  --muted: oklch(0.95 0.005 75);
+  --muted-foreground: oklch(0.52 0.008 75);
   --accent: oklch(0.73 0.17 55);              /* orange-500 #f97316 */
-  --accent-foreground: oklch(0.14 0.008 185);
+  --accent-foreground: oklch(0.98 0.001 75);
   --destructive: oklch(0.55 0.22 25);
-  --destructive-foreground: oklch(0.97 0 0);
-  --border: oklch(0.28 0.01 185);
-  --input: oklch(0.25 0.01 185);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: oklch(0.9 0.005 75);
+  --input: oklch(0.92 0.005 75);
   --ring: oklch(0.69 0.12 184);               /* teal-400 */
   --chart-1: oklch(0.69 0.12 184);            /* teal */
   --chart-2: oklch(0.73 0.17 55);             /* orange */
@@ -207,16 +207,16 @@ html {
   --chart-5: oklch(0.62 0.22 25);             /* red */
 
   /* Chart tokens (RGB-encoded for the TradingView lightweight-charts library,
-     which can't parse oklch). Mirrors the teal/orange palette above. */
+     which can't parse oklch). Teal/orange palette for light background. */
   --lc-up: #14b8a6;          /* teal-400 */
-  --lc-down: #f87171;        /* red-400 */
+  --lc-down: #ef4444;        /* red-500 */
   --lc-line: #14b8a6;        /* area/line/histogram primary */
-  --lc-area-top: rgba(20, 184, 166, 0.35);
+  --lc-area-top: rgba(20, 184, 166, 0.25);
   --lc-area-bottom: rgba(20, 184, 166, 0);
-  --lc-text: #94a3b8;        /* slate-400 */
-  --lc-grid: rgba(148, 163, 184, 0.08);
-  --lc-axis: #475569;        /* slate-600 */
-  --lc-crosshair: #64748b;   /* slate-500 */
+  --lc-text: #6b7280;        /* gray-500 */
+  --lc-grid: rgba(148, 163, 184, 0.12);
+  --lc-axis: #cbd5e1;        /* slate-300 */
+  --lc-crosshair: #94a3b8;   /* slate-400 */
 }
 
 /* Monospace tabular numerics for financial figures. */
@@ -231,28 +231,28 @@ html {
    the ValtherosZ portfolio into the ValphaSignet trading product
    (tracking focus). Fonts: Space Grotesk (display) + Outfit (body). */
 .landing-theme {
-	--ls-bg: #0a0f0e;
-	--ls-text: #ffffff;
-	--ls-text-secondary: rgba(255, 255, 255, 0.7);
-	--ls-text-muted: rgba(255, 255, 255, 0.4);
-	--ls-border: rgba(20, 184, 166, 0.15);
-	--ls-card: rgba(255, 255, 255, 0.05);
+	--ls-bg: #faf9f7;
+	--ls-text: #1a1a1a;
+	--ls-text-secondary: rgba(0, 0, 0, 0.65);
+	--ls-text-muted: rgba(0, 0, 0, 0.4);
+	--ls-border: rgba(0, 0, 0, 0.08);
+	--ls-card: rgba(255, 255, 255, 0.65);
 	--ls-accent: #14b8a6;
 	--ls-accent-2: #f97316;
 	--ls-accent-3: #2dd4bf;
 	--ls-accent-4: #fbbf24;
 	--ls-accent-5: #fb923c;
 	--ls-up: #14b8a6;
-	--ls-down: #f87171;
+	--ls-down: #ef4444;
 	--ls-grad-1: linear-gradient(135deg, #14b8a6 0%, #0d9488 100%);
 	--ls-grad-2: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
 	--ls-grad-3: linear-gradient(135deg, #2dd4bf 0%, #14b8a6 100%);
 	--ls-grad-4: linear-gradient(135deg, #fbbf24 0%, #f97316 100%);
-	--ls-grad-text: linear-gradient(135deg, #fff 0%, #14b8a6 50%, #f97316 100%);
+	--ls-grad-text: linear-gradient(135deg, #1a1a1a 0%, #14b8a6 50%, #f97316 100%);
 	--ls-font-display: 'Space Grotesk Variable', sans-serif;
 	--ls-font-body: 'Outfit Variable', sans-serif;
 
-	background: radial-gradient(ellipse at center, #0f1a18 0%, #0a0f0e 60%);
+	background: radial-gradient(ellipse at center, #ffffff 0%, #faf9f7 60%);
 	color: var(--ls-text);
 	font-family: var(--ls-font-body);
 	min-height: 100vh;
@@ -283,7 +283,7 @@ html {
 	animation: ls-gradient-shift 6s ease infinite;
 }
 .landing-theme .text-gradient-blue {
-	background: linear-gradient(135deg, #fff 0%, #4facfe 100%);
+	background: linear-gradient(135deg, #1a1a1a 0%, #14b8a6 100%);
 	-webkit-background-clip: text;
 	background-clip: text;
 	-webkit-text-fill-color: transparent;
@@ -301,13 +301,13 @@ html {
 	-webkit-backdrop-filter: blur(20px);
 	border: 1px solid var(--ls-border);
 	border-radius: 20px;
-	box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+	box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.06);
 	transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.4s, box-shadow 0.4s;
 }
 .landing-theme .glass-card:hover {
 	transform: translateY(-10px);
 	border-color: var(--ls-accent);
-	box-shadow: 0 20px 40px rgba(102, 126, 234, 0.2);
+	box-shadow: 0 20px 40px rgba(20, 184, 166, 0.12);
 }
 
 /* Buttons */
@@ -397,6 +397,6 @@ html {
 	.landing-theme .glass-card {
 		backdrop-filter: none;
 		-webkit-backdrop-filter: none;
-		background: rgba(255, 255, 255, 0.08);
+		background: rgba(255, 255, 255, 0.85);
 	}
 }
