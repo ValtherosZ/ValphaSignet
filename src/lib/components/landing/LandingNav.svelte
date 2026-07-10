@@ -1,15 +1,11 @@
 <script lang="ts">
 	import { Show, SignInButton, SignUpButton } from 'svelte-clerk';
+	import Logo from '$lib/components/Logo.svelte';
 </script>
 
 <nav class="fixed inset-x-0 top-0 z-50">
 	<div class="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
-		<a href="/" class="group flex items-center gap-3">
-			<img src="/logo-square.png" alt="ValphaSignet" class="h-9 w-9 object-contain transition-transform duration-300 hover:scale-110" />
-			<span class="font-display text-xl font-bold tracking-tight text-[var(--ls-text)]">
-				Valpha<span class="text-gradient-blue">Signet</span>
-			</span>
-		</a>
+		<Logo size="lg" />
 
 		<div class="hidden items-center gap-8 md:flex">
 			<a href="#features" class="text-sm text-[var(--ls-text-secondary)] transition-colors hover:text-[var(--ls-text)]">

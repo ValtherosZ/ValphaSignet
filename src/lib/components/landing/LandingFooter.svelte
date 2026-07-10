@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Logo from '$lib/components/Logo.svelte';
+
 	const year = new Date().getFullYear();
 
 	const columns = [
@@ -27,12 +29,7 @@
 	<div class="mx-auto max-w-6xl">
 		<div class="grid gap-10 md:grid-cols-[1.5fr_1fr_1fr]">
 			<div>
-				<a href="/" class="flex items-center gap-3">
-					<img src="/logo-square.png" alt="ValphaSignet" class="h-9 w-9 object-contain transition-transform duration-300 hover:scale-110" />
-					<span class="font-display text-lg font-bold text-[var(--ls-text)]">
-						Valpha<span class="text-gradient-blue">Signet</span>
-					</span>
-				</a>
+				<Logo size="md" />
 				<p class="mt-4 max-w-xs text-sm text-[var(--ls-text-secondary)]">
 					Precision portfolio tracking for traders who refuse to miss a tick.
 				</p>

@@ -7,6 +7,7 @@
 	import NotificationsDropdown from '$lib/components/NotificationsDropdown.svelte';
 	import NotificationWatcher from '$lib/components/NotificationWatcher.svelte';
 	import BigMoveWatcher from '$lib/components/BigMoveWatcher.svelte';
+	import Logo from '$lib/components/Logo.svelte';
 	import { initLang, readCookieLang, t } from '$lib/i18n';
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
 	import Wallet from '@lucide/svelte/icons/wallet';
@@ -81,13 +82,9 @@
 
 {#snippet sidebarContent()}
 	<div class="flex h-full flex-col">
-		<!-- Brand -->
+	<!-- Brand -->
 		<div class="flex items-center gap-2 px-4 py-3">
-			<img src="/logo-square.png" alt="ValphaSignet" class="h-9 w-9 object-contain" />
-			<div class="flex flex-col leading-tight">
-				<span class="text-sm font-semibold">ValphaSignet</span>
-				<span class="text-xs text-muted-foreground">{$t('brand.tagline')}</span>
-			</div>
+			<Logo size="sm" showTagline linked={false} />
 			<Button
 				variant="ghost"
 				size="icon"
