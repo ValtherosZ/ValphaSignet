@@ -23,7 +23,7 @@ html {
   --secondary-foreground: oklch(0.2 0.008 185);
   --muted: oklch(0.95 0.005 75);
   --muted-foreground: oklch(0.52 0.008 75);
-  --accent: oklch(0.73 0.17 55);
+  --accent: oklch(0.80 0.16 75);
   --accent-foreground: oklch(0.98 0.001 75);
   --destructive: oklch(0.55 0.22 25);
   --destructive-foreground: oklch(0.98 0 0);
@@ -31,7 +31,7 @@ html {
   --input: oklch(0.92 0.005 75);
   --ring: oklch(0.69 0.12 184);
   --chart-1: oklch(0.69 0.12 184);
-  --chart-2: oklch(0.73 0.17 55);
+  --chart-2: oklch(0.80 0.16 75);
   --chart-3: oklch(0.6 0.1 184);
   --chart-4: oklch(0.78 0.15 70);
   --chart-5: oklch(0.62 0.22 25);
@@ -193,7 +193,7 @@ html {
   --secondary-foreground: oklch(0.2 0.008 185);
   --muted: oklch(0.95 0.005 75);
   --muted-foreground: oklch(0.52 0.008 75);
-  --accent: oklch(0.73 0.17 55);              /* orange-500 #f97316 */
+  --accent: oklch(0.80 0.16 75);              /* golden amber #FFAA00 */
   --accent-foreground: oklch(0.98 0.001 75);
   --destructive: oklch(0.55 0.22 25);
   --destructive-foreground: oklch(0.98 0 0);
@@ -201,13 +201,13 @@ html {
   --input: oklch(0.92 0.005 75);
   --ring: oklch(0.69 0.12 184);               /* teal-400 */
   --chart-1: oklch(0.69 0.12 184);            /* teal */
-  --chart-2: oklch(0.73 0.17 55);             /* orange */
+  --chart-2: oklch(0.80 0.16 75);             /* golden amber */
   --chart-3: oklch(0.6 0.1 184);              /* teal-600 */
   --chart-4: oklch(0.78 0.15 70);             /* amber */
   --chart-5: oklch(0.62 0.22 25);             /* red */
 
   /* Chart tokens (RGB-encoded for the TradingView lightweight-charts library,
-     which can't parse oklch). Teal/orange palette for light background. */
+     which can't parse oklch). Teal/golden-amber palette for light background. */
   --lc-up: #14b8a6;          /* teal-400 */
   --lc-down: #ef4444;        /* red-500 */
   --lc-line: #14b8a6;        /* area/line/histogram primary */
@@ -238,16 +238,16 @@ html {
 	--ls-border: rgba(0, 0, 0, 0.08);
 	--ls-card: rgba(255, 255, 255, 0.65);
 	--ls-accent: #14b8a6;
-	--ls-accent-2: #f97316;
+	--ls-accent-2: #FFAA00;
 	--ls-accent-3: #2dd4bf;
 	--ls-accent-4: #fbbf24;
-	--ls-accent-5: #fb923c;
+	--ls-accent-5: #FFC233;
 	--ls-up: #14b8a6;
 	--ls-down: #ef4444;
 	--ls-grad-1: linear-gradient(135deg, #14b8a6 0%, #0d9488 100%);
-	--ls-grad-2: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+	--ls-grad-2: linear-gradient(135deg, #FFAA00 0%, #CC8800 100%);
 	--ls-grad-3: linear-gradient(135deg, #2dd4bf 0%, #14b8a6 100%);
-	--ls-grad-4: linear-gradient(135deg, #fbbf24 0%, #f97316 100%);
+	--ls-grad-4: linear-gradient(135deg, #fbbf24 0%, #FFAA00 100%);
 	--ls-grad-text: linear-gradient(135deg, #14b8a6 0%, #0d9488 100%);
 	--ls-font-display: 'Space Grotesk Variable', sans-serif;
 	--ls-font-body: 'Outfit Variable', sans-serif;

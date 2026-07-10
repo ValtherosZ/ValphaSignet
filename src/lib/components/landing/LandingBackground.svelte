@@ -18,7 +18,7 @@
 		let t = 0;
 		let raf = 0;
 
-		const colors = ['#14b8a6', '#2dd4bf', '#f97316', '#fbbf24'];
+		const colors = ['#14b8a6', '#2dd4bf', '#FFAA00', '#fbbf24'];
 		const series = colors.map((color, i) => ({
 			color,
 			amp: 36 + i * 16,

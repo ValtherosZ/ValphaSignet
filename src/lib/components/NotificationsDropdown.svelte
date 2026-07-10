@@ -43,8 +43,8 @@
 		}
 		if (n.type === 'daily_digest') {
 			return {
-				border: 'border-l-orange-500',
-				icon: 'text-orange-500',
+				border: 'border-l-[#FFAA00]',
+				icon: 'text-[#FFAA00]',
 				iconEl: Sparkles
 			};
 		}
@@ -55,7 +55,7 @@
 			return { border: 'border-l-amber-500', icon: 'text-amber-500', iconEl: TriangleAlert };
 		if (s === 'success' || s === 'healthy')
 			return { border: 'border-l-emerald-500', icon: 'text-emerald-500', iconEl: CircleCheck };
-		return { border: 'border-l-orange-500', icon: 'text-orange-500', iconEl: Info };
+		return { border: 'border-l-[#FFAA00]', icon: 'text-[#FFAA00]', iconEl: Info };
 	}
 
 	function fmtVal(n: number | null): string {
