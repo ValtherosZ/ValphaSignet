@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { AreaChart } from 'layerchart';
 	import * as Chart from '$lib/components/ui/chart';
+	import { cubicOut } from 'svelte/easing';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
 	import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
@@ -182,6 +183,7 @@
 							data={equityData}
 							x="t"
 							series={[{ key: 'value', color: 'var(--color-value)' }]}
+							motion={{ type: 'tween', duration: 1800, easing: cubicOut }}
 						/>
 					</Chart.Container>
 				</div>
