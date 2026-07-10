@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { animate } from 'motion';
+	import { AreaChart } from 'layerchart';
+	import * as Chart from '$lib/components/ui/chart';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
 	import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
@@ -14,12 +15,32 @@
 		{ symbol: 'TSLA', price: 172.08, change: -0.92 }
 	];
 
+	const chartConfig = {
+		value: { label: 'Portfolio', color: 'var(--chart-1)' }
+	} satisfies Chart.ChartConfig;
+
+	function generateEquityCurve(): { t: number; value: number }[] {
+		const points: { t: number; value: number }[] = [];
+		const start = 100_000;
+		const now = Date.now();
+		const dayMs = 86_400_000;
+		for (let i = 0; i < 30; i++) {
+			const progress = i / 29;
+			const base = start + (TARGET_VALUE - start) * progress;
+			const noise = (Math.random() - 0.5) * 3500;
+			const value = Math.round(base + noise);
+			points.push({ t: now - (29 - i) * dayMs, value });
+		}
+		points[29].value = TARGET_VALUE;
+		return points;
+	}
+
+	const equityData = generateEquityCurve();
+
 	let portfolioValue = $state(0);
 	let portfolioPct = $state(2.34);
 	let holdings = $state(BASE_HOLDINGS.map((h) => ({ ...h })));
 	let alertVisible = $state(false);
-	let sparkPath: SVGPathElement;
-	let sparkFill: SVGPathElement;
 
 	const reduce =
 		typeof window !== 'undefined' &&
@@ -68,8 +89,6 @@
 	$effect(() => {
 		if (reduce) {
 			portfolioValue = TARGET_VALUE;
-			if (sparkPath) sparkPath.style.strokeDashoffset = '0';
-			if (sparkFill) sparkFill.style.opacity = '1';
 			alertVisible = true;
 			return;
 		}
@@ -77,19 +96,6 @@
 		const stopCount = runCountUp(0, TARGET_VALUE, 1.8, (v) => {
 			portfolioValue = v;
 		});
-
-		const drawTimer = setTimeout(() => {
-			if (sparkPath) {
-				animate(
-					sparkPath,
-					{ pathLength: [0, 1] },
-					{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }
-				);
-			}
-			if (sparkFill) {
-				animate(sparkFill, { opacity: [0, 1] }, { duration: 0.8, delay: 0.4 });
-			}
-		}, 500);
 
 		const alertTimer = setTimeout(() => {
 			alertVisible = true;
@@ -99,7 +105,6 @@
 
 		return () => {
 			stopCount();
-			clearTimeout(drawTimer);
 			clearTimeout(alertTimer);
 			clearInterval(tickTimer);
 		};
@@ -114,7 +119,7 @@
 	></div>
 
 	<!-- Browser frame -->
-	<div class="overflow-hidden rounded-2xl border border-[var(--ls-border)] bg-white shadow-2xl">
+	<div class="overflow-hidden rounded-2xl border border-[var(--ls-border)] bg-card shadow-2xl ring-1 ring-foreground/10">
 		<!-- Title bar -->
 		<div class="flex items-center gap-2 border-b border-[var(--ls-border)] px-4 py-3">
 			<div class="flex gap-1.5">
@@ -123,40 +128,40 @@
 				<span class="h-3 w-3 rounded-full bg-green-400/80"></span>
 			</div>
 			<div
-				class="mx-auto flex items-center gap-1.5 rounded-md bg-black/5 px-3 py-1 text-[11px] text-[var(--ls-text-muted)]"
+				class="mx-auto flex items-center gap-1.5 rounded-md bg-muted px-3 py-1 text-[11px] text-muted-foreground"
 			>
 				<span class="h-2.5 w-2.5 rounded-full bg-green-400/60"></span>
 				valphasignet.xyz/dashboard
 			</div>
 		</div>
 
-		<!-- Body: mini sidebar + content -->
-		<div class="flex">
+		<!-- Body: mini sidebar + content (scoped to dashboard theme) -->
+		<div class="dashboard-theme flex">
 			<!-- Mini sidebar -->
-			<div class="hidden w-12 shrink-0 flex-col items-center gap-4 border-r border-[var(--ls-border)] py-5 sm:flex">
-				<div class="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-500/15">
-					<LayoutDashboard size={14} class="text-[var(--ls-accent-3)]" />
+			<div class="hidden w-12 shrink-0 flex-col items-center gap-4 border-r border-border py-5 sm:flex">
+				<div class="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15">
+					<LayoutDashboard size={14} class="text-primary" />
 				</div>
-				<Wallet size={14} class="text-[var(--ls-text-muted)]" />
-				<LineChart size={14} class="text-[var(--ls-text-muted)]" />
-				<History size={14} class="text-[var(--ls-text-muted)]" />
+				<Wallet size={14} class="text-muted-foreground" />
+				<LineChart size={14} class="text-muted-foreground" />
+				<History size={14} class="text-muted-foreground" />
 			</div>
 
 			<!-- Content -->
 			<div class="flex-1 p-5">
 				<!-- Portfolio summary -->
 				<div class="mb-4">
-					<p class="text-[11px] uppercase tracking-wide text-[var(--ls-text-muted)]">
+					<p class="text-[11px] uppercase tracking-wide text-muted-foreground">
 						Cash + Open P&amp;L
 					</p>
 					<div class="mt-1 flex items-baseline gap-3">
-						<span class="font-display text-3xl font-bold tabular-nums text-[var(--ls-text)]"
+						<span class="font-display text-3xl font-bold tabular-nums text-foreground"
 							>{fmtVal(portfolioValue)}</span
 						>
 						<span
 							class="flex items-center gap-1 text-sm font-semibold tabular-nums {portfolioPct >= 0
-								? 'text-[var(--ls-up)]'
-								: 'text-[var(--ls-down)]'}"
+								? 'text-emerald-500'
+								: 'text-red-500'}"
 						>
 							<TrendingUp size={14} />
 							{fmtPct(portfolioPct)}%
@@ -164,47 +169,30 @@
 					</div>
 				</div>
 
-				<!-- Sparkline chart -->
+				<!-- Area chart -->
 				<div class="relative mb-4 h-20 w-full">
-					<svg viewBox="0 0 320 80" class="h-full w-full" preserveAspectRatio="none">
-						<defs>
-							<linearGradient id="spark-fill" x1="0" y1="0" x2="0" y2="1">
-								<stop offset="0%" stop-color="#10b981" stop-opacity="0.25" />
-								<stop offset="100%" stop-color="#10b981" stop-opacity="0" />
-							</linearGradient>
-						</defs>
-						<path
-							bind:this={sparkFill}
-							d="M0,58 C20,55 40,52 60,50 C80,48 100,54 120,46 C140,38 160,42 180,34 C200,26 220,30 240,22 C260,14 280,18 300,12 L320,8 L320,80 L0,80 Z"
-							fill="url(#spark-fill)"
-							style="opacity: 0;"
+					<Chart.Container config={chartConfig} class="aspect-auto h-20 w-full">
+						<AreaChart
+							data={equityData}
+							x="t"
+							series={[{ key: 'value', color: 'var(--color-value)' }]}
 						/>
-						<path
-							bind:this={sparkPath}
-							d="M0,58 C20,55 40,52 60,50 C80,48 100,54 120,46 C140,38 160,42 180,34 C200,26 220,30 240,22 C260,14 280,18 300,12 L320,8"
-							fill="none"
-							stroke="#10b981"
-							stroke-width="2"
-							stroke-linecap="round"
-							pathLength={1}
-							style="stroke-dasharray: 1; stroke-dashoffset: 1;"
-						/>
-					</svg>
+					</Chart.Container>
 				</div>
 
 				<!-- Holdings list -->
 				<div class="space-y-2">
 					{#each holdings as h (h.symbol)}
-						<div class="flex items-center justify-between rounded-lg bg-black/5 px-3 py-2">
-							<span class="text-sm font-semibold text-[var(--ls-text)]">{h.symbol}</span>
+						<div class="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2">
+							<span class="text-sm font-semibold text-foreground">{h.symbol}</span>
 							<div class="flex items-center gap-3">
-								<span class="text-sm tabular-nums text-[var(--ls-text-secondary)]"
+								<span class="text-sm tabular-nums text-muted-foreground"
 									>${fmtPrice(h.price)}</span
 								>
 								<span
 									class="flex items-center gap-0.5 text-xs font-semibold tabular-nums {h.change >= 0
-										? 'text-[var(--ls-up)]'
-										: 'text-[var(--ls-down)]'}"
+										? 'text-emerald-500'
+										: 'text-red-500'}"
 								>
 									{#if h.change >= 0}
 										<TrendingUp size={12} />
@@ -223,17 +211,17 @@
 
 	<!-- Floating alert badge -->
 	<div
-		class="absolute -right-3 top-20 hidden rounded-xl border border-[var(--ls-border)] bg-white px-3 py-2 shadow-xl transition-all duration-500 ease-out sm:block {alertVisible
+		class="absolute -right-3 top-20 hidden rounded-xl border border-border bg-card px-3 py-2 shadow-xl transition-all duration-500 ease-out sm:block {alertVisible
 			? 'translate-x-0 opacity-100'
 			: 'translate-x-6 opacity-0'}"
 	>
 		<div class="flex items-center gap-2">
-			<span class="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--ls-up)]/20">
-				<TrendingUp size={12} class="text-[var(--ls-up)]" />
+			<span class="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-500/20">
+				<TrendingUp size={12} class="text-emerald-500" />
 			</span>
 			<div>
-				<p class="text-[10px] text-[var(--ls-text-muted)]">Alert</p>
-				<p class="text-xs font-semibold tabular-nums text-[var(--ls-text)]">
+				<p class="text-[10px] text-muted-foreground">Alert</p>
+				<p class="text-xs font-semibold tabular-nums text-foreground">
 					NVDA +{holdings[1]?.change.toFixed(2) ?? '3.87'}%
 				</p>
 			</div>
