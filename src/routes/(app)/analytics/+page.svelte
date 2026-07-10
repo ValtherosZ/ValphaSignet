@@ -118,7 +118,7 @@
 
 	let resetOpen = $state(false);
 
-	function exportAnalyticsPdf(): void {
+	async function exportAnalyticsPdf(): Promise<void> {
 		const pdfColumns: PdfColumn<{ date: string; value: number }>[] = [
 			{ header: 'Date', value: (p) => p.date, align: 'left' },
 			{ header: 'Equity Value', value: (p) => currency(p.value), align: 'right' }

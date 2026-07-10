@@ -1,5 +1,3 @@
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import type { CellInput, Color } from 'jspdf-autotable';
 
 export type PdfColumn<T> = {
@@ -25,14 +23,19 @@ function todayStr(): string {
 	});
 }
 
-export function exportPdfTable<T>(opts: {
+export async function exportPdfTable<T>(opts: {
 	title: string;
 	subtitle?: string;
 	columns: PdfColumn<T>[];
 	rows: T[];
 	summary?: { label: string; value: string; isPositive?: boolean }[];
 	filename: string;
-}): void {
+}): Promise<void> {
+	const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+		import('jspdf'),
+		import('jspdf-autotable')
+	]);
+
 	const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
 	const pageWidth = doc.internal.pageSize.getWidth();
 

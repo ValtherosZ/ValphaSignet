@@ -70,7 +70,7 @@
 		{ k: 'closed_at', label: 'Closed', align: 'left' }
 	];
 
-	function exportPdf(): void {
+	async function exportPdf(): Promise<void> {
 		const pdfColumns: PdfColumn<ClosedTrade>[] = [
 			{ header: 'Symbol', value: (t) => t.symbol, align: 'left' },
 			{ header: 'Entry', value: (t) => currency(t.entry_price), align: 'right' },

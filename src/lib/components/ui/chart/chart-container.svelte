@@ -19,6 +19,10 @@
 
 	const chartId = $derived(`chart-${id || uid.replace(/:/g, "")}`);
 
+	let clientWidth = $state(0);
+	let clientHeight = $state(0);
+	const hasDimensions = $derived(clientWidth > 0 && clientHeight > 0);
+
 	setChartContext({
 		get config() {
 			return config;
@@ -28,6 +32,8 @@
 
 <div
 	bind:this={ref}
+	bind:clientWidth
+	bind:clientHeight
 	data-chart={chartId}
 	data-slot="chart"
 	class={cn(
@@ -76,5 +82,7 @@
 	{...restProps}
 >
 	<ChartStyle id={chartId} {config} />
-	{@render children?.()}
+	{#if hasDimensions}
+		{@render children?.()}
+	{/if}
 </div>
