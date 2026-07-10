@@ -21,14 +21,17 @@
 
 	function generateEquityCurve(): { t: number; value: number }[] {
 		const points: { t: number; value: number }[] = [];
-		const start = 100_000;
+		const start = 96_000;
 		const now = Date.now();
 		const dayMs = 86_400_000;
 		for (let i = 0; i < 30; i++) {
 			const progress = i / 29;
 			const base = start + (TARGET_VALUE - start) * progress;
-			const noise = (Math.random() - 0.5) * 3500;
-			const value = Math.round(base + noise);
+			const wave1 = Math.sin(i * 0.7) * 6500;
+			const wave2 = Math.sin(i * 1.3 + 0.5) * 3800;
+			const wave3 = Math.sin(i * 2.1 + 2) * 2000;
+			const noise = (Math.random() - 0.5) * 2800;
+			const value = Math.max(88_000, Math.round(base + wave1 + wave2 + wave3 + noise));
 			points.push({ t: now - (29 - i) * dayMs, value });
 		}
 		points[29].value = TARGET_VALUE;
@@ -170,8 +173,11 @@
 				</div>
 
 				<!-- Area chart -->
-				<div class="relative mb-4 h-20 w-full">
-					<Chart.Container config={chartConfig} class="aspect-auto h-20 w-full">
+				<div class="relative mb-4 h-20 w-full overflow-hidden">
+					<Chart.Container
+						config={chartConfig}
+						class="aspect-auto h-20 w-full overflow-hidden [&_.lc-axis-tick-label]:hidden [&_.lc-axis]:opacity-0 [&_.lc-grid]:opacity-0 [&_.lc-root-container]:!h-20"
+					>
 						<AreaChart
 							data={equityData}
 							x="t"
