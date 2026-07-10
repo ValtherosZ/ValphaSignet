@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { AreaChart } from 'layerchart';
 	import * as Chart from '$lib/components/ui/chart';
-	import { cubicOut } from 'svelte/easing';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
 	import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
@@ -174,7 +173,7 @@
 				</div>
 
 				<!-- Area chart -->
-				<div class="relative mb-4 h-20 w-full overflow-hidden">
+				<div class="chart-reveal relative mb-4 h-20 w-full overflow-hidden">
 					<Chart.Container
 						config={chartConfig}
 						class="aspect-auto h-20 w-full overflow-hidden [&_.lc-axis-tick-label]:hidden [&_.lc-axis]:opacity-0 [&_.lc-grid]:opacity-0 [&_.lc-root-container]:!h-20"
@@ -183,7 +182,6 @@
 							data={equityData}
 							x="t"
 							series={[{ key: 'value', color: 'var(--color-value)' }]}
-							motion={{ type: 'tween', duration: 1800, easing: cubicOut }}
 						/>
 					</Chart.Container>
 				</div>
@@ -236,3 +234,23 @@
 		</div>
 	</div>
 </div>
+
+<style>
+	.chart-reveal :global(.lc-root-container) {
+		animation: chart-clip 1.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+		animation-delay: 0.4s;
+	}
+	@keyframes chart-clip {
+		from {
+			clip-path: inset(0 100% 0 0);
+		}
+		to {
+			clip-path: inset(0 0 0 0);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.chart-reveal :global(.lc-root-container) {
+			animation: none;
+		}
+	}
+</style>
