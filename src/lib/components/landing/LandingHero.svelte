@@ -1,42 +1,99 @@
 <script lang="ts">
+	import { animate, stagger } from 'motion';
 	import { Show, SignUpButton } from 'svelte-clerk';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import LandingHeroPreview from './LandingHeroPreview.svelte';
+
+	let heroSection: HTMLElement;
+
+	const reduce =
+		typeof window !== 'undefined' &&
+		window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+	const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+	$effect(() => {
+		if (reduce || !heroSection) return;
+
+		const badge = heroSection.querySelector<HTMLElement>('[data-hero-badge]');
+		if (badge) {
+			animate(
+				badge,
+				{ opacity: [0, 1], y: [16, 0] },
+				{ duration: 0.6, delay: 0.1, ease: EASE }
+			);
+		}
+
+		const words = Array.from(
+			heroSection.querySelectorAll<HTMLElement>('[data-hero-word]')
+		);
+		if (words.length) {
+			animate(
+				words,
+				{ opacity: [0, 1], y: [24, 0] },
+				{ duration: 0.5, delay: stagger(0.06, { startDelay: 0.25 }), ease: EASE }
+			);
+		}
+
+		const subtitle = heroSection.querySelector<HTMLElement>('[data-hero-subtitle]');
+		if (subtitle) {
+			animate(
+				subtitle,
+				{ opacity: [0, 1], y: [16, 0] },
+				{ duration: 0.6, delay: 0.6, ease: EASE }
+			);
+		}
+
+		const cta = heroSection.querySelector<HTMLElement>('[data-hero-cta]');
+		if (cta) {
+			animate(
+				cta,
+				{ opacity: [0, 1], y: [16, 0] },
+				{ duration: 0.6, delay: 0.75, ease: EASE }
+			);
+		}
+	});
 </script>
 
-<section class="relative flex min-h-screen items-center px-6 pt-24 md:pt-20">
+<section bind:this={heroSection} class="relative flex min-h-screen items-center px-6 pt-24 md:pt-20">
 	<div class="mx-auto grid w-full max-w-7xl items-center gap-12 lg:grid-cols-2">
 		<!-- Left: Text -->
 		<div class="text-center lg:text-left">
 			<div
-				class="hero-in mb-6 inline-flex items-center gap-2 rounded-full border border-[var(--ls-border)] bg-[var(--ls-card)] px-4 py-1.5 text-sm text-[var(--ls-text-secondary)]"
-				style="animation-delay: 0.1s"
+				data-hero-badge
+				class="mb-6 inline-flex items-center gap-2 rounded-full border border-[var(--ls-border)] bg-[var(--ls-card)] px-4 py-1.5 text-sm text-[var(--ls-text-secondary)]"
+				style="opacity: 0;"
 			>
 				<Sparkles size={14} class="text-[var(--ls-accent)]" />
 				Real-time portfolio tracking, reimagined
 			</div>
 
 			<h1
-				class="hero-in font-display text-5xl font-bold leading-[1.05] tracking-tight text-[var(--ls-text)] sm:text-6xl"
-				style="animation-delay: 0.25s"
+				class="font-display text-5xl font-bold leading-[1.05] tracking-tight text-[var(--ls-text)] sm:text-6xl"
 			>
-				Track every position
+				<span data-hero-word class="inline-block" style="opacity: 0;">Track</span>
+				<span data-hero-word class="inline-block" style="opacity: 0;">every</span>
+				<span data-hero-word class="inline-block" style="opacity: 0;">position</span>
 				<br />
-				in <span class="text-gradient">real time</span>
+				<span data-hero-word class="inline-block" style="opacity: 0;">in</span>
+				<span data-hero-word class="text-gradient inline-block" style="opacity: 0;">real</span>
+				<span data-hero-word class="text-gradient inline-block" style="opacity: 0;">time</span>
 			</h1>
 
 			<p
-				class="hero-in mx-auto mt-7 max-w-xl text-lg text-[var(--ls-text-secondary)] md:text-xl lg:mx-0"
-				style="animation-delay: 0.4s"
+				data-hero-subtitle
+				class="mx-auto mt-7 max-w-xl text-lg text-[var(--ls-text-secondary)] md:text-xl lg:mx-0"
+				style="opacity: 0;"
 			>
 				ValphaSignet unifies live quotes, P&amp;L analytics, and trade markers into one
 				powerful dashboard — so you always know exactly where your portfolio stands.
 			</p>
 
 			<div
-				class="hero-in mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row lg:justify-start"
-				style="animation-delay: 0.55s"
+				data-hero-cta
+				class="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row lg:justify-start"
+				style="opacity: 0;"
 			>
 				<Show when="signed-out">
 					<SignUpButton class="ls-btn ls-btn-primary">
