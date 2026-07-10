@@ -21,13 +21,24 @@
 
 	let ready = $state(false);
 	function trackDimensions(el: HTMLElement): { destroy: () => void } {
+		let raf = 0;
 		const check = () => {
-			if (el.clientWidth > 0 && el.clientHeight > 0) ready = true;
+			if (el.clientWidth > 0 && el.clientHeight > 0 && !ready) {
+				cancelAnimationFrame(raf);
+				raf = requestAnimationFrame(() => {
+					ready = true;
+				});
+			}
 		};
 		check();
 		const ro = new ResizeObserver(check);
 		ro.observe(el);
-		return { destroy: () => ro.disconnect() };
+		return {
+			destroy: () => {
+				cancelAnimationFrame(raf);
+				ro.disconnect();
+			}
+		};
 	}
 
 	setChartContext({

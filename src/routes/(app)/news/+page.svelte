@@ -9,9 +9,10 @@
 	import * as Select from '$lib/components/ui/select';
 	import Search from '@lucide/svelte/icons/search';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import { untrack } from 'svelte';
 
 	let { data } = $props();
-	useHydrate(data.queryClientState);
+	untrack(() => useHydrate(data.queryClientState));
 	let symbolInput = $state('');
 	let activeSymbol = $state('');
 	let filingForm = $state<string>('all');

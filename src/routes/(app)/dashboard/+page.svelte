@@ -15,11 +15,12 @@
 	import { lang, locale } from '$lib/i18n';
 	import ExportButton from '$lib/components/ExportButton.svelte';
 	import { toCsv, downloadCsv, type CsvColumn } from '$lib/export/csv';
+	import { untrack } from 'svelte';
 
 	const auth = useAuth();
 	const portfolio = usePortfolioWithQuotes();
 	let { data } = $props();
-	useHydrate(data.queryClientState);
+	untrack(() => useHydrate(data.queryClientState));
 	const newsQuery = createQuery(() => marketNewsQueryOptions(6));
 
 	let selectedSymbol = $state('AAPL');
