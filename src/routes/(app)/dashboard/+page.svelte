@@ -9,10 +9,12 @@
 	import SectorPerformance from '$lib/components/SectorPerformance.svelte';
 	import BreakingNewsBanner from '$lib/components/BreakingNewsBanner.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
-	import { usePortfolioWithQuotes } from '$lib/queries/portfolio.svelte';
+	import { usePortfolioWithQuotes, type Holding } from '$lib/queries/portfolio.svelte';
 	import { createQuery, useHydrate } from '@tanstack/svelte-query';
 	import { marketNewsQueryOptions } from '$lib/queries/news';
 	import { lang, locale } from '$lib/i18n';
+	import ExportButton from '$lib/components/ExportButton.svelte';
+	import { toCsv, downloadCsv, type CsvColumn } from '$lib/export/csv';
 
 	const auth = useAuth();
 	const portfolio = usePortfolioWithQuotes();
@@ -35,6 +37,21 @@
 	const currency = (n: number) =>
 		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
 	const signedPercent = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
+
+	function exportHoldingsCsv(): void {
+		const cols: CsvColumn<Holding>[] = [
+			{ header: 'Symbol', value: (h) => h.symbol },
+			{ header: 'Name', value: (h) => h.name },
+			{ header: 'Shares', value: (h) => h.shares },
+			{ header: 'Price', value: (h) => h.price.toFixed(2) },
+			{ header: 'Change %', value: (h) => `${h.changePercent.toFixed(2)}` },
+			{ header: 'Value', value: (h) => h.value.toFixed(2) },
+			{ header: 'Cost Basis', value: (h) => h.costBasis.toFixed(2) },
+			{ header: 'Unrealized P&L', value: (h) => h.unrealizedPnl.toFixed(2) },
+			{ header: 'Unrealized P&L %', value: (h) => h.unrealizedPnlPercent.toFixed(2) }
+		];
+		downloadCsv(`valphasignet-holdings-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(portfolio.holdings, cols));
+	}
 </script>
 
 <div class="space-y-6">
@@ -109,10 +126,15 @@
 		<!-- Holdings -->
 		<Card>
 			<CardHeader>
-				<CardTitle>Holdings</CardTitle>
-				<CardDescription>
-					{portfolio.holdings.length} position{portfolio.holdings.length === 1 ? '' : 's'}
-				</CardDescription>
+				<div class="flex items-center justify-between">
+					<div>
+						<CardTitle>Holdings</CardTitle>
+						<CardDescription>
+							{portfolio.holdings.length} position{portfolio.holdings.length === 1 ? '' : 's'}
+						</CardDescription>
+					</div>
+					<ExportButton label="Export CSV" disabled={portfolio.holdings.length === 0} onclick={exportHoldingsCsv} />
+				</div>
 			</CardHeader>
 			<CardContent>
 				{#if portfolio.holdings.length === 0}

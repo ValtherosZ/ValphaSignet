@@ -8,6 +8,8 @@
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 	import type { ClosedTrade } from '$lib/db/types';
 	import { lang, locale } from '$lib/i18n';
+	import ExportButton from '$lib/components/ExportButton.svelte';
+	import { exportPdfTable, type PdfColumn } from '$lib/export/pdf';
 
 	const portfolio = usePortfolio();
 
@@ -67,10 +69,38 @@
 		{ k: 'pnl_percent', label: 'P&L %', align: 'right' },
 		{ k: 'closed_at', label: 'Closed', align: 'left' }
 	];
+
+	function exportPdf(): void {
+		const pdfColumns: PdfColumn<ClosedTrade>[] = [
+			{ header: 'Symbol', value: (t) => t.symbol, align: 'left' },
+			{ header: 'Entry', value: (t) => currency(t.entry_price), align: 'right' },
+			{ header: 'Exit', value: (t) => currency(t.exit_price), align: 'right' },
+			{ header: 'Qty', value: (t) => t.quantity, align: 'right' },
+			{ header: 'P&L', value: (t) => signedCurrency(t.pnl), align: 'right', textColor: (t) => t.pnl >= 0 ? [20, 184, 166] : [239, 68, 68] },
+			{ header: 'P&L %', value: (t) => signedPercent(t.pnl_percent), align: 'right', textColor: (t) => t.pnl >= 0 ? [20, 184, 166] : [239, 68, 68] },
+			{ header: 'Closed', value: (t) => new Date(t.closed_at).toLocaleDateString(locale($lang), { month: 'short', day: 'numeric', year: 'numeric' }), align: 'left' }
+		];
+		exportPdfTable({
+			title: 'Trade History',
+			subtitle: `${trades.length} closed trade${trades.length === 1 ? '' : 's'}`,
+			columns: pdfColumns,
+			rows: sortedTrades,
+			summary: [
+				{ label: 'Total P&L', value: signedCurrency(totalPnl), isPositive: totalPnl >= 0 },
+				{ label: 'Win Rate', value: `${winRate.toFixed(1)}%` },
+				{ label: 'Wins', value: String(winCount) },
+				{ label: 'Losses', value: String(lossCount) }
+			],
+			filename: `valphasignet-trades-${new Date().toISOString().slice(0, 10)}.pdf`
+		});
+	}
 </script>
 
 <div class="space-y-6">
-	<h1 class="text-2xl font-semibold">Trade History</h1>
+	<div class="flex items-center justify-between">
+		<h1 class="text-2xl font-semibold">Trade History</h1>
+		<ExportButton label="Export PDF" disabled={trades.length === 0} onclick={exportPdf} />
+	</div>
 
 	<!-- Summary stats -->
 	<div class="grid grid-cols-2 gap-4 sm:grid-cols-4">

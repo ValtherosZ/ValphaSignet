@@ -26,7 +26,9 @@
 		tail
 	} from '$lib/analytics/sparklines';
 	import MoreVertical from '@lucide/svelte/icons/more-vertical';
+	import FileDown from '@lucide/svelte/icons/file-down';
 	import { lang, locale } from '$lib/i18n';
+	import { exportPdfTable, type PdfColumn } from '$lib/export/pdf';
 
 	const auth = useAuth();
 	const a = useAnalytics();
@@ -115,6 +117,31 @@
 	const pfSpark = $derived(tail(cumulativeProfitFactor(scopedTrades)));
 
 	let resetOpen = $state(false);
+
+	function exportAnalyticsPdf(): void {
+		const pdfColumns: PdfColumn<{ date: string; value: number }>[] = [
+			{ header: 'Date', value: (p) => p.date, align: 'left' },
+			{ header: 'Equity Value', value: (p) => currency(p.value), align: 'right' }
+		];
+		const equityRows = equityChartSlice.map((p) => ({
+			date: p.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+			value: p.value
+		}));
+		exportPdfTable({
+			title: 'Analytics Report',
+			subtitle: `${rangeLabel} · ${scopedTrades.length} closed trade${scopedTrades.length === 1 ? '' : 's'}`,
+			columns: pdfColumns,
+			rows: equityRows,
+			summary: [
+				{ label: 'Total Return', value: signedPct(scoped.totalReturnPct), isPositive: scoped.totalReturnPct >= 0 },
+				{ label: 'Sharpe', value: ratio(scoped.sharpe) },
+				{ label: 'CAGR', value: pct(scoped.cagr) },
+				{ label: 'Max Drawdown', value: pct(scoped.maxDrawdown.maxDrawdown) },
+				{ label: 'Win Rate', value: hasTrades ? pct(scoped.tradeStats.winRate, 1) : '—' }
+			],
+			filename: `valphasignet-analytics-${new Date().toISOString().slice(0, 10)}.pdf`
+		});
+	}
 </script>
 
 <div class="space-y-6">
@@ -132,6 +159,11 @@
 				<MoreVertical class="h-4 w-4" />
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="end">
+				<DropdownMenu.Item onclick={exportAnalyticsPdf}>
+					<FileDown class="mr-2 h-4 w-4" />
+					Export PDF
+				</DropdownMenu.Item>
+				<DropdownMenu.Separator />
 				<DropdownMenu.Item variant="destructive" onclick={() => (resetOpen = true)}>
 					Reset analytics data…
 				</DropdownMenu.Item>
