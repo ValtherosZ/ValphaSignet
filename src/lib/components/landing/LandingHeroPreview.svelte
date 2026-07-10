@@ -3,8 +3,7 @@
 	import * as Chart from '$lib/components/ui/chart';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
-	import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
-	import Wallet from '@lucide/svelte/icons/wallet';
+	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
 	import LineChart from '@lucide/svelte/icons/chart-line';
 	import History from '@lucide/svelte/icons/history';
 
@@ -114,7 +113,7 @@
 	});
 </script>
 
-<div class="relative w-full max-w-lg">
+<div class="relative w-full max-w-xl">
 	<!-- Glow -->
 	<div
 		class="pointer-events-none absolute -inset-4 -z-10 rounded-3xl opacity-30 blur-2xl"
@@ -138,17 +137,50 @@
 			</div>
 		</div>
 
-		<!-- Body: mini sidebar + content (scoped to dashboard theme) -->
+		<!-- Body: sidebar + content (scoped to dashboard theme) -->
 		<div class="dashboard-theme flex">
-			<!-- Mini sidebar -->
-			<div class="hidden w-12 shrink-0 flex-col items-center gap-4 border-r border-border py-5 sm:flex">
-				<div class="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15">
-					<LayoutDashboard size={14} class="text-primary" />
+			<!-- Sidebar -->
+			<aside class="hidden w-44 shrink-0 flex-col border-r border-border sm:flex">
+				<!-- Brand row -->
+				<div class="flex items-center gap-2 px-4 py-3">
+					<div class="flex h-6 w-6 items-center justify-center rounded-md bg-primary">
+						<span class="text-[10px] font-bold text-primary-foreground">V</span>
+					</div>
+					<span class="text-xs font-bold text-foreground">ValphaSignet</span>
 				</div>
-				<Wallet size={14} class="text-muted-foreground" />
-				<LineChart size={14} class="text-muted-foreground" />
-				<History size={14} class="text-muted-foreground" />
-			</div>
+
+				<!-- Section label -->
+				<p class="px-3 pt-2 pb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+					Navigation
+				</p>
+
+				<!-- Nav items -->
+				<nav class="flex flex-col gap-0.5 px-2">
+					<div class="flex items-center gap-2.5 rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium text-accent-foreground">
+						<BarChart3 size={14} />
+						Dashboard
+					</div>
+					<div class="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground">
+						<LineChart size={14} />
+						Analytics
+					</div>
+					<div class="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground">
+						<History size={14} />
+						Trade History
+					</div>
+				</nav>
+
+				<!-- User footer -->
+				<div class="mt-auto flex items-center gap-2.5 border-t border-border p-3">
+					<div class="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+						T
+					</div>
+					<div>
+						<p class="text-xs font-medium text-foreground">Trader</p>
+						<p class="text-[10px] text-muted-foreground">Free plan</p>
+					</div>
+				</div>
+			</aside>
 
 			<!-- Content -->
 			<div class="flex-1 p-5">
