@@ -43,7 +43,7 @@
 
 			<div class="mx-auto mb-12 max-w-2xl text-center">
 				<div
-					class="mb-5 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-white/5"
+					class="mb-5 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--ls-accent)]/10"
 				>
 					<ShieldCheck size={26} class="text-[var(--ls-accent-3)]" />
 				</div>
@@ -63,7 +63,7 @@
 						class="flex items-start gap-4"
 					>
 						<span
-							class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/5 text-[var(--ls-accent-3)]"
+							class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--ls-accent)]/10 text-[var(--ls-accent-3)]"
 						>
 							<Icon size={18} />
 						</span>

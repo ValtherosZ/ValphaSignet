@@ -21,10 +21,10 @@
 		{#each stats as stat, i}
 			{@const Icon = stat.icon}
 			<div
-				class="flex items-center gap-3 bg-white px-5 py-4 transition-colors hover:bg-[var(--ls-bg)]"
+				class="flex items-center gap-3 bg-[var(--ls-card)] px-5 py-4 transition-colors hover:bg-[var(--ls-bg)]"
 			>
 				<span
-					class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/5 text-[var(--ls-accent-3)]"
+					class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--ls-accent)]/10 text-[var(--ls-accent-3)]"
 					style="transition-delay: {i * 50}ms"
 				>
 					<Icon size={18} />
