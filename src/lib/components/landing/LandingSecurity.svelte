@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { reveal } from '$lib/actions/reveal';
+	import { motionReveal } from '$lib/actions/motion-reveal';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import Lock from '@lucide/svelte/icons/lock';
 	import KeyRound from '@lucide/svelte/icons/key-round';
@@ -32,7 +32,7 @@
 <section class="px-6 py-32">
 	<div class="mx-auto max-w-5xl">
 		<div
-			use:reveal
+			use:motionReveal
 			class="relative overflow-hidden rounded-3xl border border-[var(--ls-border)] px-8 py-14 sm:px-14"
 		>
 			<!-- Background glow -->
@@ -59,7 +59,7 @@
 				{#each items as item, i}
 					{@const Icon = item.icon}
 					<div
-						use:reveal={{ delay: i * 100 }}
+						use:motionReveal={{ delay: i * 100 }}
 						class="flex items-start gap-4"
 					>
 						<span

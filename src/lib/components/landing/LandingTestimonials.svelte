@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { reveal } from '$lib/actions/reveal';
+	import { motionReveal } from '$lib/actions/motion-reveal';
 	import Star from '@lucide/svelte/icons/star';
 	import Quote from '@lucide/svelte/icons/quote';
 
@@ -30,7 +30,7 @@
 
 <section class="px-6 py-32">
 	<div class="mx-auto max-w-6xl">
-		<div use:reveal class="mx-auto mb-16 max-w-2xl text-center">
+		<div use:motionReveal class="mx-auto mb-16 max-w-2xl text-center">
 			<span class="text-sm font-semibold uppercase tracking-[0.2em] text-[var(--ls-accent)]">
 				Loved by traders
 			</span>
@@ -45,7 +45,7 @@
 		<div class="grid gap-6 md:grid-cols-3">
 			{#each testimonials as t, i}
 				<div
-					use:reveal={{ delay: i * 120 }}
+					use:motionReveal={{ delay: i * 120 }}
 					class="glass-card relative rounded-2xl p-7"
 				>
 					<Quote

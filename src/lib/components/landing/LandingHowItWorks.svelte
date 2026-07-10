@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { reveal } from '$lib/actions/reveal';
+	import { motionReveal } from '$lib/actions/motion-reveal';
 	import UserPlus from '@lucide/svelte/icons/user-plus';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Activity from '@lucide/svelte/icons/activity';
@@ -31,7 +31,7 @@
 
 <section class="px-6 py-32">
 	<div class="mx-auto max-w-6xl">
-		<div use:reveal class="mx-auto mb-16 max-w-2xl text-center">
+		<div use:motionReveal class="mx-auto mb-16 max-w-2xl text-center">
 			<span class="text-sm font-semibold uppercase tracking-[0.2em] text-[var(--ls-accent-2)]">
 				Get started in minutes
 			</span>
@@ -51,7 +51,7 @@
 			{#each steps as step, i}
 				{@const Icon = step.icon}
 				<div
-					use:reveal={{ delay: i * 150 }}
+					use:motionReveal={{ delay: i * 150 }}
 					class="glass-card relative rounded-2xl p-8 text-center"
 				>
 					<span class="absolute right-6 top-6 font-display text-4xl font-bold text-black/5">

@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { reveal } from '$lib/actions/reveal';
+	import { motionReveal } from '$lib/actions/motion-reveal';
 	import { Show, SignUpButton } from 'svelte-clerk';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 </script>
 
 <section class="px-6 py-32">
 	<div
-		use:reveal
+		use:motionReveal
 		class="relative mx-auto max-w-4xl overflow-hidden rounded-3xl border border-[var(--ls-border)] px-8 py-16 text-center sm:px-16"
 	>
 		<div

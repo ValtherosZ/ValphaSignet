@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { reveal } from '$lib/actions/reveal';
+	import { motionReveal } from '$lib/actions/motion-reveal';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 
 	const showcases = [
@@ -36,7 +36,7 @@
 
 <section id="showcase" class="px-6 py-32">
 	<div class="mx-auto max-w-6xl">
-		<div use:reveal class="mx-auto mb-16 max-w-2xl text-center">
+		<div use:motionReveal class="mx-auto mb-16 max-w-2xl text-center">
 			<span class="text-sm font-semibold uppercase tracking-[0.2em] text-[var(--ls-accent-3)]">
 				One workspace
 			</span>
@@ -51,7 +51,7 @@
 		<div class="grid gap-6 md:grid-cols-2">
 			{#each showcases as item, i}
 				<a
-					use:reveal={{ delay: i * 100 }}
+					use:motionReveal={{ delay: i * 100 }}
 					href={item.href}
 					class="glass-card group relative overflow-hidden rounded-2xl"
 				>

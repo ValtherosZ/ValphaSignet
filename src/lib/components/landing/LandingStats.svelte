@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { reveal } from '$lib/actions/reveal';
+	import { motionReveal } from '$lib/actions/motion-reveal';
 	import Zap from '@lucide/svelte/icons/zap';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
@@ -15,7 +15,7 @@
 
 <section class="px-6 pb-16">
 	<div
-		use:reveal
+		use:motionReveal
 		class="mx-auto grid max-w-6xl gap-px overflow-hidden rounded-2xl border border-[var(--ls-border)] bg-[var(--ls-border)] sm:grid-cols-2 lg:grid-cols-4"
 	>
 		{#each stats as stat, i}

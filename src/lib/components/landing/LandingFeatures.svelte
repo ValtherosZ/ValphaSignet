@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { reveal } from '$lib/actions/reveal';
+	import { motionReveal } from '$lib/actions/motion-reveal';
 	import Crosshair from '@lucide/svelte/icons/crosshair';
 	import Activity from '@lucide/svelte/icons/activity';
 	import PieChart from '@lucide/svelte/icons/pie-chart';
@@ -35,7 +35,7 @@
 
 <section id="features" class="px-6 py-32">
 	<div class="mx-auto max-w-6xl">
-		<div use:reveal class="mx-auto mb-16 max-w-2xl text-center">
+		<div use:motionReveal class="mx-auto mb-16 max-w-2xl text-center">
 			<span class="text-sm font-semibold uppercase tracking-[0.2em] text-[var(--ls-accent)]">
 				Everything you need
 			</span>
@@ -50,7 +50,7 @@
 		<div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
 			{#each features as feature, i}
 				<div
-					use:reveal={{ delay: i * 120 }}
+					use:motionReveal={{ delay: i * 120 }}
 					class="glass-card group rounded-2xl p-7 transition-transform duration-300 hover:-translate-y-1"
 				>
 					<div
