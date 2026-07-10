@@ -13,13 +13,13 @@ export default defineConfig({
 		SvelteKitPWA({
 			registerType: 'autoUpdate',
 			injectRegister: false,
-			includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png'],
+			includeAssets: ['favicon.png', 'favicon.ico', 'apple-touch-icon-180x180.png'],
 			manifest: {
 				name: 'ValphaSignet',
 				short_name: 'ValphaSignet',
 				description: 'Pro Trading Dashboard',
-				theme_color: '#181818',
-				background_color: '#181818',
+			theme_color: '#14b8a6',
+			background_color: '#faf9f7',
 				display: 'standalone',
 				orientation: 'any',
 				scope: '/',
