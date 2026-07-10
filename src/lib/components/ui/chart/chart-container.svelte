@@ -19,9 +19,16 @@
 
 	const chartId = $derived(`chart-${id || uid.replace(/:/g, "")}`);
 
-	let clientWidth = $state(0);
-	let clientHeight = $state(0);
-	const hasDimensions = $derived(clientWidth > 0 && clientHeight > 0);
+	let ready = $state(false);
+	function trackDimensions(el: HTMLElement): { destroy: () => void } {
+		const check = () => {
+			if (el.clientWidth > 0 && el.clientHeight > 0) ready = true;
+		};
+		check();
+		const ro = new ResizeObserver(check);
+		ro.observe(el);
+		return { destroy: () => ro.disconnect() };
+	}
 
 	setChartContext({
 		get config() {
@@ -32,8 +39,7 @@
 
 <div
 	bind:this={ref}
-	bind:clientWidth
-	bind:clientHeight
+	use:trackDimensions
 	data-chart={chartId}
 	data-slot="chart"
 	class={cn(
@@ -82,7 +88,7 @@
 	{...restProps}
 >
 	<ChartStyle id={chartId} {config} />
-	{#if hasDimensions}
+	{#if ready}
 		{@render children?.()}
 	{/if}
 </div>
