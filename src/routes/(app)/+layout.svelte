@@ -212,8 +212,8 @@
 		</main>
 	</div>
 
-	<Command.Dialog bind:open={paletteOpen} shouldFilter={false} title="Command Palette" description="Search stocks or jump to a page…">
-		<Command.Input bind:value={paletteValue} placeholder="Search stocks or navigate…" />
+	<Command.Dialog bind:open={paletteOpen} shouldFilter={false} onStateChange={(s) => { paletteValue = s.search; }} title="Command Palette" description="Search stocks or jump to a page…">
+		<Command.Input placeholder="Search stocks or navigate…" />
 		<Command.List>
 			<Command.Empty>No results found.</Command.Empty>
 			{#if debouncedSearch && stockQuery.data && stockQuery.data.length > 0}
