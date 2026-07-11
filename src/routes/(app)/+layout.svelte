@@ -212,7 +212,7 @@
 		</main>
 	</div>
 
-	<Command.Dialog bind:open={paletteOpen} filter={() => 1} title="Command Palette" description="Search stocks or jump to a page…">
+	<Command.Dialog bind:open={paletteOpen} shouldFilter={false} title="Command Palette" description="Search stocks or jump to a page…">
 		<Command.Input bind:value={paletteValue} placeholder="Search stocks or navigate…" />
 		<Command.List>
 			<Command.Empty>No results found.</Command.Empty>
