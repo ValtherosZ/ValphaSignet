@@ -24,29 +24,13 @@
 	import Search from '@lucide/svelte/icons/search';
 	import X from '@lucide/svelte/icons/x';
 	import { hotkeys } from '$lib/actions/keymap';
-	import * as Command from '$lib/components/ui/command';
-	import { createQuery } from '@tanstack/svelte-query';
-	import { screenerSearchQueryOptions } from '$lib/queries/screener';
+	import * as Dialog from '$lib/components/ui/dialog';
+	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
+	import { goto } from '$app/navigation';
 
 	let { children } = $props();
 	let sidebarOpen = $state(false);
 	let paletteOpen = $state(false);
-	let paletteValue = $state('');
-	let debouncedSearch = $state('');
-
-	let debounceTimer: ReturnType<typeof setTimeout> | undefined = undefined;
-	$effect(() => {
-		clearTimeout(debounceTimer);
-		debounceTimer = setTimeout(() => {
-			debouncedSearch = paletteValue.trim();
-		}, 250);
-		return () => clearTimeout(debounceTimer);
-	});
-
-	const stockQuery = createQuery(() => ({
-		...screenerSearchQueryOptions(debouncedSearch, 8),
-		enabled: debouncedSearch.length > 0
-	}));
 
 	// Lock body scroll when the mobile sidebar is open to prevent scroll
 	// chaining (sidebar + page scrolling together on mobile).
@@ -98,12 +82,6 @@
 	function isActive(to: string) {
 		return page.url.pathname === to;
 	}
-
-	const filteredNav = $derived(
-		debouncedSearch
-			? nav.filter((i) => $t(i.titleKey).toLowerCase().includes(debouncedSearch.toLowerCase()))
-			: nav
-	);
 </script>
 
 {#snippet sidebarContent()}
@@ -212,57 +190,37 @@
 		</main>
 	</div>
 
-	<Command.Dialog bind:open={paletteOpen} shouldFilter={false} onStateChange={(s) => { paletteValue = s.search; }} title="Command Palette" description="Search stocks or jump to a page…">
-		<Command.Input placeholder="Search stocks or navigate…" />
-		<Command.List>
-			<Command.Empty>No results found.</Command.Empty>
-			{#if debouncedSearch && stockQuery.data && stockQuery.data.length > 0}
-				<Command.Group heading="Stocks">
-					{#each stockQuery.data as r (r.symbol)}
-						<Command.LinkItem
-							href="/stock/{r.symbol}"
-							onSelect={() => { paletteOpen = false; }}
-							value={`${r.symbol} ${r.name}`}
-						>
-							<span class="w-14 shrink-0 font-semibold">{r.symbol}</span>
-							<span class="flex-1 truncate text-muted-foreground">{r.name}</span>
-							<span class="tabular-nums text-xs text-muted-foreground">${r.price.toFixed(2)}</span>
-							{#if r.changePercent}
-								<span class="w-12 shrink-0 text-right text-xs font-medium {r.changePercent >= 0 ? 'text-emerald-500' : 'text-red-500'}">
-									{r.changePercent >= 0 ? '+' : ''}{r.changePercent.toFixed(1)}%
-								</span>
-							{/if}
-						</Command.LinkItem>
-					{/each}
-				</Command.Group>
-			{/if}
-			{#if stockQuery.isPending && debouncedSearch}
-				<Command.Group heading="Stocks">
-					<div class="px-2 py-1.5 text-sm text-muted-foreground">Searching stocks…</div>
-				</Command.Group>
-			{/if}
-			{#if filteredNav.length > 0}
-				<Command.Group heading={$t('section.navigation')}>
-					{#each filteredNav as item}
-						{@const Icon = item.icon}
-						{@const title = $t(item.titleKey)}
-						<Command.LinkItem
-							href={item.to}
-							onSelect={() => (paletteOpen = false)}
-							{title}
-						>
-							<Icon class="h-4 w-4 shrink-0" />
-							<span>{title}</span>
-							<Command.Shortcut></Command.Shortcut>
-						</Command.LinkItem>
-					{/each}
-				</Command.Group>
-			{/if}
-			{#if debouncedSearch && filteredNav.length === 0 && !stockQuery.data?.length && !stockQuery.isPending}
-				<Command.Group>
-					<div class="px-2 py-3 text-center text-sm text-muted-foreground">No results for "{debouncedSearch}"</div>
-				</Command.Group>
-			{/if}
-		</Command.List>
-	</Command.Dialog>
+	<Dialog.Root bind:open={paletteOpen}>
+		<Dialog.Content class="top-1/4 max-w-lg translate-y-0 overflow-hidden p-0" showCloseButton={false}>
+			<Dialog.Header class="sr-only">
+				<Dialog.Title>Search</Dialog.Title>
+				<Dialog.Description>Search stocks or navigate to a page</Dialog.Description>
+			</Dialog.Header>
+			<div class="border-b p-3">
+				<SymbolSearch
+					onselect={(r) => { goto(`/stock/${r.symbol}`); paletteOpen = false; }}
+					placeholder="Search stocks…"
+					limit={8}
+				/>
+			</div>
+			<div class="max-h-[280px] overflow-y-auto p-2">
+				<p class="px-2 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+					{$t('section.navigation')}
+				</p>
+				{#each nav as item}
+					{@const Icon = item.icon}
+					<a
+						href={item.to}
+						onclick={() => (paletteOpen = false)}
+						data-sveltekit-preload-data="hover"
+						class="flex items-center gap-3 rounded-md px-2 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground
+							{isActive(item.to) ? 'bg-accent text-accent-foreground' : 'text-sidebar-foreground/80'}"
+					>
+						<Icon class="h-4 w-4 shrink-0" />
+						<span>{$t(item.titleKey)}</span>
+					</a>
+				{/each}
+			</div>
+		</Dialog.Content>
+	</Dialog.Root>
 </div>
