@@ -98,6 +98,12 @@
 	function isActive(to: string) {
 		return page.url.pathname === to;
 	}
+
+	const filteredNav = $derived(
+		debouncedSearch
+			? nav.filter((i) => $t(i.titleKey).toLowerCase().includes(debouncedSearch.toLowerCase()))
+			: nav
+	);
 </script>
 
 {#snippet sidebarContent()}
@@ -206,8 +212,8 @@
 		</main>
 	</div>
 
-	<Command.Dialog bind:open={paletteOpen} bind:value={paletteValue} title="Command Palette" description="Search stocks or jump to a page…">
-		<Command.Input placeholder="Search stocks or navigate…" />
+	<Command.Dialog bind:open={paletteOpen} filter={() => 1} title="Command Palette" description="Search stocks or jump to a page…">
+		<Command.Input bind:value={paletteValue} placeholder="Search stocks or navigate…" />
 		<Command.List>
 			<Command.Empty>No results found.</Command.Empty>
 			{#if debouncedSearch && stockQuery.data && stockQuery.data.length > 0}
@@ -235,21 +241,28 @@
 					<div class="px-2 py-1.5 text-sm text-muted-foreground">Searching stocks…</div>
 				</Command.Group>
 			{/if}
-			<Command.Group heading={$t('section.navigation')}>
-				{#each nav as item}
-					{@const Icon = item.icon}
-					{@const title = $t(item.titleKey)}
-					<Command.LinkItem
-						href={item.to}
-						onSelect={() => (paletteOpen = false)}
-						{title}
-					>
-						<Icon class="h-4 w-4 shrink-0" />
-						<span>{title}</span>
-						<Command.Shortcut></Command.Shortcut>
-					</Command.LinkItem>
-				{/each}
-			</Command.Group>
+			{#if filteredNav.length > 0}
+				<Command.Group heading={$t('section.navigation')}>
+					{#each filteredNav as item}
+						{@const Icon = item.icon}
+						{@const title = $t(item.titleKey)}
+						<Command.LinkItem
+							href={item.to}
+							onSelect={() => (paletteOpen = false)}
+							{title}
+						>
+							<Icon class="h-4 w-4 shrink-0" />
+							<span>{title}</span>
+							<Command.Shortcut></Command.Shortcut>
+						</Command.LinkItem>
+					{/each}
+				</Command.Group>
+			{/if}
+			{#if debouncedSearch && filteredNav.length === 0 && !stockQuery.data?.length && !stockQuery.isPending}
+				<Command.Group>
+					<div class="px-2 py-3 text-center text-sm text-muted-foreground">No results for "{debouncedSearch}"</div>
+				</Command.Group>
+			{/if}
 		</Command.List>
 	</Command.Dialog>
 </div>
