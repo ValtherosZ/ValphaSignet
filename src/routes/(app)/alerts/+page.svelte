@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useAlertRules, useAlertRuleMutations } from '$lib/queries/alert-rules.svelte';
+	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import NewAlertRuleDialog from '$lib/components/NewAlertRuleDialog.svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
@@ -17,11 +18,14 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
+	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import { lang, locale } from '$lib/i18n';
 
+	const FREE_LIMIT = 3;
 	const auth = useAuth();
 	const rules = useAlertRules();
 	const mutations = useAlertRuleMutations();
+	const subscription = useSubscription();
 
 	type FilterKey = 'all' | 'active' | 'paused';
 	let filter = $state<FilterKey>('active');
@@ -35,6 +39,9 @@
 	const activeCount = $derived(allRules.filter((r) => r.is_active).length);
 	const pausedCount = $derived(allRules.length - activeCount);
 	const triggeredCount = $derived(allRules.reduce((s, r) => s + (r.trigger_count ?? 0), 0));
+
+	const isFree = $derived(subscription.data?.status === 'free');
+	const atLimit = $derived(isFree && allRules.length >= FREE_LIMIT);
 
 	const METRIC_LABEL: Record<AlertMetric, string> = {
 		price: 'Price',
@@ -113,7 +120,14 @@
 			</p>
 		</div>
 		{#if auth.isSignedIn}
-			<NewAlertRuleDialog />
+			<div class="flex items-center gap-3">
+				{#if isFree}
+					<span class="text-xs font-medium text-muted-foreground tabular-nums">
+						{allRules.length}/{FREE_LIMIT} rules
+					</span>
+				{/if}
+				<NewAlertRuleDialog disabled={atLimit} />
+			</div>
 		{/if}
 	</div>
 
@@ -148,6 +162,23 @@
 				</CardHeader>
 			</Card>
 		</div>
+
+		{#if atLimit}
+			<Card class="border-primary/30 bg-primary/5">
+				<CardContent class="flex items-center gap-3 py-4">
+					<div class="flex size-9 items-center justify-center rounded-lg bg-primary/10">
+						<Sparkles class="size-5 text-primary" />
+					</div>
+					<div class="flex-1">
+						<p class="text-sm font-medium">Free plan limit reached</p>
+						<p class="text-xs text-muted-foreground">Delete a rule or upgrade to Premium for unlimited alerts.</p>
+					</div>
+					<Button size="sm" onclick={() => window.location.href = '/settings'}>
+						Upgrade
+					</Button>
+				</CardContent>
+			</Card>
+		{/if}
 
 		<!-- Filter toggle -->
 		<div class="flex flex-wrap items-center gap-1">

@@ -3,6 +3,7 @@
 	import { Separator } from '$lib/components/ui/separator';
 	import { Button } from '$lib/components/ui/button';
 	import LanguageSwitcher from '$lib/components/LanguageSwitcher.svelte';
+	import NotificationPreferences from '$lib/components/NotificationPreferences.svelte';
 	import { SignOutButton } from 'svelte-clerk';
 	import { t } from '$lib/i18n';
 	import Globe from '@lucide/svelte/icons/globe';
@@ -14,6 +15,9 @@
 		<h1 class="text-2xl font-semibold">{$t('page.settings.title')}</h1>
 		<p class="text-sm text-muted-foreground">{$t('page.settings.subtitle')}</p>
 	</div>
+
+	<!-- Notification preferences -->
+	<NotificationPreferences />
 
 	<!-- Language preference -->
 	<Card>
@@ -48,7 +52,4 @@
 	</Card>
 
 	<Separator />
-
-	<!-- Placeholder for future sections (notifications, theme, etc.) -->
-	<p class="text-center text-xs text-muted-foreground/60">More settings coming soon</p>
 </div>

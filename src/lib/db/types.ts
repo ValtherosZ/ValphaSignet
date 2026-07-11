@@ -176,6 +176,17 @@ export interface EmailLog {
   sent_at: string
 }
 
+export interface UserNotificationPreferences {
+  user_id: string
+  line_enabled: boolean
+  line_user_id: string | null
+  line_linked_at: string | null
+  pending_link_code: string | null
+  pending_link_expires: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface Database {
   __InternalSupabase: {
     PostgrestVersion: "12"
@@ -194,6 +205,7 @@ export interface Database {
       balance_entries: { Row: BalanceEntry; Insert: Omit<BalanceEntry, "id" | "created_at">; Update: Partial<Omit<BalanceEntry, "id" | "created_at">>; Relationships: [] }
       user_profiles: { Row: UserProfile; Insert: Omit<UserProfile, "created_at" | "updated_at">; Update: Partial<Omit<UserProfile, "user_id">>; Relationships: [] }
       email_logs: { Row: EmailLog; Insert: Omit<EmailLog, "id" | "sent_at">; Update: Partial<Omit<EmailLog, "id">>; Relationships: [] }
+      user_notification_preferences: { Row: UserNotificationPreferences; Insert: Omit<UserNotificationPreferences, "created_at" | "updated_at">; Update: Partial<Omit<UserNotificationPreferences, "user_id" | "created_at">>; Relationships: [] }
     }
     Views: { [key: string]: { Row: Record<string, unknown>; Relationships: [] } }
     Functions: { [key: string]: { Args: Record<string, unknown>; Returns: unknown } }

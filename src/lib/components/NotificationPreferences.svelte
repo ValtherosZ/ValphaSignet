@@ -1,0 +1,236 @@
+<script lang="ts">
+	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
+	import { Button } from '$lib/components/ui/button';
+	import { Badge } from '$lib/components/ui/badge';
+	import {
+		useNotificationPreferences,
+		useNotificationPreferencesMutations
+	} from '$lib/queries/notification-preferences.svelte';
+	import { createForm } from '@tanstack/svelte-form';
+	import Bell from '@lucide/svelte/icons/bell';
+	import MessageCircle from '@lucide/svelte/icons/message-circle';
+	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
+	import Unlink from '@lucide/svelte/icons/unlink';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import QrCode from '@lucide/svelte/icons/qr-code';
+	import QRCode from 'qrcode';
+	import { onMount } from 'svelte';
+
+	const LINE_OA_URL = import.meta.env.VITE_LINE_OA_URL || '';
+
+	const prefs = useNotificationPreferences();
+	const mutations = useNotificationPreferencesMutations();
+
+	let qrDataUrl = $state<string>('');
+	let qrError = $state(false);
+	let countdown = $state(0);
+	let countdownTimer: ReturnType<typeof setInterval> | null = null;
+
+	const isLinked = $derived(!!prefs.data?.line_user_id);
+	const isEnabled = $derived(prefs.data?.line_enabled ?? false);
+	const linkCode = $derived(mutations.genLinkCode.data);
+
+	onMount(() => {
+		if (LINE_OA_URL) {
+			QRCode.toDataURL(LINE_OA_URL, { width: 200, margin: 1, color: { dark: '#0f172a', light: '#ffffff' } })
+				.then((url) => (qrDataUrl = url))
+				.catch((err) => {
+					console.error('[QR] generation failed:', err);
+					qrError = true;
+				});
+		}
+		return () => {
+			if (countdownTimer) clearInterval(countdownTimer);
+		};
+	});
+
+	function startCountdown(expiresAt: string) {
+		if (countdownTimer) clearInterval(countdownTimer);
+		const update = () => {
+			const remaining = Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000));
+			countdown = remaining;
+			if (remaining <= 0 && countdownTimer) {
+				clearInterval(countdownTimer);
+				countdownTimer = null;
+			}
+		};
+		update();
+		countdownTimer = setInterval(update, 1000);
+	}
+
+	const lineForm = createForm(() => ({
+		defaultValues: {
+			lineEnabled: isEnabled,
+		},
+		onSubmit: async ({ value }) => {
+			await mutations.toggleLine.mutateAsync(value.lineEnabled);
+		}
+	}));
+
+	async function handleToggle(enabled: boolean) {
+		await mutations.toggleLine.mutateAsync(enabled);
+	}
+
+	async function handleGenerateCode() {
+		await mutations.genLinkCode.mutateAsync();
+		if (mutations.genLinkCode.data) {
+			startCountdown(mutations.genLinkCode.data.expires_at);
+		}
+	}
+
+	async function handleUnlink() {
+		await mutations.unlink.mutateAsync();
+	}
+
+	const formattedCountdown = $derived(
+		countdown > 0 ? `${Math.floor(countdown / 60)}:${String(countdown % 60).padStart(2, '0')}` : ''
+	);
+</script>
+
+<Card>
+	<CardHeader>
+		<CardTitle class="flex items-center gap-2">
+			<Bell class="size-4" />
+			Notifications
+		</CardTitle>
+		<CardDescription>Manage how you receive stock alerts.</CardDescription>
+	</CardHeader>
+	<CardContent class="space-y-6">
+		<!-- LINE OA Section -->
+		<div class="rounded-lg border p-4 space-y-4">
+			<div class="flex items-start justify-between gap-3">
+				<div class="flex items-start gap-3">
+					<div class="mt-0.5 flex size-9 items-center justify-center rounded-lg bg-green-500/10">
+						<MessageCircle class="size-5 text-green-600" />
+					</div>
+					<div>
+						<div class="flex items-center gap-2">
+							<span class="font-medium text-sm">LINE OA</span>
+							{#if isLinked}
+								<Badge variant="secondary" class="text-[10px] gap-0.5 bg-green-500/15 text-green-600">
+									<CheckCircle2 class="size-3"></CheckCircle2>
+									Linked
+								</Badge>
+							{:else if isEnabled}
+								<Badge variant="secondary" class="text-[10px]">Pending</Badge>
+							{/if}
+						</div>
+						<p class="text-xs text-muted-foreground mt-0.5">
+							Receive alerts via LINE Messaging API.
+						</p>
+					</div>
+				</div>
+
+				<!-- Toggle button -->
+				<button
+					type="button"
+					role="switch"
+					aria-checked={isEnabled}
+					aria-label="Toggle LINE notifications"
+					disabled={mutations.toggleLine.isPending}
+					onclick={() => handleToggle(!isEnabled)}
+					class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors
+						{isEnabled ? 'bg-primary' : 'bg-input'} disabled:cursor-not-allowed disabled:opacity-50"
+				>
+					<span
+						class="pointer-events-none inline-block size-5 transform rounded-full bg-background shadow-lg ring-0 transition-transform
+							{isEnabled ? 'translate-x-5' : 'translate-x-0'}"
+					></span>
+				</button>
+			</div>
+
+			<!-- Linking flow: shown when enabled but not yet linked -->
+			{#if isEnabled && !isLinked}
+				<div class="border-t pt-4 space-y-4">
+					<!-- Step 1: Generate code -->
+					{#if !linkCode}
+						<div class="flex flex-col items-center gap-3 py-2">
+							<p class="text-sm text-muted-foreground text-center">
+								Generate a verification code, then add our LINE OA and send the code.
+							</p>
+							<Button onclick={handleGenerateCode} disabled={mutations.genLinkCode.isPending}>
+								<QrCode class="size-4" />
+								Generate Verification Code
+							</Button>
+						</div>
+					{:else}
+						<!-- Step 2: Show QR + code -->
+						<div class="grid sm:grid-cols-[auto_1fr] gap-4 items-start">
+							<!-- QR Code -->
+							{#if qrDataUrl}
+								<div class="flex flex-col items-center gap-1">
+									<img src={qrDataUrl} alt="LINE OA QR Code" class="rounded-lg border" width="160" height="160" />
+									<span class="text-[10px] text-muted-foreground">Scan to add OA</span>
+								</div>
+							{:else if LINE_OA_URL && !qrError}
+								<div class="flex flex-col items-center gap-1">
+									<div class="flex size-40 items-center justify-center rounded-lg border bg-muted/40">
+										<span class="text-xs text-muted-foreground">Loading QR…</span>
+									</div>
+								</div>
+							{:else}
+								<div class="flex flex-col items-center gap-2">
+									<div class="flex size-40 items-center justify-center rounded-lg border bg-muted/40 p-3 text-center">
+										<a href={LINE_OA_URL || 'https://line.me/R/ti/p/@355wfaqz'} target="_blank" rel="noopener" class="text-xs text-primary underline">
+											Add LINE OA
+										</a>
+									</div>
+									<span class="text-[10px] text-muted-foreground">or add @355wfaqz</span>
+								</div>
+							{/if}
+
+							<div class="space-y-3">
+								<div>
+									<span class="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+										Verification Code
+									</span>
+									<div class="mt-1 font-mono text-3xl font-bold tracking-[0.3em] tabular-nums">
+										{linkCode.code}
+									</div>
+									{#if formattedCountdown}
+										<span class="text-xs text-muted-foreground">
+											Expires in {formattedCountdown}
+										</span>
+									{/if}
+								</div>
+
+								{#if !LINE_OA_URL && !qrDataUrl}
+									<p class="text-xs text-amber-600 dark:text-amber-400">
+										Add our LINE OA as a friend, then send the code above as a message.
+									</p>
+								{:else}
+									<p class="text-xs text-muted-foreground">
+										Scan the QR code to add the OA as a friend, then send the code above as a message.
+									</p>
+								{/if}
+
+								<Button variant="outline" size="sm" onclick={handleGenerateCode} disabled={mutations.genLinkCode.isPending}>
+									<RefreshCw class="size-3" />
+									Regenerate Code
+								</Button>
+							</div>
+						</div>
+					{/if}
+				</div>
+			{/if}
+
+			<!-- Linked state -->
+			{#if isLinked}
+				<div class="border-t pt-4 flex items-center justify-between gap-3">
+					<div class="flex items-center gap-2 text-sm text-muted-foreground">
+						<CheckCircle2 class="size-4 text-green-600" />
+						<span>Connected to LINE</span>
+					</div>
+					<Button variant="outline" size="sm" onclick={handleUnlink} disabled={mutations.unlink.isPending}>
+						<Unlink class="size-3" />
+						Unlink
+					</Button>
+				</div>
+			{/if}
+
+			{#if mutations.toggleLine.isError}
+				<p class="text-xs text-destructive">Failed to update. Please try again.</p>
+			{/if}
+		</div>
+	</CardContent>
+</Card>

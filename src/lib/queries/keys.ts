@@ -59,4 +59,12 @@ export const queryKeys = {
     benchmark: (symbol: string, hours: number) =>
       [...queryKeys.analytics.all, "benchmark", symbol, hours] as const,
   },
+  preferences: {
+    all: ["preferences"] as const,
+    notifications: () => [...queryKeys.preferences.all, "notifications"] as const,
+  },
+  subscription: {
+    all: ["subscription"] as const,
+    status: () => [...queryKeys.subscription.all, "status"] as const,
+  },
 }

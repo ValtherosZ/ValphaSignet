@@ -6,7 +6,7 @@ const createRuleSchema = z.object({
 	metric: z.enum(['price', 'rsi', 'pe_ratio', 'market_cap', 'dividend_yield', 'change_percent', 'volume']),
 	operator: z.enum(['gt', 'lt', 'gte', 'lte', 'eq', 'crosses_above', 'crosses_below']),
 	threshold: z.number(),
-	channels: z.array(z.enum(['in_app', 'email'])).default(['in_app']),
+	channels: z.array(z.enum(['in_app', 'email', 'line'])).default(['in_app']),
 	cooldown_minutes: z.number().int().min(0).default(60),
 });
 
@@ -23,13 +23,82 @@ export const GET: RequestHandler = async (event) => {
 	return Response.json(rules);
 };
 
+const FREE_TIER_RULE_LIMIT = 3;
+
 export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
+	if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 	const raw = await event.request.json();
 	const body = createRuleSchema.parse(raw);
-	const { createAlertRule } = await import('@/lib/db/alert-rules');
+
+	// Free-tier limit: max 3 rules. Premium = unlimited.
+	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
+	const { getAllAlertRules } = await import('@/lib/db/alert-rules');
+	const status = await getSubscriptionStatus(userId);
+	if (status === 'free') {
+		const existing = await getAllAlertRules(userId);
+		if (existing.length >= FREE_TIER_RULE_LIMIT) {
+			return Response.json(
+				{ error: `Free plan limited to ${FREE_TIER_RULE_LIMIT} alert rules. Upgrade to Premium for unlimited.` },
+				{ status: 403 },
+			);
+		}
+	}
+
+	const { createAlertRule, updateEvaluatedValue } = await import('@/lib/db/alert-rules');
 	const rule = await createAlertRule(body as any, userId);
+
+	// Seed last_evaluated_value for crossing rules so the very next cron tick
+	// can detect a crossing (otherwise the first tick is wasted as a "seed").
+	if (body.operator === 'crosses_above' || body.operator === 'crosses_below') {
+		try {
+			const { getWorkerQuotes, workerBatchToFlat } = await import('@/lib/server/worker');
+			const sym = body.symbol.toUpperCase();
+			const batch = await getWorkerQuotes([sym]);
+			const quotes = batch ? workerBatchToFlat(batch) : {};
+			const quote = quotes[sym];
+			let currentValue: number | null = null;
+
+			if (quote) {
+				const metricMap: Record<string, string> = {
+					price: 'price',
+					change_percent: 'changePercent',
+				};
+				currentValue = (quote as any)[metricMap[body.metric] ?? ''] ?? null;
+			}
+
+			if (currentValue === null) {
+				const baseUrl = process.env.PUBLIC_SITE_URL || 'https://valphasignet.xyz';
+				const res = await fetch(`${baseUrl}/api/screener?q=${sym}&limit=1`, {
+					signal: AbortSignal.timeout(8_000),
+				});
+				if (res.ok) {
+					const data = await res.json();
+					const fund = (data.results || [])[0];
+					if (fund) {
+						const fundMap: Record<string, string> = {
+							price: 'price',
+							rsi: 'rsi',
+							pe_ratio: 'pe',
+							volume: 'volume',
+							market_cap: 'marketCap',
+							dividend_yield: 'divYield',
+							change_percent: 'changePercent',
+						};
+						currentValue = fund[fundMap[body.metric] ?? ''] ?? null;
+					}
+				}
+			}
+
+			if (currentValue !== null) {
+				await updateEvaluatedValue(rule.id, currentValue, userId);
+			}
+		} catch {
+			// Best-effort — if seeding fails, the cron will seed on its first tick.
+		}
+	}
+
 	return Response.json(rule);
 };
 

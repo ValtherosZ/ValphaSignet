@@ -1,0 +1,134 @@
+// @ts-nocheck — supabase-js v2 type inference workaround (same as alert-rules.ts)
+import { supabaseAdmin, requireUserId } from "./supabase-client"
+import type { UserNotificationPreferences } from "./types"
+
+/**
+ * Ensure a preferences row exists for the user (upsert with defaults).
+ * Returns the row.
+ */
+export async function ensurePreferences(userId: string): Promise<UserNotificationPreferences> {
+  const { data: existing, error: selErr } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .select("*")
+    .eq("user_id", userId)
+    .maybeSingle()
+  if (selErr) throw selErr
+  if (existing) return existing
+
+  const { data, error } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .insert({ user_id: userId })
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function getPreferences(userId?: string): Promise<UserNotificationPreferences | null> {
+  const uid = requireUserId(userId)
+  const { data, error } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .select("*")
+    .eq("user_id", uid)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) {
+    return ensurePreferences(uid)
+  }
+  return data
+}
+
+export async function updateLineEnabled(userId: string, enabled: boolean): Promise<UserNotificationPreferences> {
+  await ensurePreferences(userId)
+  const { data, error } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .update({ line_enabled: enabled })
+    .eq("user_id", userId)
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+/**
+ * Generate a 6-digit verification code and store it with a 10-minute expiry.
+ * Returns the code.
+ */
+export async function generateLinkCode(userId: string): Promise<{ code: string; expires_at: string }> {
+  await ensurePreferences(userId)
+  const code = String(Math.floor(100000 + Math.random() * 900000))
+  const expires_at = new Date(Date.now() + 10 * 60 * 1000).toISOString()
+  const { error } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .update({ pending_link_code: code, pending_link_expires: expires_at })
+    .eq("user_id", userId)
+  if (error) throw error
+  return { code, expires_at }
+}
+
+export async function clearLinkCode(userId: string): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .update({ pending_link_code: null, pending_link_expires: null })
+    .eq("user_id", userId)
+  if (error) throw error
+}
+
+/**
+ * Look up a user by their pending link code.
+ * Used by the LINE webhook to match incoming verification messages.
+ */
+export async function getByLinkCode(code: string): Promise<UserNotificationPreferences | null> {
+  const { data, error } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .select("*")
+    .eq("pending_link_code", code)
+    .gt("pending_link_expires", new Date().toISOString())
+    .maybeSingle()
+  if (error) throw error
+  return data
+}
+
+/**
+ * Link a LINE userId to an app user. Called after successful code verification.
+ */
+export async function linkLineAccount(userId: string, lineUserId: string): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .update({
+      line_user_id: lineUserId,
+      line_linked_at: new Date().toISOString(),
+      pending_link_code: null,
+      pending_link_expires: null,
+    })
+    .eq("user_id", userId)
+  if (error) throw error
+}
+
+/**
+ * Unlink LINE account (user-initiated or unfollow event).
+ */
+export async function unlinkLineAccount(userId: string): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .update({
+      line_user_id: null,
+      line_linked_at: null,
+      line_enabled: false,
+    })
+    .eq("user_id", userId)
+  if (error) throw error
+}
+
+/**
+ * Find user by their LINE userId. Used for unfollow events.
+ */
+export async function getByLineUserId(lineUserId: string): Promise<UserNotificationPreferences | null> {
+  const { data, error } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .select("*")
+    .eq("line_user_id", lineUserId)
+    .maybeSingle()
+  if (error) throw error
+  return data
+}

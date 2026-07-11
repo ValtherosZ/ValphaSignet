@@ -64,9 +64,13 @@ export async function createAlertRule(rule: {
 }
 
 export async function updateAlertRule(id: string, updates: Partial<Pick<AlertRule, "is_active" | "threshold" | "operator" | "channels" | "cooldown_minutes">>, userId?: string) {
+  const patch: Record<string, unknown> = { ...updates };
+  if (updates.threshold !== undefined || updates.operator !== undefined) {
+    patch.last_evaluated_value = null;
+  }
   const { data, error } = await supabaseAdmin
     .from("alert_rules")
-    .update(updates)
+    .update(patch)
     .eq("id", id)
     .eq("user_id", requireUserId(userId))
     .select()

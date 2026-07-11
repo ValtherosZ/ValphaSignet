@@ -8,7 +8,10 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import { useAlertRuleMutations, type NewAlertRuleInput } from '$lib/queries/alert-rules.svelte';
+	import { useNotificationPreferences } from '$lib/queries/notification-preferences.svelte';
 	import type { AlertMetric, AlertOperator, AlertChannel } from '$lib/db/types';
+
+	let { disabled = false }: { disabled?: boolean } = $props();
 
 	let open = $state(false);
 
@@ -23,6 +26,8 @@
 	let error = $state<string | null>(null);
 
 	const mutations = useAlertRuleMutations();
+	const notifPrefs = useNotificationPreferences();
+	const isLineLinked = $derived(!!notifPrefs.data?.line_user_id);
 
 	const METRICS: { value: AlertMetric; label: string; hint: string }[] = [
 		{ value: 'price', label: 'Price', hint: 'Last trade price ($)' },
@@ -46,10 +51,12 @@
 
 	const CHANNELS: { value: AlertChannel; label: string }[] = [
 		{ value: 'in_app', label: 'In-app' },
-		{ value: 'email', label: 'Email' }
+		{ value: 'email', label: 'Email' },
+		{ value: 'line', label: 'LINE' }
 	];
 
 	const metricHint = $derived(METRICS.find((m) => m.value === metric)?.hint ?? '');
+	const isCrossing = $derived(operator === 'crosses_above' || operator === 'crosses_below');
 
 	const canSubmit = $derived(
 		!!symbol &&
@@ -118,7 +125,7 @@
 		if (!v) reset();
 	}}
 >
-	<Button class="gap-1.5" onclick={() => (open = true)}>
+	<Button class="gap-1.5" onclick={() => (open = true)} {disabled}>
 		<Plus class="h-4 w-4" />
 		<span class="hidden sm:inline">New Rule</span>
 	</Button>
@@ -177,6 +184,14 @@
 				<p class="text-xs text-muted-foreground">{metricHint}</p>
 			</div>
 
+			{#if isCrossing}
+				<div class="flex items-start gap-2 rounded-md bg-muted/50 p-2.5">
+					<span class="text-xs text-muted-foreground">
+						Crossing alerts fire only on the day the metric moves past your threshold — not every day it stays above/below.
+					</span>
+				</div>
+			{/if}
+
 			<!-- Cooldown -->
 			<div class="flex flex-col gap-1.5">
 				<Label for="ar-cooldown">Cooldown (minutes)</Label>
@@ -196,7 +211,7 @@
 			<div class="flex flex-col gap-1.5">
 				<Label>Channels</Label>
 				<div class="flex gap-2">
-					{#each CHANNELS as c (c.value)}
+					{#each CHANNELS.filter((c) => c.value !== 'line' || isLineLinked) as c (c.value)}
 						<button
 							type="button"
 							onclick={() => toggleChannel(c.value)}
@@ -209,6 +224,9 @@
 						</button>
 					{/each}
 				</div>
+				{#if !isLineLinked}
+					<p class="text-xs text-muted-foreground">Link your LINE account in Settings to enable LINE alerts.</p>
+				{/if}
 			</div>
 
 			<!-- Summary -->
