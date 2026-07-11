@@ -77,13 +77,13 @@
 			bind:value={term}
 			{placeholder}
 			onkeydown={onKeydown}
-			class="pl-9 text-center"
+			class="pl-9 bg-background text-center"
 			autocomplete="off"
 		/>
 	</div>
 
 	{#if debounced !== ''}
-	<div class="min-h-[160px] max-h-[360px] flex-1 overflow-y-auto rounded-md border border-border/60">
+	<div class="min-h-[160px] max-h-[360px] flex-1 overflow-y-auto rounded-md border border-border">
 		{#if query.isPending}
 			<div class="flex flex-col gap-2 p-2">
 				{#each Array(5) as _, i (i)}
@@ -113,7 +113,7 @@
 								: 'hover:bg-accent/60'}"
 						>
 							<span class="w-16 shrink-0 font-semibold">{r.symbol}</span>
-							<span class="flex-1 truncate text-xs text-muted-foreground">{r.name}</span>
+							<span class="flex-1 truncate text-xs text-foreground/60">{r.name}</span>
 							<span class="shrink-0 text-xs tabular-nums">{fmtPrice(r.price)}</span>
 							<span
 								class="w-16 shrink-0 text-right text-xs font-medium tabular-nums {(r.changePercent ??

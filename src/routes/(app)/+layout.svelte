@@ -214,7 +214,7 @@
 						onclick={() => (paletteOpen = false)}
 						data-sveltekit-preload-data="hover"
 						class="flex items-center gap-3 rounded-md px-2 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground
-							{isActive(item.to) ? 'bg-accent text-accent-foreground' : 'text-sidebar-foreground/80'}"
+							{isActive(item.to) ? 'bg-accent text-accent-foreground' : 'text-popover-foreground/70'}"
 					>
 						<Icon class="h-4 w-4 shrink-0" />
 						<span>{$t(item.titleKey)}</span>
