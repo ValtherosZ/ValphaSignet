@@ -107,10 +107,10 @@
 							type="button"
 							onclick={() => choose(r)}
 							onmouseenter={() => (activeIndex = i)}
-							class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors {i ===
+							class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors {i ===
 							activeIndex
-								? 'bg-accent text-accent-foreground'
-								: 'hover:bg-accent/60'}"
+								? 'bg-accent text-accent-foreground ring-1 ring-ring/30'
+								: 'hover:bg-accent'}"
 						>
 							<span class="w-16 shrink-0 font-semibold">{r.symbol}</span>
 							<span class="flex-1 truncate text-xs text-foreground/60">{r.name}</span>
