@@ -107,16 +107,16 @@
 							type="button"
 							onclick={() => choose(r)}
 							onmouseenter={() => (activeIndex = i)}
-							class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors {i ===
+							class="flex w-full cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-left text-sm transition-colors {i ===
 							activeIndex
 								? 'bg-accent text-accent-foreground ring-1 ring-ring/30'
 								: 'hover:bg-accent'}"
 						>
 							<span class="w-16 shrink-0 font-semibold">{r.symbol}</span>
-							<span class="flex-1 truncate text-xs text-foreground/60">{r.name}</span>
-							<span class="shrink-0 text-xs tabular-nums">{fmtPrice(r.price)}</span>
+							<span class="flex-1 truncate text-sm text-foreground/80">{r.name}</span>
+							<span class="shrink-0 text-sm tabular-nums text-foreground">{fmtPrice(r.price)}</span>
 							<span
-								class="w-16 shrink-0 text-right text-xs font-medium tabular-nums {(r.changePercent ??
+								class="w-16 shrink-0 text-right text-sm font-medium tabular-nums {(r.changePercent ??
 								0) >= 0
 									? 'text-chart-1'
 									: 'text-chart-5'}"
