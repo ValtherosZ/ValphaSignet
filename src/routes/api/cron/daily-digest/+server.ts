@@ -30,6 +30,7 @@ export const GET: RequestHandler = async ({ request }) => {
 	// Lazy imports for email pipeline (avoids loading Clerk/Resend on every cold start).
 	const { getDigestSubscribers } = await import('@/lib/db/notification-preferences');
 	const { getUserEmail } = await import('@/lib/server/clerk-user');
+	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
 	const { sendDigestEmail, isEmailConfigured } = await import('@/lib/email');
 	type DigestMover = { symbol: string; changePercent: number; price?: number };
 
@@ -141,16 +142,38 @@ export const GET: RequestHandler = async ({ request }) => {
 			if (emailWanted.has(userId)) {
 				const to = await emailFor(userId);
 				if (to) {
-					const gainers = movers.filter((m) => m.changePercent >= 0).slice(0, 3);
-					const losers = movers.filter((m) => m.changePercent < 0).slice(-3).reverse();
-					const result = await sendDigestEmail({
-						to,
-						date: dateStr,
-						gainers: gainers as DigestMover[],
-						losers: losers as DigestMover[],
-						bigMovers: bigMovers as DigestMover[],
-					});
-					if (result.ok) emailsSent++;
+					const subStatus = await getSubscriptionStatus(userId);
+					const isFreeTier = subStatus === 'free';
+
+					if (isFreeTier) {
+						// Free: top 3 biggest movers by absolute % change.
+						const topMovers = [...movers]
+							.sort((a, b) => Math.abs(b.changePercent) - Math.abs(a.changePercent))
+							.slice(0, 3);
+						const result = await sendDigestEmail({
+							to,
+							date: dateStr,
+							gainers: topMovers as DigestMover[],
+							losers: [],
+							bigMovers: [],
+							isFreeTier: true,
+							totalHoldings: movers.length,
+						});
+						if (result.ok) emailsSent++;
+					} else {
+						// Premium: top 5 gainers + top 5 losers.
+						const gainers = movers.filter((m) => m.changePercent >= 0).slice(0, 5);
+						const losers = movers.filter((m) => m.changePercent < 0).slice(-5).reverse();
+						const result = await sendDigestEmail({
+							to,
+							date: dateStr,
+							gainers: gainers as DigestMover[],
+							losers: losers as DigestMover[],
+							bigMovers: bigMovers as DigestMover[],
+							isFreeTier: false,
+						});
+						if (result.ok) emailsSent++;
+					}
 				}
 			}
 		} catch (err) {

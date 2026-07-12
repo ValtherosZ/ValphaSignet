@@ -154,6 +154,8 @@ export interface DigestEmail {
   gainers: DigestMover[]
   losers: DigestMover[]
   bigMovers: DigestMover[]
+  isFreeTier?: boolean
+  totalHoldings?: number
 }
 
 function renderMoverRow(m: DigestMover): string {
@@ -175,6 +177,33 @@ function renderMoverRow(m: DigestMover): string {
 }
 
 function renderDigestHtml(d: DigestEmail): string {
+  // Free tier: single "Top Movers" list + upgrade CTA.
+  if (d.isFreeTier) {
+    const remaining = Math.max(0, (d.totalHoldings ?? 0) - d.gainers.length)
+    return `
+    <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;background:#0f172a;border-radius:16px;overflow:hidden">
+      ${renderHeader()}
+      <div style="padding:24px">
+        <div style="display:inline-block;background:#05966922;color:#10b981;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:4px 10px;border-radius:6px;margin-bottom:16px">Daily Digest</div>
+        <span style="display:block;font-size:22px;font-weight:700;color:#fff;margin-bottom:4px">${d.date}</span>
+        <span style="display:block;font-size:13px;color:#94a3b8;margin-bottom:24px">Your top ${d.gainers.length} portfolio movers today</span>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:20px">
+          <tr><td colspan="2" style="font-size:12px;font-weight:700;color:#f59e0b;text-transform:uppercase;letter-spacing:.5px;padding-bottom:4px">Biggest Movers</td></tr>
+          ${d.gainers.map(renderMoverRow).join("")}
+        </table>
+        ${remaining > 0 ? `
+        <a href="${SITE_URL}/settings" style="display:block;text-align:center;background:#f59e0b;color:#0f172a;text-decoration:none;padding:14px;border-radius:10px;font-size:14px;font-weight:700;margin-bottom:12px">
+          You have ${remaining} more holdings — Upgrade to Premium →
+        </a>` : ""}
+        <a href="${SITE_URL}/analytics" style="display:block;text-align:center;background:#059669;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600">View Dashboard →</a>
+      </div>
+      <div style="padding:14px 24px;background:#0b1120;text-align:center">
+        <a href="${SITE_URL}/settings" style="font-size:11px;color:#64748b;text-decoration:none">Manage email preferences</a>
+      </div>
+    </div>`
+  }
+
+  // Premium: full gainers/losers breakdown.
   const gainersHtml = d.gainers.length
     ? `<table style="width:100%;border-collapse:collapse;margin-bottom:20px">
          <tr><td colspan="2" style="font-size:12px;font-weight:700;color:#34d399;text-transform:uppercase;letter-spacing:.5px;padding-bottom:4px">Top Gainers</td></tr>
@@ -210,6 +239,14 @@ function renderDigestHtml(d: DigestEmail): string {
 
 function renderDigestText(d: DigestEmail): string {
   const lines: string[] = [`Daily Digest — ${d.date}`, ""]
+  if (d.isFreeTier) {
+    lines.push("Your top movers:")
+    for (const m of d.gainers) lines.push(`  ${m.symbol} ${fmtPercent(m.changePercent)}`)
+    const remaining = Math.max(0, (d.totalHoldings ?? 0) - d.gainers.length)
+    if (remaining > 0) lines.push("", `You have ${remaining} more holdings.`, "Upgrade to Premium to see them all.")
+    lines.push("", `${SITE_URL}/settings`)
+    return lines.join("\n")
+  }
   if (d.gainers.length) {
     lines.push("Top Gainers:")
     for (const m of d.gainers) lines.push(`  ${m.symbol} ${fmtPercent(m.changePercent)}`)
