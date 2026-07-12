@@ -22,6 +22,18 @@ export async function updateLineEnabled(line_enabled: boolean): Promise<UserNoti
 	return res.json();
 }
 
+export async function updateEmailPrefs(
+	patch: { email_enabled?: boolean; email_digest_enabled?: boolean },
+): Promise<UserNotificationPreferences> {
+	const res = await fetch('/api/notification-preferences', {
+		method: 'PUT',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(patch),
+	});
+	if (!res.ok) throw new Error('Failed to update email preferences');
+	return res.json();
+}
+
 export async function generateLineLinkCode(): Promise<{ code: string; expires_at: string }> {
 	const res = await fetch('/api/notification-preferences/line', { method: 'POST' });
 	if (!res.ok) throw new Error('Failed to generate code');
@@ -56,6 +68,12 @@ export function useNotificationPreferencesMutations() {
 	return {
 		toggleLine: createMutation(() => ({
 			mutationFn: (enabled: boolean) => updateLineEnabled(enabled),
+			onSuccess: (data: UserNotificationPreferences) => qc.setQueryData(key(), data),
+		})),
+
+		toggleEmail: createMutation(() => ({
+			mutationFn: (patch: { email_enabled?: boolean; email_digest_enabled?: boolean }) =>
+				updateEmailPrefs(patch),
 			onSuccess: (data: UserNotificationPreferences) => qc.setQueryData(key(), data),
 		})),
 

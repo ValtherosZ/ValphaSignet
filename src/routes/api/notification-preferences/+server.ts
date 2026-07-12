@@ -12,6 +12,8 @@ export const GET: RequestHandler = async (event) => {
 
 const updateSchema = z.object({
 	line_enabled: z.boolean().optional(),
+	email_enabled: z.boolean().optional(),
+	email_digest_enabled: z.boolean().optional(),
 });
 
 export const PUT: RequestHandler = async (event) => {
@@ -20,7 +22,24 @@ export const PUT: RequestHandler = async (event) => {
 	if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 	const raw = await event.request.json();
 	const body = updateSchema.parse(raw);
-	const { updateLineEnabled } = await import('@/lib/db/notification-preferences');
-	const prefs = await updateLineEnabled(userId, body.line_enabled ?? false);
+
+	const { updateLineEnabled, updateEmailPreferences } = await import('@/lib/db/notification-preferences');
+
+	// Apply line toggle if provided.
+	if (body.line_enabled !== undefined) {
+		await updateLineEnabled(userId, body.line_enabled);
+	}
+
+	// Apply email toggles if provided.
+	const emailPatch: { email_enabled?: boolean; email_digest_enabled?: boolean } = {};
+	if (body.email_enabled !== undefined) emailPatch.email_enabled = body.email_enabled;
+	if (body.email_digest_enabled !== undefined) emailPatch.email_digest_enabled = body.email_digest_enabled;
+	if (Object.keys(emailPatch).length > 0) {
+		await updateEmailPreferences(userId, emailPatch);
+	}
+
+	// Return fresh state.
+	const { getPreferences } = await import('@/lib/db/notification-preferences');
+	const prefs = await getPreferences(userId);
 	return Response.json(prefs);
 };

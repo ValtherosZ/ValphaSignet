@@ -136,3 +136,113 @@ export async function sendAlertEmail(a: AlertEmail): Promise<{ ok?: true; skippe
     return { error: e }
   }
 }
+
+// ---------------------------------------------------------------------------
+// Daily Digest Email
+// ---------------------------------------------------------------------------
+
+export interface DigestMover {
+  symbol: string
+  name?: string
+  changePercent: number
+  price?: number
+}
+
+export interface DigestEmail {
+  to: string
+  date: string
+  gainers: DigestMover[]
+  losers: DigestMover[]
+  bigMovers: DigestMover[]
+}
+
+function renderMoverRow(m: DigestMover): string {
+  const up = m.changePercent >= 0
+  const color = up ? "#34d399" : "#f87171"
+  const arrow = up ? "▲" : "▼"
+  const priceStr = m.price != null ? `${fmtPrice(m.price)}` : ""
+  const nameStr = m.name ? `<span style="font-size:12px;color:#94a3b8;margin-left:6px">${m.name}</span>` : ""
+  return `
+    <tr>
+      <td style="padding:8px 0;border-bottom:1px solid #1e293b">
+        <span style="font-weight:700;color:#fff">${m.symbol}</span>${nameStr}
+      </td>
+      <td style="padding:8px 0;border-bottom:1px solid #1e293b;text-align:right">
+        ${priceStr ? `<span style="color:#cbd5e1;margin-right:10px">${priceStr}</span>` : ""}
+        <span style="font-weight:600;color:${color}">${arrow} ${fmtPercent(m.changePercent)}</span>
+      </td>
+    </tr>`
+}
+
+function renderDigestHtml(d: DigestEmail): string {
+  const gainersHtml = d.gainers.length
+    ? `<table style="width:100%;border-collapse:collapse;margin-bottom:20px">
+         <tr><td colspan="2" style="font-size:12px;font-weight:700;color:#34d399;text-transform:uppercase;letter-spacing:.5px;padding-bottom:4px">Top Gainers</td></tr>
+         ${d.gainers.map(renderMoverRow).join("")}
+       </table>`
+    : ""
+  const losersHtml = d.losers.length
+    ? `<table style="width:100%;border-collapse:collapse;margin-bottom:20px">
+         <tr><td colspan="2" style="font-size:12px;font-weight:700;color:#f87171;text-transform:uppercase;letter-spacing:.5px;padding-bottom:4px">Top Losers</td></tr>
+         ${d.losers.map(renderMoverRow).join("")}
+       </table>`
+    : ""
+
+  return `
+  <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;background:#0f172a;border-radius:16px;overflow:hidden">
+    ${renderHeader()}
+    <div style="padding:24px">
+      <div style="display:inline-block;background:#05966922;color:#10b981;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:4px 10px;border-radius:6px;margin-bottom:16px">Daily Digest</div>
+      <span style="display:block;font-size:22px;font-weight:700;color:#fff;margin-bottom:4px">${d.date}</span>
+      <span style="display:block;font-size:13px;color:#94a3b8;margin-bottom:24px">Your portfolio movers at market close</span>
+      ${gainersHtml}
+      ${losersHtml}
+      ${d.bigMovers.length > 0
+        ? `<p style="font-size:13px;color:#f59e0b;margin-bottom:20px">${d.bigMovers.length} position${d.bigMovers.length > 1 ? "s" : ""} moved <strong>more than 5%</strong> today</p>`
+        : ""}
+      <a href="${SITE_URL}/analytics" style="display:block;text-align:center;background:#059669;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600">View Dashboard →</a>
+    </div>
+    <div style="padding:14px 24px;background:#0b1120;text-align:center">
+      <a href="${SITE_URL}/settings" style="font-size:11px;color:#64748b;text-decoration:none">Manage email preferences</a>
+    </div>
+  </div>`
+}
+
+function renderDigestText(d: DigestEmail): string {
+  const lines: string[] = [`Daily Digest — ${d.date}`, ""]
+  if (d.gainers.length) {
+    lines.push("Top Gainers:")
+    for (const m of d.gainers) lines.push(`  ${m.symbol} ${fmtPercent(m.changePercent)}`)
+  }
+  if (d.losers.length) {
+    lines.push("", "Top Losers:")
+    for (const m of d.losers) lines.push(`  ${m.symbol} ${fmtPercent(m.changePercent)}`)
+  }
+  if (d.bigMovers.length) {
+    lines.push("", `${d.bigMovers.length} position(s) moved >5% today`)
+  }
+  lines.push("", `${SITE_URL}/analytics`)
+  return lines.join("\n")
+}
+
+export async function sendDigestEmail(d: DigestEmail): Promise<{ ok?: true; skipped?: true; error?: unknown }> {
+  const c = getClient()
+  if (!c) return { skipped: true }
+  try {
+    const { error } = await c.emails.send({
+      from: FROM,
+      to: d.to,
+      subject: `Daily Digest — ${d.date}`,
+      html: renderDigestHtml(d),
+      text: renderDigestText(d),
+    })
+    if (error) {
+      console.error("[email] digest send failed:", error)
+      return { error }
+    }
+    return { ok: true }
+  } catch (e) {
+    console.error("[email] digest send threw:", e)
+    return { error: e }
+  }
+}

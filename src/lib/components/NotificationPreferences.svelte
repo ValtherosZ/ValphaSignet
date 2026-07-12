@@ -9,6 +9,7 @@
 	import { createForm } from '@tanstack/svelte-form';
 	import Bell from '@lucide/svelte/icons/bell';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
+	import Mail from '@lucide/svelte/icons/mail';
 	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import Unlink from '@lucide/svelte/icons/unlink';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -28,6 +29,8 @@
 
 	const isLinked = $derived(!!prefs.data?.line_user_id);
 	const isEnabled = $derived(prefs.data?.line_enabled ?? false);
+	const isEmailEnabled = $derived(prefs.data?.email_enabled ?? false);
+	const isDigestEnabled = $derived(prefs.data?.email_digest_enabled ?? false);
 	const linkCode = $derived(mutations.genLinkCode.data);
 
 	onMount(() => {
@@ -69,6 +72,10 @@
 
 	async function handleToggle(enabled: boolean) {
 		await mutations.toggleLine.mutateAsync(enabled);
+	}
+
+	async function handleEmailToggle(field: 'email_enabled' | 'email_digest_enabled', enabled: boolean) {
+		await mutations.toggleEmail.mutateAsync({ [field]: enabled });
 	}
 
 	async function handleGenerateCode() {
@@ -229,6 +236,73 @@
 			{/if}
 
 			{#if mutations.toggleLine.isError}
+				<p class="text-xs text-destructive">Failed to update. Please try again.</p>
+			{/if}
+		</div>
+
+		<!-- Email Section -->
+		<div class="rounded-lg border p-4 space-y-4">
+			<!-- Alert emails -->
+			<div class="flex items-start justify-between gap-3">
+				<div class="flex items-start gap-3">
+					<div class="mt-0.5 flex size-9 items-center justify-center rounded-lg bg-blue-500/10">
+						<Mail class="size-5 text-blue-600" />
+					</div>
+					<div>
+						<span class="font-medium text-sm">Email Alerts</span>
+						<p class="text-xs text-muted-foreground mt-0.5">
+							Receive triggered alert notifications via email.
+						</p>
+					</div>
+				</div>
+				<button
+					type="button"
+					role="switch"
+					aria-checked={isEmailEnabled}
+					aria-label="Toggle email alerts"
+					disabled={mutations.toggleEmail.isPending}
+					onclick={() => handleEmailToggle('email_enabled', !isEmailEnabled)}
+					class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors
+						{isEmailEnabled ? 'bg-primary' : 'bg-input'} disabled:cursor-not-allowed disabled:opacity-50"
+				>
+					<span
+						class="pointer-events-none inline-block size-5 transform rounded-full bg-background shadow-lg ring-0 transition-transform
+							{isEmailEnabled ? 'translate-x-5' : 'translate-x-0'}"
+					></span>
+				</button>
+			</div>
+
+			<!-- Daily digest email -->
+			<div class="flex items-start justify-between gap-3 border-t pt-4">
+				<div class="flex items-start gap-3">
+					<div class="mt-0.5 flex size-9 items-center justify-center rounded-lg bg-amber-500/10">
+						<Bell class="size-5 text-amber-600" />
+					</div>
+					<div>
+						<span class="font-medium text-sm">Daily Digest Email</span>
+						<p class="text-xs text-muted-foreground mt-0.5">
+							Get a daily summary of your portfolio movers at market close.
+						</p>
+					</div>
+				</div>
+				<button
+					type="button"
+					role="switch"
+					aria-checked={isDigestEnabled}
+					aria-label="Toggle daily digest email"
+					disabled={mutations.toggleEmail.isPending}
+					onclick={() => handleEmailToggle('email_digest_enabled', !isDigestEnabled)}
+					class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors
+						{isDigestEnabled ? 'bg-primary' : 'bg-input'} disabled:cursor-not-allowed disabled:opacity-50"
+				>
+					<span
+						class="pointer-events-none inline-block size-5 transform rounded-full bg-background shadow-lg ring-0 transition-transform
+							{isDigestEnabled ? 'translate-x-5' : 'translate-x-0'}"
+					></span>
+				</button>
+			</div>
+
+			{#if mutations.toggleEmail.isError}
 				<p class="text-xs text-destructive">Failed to update. Please try again.</p>
 			{/if}
 		</div>

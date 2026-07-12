@@ -179,6 +179,8 @@ export interface EmailLog {
 export interface UserNotificationPreferences {
   user_id: string
   line_enabled: boolean
+  email_enabled: boolean
+  email_digest_enabled: boolean
   line_user_id: string | null
   line_linked_at: string | null
   pending_link_code: string | null

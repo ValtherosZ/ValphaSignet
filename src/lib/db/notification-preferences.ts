@@ -132,3 +132,35 @@ export async function getByLineUserId(lineUserId: string): Promise<UserNotificat
   if (error) throw error
   return data
 }
+
+/**
+ * Update email-related preference fields.
+ * Accepts partial updates for email_enabled and/or email_digest_enabled.
+ */
+export async function updateEmailPreferences(
+  userId: string,
+  patch: { email_enabled?: boolean; email_digest_enabled?: boolean },
+): Promise<UserNotificationPreferences> {
+  await ensurePreferences(userId)
+  const { data, error } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .update(patch)
+    .eq("user_id", userId)
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+/**
+ * Return all users who opted into the daily digest email.
+ * Used by the daily-digest cron.
+ */
+export async function getDigestSubscribers(): Promise<string[]> {
+  const { data, error } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .select("user_id")
+    .eq("email_digest_enabled", true)
+  if (error) throw error
+  return (data ?? []).map((r: { user_id: string }) => r.user_id)
+}

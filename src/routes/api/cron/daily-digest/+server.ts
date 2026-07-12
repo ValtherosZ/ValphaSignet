@@ -14,6 +14,9 @@ function unauthorized() {
  * positions, computes the day's biggest gainer + biggest loser + count of
  * holdings that moved >5%, then writes ONE in-app notification summarizing it.
  *
+ * Additionally sends a branded HTML digest email to users who opted in via
+ * email_digest_enabled.
+ *
  * Deduped: skips a user who already has a daily_digest notification created
  * today, so a re-run (or manual trigger) doesn't double-post.
  */
@@ -23,6 +26,20 @@ export const GET: RequestHandler = async ({ request }) => {
 	if (auth !== `Bearer ${CRON_SECRET}`) return unauthorized();
 
 	const start = Date.now();
+
+	// Lazy imports for email pipeline (avoids loading Clerk/Resend on every cold start).
+	const { getDigestSubscribers } = await import('@/lib/db/notification-preferences');
+	const { getUserEmail } = await import('@/lib/server/clerk-user');
+	const { sendDigestEmail, isEmailConfigured } = await import('@/lib/email');
+	type DigestMover = { symbol: string; changePercent: number; price?: number };
+
+	// Pre-fetch the set of users who want the digest email.
+	const emailWanted = isEmailConfigured() ? new Set(await getDigestSubscribers()) : new Set<string>();
+	const emailCache = new Map<string, string | null>();
+	async function emailFor(uid: string): Promise<string | null> {
+		if (!emailCache.has(uid)) emailCache.set(uid, await getUserEmail(uid));
+		return emailCache.get(uid)!;
+	}
 
 	// 1. All users with open positions (distinct user_ids from assets).
 	const { data: userRows, error: userErr } = await supabaseAdmin
@@ -42,7 +59,7 @@ export const GET: RequestHandler = async ({ request }) => {
 	}
 
 	if (byUser.size === 0) {
-		return Response.json({ ok: true, users: 0, digests: 0, ms: Date.now() - start });
+		return Response.json({ ok: true, users: 0, digests: 0, emailsSent: 0, ms: Date.now() - start });
 	}
 
 	// 2. Batch-fetch quotes for ALL symbols across users (one gateway call).
@@ -52,8 +69,10 @@ export const GET: RequestHandler = async ({ request }) => {
 
 	// 3. Per-user digest.
 	const todayPrefix = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+	const dateStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 	let digests = 0;
 	let skipped = 0;
+	let emailsSent = 0;
 	const errors: string[] = [];
 
 	for (const [userId, symbols] of byUser) {
@@ -71,11 +90,11 @@ export const GET: RequestHandler = async ({ request }) => {
 			}
 
 			// Build per-symbol % change list.
-			const movers: { symbol: string; changePercent: number }[] = [];
+			const movers: { symbol: string; changePercent: number; price?: number }[] = [];
 			for (const sym of symbols) {
 				const q = quotes[sym];
 				if (q && typeof q.changePercent === 'number') {
-					movers.push({ symbol: sym, changePercent: q.changePercent });
+					movers.push({ symbol: sym, changePercent: q.changePercent, price: q.price });
 				}
 			}
 
@@ -117,6 +136,23 @@ export const GET: RequestHandler = async ({ request }) => {
 				userId
 			);
 			digests++;
+
+			// Email digest for users who opted in.
+			if (emailWanted.has(userId)) {
+				const to = await emailFor(userId);
+				if (to) {
+					const gainers = movers.filter((m) => m.changePercent >= 0).slice(0, 3);
+					const losers = movers.filter((m) => m.changePercent < 0).slice(-3).reverse();
+					const result = await sendDigestEmail({
+						to,
+						date: dateStr,
+						gainers: gainers as DigestMover[],
+						losers: losers as DigestMover[],
+						bigMovers: bigMovers as DigestMover[],
+					});
+					if (result.ok) emailsSent++;
+				}
+			}
 		} catch (err) {
 			errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
 		}
@@ -124,5 +160,5 @@ export const GET: RequestHandler = async ({ request }) => {
 
 	const ms = Date.now() - start;
 
-	return Response.json({ ok: true, users: byUser.size, digests, skipped, errors, ms });
+	return Response.json({ ok: true, users: byUser.size, digests, skipped, emailsSent, errors, ms });
 };
