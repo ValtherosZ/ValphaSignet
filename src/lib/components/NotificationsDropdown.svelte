@@ -23,8 +23,8 @@
 			return (await res.json()) as Notification[];
 		},
 		enabled: auth.isSignedIn,
-		refetchInterval: 30_000,
-		staleTime: 30_000,
+		refetchInterval: 15_000,
+		staleTime: 15_000,
 		retry: 1
 	}));
 

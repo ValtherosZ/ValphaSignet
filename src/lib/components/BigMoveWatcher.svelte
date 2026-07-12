@@ -1,82 +1,33 @@
 <script lang="ts">
-	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { useAuth } from '$lib/auth/clerk.svelte';
-	import { fetchEngineQuotes } from '$lib/engine-fetch';
-	import { quoteRefetchMs } from '$lib/market-hours';
+	import { useWatchlist } from '$lib/queries/watchlist.svelte';
+	import { usePortfolio, useQuotes } from '$lib/queries/portfolio.svelte';
+	import { useQueryClient } from '@tanstack/svelte-query';
 
-	interface QuoteLike {
-		symbol: string;
-		price: number;
-		changePercent: number;
-	}
-	type QuotesLike = Record<string, QuoteLike>;
-
-	const MOVE_THRESHOLD = 3; // |changePercent| >= 3%
+	const MOVE_THRESHOLD = 3;
 	const auth = useAuth();
+	const qc = useQueryClient();
 
-	// --- Fetch watchlist symbols ---
-	const watchlistQ = createQuery<string[]>(() => ({
-		queryKey: ['bigmove', 'watchlist'],
-		queryFn: async () => {
-			if (!auth.isSignedIn) return [];
-			const res = await fetch('/api/watchlist');
-			if (!res.ok) return [];
-			const rows = (await res.json()) as { symbol: string }[];
-			return rows.map((r) => r.symbol.toUpperCase());
-		},
-		enabled: auth.isSignedIn,
-		staleTime: 60_000,
-		retry: 1
-	}));
+	const watchlistQ = useWatchlist();
+	const portfolioQ = usePortfolio();
 
-	// --- Fetch portfolio holdings symbols ---
-	const portfolioQ = createQuery<string[]>(() => ({
-		queryKey: ['bigmove', 'portfolio'],
-		queryFn: async () => {
-			if (!auth.isSignedIn) return [];
-			const res = await fetch('/api/assets');
-			if (!res.ok) return [];
-			const data = (await res.json()) as { positions: { symbol: string; is_active: boolean }[] };
-			return (data.positions ?? [])
-				.filter((p) => p.is_active)
-				.map((p) => p.symbol.toUpperCase());
-		},
-		enabled: auth.isSignedIn,
-		staleTime: 30_000,
-		retry: 1
-	}));
-
-	// --- Merge tracked symbols ---
 	const trackedSymbols = $derived.by(() => {
 		const set = new Set<string>();
-		for (const s of watchlistQ.data ?? []) set.add(s);
-		for (const s of portfolioQ.data ?? []) set.add(s);
+		for (const r of watchlistQ.data ?? []) set.add(r.symbol.toUpperCase());
+		for (const p of portfolioQ.data?.positions ?? []) {
+			if (p.is_active) set.add(p.symbol.toUpperCase());
+		}
 		return [...set].sort();
 	});
 
-	// --- Poll quotes for tracked symbols ---
-	const quotesQ = createQuery<QuotesLike>(() => ({
-		queryKey: ['bigmove', 'quotes', trackedSymbols],
-		queryFn: async () => {
-			if (trackedSymbols.length === 0 || !auth.isSignedIn) return {};
-			const token = await auth.getToken();
-			if (!token) return {};
-			return fetchEngineQuotes(trackedSymbols, token) as Promise<QuotesLike>;
-		},
-		enabled: trackedSymbols.length > 0 && auth.isSignedIn,
-		refetchInterval: quoteRefetchMs,
-		staleTime: 30_000,
-		retry: 1,
-		placeholderData: (prev: QuotesLike | undefined) => prev
-	}));
+	const quotesQ = useQuotes(() => trackedSymbols);
 
-	// --- Track which symbols have been alerted (persisted to localStorage daily) ---
 	const STORAGE_KEY = 'bigmove-alerted';
 
 	function todayKey(): string {
-		return new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+		return new Date().toISOString().slice(0, 10);
 	}
 
 	function loadAlerted(): Set<string> {
@@ -100,7 +51,7 @@
 
 	$effect(() => {
 		const quotes = quotesQ.data;
-		if (!quotes) return;
+		if (!quotes || trackedSymbols.length === 0) return;
 
 		for (const symbol of trackedSymbols) {
 			const q = quotes[symbol];
@@ -113,8 +64,6 @@
 				const pctStr = `${isGain ? '+' : ''}${q.changePercent.toFixed(1)}%`;
 				const desc = `Big move detected — now trading at $${q.price.toFixed(2)}`;
 
-				// Persist to DB so it appears in the bell dropdown + /notifications
-				// list. NotificationWatcher skips big_move toasts, so no duplicate.
 				fetch('/api/notifications', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
@@ -126,6 +75,8 @@
 						severity: isGain ? 'info' : 'critical',
 						action_url: `/stock/${symbol}`
 					})
+				}).then(() => {
+					qc.invalidateQueries({ queryKey: ['notifications'] });
 				}).catch(() => {});
 
 				if (isGain) {
@@ -143,8 +94,6 @@
 				}
 			}
 
-			// Reset alert when the symbol drops back below threshold so it
-			// can re-fire if it crosses again later.
 			if (Math.abs(q.changePercent) < MOVE_THRESHOLD - 0.5 && alerted.has(symbol)) {
 				alerted.delete(symbol);
 				saveAlerted(alerted);
@@ -153,4 +102,4 @@
 	});
 </script>
 
-<!-- Invisible — polling + toast side-effect only -->
+<!-- Invisible — uses shared query cache, fires toasts + invalidates bell on big moves -->
