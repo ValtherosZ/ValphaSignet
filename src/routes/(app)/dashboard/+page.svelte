@@ -100,16 +100,19 @@
 				<CardTitle class="text-2xl">{currency(portfolio.totalValue)}</CardTitle>
 			</CardHeader>
 		</Card>
-			<Card>
-				<CardHeader class="pb-2">
-					<CardDescription>Today's change</CardDescription>
-					<CardTitle
-						class="text-2xl {portfolio.totalChange >= 0 ? 'text-emerald-500' : 'text-red-500'}"
-					>
-						{signedPercent(portfolio.totalChangePercent)}
-					</CardTitle>
-				</CardHeader>
-			</Card>
+		<Card>
+			<CardHeader class="pb-2">
+				<CardDescription>Today's change</CardDescription>
+				<CardTitle
+					class="text-2xl {portfolio.totalChange >= 0 ? 'text-emerald-500' : 'text-red-500'}"
+				>
+					{signedPercent(portfolio.todayChangePercent)}
+				</CardTitle>
+				<p class="text-xs text-muted-foreground tabular-nums">
+					{currency(portfolio.totalChange)} today
+				</p>
+			</CardHeader>
+		</Card>
 			<Card>
 				<CardHeader class="pb-2">
 					<CardDescription>Cost basis</CardDescription>

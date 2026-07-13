@@ -56,6 +56,10 @@ export interface PortfolioWithQuotes {
 	totalCost: number;
 	totalChange: number;
 	totalChangePercent: number;
+	/** Today's % change vs yesterday's portfolio value. */
+	todayChangePercent: number;
+	/** Total unrealized P&L % (current value vs cost basis). */
+	totalPnlPercent: number;
 	cash: number;
 	loading: boolean;
 	portfolioLoading: boolean;
@@ -227,6 +231,12 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	const totalChangePercent = $derived(
 		totalCost > 0 ? ((holdingsValue - totalCost) / totalCost) * 100 : 0
 	);
+	const todayChangePercent = $derived(
+		holdingsValue > 0 ? (totalChange / (holdingsValue - totalChange)) * 100 : 0
+	);
+	const totalPnlPercent = $derived(
+		totalCost > 0 ? ((holdingsValue - totalCost) / totalCost) * 100 : 0
+	);
 	const loading = $derived(portfolio.isPending || (positions.length > 0 && quotes.isPending));
 	const portfolioLoading = $derived(portfolio.isPending);
 	const error = $derived(portfolio.error?.message ?? null);
@@ -248,6 +258,8 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 		get totalCost() { return totalCost; },
 		get totalChange() { return totalChange; },
 		get totalChangePercent() { return totalChangePercent; },
+		get todayChangePercent() { return todayChangePercent; },
+		get totalPnlPercent() { return totalPnlPercent; },
 		get cash() { return cash; },
 		get loading() { return loading; },
 		get portfolioLoading() { return portfolioLoading; },
