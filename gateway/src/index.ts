@@ -115,8 +115,14 @@ app.post('/admin/refresh', requireAuth, (c) => handleWarm(c.env, true));
 export default {
 	fetch: (req: Request, env: Env, ctx: ExecutionContext) => app.fetch(req, env, ctx),
 	async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-		if (controller.cron === '*/5 * * * *') {
+		if (controller.cron === '* * * * *') {
 			ctx.waitUntil(handleAlertCheck(env));
+			// Keep the Vercel serverless function warm (prevents 1-3s cold
+			// starts on Hobby plan). Fire-and-forget — never blocks the cron.
+			ctx.waitUntil(
+				fetch('https://www.valphasignet.xyz/api/health')
+					.catch(() => {})
+			);
 		} else {
 			// Pre-market warm (default + fallback for any other schedule).
 			ctx.waitUntil(handleWarm(env));

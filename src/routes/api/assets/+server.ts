@@ -25,22 +25,16 @@ export const GET: RequestHandler = async (event) => {
 		getStrategies(userId).catch(() => [])
 	]);
 
+	// Best-effort: fetch cached quotes from Worker (internal auth) so the
+	// client gets positions + quotes in one response. Uses the existing
+	// server-side helper which resolves env vars correctly.
 	let quotes: Record<string, unknown> = {};
 	const symbols = (positions as { symbol: string }[]).map((p) => p.symbol);
 	if (symbols.length > 0) {
 		try {
-			const workerUrl = import.meta.env.VITE_WORKER_URL as string | undefined;
-			const secret = process.env.INTERNAL_API_SECRET as string | undefined;
-			if (workerUrl && secret) {
-				const res = await fetch(
-					`${workerUrl}/quotes/batch?symbols=${encodeURIComponent(symbols.join(','))}`,
-					{ headers: { Authorization: `Bearer ${secret}` } }
-				);
-				if (res.ok) {
-					const { engineBatchToQuotes } = await import('$lib/engine-fetch');
-					quotes = engineBatchToQuotes((await res.json()) as any);
-				}
-			}
+			const { getWorkerQuotes, workerBatchToFlat } = await import('@/lib/server/worker');
+			const batch = await getWorkerQuotes(symbols);
+			if (batch) quotes = workerBatchToFlat(batch);
 		} catch {
 			/* best-effort — portfolio still returns without quotes */
 		}
