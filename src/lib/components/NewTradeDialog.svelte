@@ -47,7 +47,7 @@
 	function onPick(r: ScreenerResult): void {
 		symbol = r.symbol;
 		name = r.name ?? r.symbol;
-		avgCost = r.price;
+		avgCost = '';
 		error = null;
 	}
 
