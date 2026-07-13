@@ -73,7 +73,8 @@ export async function fetchEngineQuotes(
 	if (!workerUrl) throw new Error('VITE_WORKER_URL not configured');
 	const url = `${workerUrl}/quotes/batch?symbols=${encodeURIComponent(symbols.join(','))}`;
 	const res = await fetch(url, {
-		headers: { Authorization: `Bearer ${token}` }
+		headers: { Authorization: `Bearer ${token}` },
+		signal: AbortSignal.timeout(8000)
 	});
 	if (!res.ok) throw new Error(`worker /quotes/batch returned ${res.status}`);
 	return engineBatchToQuotes((await res.json()) as EngineBatchResponse);
@@ -97,7 +98,8 @@ export async function fetchEngineSectors(token: string): Promise<EngineSectorsRe
 	const workerUrl = import.meta.env.VITE_WORKER_URL;
 	if (!workerUrl) throw new Error('VITE_WORKER_URL not configured');
 	const res = await fetch(`${workerUrl}/sectors`, {
-		headers: { Authorization: `Bearer ${token}` }
+		headers: { Authorization: `Bearer ${token}` },
+		signal: AbortSignal.timeout(8000)
 	});
 	if (!res.ok) throw new Error(`worker /sectors returned ${res.status}`);
 	return (await res.json()) as EngineSectorsResponse;

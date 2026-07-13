@@ -7,6 +7,7 @@
 	import NotificationsDropdown from '$lib/components/NotificationsDropdown.svelte';
 	import NotificationWatcher from '$lib/components/NotificationWatcher.svelte';
 	import BigMoveWatcher from '$lib/components/BigMoveWatcher.svelte';
+	import QuoteErrorBanner from '$lib/components/QuoteErrorBanner.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import { initLang, readCookieLang, t } from '$lib/i18n';
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
@@ -170,6 +171,7 @@
 
 	<!-- Main column -->
 	<div class="flex min-w-0 flex-1 flex-col">
+		<QuoteErrorBanner />
 		<header class="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/95 px-4 backdrop-blur">
 			<Button
 				variant="ghost"

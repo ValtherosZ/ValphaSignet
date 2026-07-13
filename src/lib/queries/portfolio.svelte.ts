@@ -96,6 +96,37 @@ export function usePortfolio(): CreateQueryResult<PortfolioResponse> {
 	}));
 }
 
+// ---- Circuit breaker for the edge gateway -------------------------------
+// After 3 consecutive failures, stop polling for 2 minutes to avoid
+// hammering a sick worker. Resets on the first successful fetch after
+// the cooldown expires.
+let consecutiveFailures = 0;
+let circuitOpenUntil = 0;
+const CIRCUIT_THRESHOLD = 3;
+const CIRCUIT_COOLDOWN_MS = 120_000; // 2 min
+
+function isCircuitOpen(): boolean {
+	if (circuitOpenUntil === 0) return false;
+	if (Date.now() >= circuitOpenUntil) {
+		// Half-open: allow one probe request.
+		circuitOpenUntil = 0;
+		return false;
+	}
+	return true;
+}
+
+function recordSuccess() {
+	consecutiveFailures = 0;
+	circuitOpenUntil = 0;
+}
+
+function recordFailure() {
+	consecutiveFailures++;
+	if (consecutiveFailures >= CIRCUIT_THRESHOLD) {
+		circuitOpenUntil = Date.now() + CIRCUIT_COOLDOWN_MS;
+	}
+}
+
 /**
  * Quotes query. Polls at market-aware cadence: fast during US cash session,
  * slow when closed.
@@ -107,6 +138,9 @@ export function usePortfolio(): CreateQueryResult<PortfolioResponse> {
  * `${VITE_WORKER_URL}/quotes/batch` with a Clerk session JWT bearer (see
  * `engine-fetch.ts`). The Worker owns the Cache API → D1 → Finnhub cascade.
  * Disabled until signed in; TanStack `retry` handles transient failures.
+ *
+ * **Circuit breaker:** after 3 consecutive failures, polling pauses for 2 min
+ * to avoid hammering a down worker. The QuoteErrorBanner surfaces the outage.
  * `useAuth()` is called here (component-init scope) per the
  * `useClerkContext` constraint.
  */
@@ -118,16 +152,25 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 			queryKey: queryKeys.quotes.bySymbols(symbols),
 		queryFn: async () => {
 			if (symbols.length === 0) return {};
-			// Quotes come from the edge gateway directly (Clerk JWT bearer).
-			// See src/lib/engine-fetch.ts. TanStack `retry` handles transient failures.
 			if (!auth.isSignedIn) return {};
+			if (isCircuitOpen()) return {};
 			const token = await auth.getToken();
 			if (!token) return {};
-			return fetchEngineQuotes(symbols, token);
+			try {
+				const result = await fetchEngineQuotes(symbols, token);
+				recordSuccess();
+				return result;
+			} catch (err) {
+				recordFailure();
+				throw err;
+			}
 		},
 			enabled: symbols.length > 0,
 			staleTime: POLL.quotesOpen,
-			refetchInterval: quoteRefetchMs,
+			refetchInterval: () => {
+				if (isCircuitOpen()) return CIRCUIT_COOLDOWN_MS;
+				return quoteRefetchMs();
+			},
 			retry: 2,
 			placeholderData: (prev: QuotesResponse | undefined) => prev
 		};
