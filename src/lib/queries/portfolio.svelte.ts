@@ -80,6 +80,30 @@ async function fetchPortfolio(): Promise<PortfolioResponse> {
 	return res.json() as Promise<PortfolioResponse>;
 }
 
+// ---- Holdings symbol cache (eliminates portfolio→quotes waterfall) --------
+// On repeat visits, the user's holding symbols are read from localStorage
+// immediately so the quotes query can start in parallel with the portfolio
+// fetch, instead of waiting for it. Stale cache is harmless — the quotes
+// query refetches when the real symbols arrive.
+const SYMBOLS_CACHE_KEY = 'vs_holdings_symbols';
+
+function getCachedSymbols(): string[] {
+	try {
+		const raw = localStorage.getItem(SYMBOLS_CACHE_KEY);
+		return raw ? (JSON.parse(raw) as string[]) : [];
+	} catch {
+		return [];
+	}
+}
+
+function cacheSymbols(symbols: string[]): void {
+	try {
+		localStorage.setItem(SYMBOLS_CACHE_KEY, JSON.stringify(symbols));
+	} catch {
+		/* private mode / quota */
+	}
+}
+
 // ---- Hooks -----------------------------------------------------------------
 
 /**
@@ -189,7 +213,21 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
  */
 export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	const portfolio = usePortfolio();
-	const quotes = useQuotes(() => portfolio.data?.positions?.map((p) => p.symbol) ?? []);
+
+	// Actual symbols from portfolio (empty until the fetch resolves).
+	const actualSymbols = $derived(portfolio.data?.positions?.map((p) => p.symbol) ?? []);
+
+	// Persist to localStorage so the next page load can start quotes
+	// immediately without waiting for the portfolio fetch.
+	$effect(() => {
+		if (actualSymbols.length > 0) cacheSymbols([...actualSymbols]);
+	});
+
+	// Use actual symbols if available, fall back to cached symbols so
+	// the quotes query starts in parallel with the portfolio fetch.
+	const quotes = useQuotes(() =>
+		actualSymbols.length > 0 ? actualSymbols : getCachedSymbols()
+	);
 
 	const positions = $derived(portfolio.data?.positions ?? []);
 	const quoteMap = $derived(quotes.data ?? {});
@@ -239,7 +277,11 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	const totalPnlPercent = $derived(
 		totalCost > 0 ? ((holdingsValue - totalCost) / totalCost) * 100 : 0
 	);
-	const loading = $derived(portfolio.isPending || (positions.length > 0 && quotes.isPending));
+	// Portfolio ready = positions + cash available. Quotes may still be
+	// loading — positions show with average_cost as fallback price, then
+	// update when live quotes arrive. This eliminates the waterfall where
+	// the entire dashboard waited for quotes before rendering anything.
+	const loading = $derived(portfolio.isPending);
 	const portfolioLoading = $derived(portfolio.isPending);
 	const error = $derived(portfolio.error?.message ?? null);
 	const quotesError = $derived(quotes.error?.message ?? null);

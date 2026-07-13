@@ -22,6 +22,14 @@ export interface Env {
 	CLERK_AUTHORIZED_PARTY?: string;
 	/** Allowed browser origin for CORS (the deployed SvelteKit site). */
 	SITE_ORIGIN: string;
+	/** Supabase project URL (e.g. `https://<ref>.supabase.co`) — for alert-rule evaluation. */
+	SUPABASE_URL: string;
+	/** Supabase service-role key — bypasses RLS for server-side alert evaluation. */
+	SUPABASE_SERVICE_KEY: string;
+	/** LINE Messaging API channel access token — for push notifications. */
+	LINE_CHANNEL_ACCESS_TOKEN: string;
+	/** OpenRouter API key — for Nemotron AI news analysis on big moves. */
+	OPENROUTER_API_KEY: string;
 }
 
 /** `cached_quotes` row (snake_case, matches D1 schema + engine wire shape). */

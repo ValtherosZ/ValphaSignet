@@ -24,7 +24,11 @@
 		drawdown: { label: 'Drawdown', color: 'var(--chart-4)' }
 	} satisfies Chart.ChartConfig;
 
-	const chartData = $derived(series.map((p) => ({ date: p.date, drawdown: p.value * 100 })));
+	const chartData = $derived(
+		series
+			.filter((p) => Number.isFinite(p.value))
+			.map((p) => ({ date: p.date, drawdown: p.value * 100 }))
+	);
 	const allFlat = $derived(chartData.length > 0 && chartData.every((p) => p.drawdown === chartData[0].drawdown));
 
 	const maxDrawdownPct = $derived.by(() => {

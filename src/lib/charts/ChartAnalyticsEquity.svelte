@@ -58,8 +58,9 @@
 	const hasBenchmark = $derived(!!benchmark && benchmark.length >= 2);
 	const isFlat = $derived.by(() => {
 		if (merged.length < 2) return false;
-		const first = merged[0].portfolio;
-		return merged.every((p) => p.portfolio === first);
+		const key = effectiveKey;
+		const first = merged[0][key];
+		return merged.every((p) => p[key] === first);
 	});
 
 	// Plot the portfolio series as RAW $ equity (deposits + realized P&L) so it

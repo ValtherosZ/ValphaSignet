@@ -97,6 +97,9 @@
 	const loading = $derived(portfolio.isPending || entries.isPending);
 	const errored = $derived(!!portfolio.error || !!entries.error);
 	const hasData = $derived(dailySeries.length >= 2);
+	const activeIsFlat = $derived(
+		daily.length >= 2 && daily.every((d) => d[activeChart] === daily[0][activeChart])
+	);
 	// Distinguish "wallet has cash but no contribution history" (e.g. user used
 	// Set Balance, which updates cash_balance without writing a ledger entry)
 	// from a genuinely empty wallet. The chart can only plot events that flow
@@ -150,7 +153,7 @@
 			<div class="flex h-[250px] items-center justify-center text-sm text-muted-foreground">
 				Couldn't load account history.
 			</div>
-		{:else if !hasData}
+		{:else if !hasData || activeIsFlat}
 			<div class="flex h-[250px] flex-col items-center justify-center gap-3 px-6 text-center">
 				{#if hasCashNoHistory}
 					<p class="text-sm text-muted-foreground">

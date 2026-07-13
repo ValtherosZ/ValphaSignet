@@ -1,0 +1,425 @@
+/**
+ * Alert evaluation pipeline — runs every 5 min via Cloudflare Cron.
+ *
+ * Architecture:
+ *   1. Fetch active alert_rules from Supabase (price / change_percent only —
+ *      the Worker has D1 cached quotes, not fundamentals).
+ *   2. Fetch LINE-linked users (user_notification_preferences join).
+ *   3. Read D1 cached_quotes (instant — no Finnhub call).
+ *   4. Evaluate each rule's condition (gt/lt/crosses_above/…).
+ *   5. For triggered rules (not in cooldown):
+ *      a. |change%| >= 3% → fetch D1 news → Nemotron AI insight via OpenRouter.
+ *      b. Else → template text.
+ *      c. Create in-app notification in Supabase.
+ *      d. Send LINE Flex push (if user linked).
+ *      e. Update rule state (last_triggered_at, trigger_count).
+ *   6. For non-triggered: persist last_evaluated_value (crossing detection).
+ *
+ * The Vercel `evaluate-alerts` cron stays for email delivery + fundamentals-
+ * based metrics (rsi, pe_ratio, …). Cooldown prevents double in-app.
+ */
+import type { CachedQuote, Env, NewsItem } from '../env';
+import { getActiveAlertRules, getLineLinkedUsers, createNotification, updateRule } from '../lib/supabase-rest';
+import { sendLineAlert } from '../lib/line-push';
+import { isMarketOpen } from '../market-hours';
+
+/** Metrics the Worker can resolve from D1 cached_quotes alone. */
+const WORKER_METRICS = new Set(['price', 'change_percent']);
+
+/** Absolute change_percent threshold for AI news analysis. */
+const BIG_MOVE_THRESHOLD = 3.0;
+
+export interface AlertCheckResult {
+	ok: boolean;
+	rules: number;
+	evaluated: number;
+	triggered: number;
+	linePushed: number;
+	aiAnalyzed: number;
+	errors: number;
+	ms: number;
+	skipped?: boolean;
+	reason?: string;
+}
+
+export async function handleAlertCheck(env: Env, force = false): Promise<Response> {
+	const start = Date.now();
+
+	// Skip when Supabase isn't configured.
+	if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) {
+		const result: AlertCheckResult = {
+			ok: false, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, aiAnalyzed: 0, errors: 0,
+			ms: Date.now() - start, skipped: true, reason: 'SUPABASE_URL / SUPABASE_SERVICE_KEY not set'
+		};
+		return Response.json(result);
+	}
+
+	// Skip when market is closed (cron passes force=false; HTTP test passes force=true).
+	if (!force && !isMarketOpen()) {
+		const result: AlertCheckResult = {
+			ok: true, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, aiAnalyzed: 0, errors: 0,
+			ms: Date.now() - start, skipped: true, reason: 'market closed'
+		};
+		return Response.json(result);
+	}
+
+	// --- Fetch rules + LINE users in parallel ---
+	const [allRules, lineUsers] = await Promise.all([
+		getActiveAlertRules(env),
+		getLineLinkedUsers(env)
+	]);
+
+	// Filter to metrics the Worker can evaluate (price, change_percent).
+	const rules = allRules.filter((r) => WORKER_METRICS.has(r.metric));
+	if (rules.length === 0) {
+		const result: AlertCheckResult = {
+			ok: true, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, aiAnalyzed: 0, errors: 0,
+			ms: Date.now() - start
+		};
+		console.log('[alert-check] no price/change_percent rules to evaluate');
+		return Response.json(result);
+	}
+
+	// --- Read D1 cached quotes for all rule symbols ---
+	const symbols = [...new Set(rules.map((r) => r.symbol.toUpperCase()))];
+	const quoteMap = await readD1Quotes(env, symbols);
+
+	let evaluated = 0;
+	let triggeredCount = 0;
+	let linePushed = 0;
+	let aiAnalyzed = 0;
+	let errors = 0;
+
+	for (const rule of rules) {
+		const sym = rule.symbol.toUpperCase();
+		const quote = quoteMap.get(sym);
+
+		if (!quote) {
+			// No cached quote — can't evaluate. Skip silently.
+			continue;
+		}
+
+		const currentValue = resolveValue(rule.metric, quote);
+		if (currentValue === null) continue;
+		evaluated++;
+
+		const lastEvaluated = rule.last_evaluated_value;
+		const isTriggered = evaluateCondition(rule.operator, currentValue, rule.threshold, lastEvaluated);
+
+		// Persist last_evaluated_value every run (crossing detection).
+		await updateRule(env, rule.id, { last_evaluated_value: currentValue }).catch(() => {});
+
+		if (!isTriggered || isInCooldown(rule)) continue;
+
+		// --- Triggered! Build the alert ---
+		const absChange = Math.abs(quote.change_percent);
+		const isBigMove = absChange >= BIG_MOVE_THRESHOLD;
+
+		let insight: string;
+		let sources: string | undefined;
+		let newsCount = 0;
+
+		if (isBigMove && env.OPENROUTER_API_KEY) {
+			// Fetch company-specific news for this symbol (Finnhub company-news endpoint).
+			const companyNews = await fetchCompanyNews(env, rule.symbol).catch(() => null);
+			if (companyNews && companyNews.length > 0) {
+				const ai = await getNemotronInsight(env, rule.symbol, quote, companyNews).catch(() => null);
+				if (ai) {
+					insight = ai.text;
+					sources = ai.sources;
+					newsCount = ai.newsCount;
+					aiAnalyzed++;
+				} else {
+					insight = buildTemplateInsight(rule.symbol, quote);
+				}
+			} else {
+				insight = buildTemplateInsight(rule.symbol, quote);
+			}
+		} else {
+			insight = buildTemplateInsight(rule.symbol, quote);
+		}
+
+		const condition = buildConditionLabel(rule);
+		const priceLabel = `$${quote.price.toFixed(2)}`;
+
+		// Create in-app notification.
+		const title = `${rule.symbol} ${rule.metric === 'price' ? 'Price' : '% Change'} Alert`;
+		const message = `${rule.symbol} ${rule.metric.replace('_', ' ')} is now ${currentValue.toFixed(2)} (${condition}). ${insight}`;
+
+		try {
+			await createNotification(env, {
+				user_id: rule.user_id,
+				alert_rule_id: rule.id,
+				symbol: rule.symbol,
+				title,
+				message,
+				metric: rule.metric,
+				current_value: currentValue,
+				threshold_value: rule.threshold,
+				is_read: false,
+				type: 'price_alert',
+				severity: isBigMove ? 'warning' : 'info',
+				action_url: `/stock/${encodeURIComponent(rule.symbol)}`
+			});
+		} catch (e) {
+			console.error(`[alert-check] notification insert failed for rule ${rule.id}:`, e);
+			errors++;
+		}
+
+		// Send LINE push (if user has LINE linked).
+		const lineUserId = lineUsers.get(rule.user_id);
+		if (lineUserId) {
+			const sent = await sendLineAlert(env, lineUserId, {
+				symbol: rule.symbol,
+				priceLabel,
+				changePercent: quote.change_percent,
+				dollarChange: quote.change,
+				dayLow: quote.low,
+				dayHigh: quote.high,
+				openPrice: quote.open,
+				previousClose: quote.previous_close,
+				insight,
+				sources,
+				newsCount,
+				condition
+			});
+			if (sent) linePushed++;
+		}
+
+		// Update rule trigger state.
+		await updateRule(env, rule.id, {
+			last_triggered_at: new Date().toISOString(),
+			trigger_count: rule.trigger_count + 1
+		}).catch(() => {});
+
+		triggeredCount++;
+	}
+
+	const ms = Date.now() - start;
+	const result: AlertCheckResult = {
+		ok: true,
+		rules: rules.length,
+		evaluated,
+		triggered: triggeredCount,
+		linePushed,
+		aiAnalyzed,
+		errors,
+		ms
+	};
+	console.log(
+		`[alert-check] ${rules.length} rules | eval ${evaluated} | trig ${triggeredCount} | LINE ${linePushed} | AI ${aiAnalyzed} | ${ms}ms`
+	);
+	return Response.json(result);
+}
+
+// ─── Helpers ────────────────────────────────────────────────
+
+/** Read D1 cached quotes (any age — we want last-known values). */
+async function readD1Quotes(env: Env, symbols: string[]): Promise<Map<string, CachedQuote>> {
+	if (symbols.length === 0) return new Map();
+	const placeholders = symbols.map(() => '?').join(',');
+	const res = await env.DB.prepare(
+		`SELECT symbol, price, change, change_percent, high, low, open, previous_close, updated_at
+		FROM cached_quotes WHERE symbol IN (${placeholders})`
+	)
+		.bind(...symbols)
+		.all<CachedQuote>()
+		.catch(() => null);
+	const map = new Map<string, CachedQuote>();
+	for (const row of res?.results ?? []) map.set(row.symbol.toUpperCase(), row);
+	return map;
+}
+
+/** Resolve the metric value from a cached quote. */
+function resolveValue(metric: string, quote: CachedQuote): number | null {
+	switch (metric) {
+		case 'price':
+			return quote.price;
+		case 'change_percent':
+			return quote.change_percent;
+		default:
+			return null;
+	}
+}
+
+/** Evaluate an alert condition (mirrors the Vercel cron logic exactly). */
+function evaluateCondition(
+	operator: string,
+	current: number,
+	threshold: number,
+	lastEvaluated: number | null
+): boolean {
+	switch (operator) {
+		case 'gt':
+			return current > threshold;
+		case 'lt':
+			return current < threshold;
+		case 'gte':
+			return current >= threshold;
+		case 'lte':
+			return current <= threshold;
+		case 'eq':
+			return Math.abs(current - threshold) < 0.01;
+		case 'crosses_above':
+			if (lastEvaluated === null) return false;
+			return lastEvaluated <= threshold && current > threshold;
+		case 'crosses_below':
+			if (lastEvaluated === null) return false;
+			return lastEvaluated >= threshold && current < threshold;
+		default:
+			return false;
+	}
+}
+
+/** Check if a rule is still in its cooldown window. */
+function isInCooldown(rule: { last_triggered_at: string | null; cooldown_minutes: number }): boolean {
+	if (!rule.last_triggered_at) return false;
+	const cooldownMs = rule.cooldown_minutes * 60_000;
+	return Date.now() - new Date(rule.last_triggered_at).getTime() < cooldownMs;
+}
+
+/** Build a human-readable condition label (e.g. "crossed above $200"). */
+function buildConditionLabel(rule: { operator: string; threshold: number; metric: string }): string {
+	const unit = rule.metric === 'price' ? '$' : '';
+	const val = `${unit}${rule.threshold}`;
+	const labels: Record<string, string> = {
+		gt: `> ${val}`,
+		lt: `< ${val}`,
+		gte: `>= ${val}`,
+		lte: `<= ${val}`,
+		eq: `= ${val}`,
+		crosses_above: `crossed above ${val}`,
+		crosses_below: `crossed below ${val}`
+	};
+	return labels[rule.operator] ?? rule.operator;
+}
+
+/** Template insight for non-AI alerts (small moves). */
+function buildTemplateInsight(symbol: string, quote: CachedQuote): string {
+	const dir = quote.change_percent >= 0 ? 'up' : 'down';
+	const pct = `${quote.change_percent >= 0 ? '+' : ''}${quote.change_percent.toFixed(2)}%`;
+	return `${symbol} is ${dir} ${pct} today, trading at $${quote.price.toFixed(2)}.`;
+}
+
+/**
+ * Fetch news relevant to the symbol from the cached general feed,
+ * then call Nemotron via OpenRouter for a 1-2 sentence explanation.
+ */
+async function getNemotronInsight(
+	env: Env,
+	symbol: string,
+	quote: CachedQuote,
+	allNews: NewsItem[]
+): Promise<{ text: string; sources: string; newsCount: number } | null> {
+	if (!env.OPENROUTER_API_KEY) return null;
+
+	// Filter news items mentioning this symbol.
+	const related = allNews.filter(
+		(n) =>
+			n.related?.toUpperCase().includes(symbol) ||
+			n.headline?.toUpperCase().includes(symbol)
+	);
+	if (related.length === 0) return null;
+
+	// Take top 5 items for richer context.
+	const top = related.slice(0, 5);
+	const newsCount = related.length;
+	const sources = [...new Set(top.map((n) => n.source).filter(Boolean))].join(', ');
+
+	const direction = quote.change_percent >= 0 ? 'up' : 'down';
+	const headlines = top
+		.map((n, i) => `${i + 1}. "${n.headline}" — ${n.source}`)
+		.join('\n');
+
+	const systemPrompt = `You are a financial news analyst. Write a concise insight about why ${symbol} moved.
+Rules:
+1. Reference ONLY the provided headlines — never use general knowledge or assumptions
+2. Structure: [What happened from the news] → [Why it likely affects ${symbol}]
+3. Be specific: mention company names, numbers, and events from the headlines
+4. Use hedged language: "likely", "may have", "appeared to", "suggested"
+5. 20-30 words total
+6. If no headline directly explains the move, say: "No specific catalyst identified in recent news."`;
+
+	const userPrompt = `${symbol} moved ${direction} ${Math.abs(quote.change_percent).toFixed(2)}% to $${quote.price.toFixed(2)}.
+
+Recent news headlines:
+${headlines}
+
+Write the insight (20-30 words):`;
+
+	try {
+		const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+			method: 'POST',
+			headers: {
+				Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+				'Content-Type': 'application/json',
+				'HTTP-Referer': 'https://valphasignet.xyz',
+				'X-Title': 'ValphaSignet Alert Engine'
+			},
+			body: JSON.stringify({
+				model: 'openai/gpt-oss-120b:free',
+				messages: [
+					{ role: 'system', content: systemPrompt },
+					{ role: 'user', content: userPrompt }
+				],
+				max_tokens: 120,
+				temperature: 0.2
+			}),
+			signal: AbortSignal.timeout(10_000)
+		});
+		if (!res.ok) {
+			console.error(`[nemotron] ${res.status}: ${await res.text()}`);
+			return null;
+		}
+		const data: any = await res.json();
+		let text: string | undefined = data?.choices?.[0]?.message?.content?.trim();
+		if (!text) return null;
+		// Nemotron (reasoning model) often prepends chain-of-thought to content.
+		// Extract just the final insight: look for "Draft:"/"Final:" markers, or take the last sentence.
+		const draftMatch = text.match(/(?:Draft|Final|Answer|Response|Insight):\s*(.+)/is);
+		if (draftMatch) {
+			text = draftMatch[1].trim();
+		} else if (text.includes('\n')) {
+			// Multi-line: take the last non-empty line (the actual answer).
+			const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+			const last = lines[lines.length - 1];
+			if (last.length > 20 && last.length < text.length) text = last;
+		}
+		// Truncate for LINE Flex body.
+		if (text.length > 200) text = text.slice(0, 197) + '...';
+		return { text, sources, newsCount };
+	} catch (e) {
+		console.error('[nemotron] threw:', e);
+		return null;
+	}
+}
+
+/** Fetch company-specific news from Finnhub (last 3 days, top 5 items). */
+async function fetchCompanyNews(env: Env, symbol: string): Promise<NewsItem[] | null> {
+	if (!env.FINNHUB_API_KEY) return null;
+	const today = new Date();
+	const from = new Date(today.getTime() - 3 * 24 * 60 * 60 * 1000);
+	const fmt = (d: Date) => d.toISOString().slice(0, 10);
+	try {
+		const res = await fetch(
+			`https://finnhub.io/api/v1/company-news?symbol=${encodeURIComponent(symbol)}&from=${fmt(from)}&to=${fmt(today)}&token=${env.FINNHUB_API_KEY}`,
+			{ signal: AbortSignal.timeout(8_000) }
+		);
+		if (!res.ok) return null;
+		const raw = await res.json();
+		if (!Array.isArray(raw) || raw.length === 0) return null;
+		const items: NewsItem[] = raw.slice(0, 5).map((n: any) => ({
+			headline: n.headline || '',
+			source: n.source || '',
+			url: n.url || '',
+			image: n.image || '',
+			datetime: n.datetime ?? null,
+			summary: n.summary || '',
+			related: symbol
+		}));
+		return items;
+	} catch (e) {
+		console.error('[company-news] threw:', e);
+		return null;
+	}
+}

@@ -1,16 +1,15 @@
 // @ts-nocheck — supabase-js v2 type inference workaround
 import type { RequestHandler } from '@sveltejs/kit';
 import { supabaseAdmin } from '@/lib/db/supabase-client';
-import { getWorkerQuotes, workerBatchToFlat } from '@/lib/server/worker';
 
 /**
  * One-time admin fix: sets realistic entry prices for existing positions
  * whose average_cost equals the current market price (from the old
  * NewTradeDialog auto-fill bug).
  *
- * For each active position, fetches the price from ~30 days ago in the
- * price_history table. If no history exists, falls back to 90% of the
- * current price (simulating a ~10% gain since purchase).
+ * Strategy:
+ * 1. Try price_history table for 30-day-old price
+ * 2. Fallback: set to 85% of the stored average_cost (simulating ~15% gain)
  *
  * Auth: requires a signed-in user (updates only their own positions).
  */
@@ -26,17 +25,15 @@ export const POST: RequestHandler = async (event) => {
 		return Response.json({ ok: true, message: 'No positions to fix', fixed: 0 });
 	}
 
-	const symbols = positions.map((p) => p.symbol);
 	const thirtyDaysAgo = new Date(Date.now() - 30 * 86_400_000).toISOString();
-
 	const results: Array<{ symbol: string; oldCost: number; newCost: number; source: string }> = [];
 
 	for (const pos of positions) {
 		const oldCost = pos.average_cost;
-
 		let newCost: number | null = null;
 		let source = '';
 
+		// 1. Try historical price from price_history table.
 		const { data: histRow } = await supabaseAdmin
 			.from('price_history')
 			.select('price, recorded_at')
@@ -51,14 +48,10 @@ export const POST: RequestHandler = async (event) => {
 			source = `price_history (${histRow.recorded_at?.slice(0, 10)})`;
 		}
 
-		if (newCost === null) {
-			const quotes = await getWorkerQuotes([pos.symbol]);
-			const flat = quotes ? workerBatchToFlat(quotes) : {};
-			const q = flat[pos.symbol];
-			if (q?.price && q.price > 0) {
-				newCost = Math.round(q.price * 0.9 * 10000) / 10000;
-				source = '90% of current price (fallback)';
-			}
+		// 2. Fallback: 85% of stored cost (was set to current price by old auto-fill).
+		if (newCost === null && oldCost > 0) {
+			newCost = Math.round(oldCost * 0.85 * 10000) / 10000;
+			source = '85% of stored cost (simulated entry)';
 		}
 
 		if (newCost !== null && Math.abs(newCost - oldCost) > 0.01) {
@@ -80,9 +73,5 @@ export const POST: RequestHandler = async (event) => {
 		}
 	}
 
-	return Response.json({
-		ok: true,
-		fixed: results.length,
-		results,
-	});
+	return Response.json({ ok: true, fixed: results.length, results });
 };

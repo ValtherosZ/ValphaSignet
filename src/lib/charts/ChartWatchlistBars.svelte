@@ -43,7 +43,7 @@
 		const out: BarPoint[] = [];
 		for (const sym of symbols) {
 			const q = quotes[sym];
-			if (!q || q.changePercent === undefined || q.changePercent === null) continue;
+			if (!q || q.changePercent === undefined || q.changePercent === null || Number.isNaN(q.changePercent)) continue;
 			const change = q.changePercent;
 			out.push({ symbol: sym, change, fill: change >= 0 ? 'var(--color-gain)' : 'var(--color-loss)' });
 		}
@@ -61,6 +61,7 @@
 	const avgChange = $derived(
 		points.length === 0 ? null : points.reduce((s, p) => s + p.change, 0) / points.length
 	);
+	const isFlat = $derived(points.length > 0 && points.every((p) => p.change === points[0].change));
 
 	function signed(n: number | null): string {
 		return n === null ? '—' : `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
@@ -93,7 +94,7 @@
 	<CardContent class="px-2 pt-4 sm:px-6 sm:pt-6">
 		{#if loading}
 			<Skeleton class="aspect-auto h-[280px] w-full" />
-		{:else if points.length === 0}
+		{:else if points.length === 0 || isFlat}
 			<div class="flex h-[280px] items-center justify-center text-center text-sm text-muted-foreground">
 				{trackedCount === 0
 					? 'Add stocks to your watchlist to see movers.'

@@ -18,6 +18,7 @@ import { handleCandles } from './routes/candles';
 import { handleNews } from './routes/news';
 import { handleSectors } from './routes/sectors';
 import { handleWarm } from './routes/warm';
+import { handleAlertCheck } from './routes/alert-check';
 import { handleWsQuotes } from './routes/ws-quotes';
 
 // Re-export so wrangler can resolve the DO classes from the entry module.
@@ -93,19 +94,32 @@ app.get('/sectors', requireAuth, (c) => handleSectors(c.env));
 
 // --- cron (internal secret via requireAuth) ---
 app.post('/cron/warm', requireAuth, (c) => handleWarm(c.env));
+app.post('/cron/alert-check', requireAuth, (c) => handleAlertCheck(c.env, true));
 
 // Operator force-refresh (ignores market hours) — backs the dashboard
 // "Refresh data" button via the BFF `/api/warm/trigger` proxy.
 app.post('/admin/refresh', requireAuth, (c) => handleWarm(c.env, true));
 
 /**
- * Worker entry. Cron Triggers invoke `scheduled` (not `fetch`), so warm is
- * wired here directly — it bypasses HTTP auth since the platform is the caller.
- * The POST `/cron/warm` route above remains for manual/internal triggers.
+ * Worker entry. Cron Triggers invoke `scheduled` (not `fetch`), so the
+ * handlers are wired here directly — they bypass HTTP auth since the platform
+ * is the caller.
+ *
+ * Two cron triggers (see wrangler.jsonc):
+ *   - `25 13 * * 1-5`  pre-market warm     → handleWarm
+ *   - every-5-min       alert evaluation   → handleAlertCheck
+ *
+ * The `.cron` string on the controller routes each invocation to its handler.
+ * When Supabase secrets aren't configured yet, alert-check self-skips.
  */
 export default {
 	fetch: (req: Request, env: Env, ctx: ExecutionContext) => app.fetch(req, env, ctx),
-	async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-		ctx.waitUntil(handleWarm(env));
+	async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+		if (controller.cron === '*/5 * * * *') {
+			ctx.waitUntil(handleAlertCheck(env));
+		} else {
+			// Pre-market warm (default + fallback for any other schedule).
+			ctx.waitUntil(handleWarm(env));
+		}
 	}
 };

@@ -82,12 +82,21 @@
 			? (spark7d.data?.[selectedSymbol] ?? []).map((p) => ({ date: new Date(p.recorded_at), price: p.price }))
 			: []
 	);
+	const selected7dFlat = $derived(
+		selected7d.length >= 2 && selected7d.every((p) => p.price === selected7d[0].price)
+	);
 	const gainer7d = $derived(
 		topGainer
 			? (spark7d.data?.[topGainer] ?? []).map((p) => ({ date: new Date(p.recorded_at), price: p.price }))
 			: []
 	);
+	const gainer7dFlat = $derived(
+		gainer7d.length >= 2 && gainer7d.every((p) => p.price === gainer7d[0].price)
+	);
 	const avgIndex7d = $derived(buildAvgIndex(symbols, spark7d.data));
+	const avgIndex7dFlat = $derived(
+		avgIndex7d.length >= 2 && avgIndex7d.every((p) => p.index === avgIndex7d[0].index)
+	);
 
 	function buildAvgIndex(
 		syms: string[],
@@ -270,10 +279,10 @@
 						<CardDescription>Gradient area · click any row to feature it</CardDescription>
 					</CardHeader>
 					<CardContent>
-						{#if selected7d.length < 2}
-							<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
-								Not enough price history yet for {selectedSymbol ?? 'this symbol'}.
-							</div>
+					{#if selected7d.length < 2 || selected7dFlat}
+						<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
+							Not enough price history yet for {selectedSymbol ?? 'this symbol'}.
+						</div>
 						{:else}
 							<Chart.Container config={gradientConfig} class="aspect-auto h-[250px] w-full">
 								<AreaChart
@@ -331,10 +340,10 @@
 						<CardDescription>Axes · average performance (rebased to 100), 7-day</CardDescription>
 					</CardHeader>
 					<CardContent>
-						{#if avgIndex7d.length < 2}
-							<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
-								Not enough price history yet.
-							</div>
+					{#if avgIndex7d.length < 2 || avgIndex7dFlat}
+						<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
+							Not enough price history yet.
+						</div>
 						{:else}
 							<Chart.Container config={axesConfig} class="aspect-auto h-[250px] w-full">
 								<AreaChart
@@ -374,10 +383,10 @@
 						<CardDescription>Icons · legend + tooltip</CardDescription>
 					</CardHeader>
 					<CardContent>
-						{#if gainer7d.length < 2}
-							<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
-								Not enough price history yet for {topGainer}.
-							</div>
+					{#if gainer7d.length < 2 || gainer7dFlat}
+						<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
+							Not enough price history yet for {topGainer}.
+						</div>
 						{:else}
 							<Chart.Container config={iconsConfig} class="aspect-auto h-[250px] w-full">
 								<AreaChart

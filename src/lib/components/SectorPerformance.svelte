@@ -23,7 +23,9 @@
 	const ringRadii = $derived(
 		Array.from({ length: RADIAL.count }, (_, i) => RADIAL.outer - i * (RADIAL.stroke + RADIAL.gap))
 	);
-	const maxAbsPct = $derived(Math.max(...top6.map((s) => Math.abs(s.avgChangePercent)), 0.01));
+	const maxAbsPct = $derived(
+		Math.max(...top6.map((s) => Math.abs(s.avgChangePercent)).filter(Number.isFinite), 0.01)
+	);
 	const positiveCount = $derived(top6.filter((s) => s.avgChangePercent >= 0).length);
 
 	function circumference(r: number): number { return 2 * Math.PI * r; }

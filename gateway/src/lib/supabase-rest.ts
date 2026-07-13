@@ -1,0 +1,145 @@
+/**
+ * Thin Supabase REST (PostgREST) client for the Worker alert pipeline.
+ *
+ * The Worker can't use the `@supabase/supabase-js` SDK (it pulls in Node
+ * polyfills), so this module talks to the REST API directly with `fetch()`.
+ * Service-role key bypasses RLS — same authority as the SvelteKit server
+ * client.
+ */
+import type { Env } from '../env';
+
+const REST_TIMEOUT_MS = 8_000;
+
+/** Minimal alert-rule shape needed for evaluation (mirrors the DB row). */
+export interface AlertRuleRow {
+	id: string;
+	user_id: string;
+	symbol: string;
+	metric: string;
+	operator: string;
+	threshold: number;
+	channels: string[];
+	is_active: boolean;
+	cooldown_minutes: number;
+	last_triggered_at: string | null;
+	last_evaluated_value: number | null;
+	trigger_count: number;
+}
+
+/** User↔LINE mapping from `user_notification_preferences`. */
+export interface LineUserRow {
+	user_id: string;
+	line_user_id: string;
+}
+
+/** Notification payload for `POST /rest/v1/notifications`. */
+export interface NotificationInsert {
+	user_id: string;
+	alert_rule_id: string | null;
+	symbol: string;
+	title: string;
+	message: string;
+	metric: string;
+	current_value: number | null;
+	threshold_value: number | null;
+	is_read: boolean;
+	type: string;
+	severity: string;
+	action_url: string | null;
+}
+
+/** Generic PostgREST request — returns parsed JSON or null on error. */
+async function rest<T>(
+	env: Env,
+	method: string,
+	path: string,
+	body?: unknown,
+	query?: Record<string, string>
+): Promise<T | null> {
+	const url = new URL(`${env.SUPABASE_URL}/rest/v1/${path}`);
+	if (query) for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
+
+	try {
+		const res = await fetch(url.toString(), {
+			method,
+			headers: {
+				apikey: env.SUPABASE_SERVICE_KEY,
+				Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
+				'Content-Type': 'application/json',
+				Prefer: 'return=representation'
+			},
+			body: body ? JSON.stringify(body) : undefined,
+			signal: AbortSignal.timeout(REST_TIMEOUT_MS)
+		});
+		if (!res.ok) {
+			console.error(`[supabase-rest] ${method} ${path} → ${res.status}: ${await res.text()}`);
+			return null;
+		}
+		const text = await res.text();
+		return text ? (JSON.parse(text) as T) : null;
+	} catch (e) {
+		console.error(`[supabase-rest] ${method} ${path} threw:`, e);
+		return null;
+	}
+}
+
+/**
+ * Fetch all active alert rules. We grab every active rule (not just LINE
+ * ones) so the Worker can also create in-app notifications in real time.
+ * Metrics requiring fundamentals (rsi, pe_ratio, …) are filtered out by
+ * the caller — the Worker only has D1 cached quotes.
+ */
+export async function getActiveAlertRules(env: Env): Promise<AlertRuleRow[]> {
+	const res = await rest<AlertRuleRow[]>(env, 'GET', 'alert_rules', undefined, {
+		is_active: 'eq.true',
+		select:
+			'id,user_id,symbol,metric,operator,threshold,channels,is_active,cooldown_minutes,last_triggered_at,last_evaluated_value,trigger_count'
+	});
+	return res ?? [];
+}
+
+/** Fetch all users with LINE enabled + linked (line_user_id IS NOT NULL). */
+export async function getLineLinkedUsers(env: Env): Promise<Map<string, string>> {
+	const res = await rest<LineUserRow[]>(env, 'GET', 'user_notification_preferences', undefined, {
+		line_enabled: 'eq.true',
+		line_user_id: 'not.is.null',
+		select: 'user_id,line_user_id'
+	});
+	const map = new Map<string, string>();
+	for (const row of res ?? []) map.set(row.user_id, row.line_user_id);
+	return map;
+}
+
+/** Insert a notification row (in-app bell badge). Returns true on success. */
+export async function createNotification(env: Env, n: NotificationInsert): Promise<boolean> {
+	const url = new URL(`${env.SUPABASE_URL}/rest/v1/notifications`);
+	try {
+		const res = await fetch(url.toString(), {
+			method: 'POST',
+			headers: {
+				apikey: env.SUPABASE_SERVICE_KEY,
+				Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
+				'Content-Type': 'application/json',
+				Prefer: 'return=representation'
+			},
+			body: JSON.stringify(n),
+			signal: AbortSignal.timeout(REST_TIMEOUT_MS)
+		});
+		if (!res.ok) {
+			console.error(`[supabase-rest] POST notifications → ${res.status}: ${await res.text()}`);
+		}
+		return res.ok;
+	} catch (e) {
+		console.error('[supabase-rest] POST notifications threw:', e);
+		return false;
+	}
+}
+
+/** Patch an alert rule (last_evaluated_value, last_triggered_at, trigger_count). */
+export async function updateRule(
+	env: Env,
+	id: string,
+	patch: { last_evaluated_value?: number | null; last_triggered_at?: string; trigger_count?: number }
+): Promise<void> {
+	await rest(env, 'PATCH', `alert_rules?id=eq.${encodeURIComponent(id)}`, patch);
+}

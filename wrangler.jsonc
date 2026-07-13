@@ -50,12 +50,16 @@
 	],
 
 	// Pre-open warm: weekdays 13:25 UTC (just before US cash session).
+	// Alert check: every minute (Worker self-skips when market closed via isMarketOpen()).
 	"triggers": {
-		"crons": ["25 13 * * 1-5"]
+		"crons": ["25 13 * * 1-5", "* * * * *"]
 	},
 
 	// Non-secret config. Secrets (set via `wrangler secret put`):
 	//   FINNHUB_API_KEY, INTERNAL_API_SECRET, CLERK_JWKS_URL
+	//   SUPABASE_URL, SUPABASE_SERVICE_KEY (alert evaluation)
+	//   LINE_CHANNEL_ACCESS_TOKEN (LINE push notifications)
+	//   OPENROUTER_API_KEY (AI news analysis)
 	"vars": {
 		"CLERK_AUTHORIZED_PARTY": "https://valphasignet.xyz",
 		"SITE_ORIGIN": "https://valphasignet.xyz"

@@ -34,20 +34,24 @@ export async function handleQuotesBatch(env: Env, symbolsParam: string): Promise
 	const fresh = new Map<string, CachedQuote>();
 	const stale = new Map<string, CachedQuote>();
 
-	// ----- L1: Cache API (per symbol) -----------------------------------
-	for (const sym of requested) {
-		const hit = await cacheGet<CachedQuote>(quoteKey(sym));
-		if (hit) fresh.set(sym, hit);
-	}
+	// ----- L1: Cache API (per symbol, parallel) -------------------------
+	const l1Hits = await Promise.all(
+		requested.map(async (sym) => {
+			const hit = await cacheGet<CachedQuote>(quoteKey(sym));
+			return hit ? ([sym, hit] as const) : null;
+		})
+	);
+	for (const h of l1Hits) if (h) fresh.set(h[0], h[1]);
 
 	// ----- L2: D1 fresh --------------------------------------------------
 	const l1Miss = requested.filter((s) => !fresh.has(s));
 	if (l1Miss.length > 0) {
 		const dbFresh = await readFreshQuotes(env.DB, l1Miss, cutoffIso).catch(() => []);
-		for (const q of dbFresh) {
-			fresh.set(q.symbol, q);
-			await cachePut(quoteKey(q.symbol), q, ttl);
-		}
+		// Write-through to L1 in parallel (best-effort).
+		await Promise.all(
+			dbFresh.map((q) => cachePut(quoteKey(q.symbol), q, ttl).catch(() => {}))
+		);
+		for (const q of dbFresh) fresh.set(q.symbol, q);
 	}
 
 	// ----- L2.5: D1 stale (within grace window) -------------------------
@@ -69,11 +73,13 @@ export async function handleQuotesBatch(env: Env, symbolsParam: string): Promise
 		for (const q of got.values()) {
 			fresh.set(q.symbol, q);
 			fetched.push(q);
-			await cachePut(quoteKey(q.symbol), q, ttl);
 		}
-		// Write-through to D1 (best-effort, fire-and-forget).
+		// Write-through to L1 + D1 in parallel (best-effort).
 		if (fetched.length > 0) {
-			await upsertQuotes(env.DB, fetched).catch(() => {});
+			await Promise.all([
+				...fetched.map((q) => cachePut(quoteKey(q.symbol), q, ttl).catch(() => {})),
+				upsertQuotes(env.DB, fetched).catch(() => {})
+			]);
 		}
 	}
 
