@@ -25,6 +25,7 @@
 	} satisfies Chart.ChartConfig;
 
 	const chartData = $derived(series.map((p) => ({ date: p.date, drawdown: p.value * 100 })));
+	const allFlat = $derived(chartData.length > 0 && chartData.every((p) => p.drawdown === chartData[0].drawdown));
 
 	const maxDrawdownPct = $derived.by(() => {
 		if (series.length === 0) return 0;
@@ -83,7 +84,7 @@
 	<CardContent class="px-2 pt-4 sm:px-6 sm:pt-6">
 		{#if loading}
 			<Skeleton class="aspect-auto h-[180px] w-full" />
-		{:else if chartData.length < 2}
+		{:else if chartData.length < 2 || allFlat}
 			<div class="flex h-[180px] items-center justify-center text-center text-sm text-muted-foreground">
 				No drawdown to display for this range.
 			</div>

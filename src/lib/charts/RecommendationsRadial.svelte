@@ -56,7 +56,7 @@
 			<p>Couldn't load recommendations for {symbol}.</p>
 			<button type="button" class="underline" onclick={() => query.refetch()}>Retry</button>
 		</div>
-	{:else if !data || data.total === 0}
+	{:else if !data || data.total === 0 || donutData.every((d) => !d.value)}
 		<div class="flex items-center justify-center text-center text-sm text-muted-foreground" style="min-height: {height}px">
 			No analyst recommendations for {symbol}.
 		</div>

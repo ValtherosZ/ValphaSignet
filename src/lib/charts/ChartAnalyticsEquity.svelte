@@ -56,6 +56,11 @@
 	});
 
 	const hasBenchmark = $derived(!!benchmark && benchmark.length >= 2);
+	const isFlat = $derived.by(() => {
+		if (merged.length < 2) return false;
+		const first = merged[0].portfolio;
+		return merged.every((p) => p.portfolio === first);
+	});
 
 	// Plot the portfolio series as RAW $ equity (deposits + realized P&L) so it
 	// renders correctly even when the curve dips below zero — rebasing to a
@@ -159,7 +164,7 @@
 	<CardContent class="px-2 pt-4 sm:px-6 sm:pt-6">
 		{#if loading}
 			<Skeleton class="aspect-auto h-[340px] w-full" />
-		{:else if merged.length < 2}
+		{:else if merged.length < 2 || isFlat}
 			<div class="flex h-[340px] items-center justify-center text-center text-sm text-muted-foreground">
 				Not enough account activity yet to chart performance.
 			</div>
