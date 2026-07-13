@@ -104,12 +104,16 @@
 			<CardHeader class="pb-2">
 				<CardDescription>Today's change</CardDescription>
 				<CardTitle
-					class="text-2xl {portfolio.totalChange >= 0 ? 'text-emerald-500' : 'text-red-500'}"
+					class="text-2xl {portfolio.quotesLoaded && portfolio.totalChange >= 0 ? 'text-emerald-500' : portfolio.quotesLoaded ? 'text-red-500' : 'text-muted-foreground'}"
 				>
-					{signedPercent(portfolio.todayChangePercent)}
+					{#if portfolio.quotesLoaded}
+						{signedPercent(portfolio.todayChangePercent)}
+					{:else}
+						—
+					{/if}
 				</CardTitle>
 				<p class="text-xs text-muted-foreground tabular-nums">
-					{currency(portfolio.totalChange)} today
+					{portfolio.quotesLoaded ? `${currency(portfolio.totalChange)} today` : 'Loading live prices…'}
 				</p>
 			</CardHeader>
 		</Card>
@@ -146,7 +150,7 @@
 						No positions yet. Add one from the Wallet page.
 					</p>
 				{:else}
-					<HoldingsTable holdings={portfolio.holdings} getLivePrice={(sym) => portfolio.quotes.data?.[sym]?.price} />
+					<HoldingsTable holdings={portfolio.holdings} getLivePrice={(sym) => portfolio.quotes.data?.[sym]?.price} quotesLoaded={portfolio.quotesLoaded} />
 				{/if}
 			</CardContent>
 		</Card>

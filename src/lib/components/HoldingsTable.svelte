@@ -17,7 +17,8 @@
 
 	let {
 		holdings,
-		getLivePrice
+		getLivePrice,
+		quotesLoaded = true
 	}: {
 		holdings: Holding[];
 		/** Accessor for the freshest live quote price for a symbol, if available.
@@ -25,6 +26,8 @@
 		 *  hasn't manually edited it, so closing settles at the live price and the
 		 *  total value stays flat instead of dropping by the mark/exit spread. */
 		getLivePrice?: (symbol: string) => number | undefined;
+		/** When false, P&L columns show "—" instead of misleading $0.00. */
+		quotesLoaded?: boolean;
 	} = $props();
 
 	type SortKey = 'symbol' | 'shares' | 'price' | 'todayPnl' | 'value' | 'unrealizedPnl';
@@ -282,21 +285,33 @@
 						<td class="px-3 py-2 text-right tabular-nums">{h.shares}</td>
 					<td class="px-3 py-2 text-right tabular-nums">{currency(h.price)}</td>
 					<td
-						class="px-3 py-2 text-right tabular-nums {h.todayPnl >= 0
+						class="px-3 py-2 text-right tabular-nums {quotesLoaded && h.todayPnl >= 0
 							? 'text-chart-1'
-							: 'text-chart-5'}"
+							: quotesLoaded
+								? 'text-chart-5'
+								: 'text-muted-foreground'}"
 					>
-						{currency(h.todayPnl)}
-						<span class="text-xs opacity-70">({signedPercent(h.changePercent)})</span>
+						{#if quotesLoaded}
+							{currency(h.todayPnl)}
+							<span class="text-xs opacity-70">({signedPercent(h.changePercent)})</span>
+						{:else}
+							—
+						{/if}
 					</td>
 					<td class="px-3 py-2 text-right tabular-nums">{currency(h.value)}</td>
 						<td
-							class="px-3 py-2 text-right tabular-nums {h.unrealizedPnl >= 0
+							class="px-3 py-2 text-right tabular-nums {quotesLoaded && h.unrealizedPnl >= 0
 								? 'text-chart-1'
-								: 'text-chart-5'}"
+								: quotesLoaded
+									? 'text-chart-5'
+									: 'text-muted-foreground'}"
 						>
-							{currency(h.unrealizedPnl)}
-							<span class="text-xs opacity-70">({signedPercent(h.unrealizedPnlPercent)})</span>
+							{#if quotesLoaded}
+								{currency(h.unrealizedPnl)}
+								<span class="text-xs opacity-70">({signedPercent(h.unrealizedPnlPercent)})</span>
+							{:else}
+								—
+							{/if}
 						</td>
 						<td class="px-3 py-2 text-right" data-no-row-click>
 							<DropdownMenu.Root>

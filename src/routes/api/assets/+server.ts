@@ -17,18 +17,41 @@ export const GET: RequestHandler = async (event) => {
 		return Response.json({ entries });
 	}
 	const { getActiveAssets, getClosedTrades, getStrategies, getWalletSettings, initWallet } = await import('@/lib/db/assets');
-	let wallet = await getWalletSettings(userId);
-	if (!wallet) wallet = await initWallet(0, userId);
-	const [positions, closedTrades, strategies] = await Promise.all([
+
+	const [wallet, positions, closedTrades, strategies] = await Promise.all([
+		getWalletSettings(userId).then((w) => w ?? initWallet(0, userId)).catch(() => null),
 		getActiveAssets(userId).catch(() => []),
 		getClosedTrades(50, userId).catch(() => []),
-		getStrategies(userId).catch(() => []),
+		getStrategies(userId).catch(() => [])
 	]);
+
+	let quotes: Record<string, unknown> = {};
+	const symbols = (positions as { symbol: string }[]).map((p) => p.symbol);
+	if (symbols.length > 0) {
+		try {
+			const workerUrl = import.meta.env.VITE_WORKER_URL as string | undefined;
+			const secret = process.env.INTERNAL_API_SECRET as string | undefined;
+			if (workerUrl && secret) {
+				const res = await fetch(
+					`${workerUrl}/quotes/batch?symbols=${encodeURIComponent(symbols.join(','))}`,
+					{ headers: { Authorization: `Bearer ${secret}` } }
+				);
+				if (res.ok) {
+					const { engineBatchToQuotes } = await import('$lib/engine-fetch');
+					quotes = engineBatchToQuotes((await res.json()) as any);
+				}
+			}
+		} catch {
+			/* best-effort — portfolio still returns without quotes */
+		}
+	}
+
 	return Response.json({
 		positions,
 		closedTrades,
 		strategies,
 		cash: wallet?.cash_balance ?? 0,
+		quotes
 	});
 };
 

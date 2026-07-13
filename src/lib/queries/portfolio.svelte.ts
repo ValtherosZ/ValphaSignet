@@ -14,6 +14,8 @@ export interface PortfolioResponse {
 	closedTrades: ClosedTrade[];
 	strategies: Strategy[];
 	cash: number;
+	/** Last-known quotes embedded server-side by the BFF (best-effort). */
+	quotes?: QuotesResponse;
 }
 
 export interface Quote {
@@ -69,6 +71,8 @@ export interface PortfolioWithQuotes {
 	quotesError: string | null;
 	/** Positions exist but no quotes resolved yet — show placeholder values. */
 	isDemo: boolean;
+	/** True once any real quote data is available (embedded or live). */
+	quotesLoaded: boolean;
 	refetch: () => Promise<void>;
 }
 
@@ -230,7 +234,12 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	);
 
 	const positions = $derived(portfolio.data?.positions ?? []);
-	const quoteMap = $derived(quotes.data ?? {});
+	// Merge embedded quotes (from BFF, best-effort) with live Worker quotes.
+	// Live quotes override embedded — they're fresher.
+	const quoteMap = $derived({
+		...(portfolio.data?.quotes ?? {}),
+		...(quotes.data ?? {})
+	});
 
 	const holdings = $derived.by<Holding[]>(() => {
 		return positions.map((pos) => {
@@ -288,6 +297,9 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	const isDemo = $derived(
 		positions.length > 0 && Object.keys(quoteMap).filter((k) => !k.startsWith('_')).length === 0 && !quotes.isPending
 	);
+	const quotesLoaded = $derived(
+		Object.keys(quoteMap).filter((k) => !k.startsWith('_')).length > 0
+	);
 
 	async function refetch() {
 		await Promise.all([portfolio.refetch(), quotes.refetch()]);
@@ -310,6 +322,7 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 		get error() { return error; },
 		get quotesError() { return quotesError; },
 		get isDemo() { return isDemo; },
+		get quotesLoaded() { return quotesLoaded; },
 		refetch
 	};
 }
