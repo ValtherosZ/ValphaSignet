@@ -39,6 +39,7 @@ export interface Holding {
 	price: number;
 	change: number;
 	changePercent: number;
+	todayPnl: number;
 	value: number;
 	costBasis: number;
 	unrealizedPnl: number;
@@ -208,6 +209,7 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 				price,
 				change: quote?.change ?? 0,
 				changePercent: quote?.changePercent ?? 0,
+				todayPnl: (quote?.change ?? 0) * pos.quantity,
 				value,
 				costBasis,
 				unrealizedPnl,

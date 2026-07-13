@@ -27,7 +27,7 @@
 		getLivePrice?: (symbol: string) => number | undefined;
 	} = $props();
 
-	type SortKey = 'symbol' | 'shares' | 'price' | 'changePercent' | 'value' | 'unrealizedPnl';
+	type SortKey = 'symbol' | 'shares' | 'price' | 'todayPnl' | 'value' | 'unrealizedPnl';
 	let sortKey = $state<SortKey | null>(null);
 	let sortDir = $state<'asc' | 'desc'>('asc');
 	let query = $state('');
@@ -241,7 +241,7 @@
 		<table class="w-full text-sm">
 			<thead>
 				<tr class="border-b text-left">
-					{#each [{ k: 'symbol' as const, label: 'Symbol', align: 'left' }, { k: 'shares' as const, label: 'Shares', align: 'right' }, { k: 'price' as const, label: 'Price', align: 'right' }, { k: 'changePercent' as const, label: 'Change', align: 'right' }, { k: 'value' as const, label: 'Value', align: 'right' }, { k: 'unrealizedPnl' as const, label: 'P&L', align: 'right' }] as col (col.k)}
+					{#each [{ k: 'symbol' as const, label: 'Symbol', align: 'left' }, { k: 'shares' as const, label: 'Shares', align: 'right' }, { k: 'price' as const, label: 'Price', align: 'right' }, { k: 'todayPnl' as const, label: "Today's P&L", align: 'right' }, { k: 'value' as const, label: 'Value', align: 'right' }, { k: 'unrealizedPnl' as const, label: 'Total P&L', align: 'right' }] as col (col.k)}
 					{@const Icon = sortIcon(col.k)}
 						<th class="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
 							<button
@@ -280,15 +280,16 @@
 							</a>
 						</td>
 						<td class="px-3 py-2 text-right tabular-nums">{h.shares}</td>
-						<td class="px-3 py-2 text-right tabular-nums">{currency(h.price)}</td>
-						<td
-							class="px-3 py-2 text-right tabular-nums {h.changePercent >= 0
-								? 'text-chart-1'
-								: 'text-chart-5'}"
-						>
-							{signedPercent(h.changePercent)}
-						</td>
-						<td class="px-3 py-2 text-right tabular-nums">{currency(h.value)}</td>
+					<td class="px-3 py-2 text-right tabular-nums">{currency(h.price)}</td>
+					<td
+						class="px-3 py-2 text-right tabular-nums {h.todayPnl >= 0
+							? 'text-chart-1'
+							: 'text-chart-5'}"
+					>
+						{currency(h.todayPnl)}
+						<span class="text-xs opacity-70">({signedPercent(h.changePercent)})</span>
+					</td>
+					<td class="px-3 py-2 text-right tabular-nums">{currency(h.value)}</td>
 						<td
 							class="px-3 py-2 text-right tabular-nums {h.unrealizedPnl >= 0
 								? 'text-chart-1'
