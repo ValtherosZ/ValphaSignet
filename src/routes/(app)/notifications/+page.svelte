@@ -1,11 +1,13 @@
 <script lang="ts">
-	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { useQueryClient } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Alert, AlertTitle, AlertDescription } from '$lib/components/ui/alert';
 	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { useUnreadNotifications, useAllNotifications } from '$lib/queries/notifications.svelte';
+	import { queryKeys } from '$lib/queries/keys';
 	import type { Notification } from '$lib/db/types';
 	import Info from '@lucide/svelte/icons/info';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
@@ -20,27 +22,16 @@
 
 	let view = $state<'unread' | 'all'>('unread');
 
-	const query = createQuery<Notification[]>(() => ({
-		queryKey: ['notifications', view],
-		queryFn: async () => {
-			if (!auth.isSignedIn) return [];
-			const res = await fetch(`/api/notifications?${view === 'unread' ? 'unread=true' : ''}`);
-			if (!res.ok) return [];
-			return (await res.json()) as Notification[];
-		},
-		enabled: auth.isSignedIn,
-		refetchInterval: 30_000,
-		staleTime: 30_000,
-		retry: 1
-	}));
+	const unreadQ = useUnreadNotifications(() => view === 'unread');
+	const allQ = useAllNotifications(() => view === 'all');
 
+	const query = $derived(view === 'unread' ? unreadQ : allQ);
 	const items = $derived(query.data ?? []);
 	const unreadCount = $derived(items.filter((n) => !n.is_read).length);
 
 	async function markAllRead() {
-		const key = ['notifications', view];
+		const key = view === 'unread' ? queryKeys.notifications.unread() : queryKeys.notifications.allItems();
 		const prev = qc.getQueryData<Notification[]>(key);
-		// Optimistic: instantly mark all as read
 		if (prev) qc.setQueryData(key, prev.map((n) => ({ ...n, is_read: true })));
 		try {
 			await fetch('/api/notifications', {
@@ -49,17 +40,15 @@
 				body: JSON.stringify({ markAllRead: true })
 			});
 		} catch {
-			// Rollback on failure
 			if (prev) qc.setQueryData(key, prev);
 		} finally {
-			qc.invalidateQueries({ queryKey: ['notifications'] });
+			qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
 		}
 	}
 
 	async function clickNotification(n: Notification) {
-		// Optimistic: instantly mark as read
 		if (!n.is_read) {
-			const key = ['notifications', view];
+			const key = view === 'unread' ? queryKeys.notifications.unread() : queryKeys.notifications.allItems();
 			const prev = qc.getQueryData<Notification[]>(key);
 			if (prev) qc.setQueryData(key, prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
 			try {
@@ -71,10 +60,9 @@
 			} catch {
 				if (prev) qc.setQueryData(key, prev);
 			} finally {
-				qc.invalidateQueries({ queryKey: ['notifications'] });
+				qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
 			}
 		}
-		// Navigate to the action URL if available
 		if (n.action_url) goto(n.action_url);
 	}
 

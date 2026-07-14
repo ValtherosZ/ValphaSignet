@@ -106,6 +106,21 @@ export async function upsertQuotes(db: D1Database, quotes: CachedQuote[]): Promi
 	await db.batch(batch);
 }
 
+/** Read all cached quotes fresher than `cutoffIso` (for price-history recording). */
+export async function readAllCachedQuotes(
+	db: D1Database,
+	cutoffIso: string
+): Promise<CachedQuote[]> {
+	const res = await db
+		.prepare(
+			'SELECT symbol, price, change, change_percent, high, low, open, previous_close, updated_at FROM cached_quotes WHERE updated_at > ?'
+		)
+		.bind(cutoffIso)
+		.all<QuoteRow>();
+	if (!res.success) return [];
+	return (res.results ?? []).map(rowToQuote);
+}
+
 /** Read cached market news for a category, fresher than `cutoffIso`. */
 export async function readCachedNews(
 	db: D1Database,

@@ -2,19 +2,12 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { useWatchlist } from '$lib/queries/watchlist.svelte';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
+	import { loadMarketNews } from '$lib/queries/news';
+	import { queryKeys } from '$lib/queries/keys';
+	import type { UnifiedNewsItem } from '$lib/api/news';
 	import Zap from '@lucide/svelte/icons/zap';
 	import X from '@lucide/svelte/icons/x';
 
-	interface NewsItem {
-		headline: string;
-		source: string;
-		url: string;
-		datetime?: number;
-		summary?: string;
-		related?: string;
-	}
-
-	// --- Tracked symbols (watchlist + open positions) ---
 	const watchlist = useWatchlist();
 	const portfolio = usePortfolio();
 
@@ -24,13 +17,7 @@
 		return [...new Set([...wl, ...pos])];
 	});
 
-	function mentionsTrackedSymbol(n: NewsItem): boolean {
-		if (trackedSymbols.length === 0) return false;
-		const hay = `${n.headline} ${n.summary ?? ''} ${n.related ?? ''}`.toUpperCase();
-		return trackedSymbols.some((sym) => hay.includes(sym));
-	}
-
-	function timeAgo(ts?: number): string {
+	function timeAgo(ts: number | null | undefined): string {
 		if (!ts) return '';
 		const secs = Math.floor(Date.now() / 1000 - ts);
 		if (secs < 60) return 'just now';
@@ -39,28 +26,14 @@
 		return `${Math.floor(secs / 86400)}d ago`;
 	}
 
-	const query = createQuery<NewsItem[]>(() => ({
-		// Query key is just ['market-news', 'breaking'] — the data is no longer
-		// filtered by tracked symbols (we render every headline), so the cache
-		// doesn't need to fragment per-symbol-set. Means adding/removing a
-		// watchlist item no longer invalidates the news cache.
-		queryKey: ['market-news', 'breaking'],
-		queryFn: async () => {
-			const res = await fetch('/api/market-news?limit=50');
-			if (!res.ok) return [];
-			return (await res.json()) as NewsItem[];
-		},
-		refetchInterval: 120_000,
-		staleTime: 120_000,
-		retry: 1
+	const query = createQuery<UnifiedNewsItem[]>(() => ({
+		queryKey: queryKeys.news.market(50),
+		queryFn: () => loadMarketNews(50),
+		staleTime: 60_000,
+		retry: 1,
+		refetchInterval: 120_000
 	}));
 
-	// Show latest headlines unfiltered — the banner was previously gated on
-	// whether a headline mentioned a tracked symbol, which left it invisible
-	// for users with no watchlist/positions AND on macro-heavy news days when
-	// no ticker happens to appear. Now we always surface the latest news; the
-	// optional per-symbol highlight badge (below) still fires when a tracked
-	// ticker does happen to appear in the headline.
 	const breaking = $derived((query.data ?? []).slice(0, 5));
 
 	let activeIdx = $state(0);
@@ -83,7 +56,7 @@
 
 	function dismiss() {
 		const next = new Set(dismissedHeadlines);
-		for (const n of breaking) next.add(n.headline);
+		for (const n of breaking) next.add(n.title);
 		dismissedHeadlines = next;
 		try {
 			sessionStorage.setItem(DISMISS_KEY, JSON.stringify([...next]));
@@ -91,13 +64,13 @@
 	}
 
 	const visible = $derived(
-		breaking.find((n, i) => i >= activeIdx && !dismissedHeadlines.has(n.headline))
-			?? breaking.find((n) => !dismissedHeadlines.has(n.headline))
+		breaking.find((n, i) => i >= activeIdx && !dismissedHeadlines.has(n.title))
+			?? breaking.find((n) => !dismissedHeadlines.has(n.title))
 	);
 
 	const matchedSymbol = $derived.by(() => {
 		if (!visible) return '';
-		const hay = `${visible.headline} ${visible.summary ?? ''} ${visible.related ?? ''}`.toUpperCase();
+		const hay = `${visible.title} ${visible.summary ?? ''} ${visible.relatedSymbols.join(' ')}`.toUpperCase();
 		return trackedSymbols.find((sym) => hay.includes(sym)) ?? '';
 	});
 </script>
@@ -116,19 +89,19 @@
 			target="_blank"
 			rel="noopener"
 			class="min-w-0 flex-1 truncate font-medium text-foreground hover:underline"
-			title={visible.headline}
+			title={visible.title}
 		>
 			{#if matchedSymbol}
 				<span class="mr-1.5 inline-block rounded bg-red-500/20 px-1.5 py-0.5 align-middle text-xs font-bold text-red-600">
 					{matchedSymbol}
 				</span>
 			{/if}
-			{visible.headline}
+			{visible.title}
 		</a>
 		<span class="hidden shrink-0 items-center gap-2 text-xs text-muted-foreground sm:flex">
 			<span class="truncate">{visible.source}</span>
 			<span>·</span>
-			<span class="tabular-nums">{timeAgo(visible.datetime)}</span>
+			<span class="tabular-nums">{timeAgo(visible.publishedAt)}</span>
 			{#if breaking.length > 1}
 				<span>·</span>
 				<span class="tabular-nums">{activeIdx + 1}/{breaking.length}</span>

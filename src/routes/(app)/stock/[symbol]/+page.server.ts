@@ -4,17 +4,13 @@ import type { UnifiedNewsItem } from '$lib/api/news';
 
 export const load: PageServerLoad = async ({ params, fetch }) => {
 	const symbol = (params.symbol ?? '').toUpperCase();
-	let initialSymbolNews: SymbolNewsResult | undefined;
-	let initialFilings: UnifiedNewsItem[] | undefined;
-	try {
-		initialSymbolNews = await loadSymbolNews(symbol, fetch);
-	} catch {
-		// server fetch failed — let the client query retry from scratch
-	}
-	try {
-		initialFilings = await loadFilings(symbol, undefined, fetch);
-	} catch {
-		// server fetch failed — let the client query retry from scratch
-	}
-	return { symbol, initialSymbolNews, initialFilings };
+	const [newsRes, filingsRes] = await Promise.allSettled([
+		loadSymbolNews(symbol, fetch),
+		loadFilings(symbol, undefined, fetch)
+	]);
+	return {
+		symbol,
+		initialSymbolNews: newsRes.status === 'fulfilled' ? newsRes.value : undefined,
+		initialFilings: filingsRes.status === 'fulfilled' ? filingsRes.value : undefined
+	};
 };

@@ -15,11 +15,13 @@ import type { AuthContext, Env } from './env';
 import { resolveAuth } from './auth';
 import { handleQuotesBatch } from './routes/quotes';
 import { handleCandles } from './routes/candles';
+import { handleHistory } from './routes/history';
 import { handleNews } from './routes/news';
 import { handleSectors } from './routes/sectors';
 import { handleWarm } from './routes/warm';
 import { handleAlertCheck } from './routes/alert-check';
 import { handleWsQuotes } from './routes/ws-quotes';
+import { recordPricesToSupabase } from './lib/price-history';
 
 // Re-export so wrangler can resolve the DO classes from the entry module.
 export { FinnhubBudgetDO } from './finnhub-budget.do';
@@ -89,6 +91,9 @@ app.get('/quotes/batch', requireAuth, (c) => handleQuotesBatch(c.env, c.req.quer
 app.get('/candles/:symbol', requireAuth, (c) =>
 	handleCandles(c.env, c.req.param('symbol'), new URL(c.req.url).searchParams)
 );
+app.get('/history/:symbol', requireAuth, (c) =>
+	handleHistory(c.env, c.req.param('symbol'), new URL(c.req.url).searchParams)
+);
 app.get('/news', requireAuth, (c) => handleNews(c.env, new URL(c.req.url).searchParams));
 app.get('/sectors', requireAuth, (c) => handleSectors(c.env));
 
@@ -123,6 +128,11 @@ export default {
 				fetch('https://www.valphasignet.xyz/api/health')
 					.catch(() => {})
 			);
+			// Record prices to Supabase every 5 minutes during market hours
+			// so sparkline charts have live data.
+			if (new Date().getUTCMinutes() % 5 === 0) {
+				ctx.waitUntil(recordPricesToSupabase(env));
+			}
 		} else {
 			// Pre-market warm (default + fallback for any other schedule).
 			ctx.waitUntil(handleWarm(env));

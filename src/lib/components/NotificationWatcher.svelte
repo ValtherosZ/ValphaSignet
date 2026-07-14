@@ -1,25 +1,10 @@
 <script lang="ts">
-	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
-	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { useUnreadNotifications } from '$lib/queries/notifications.svelte';
 	import type { Notification } from '$lib/db/types';
 
-	const auth = useAuth();
-
-	const query = createQuery<Notification[]>(() => ({
-		queryKey: ['notifications', 'unread', 'watcher'],
-		queryFn: async () => {
-			if (!auth.isSignedIn) return [];
-			const res = await fetch('/api/notifications?unread=true');
-			if (!res.ok) return [];
-			return (await res.json()) as Notification[];
-		},
-		enabled: auth.isSignedIn,
-		refetchInterval: 30_000,
-		staleTime: 30_000,
-		retry: 1
-	}));
+	const query = useUnreadNotifications();
 
 	// Track IDs we've already toasted so we don't re-fire on every poll.
 	let seenIds = new Set<string>();

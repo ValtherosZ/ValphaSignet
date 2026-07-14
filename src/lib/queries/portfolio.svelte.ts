@@ -160,12 +160,44 @@ function recordFailure() {
 	}
 }
 
+// ---- Global symbol registry -----------------------------------------------
+// Collects symbols from ALL active useQuotes callers into one reactive set.
+// This ensures every caller produces the SAME TanStack Query key, so only
+// ONE Worker /quotes/batch request fires — even when 5 components each
+// request overlapping symbol sets (BigMoveWatcher, Dashboard, Watchlist,
+// Analytics, NewTradeDialog). Symbols are refcounted so they stay alive
+// while any caller needs them and are removed when the last caller
+// unmounts.
+const symbolRefs = $state<Record<string, number>>({});
+
+function registerSymbols(syms: string[]): () => void {
+	for (const s of syms) {
+		symbolRefs[s] = (symbolRefs[s] ?? 0) + 1;
+	}
+	return () => {
+		for (const s of syms) {
+			const v = (symbolRefs[s] ?? 1) - 1;
+			if (v <= 0) delete symbolRefs[s];
+			else symbolRefs[s] = v;
+		}
+	};
+}
+
+function getRegisteredSymbols(): string[] {
+	return Object.keys(symbolRefs).sort();
+}
+
 /**
  * Quotes query. Polls at market-aware cadence: fast during US cash session,
  * slow when closed.
  *
  * Takes a symbol accessor so consumers can pass a `$derived` array (e.g. symbols
  * pulled from a portfolio query) and have the query key update reactively.
+ *
+ * **Deduplication:** the caller's symbols are registered into a module-level
+ * refcount map. The actual query key is derived from the **global union** of
+ * all registered symbols, so every active `useQuotes` caller shares one
+ * TanStack Query → one Worker request.
  *
  * **Edge gateway:** quotes are fetched directly from the Cloudflare Worker at
  * `${VITE_WORKER_URL}/quotes/batch` with a Clerk session JWT bearer (see
@@ -179,25 +211,31 @@ function recordFailure() {
  */
 export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesResponse> {
 	const auth = useAuth();
+
+	$effect(() => {
+		const syms = getSymbols().map((s) => s.toUpperCase());
+		return registerSymbols(syms);
+	});
+
 	return createQuery<QuotesResponse>(() => {
-		const symbols = [...new Set(getSymbols())].sort();
+		const symbols = getRegisteredSymbols();
 		return {
 			queryKey: queryKeys.quotes.bySymbols(symbols),
-		queryFn: async () => {
-			if (symbols.length === 0) return {};
-			if (!auth.isSignedIn) return {};
-			if (isCircuitOpen()) return {};
-			const token = await auth.getToken();
-			if (!token) return {};
-			try {
-				const result = await fetchEngineQuotes(symbols, token);
-				recordSuccess();
-				return result;
-			} catch (err) {
-				recordFailure();
-				throw err;
-			}
-		},
+			queryFn: async () => {
+				if (symbols.length === 0) return {};
+				if (!auth.isSignedIn) return {};
+				if (isCircuitOpen()) return {};
+				const token = await auth.getToken();
+				if (!token) return {};
+				try {
+					const result = await fetchEngineQuotes(symbols, token);
+					recordSuccess();
+					return result;
+				} catch (err) {
+					recordFailure();
+					throw err;
+				}
+			},
 			enabled: symbols.length > 0,
 			staleTime: POLL.quotesOpen,
 			refetchInterval: () => {

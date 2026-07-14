@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { createQuery } from '@tanstack/svelte-query';
 	import * as Popover from '$lib/components/ui/popover';
-	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { useUnreadNotifications } from '$lib/queries/notifications.svelte';
 	import type { Notification } from '$lib/db/types';
 	import Bell from '@lucide/svelte/icons/bell';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
@@ -12,21 +11,7 @@
 	import Info from '@lucide/svelte/icons/info';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 
-	const auth = useAuth();
-
-	const query = createQuery<Notification[]>(() => ({
-		queryKey: ['notifications', 'unread', 'dropdown'],
-		queryFn: async () => {
-			if (!auth.isSignedIn) return [];
-			const res = await fetch('/api/notifications?unread=true');
-			if (!res.ok) return [];
-			return (await res.json()) as Notification[];
-		},
-		enabled: auth.isSignedIn,
-		refetchInterval: 15_000,
-		staleTime: 15_000,
-		retry: 1
-	}));
+	const query = useUnreadNotifications();
 
 	const items = $derived(query.data ?? []);
 	const unread = $derived(items.length);

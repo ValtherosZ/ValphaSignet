@@ -1,5 +1,22 @@
 import type { RequestHandler } from '@sveltejs/kit';
-import { z } from 'zod';
+import { getAuthUserId } from '@/lib/server/auth';
+import {
+	getActiveAssets,
+	getClosedTrades,
+	getStrategies,
+	getWalletSettings,
+	initWallet,
+	closeAsset,
+	updateAssetWithCashRebalance,
+	addStrategy,
+	updateStrategy,
+	deleteStrategy,
+	updateCashBalance,
+	deleteClosedTrade,
+	resetAnalyticsData,
+	addOrMergeAsset
+} from '@/lib/db/assets';
+import { getWorkerQuotes, workerBatchToFlat } from '@/lib/server/worker';
 
 const VALID_ACTIONS = new Set([
   'close', 'update', 'createStrategy', 'updateStrategy', 'deleteStrategy',
@@ -7,16 +24,16 @@ const VALID_ACTIONS = new Set([
   'deposit', 'withdraw', 'reset',
 ]);
 
+const EMBEDDED_QUOTES_TIMEOUT = 2_000;
+
 export const GET: RequestHandler = async (event) => {
-	const { getAuthUserId } = await import('@/lib/server/auth');
-	const userId = await getAuthUserId(event);
+	const userId = getAuthUserId(event);
 	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	if (event.url.searchParams.get('section') === 'balances') {
 		const { getBalanceEntries } = await import('@/lib/db/account-balances');
 		const entries = await getBalanceEntries(100, userId);
 		return Response.json({ entries });
 	}
-	const { getActiveAssets, getClosedTrades, getStrategies, getWalletSettings, initWallet } = await import('@/lib/db/assets');
 
 	const [wallet, positions, closedTrades, strategies] = await Promise.all([
 		getWalletSettings(userId).then((w) => w ?? initWallet(0, userId)).catch(() => null),
@@ -25,15 +42,14 @@ export const GET: RequestHandler = async (event) => {
 		getStrategies(userId).catch(() => [])
 	]);
 
-	// Best-effort: fetch cached quotes from Worker (internal auth) so the
-	// client gets positions + quotes in one response. Uses the existing
-	// server-side helper which resolves env vars correctly.
 	let quotes: Record<string, unknown> = {};
 	const symbols = (positions as { symbol: string }[]).map((p) => p.symbol);
 	if (symbols.length > 0) {
 		try {
-			const { getWorkerQuotes, workerBatchToFlat } = await import('@/lib/server/worker');
-			const batch = await getWorkerQuotes(symbols);
+			const batch = await Promise.race([
+				getWorkerQuotes(symbols),
+				new Promise<null>((resolve) => setTimeout(() => resolve(null), EMBEDDED_QUOTES_TIMEOUT))
+			]);
 			if (batch) quotes = workerBatchToFlat(batch);
 		} catch {
 			/* best-effort — portfolio still returns without quotes */
@@ -50,8 +66,7 @@ export const GET: RequestHandler = async (event) => {
 };
 
 export const POST: RequestHandler = async (event) => {
-	const { getAuthUserId } = await import('@/lib/server/auth');
-	const userId = await getAuthUserId(event);
+	const userId = getAuthUserId(event);
 	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const body = await event.request.json();
 
@@ -61,7 +76,6 @@ export const POST: RequestHandler = async (event) => {
 
 	if (body.action === 'close') {
 		try {
-			const { closeAsset } = await import('@/lib/db/assets');
 			const trade = await closeAsset(body.id, body.exitPrice, userId);
 			return Response.json(trade);
 		} catch (err: any) {
@@ -71,7 +85,6 @@ export const POST: RequestHandler = async (event) => {
 
 	if (body.action === 'update') {
 		try {
-			const { updateAssetWithCashRebalance } = await import('@/lib/db/assets');
 			const updated = await updateAssetWithCashRebalance(body.id, body.updates, userId);
 			return Response.json(updated);
 		} catch (err: any) {
@@ -81,7 +94,6 @@ export const POST: RequestHandler = async (event) => {
 
 	if (body.action === 'createStrategy') {
 		try {
-			const { addStrategy } = await import('@/lib/db/assets');
 			const strategy = await addStrategy({ name: body.name, description: body.description, color: body.color }, userId);
 			return Response.json(strategy);
 		} catch (err: any) {
@@ -91,7 +103,6 @@ export const POST: RequestHandler = async (event) => {
 
 	if (body.action === 'updateStrategy') {
 		try {
-			const { updateStrategy } = await import('@/lib/db/assets');
 			const strategy = await updateStrategy(body.id, body.updates, userId);
 			return Response.json(strategy);
 		} catch (err: any) {
@@ -101,7 +112,6 @@ export const POST: RequestHandler = async (event) => {
 
 	if (body.action === 'deleteStrategy') {
 		try {
-			const { deleteStrategy } = await import('@/lib/db/assets');
 			await deleteStrategy(body.id, userId);
 			return Response.json({ success: true });
 		} catch (err: any) {
@@ -111,7 +121,6 @@ export const POST: RequestHandler = async (event) => {
 
 	if (body.action === 'adjustCash') {
 		try {
-			const { updateCashBalance } = await import('@/lib/db/assets');
 			await updateCashBalance(body.delta, userId);
 			return Response.json({ success: true });
 		} catch (err: any) {
@@ -121,7 +130,6 @@ export const POST: RequestHandler = async (event) => {
 
 	if (body.action === 'setCash') {
 		try {
-			const { getWalletSettings, initWallet } = await import('@/lib/db/assets');
 			let wallet = await getWalletSettings(userId);
 			if (!wallet) wallet = await initWallet(0, userId);
 			if (!wallet) return Response.json({ error: 'No wallet' }, { status: 500 });
@@ -136,7 +144,6 @@ export const POST: RequestHandler = async (event) => {
 
 	if (body.action === 'deleteTrade') {
 		try {
-			const { deleteClosedTrade } = await import('@/lib/db/assets');
 			await deleteClosedTrade(body.id, userId);
 			return Response.json({ success: true });
 		} catch (err: any) {
@@ -146,10 +153,8 @@ export const POST: RequestHandler = async (event) => {
 
 	if (body.action === 'recalculateCash') {
 		try {
-			const { getActiveAssets, getClosedTrades, getWalletSettings } = await import('@/lib/db/assets');
 			let wallet = await getWalletSettings(userId);
 			if (!wallet) {
-				const { initWallet } = await import('@/lib/db/assets');
 				wallet = await initWallet(0, userId);
 			}
 			const activeAssets = await getActiveAssets(userId);
@@ -172,7 +177,6 @@ export const POST: RequestHandler = async (event) => {
 				return Response.json({ error: 'Amount must be a positive number.' }, { status: 400 });
 			}
 			const isWithdraw = body.action === 'withdraw';
-			const { getWalletSettings, initWallet, updateCashBalance } = await import('@/lib/db/assets');
 
 			let wallet = await getWalletSettings(userId);
 			if (!wallet) wallet = await initWallet(0, userId);
@@ -241,7 +245,6 @@ export const POST: RequestHandler = async (event) => {
 
 	if (body.action === 'reset') {
 		try {
-			const { resetAnalyticsData } = await import('@/lib/db/assets');
 			const deleted = await resetAnalyticsData(userId);
 			return Response.json({ success: true, deleted });
 		} catch (err: any) {
@@ -250,7 +253,6 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	try {
-		const { getWalletSettings, initWallet, addOrMergeAsset, updateCashBalance } = await import('@/lib/db/assets');
 		let wallet = await getWalletSettings(userId);
 		if (!wallet) wallet = await initWallet(0, userId);
 		if (!wallet) return Response.json({ error: 'No wallet' }, { status: 500 });

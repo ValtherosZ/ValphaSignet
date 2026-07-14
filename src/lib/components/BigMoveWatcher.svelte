@@ -4,6 +4,7 @@
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useWatchlist } from '$lib/queries/watchlist.svelte';
 	import { usePortfolio, useQuotes } from '$lib/queries/portfolio.svelte';
+	import { queryKeys } from '$lib/queries/keys';
 	import { useQueryClient } from '@tanstack/svelte-query';
 
 	const MOVE_THRESHOLD = 3;
@@ -76,7 +77,7 @@
 						action_url: `/stock/${symbol}`
 					})
 				}).then(() => {
-					qc.invalidateQueries({ queryKey: ['notifications'] });
+					qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
 				}).catch(() => {});
 
 				if (isGain) {

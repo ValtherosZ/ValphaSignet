@@ -53,6 +53,15 @@ export interface WorkerWarmResult {
 	error?: string;
 }
 
+export interface WorkerHistoryCandle {
+	date: string;
+	open: number;
+	high: number;
+	low: number;
+	close: number;
+	volume: number;
+}
+
 /** Fetch batch quotes; returns the raw `{fresh, stale, missing}` or `null`. */
 export async function getWorkerQuotes(
 	symbols: string[]
@@ -119,6 +128,25 @@ export async function workerRefresh(): Promise<WorkerWarmResult | null> {
 		});
 		if (!res.ok) return null;
 		return (await res.json()) as WorkerWarmResult;
+	} catch {
+		return null;
+	}
+}
+
+/** Fetch cached OHLCV history from the gateway (L1 Cache → L2 D1 → L3 Yahoo). */
+export async function getWorkerHistory(
+	symbol: string,
+	range: string,
+	interval: string
+): Promise<WorkerHistoryCandle[] | null> {
+	if (!workerConfigured()) return null;
+	try {
+		const res = await fetch(
+			`${workerUrl()}/history/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}`,
+			{ headers: { Authorization: `Bearer ${INTERNAL_SECRET}` }, signal: AbortSignal.timeout(TIMEOUT) }
+		);
+		if (!res.ok) return null;
+		return (await res.json()) as WorkerHistoryCandle[];
 	} catch {
 		return null;
 	}
