@@ -161,31 +161,17 @@ function recordFailure() {
 }
 
 // ---- Global symbol registry -----------------------------------------------
-// Collects symbols from ALL active useQuotes callers into one reactive set.
-// This ensures every caller produces the SAME TanStack Query key, so only
-// ONE Worker /quotes/batch request fires — even when 5 components each
-// request overlapping symbol sets (BigMoveWatcher, Dashboard, Watchlist,
-// Analytics, NewTradeDialog). Symbols are refcounted so they stay alive
-// while any caller needs them and are removed when the last caller
-// unmounts.
-const symbolRefs = $state<Record<string, number>>({});
-
-function registerSymbols(syms: string[]): () => void {
-	for (const s of syms) {
-		symbolRefs[s] = (symbolRefs[s] ?? 0) + 1;
-	}
-	return () => {
-		for (const s of syms) {
-			const v = (symbolRefs[s] ?? 1) - 1;
-			if (v <= 0) delete symbolRefs[s];
-			else symbolRefs[s] = v;
-		}
-	};
-}
-
-function getRegisteredSymbols(): string[] {
-	return Object.keys(symbolRefs).sort();
-}
+// Collects getters from ALL active useQuotes callers. Each caller's symbols
+// are computed inside createQuery's reactive callback (not in a separate
+// $effect), so the union is always fresh without writing to $state — which
+// would cause an effect_update_depth_exceeded loop.
+//
+// The Map is plain JS (non-reactive). Adding/removing getters does NOT
+// trigger Svelte reactivity; the reactivity comes from each getter's own
+// reactive deps (portfolio.data, watchlist.data, etc.) being read inside
+// the createQuery callback.
+const quoteGetters = new Map<number, () => string[]>();
+let nextGetterId = 0;
 
 /**
  * Quotes query. Polls at market-aware cadence: fast during US cash session,
@@ -194,10 +180,10 @@ function getRegisteredSymbols(): string[] {
  * Takes a symbol accessor so consumers can pass a `$derived` array (e.g. symbols
  * pulled from a portfolio query) and have the query key update reactively.
  *
- * **Deduplication:** the caller's symbols are registered into a module-level
- * refcount map. The actual query key is derived from the **global union** of
- * all registered symbols, so every active `useQuotes` caller shares one
- * TanStack Query → one Worker request.
+ * **Deduplication:** the caller's getter is registered in a module-level Map.
+ * The createQuery callback computes the **global union** of ALL registered
+ * getters, so every active `useQuotes` caller shares one TanStack Query key
+ * → one Worker request.
  *
  * **Edge gateway:** quotes are fetched directly from the Cloudflare Worker at
  * `${VITE_WORKER_URL}/quotes/batch` with a Clerk session JWT bearer (see
@@ -211,14 +197,21 @@ function getRegisteredSymbols(): string[] {
  */
 export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesResponse> {
 	const auth = useAuth();
+	const id = nextGetterId++;
 
 	$effect(() => {
-		const syms = getSymbols().map((s) => s.toUpperCase());
-		return registerSymbols(syms);
+		quoteGetters.set(id, getSymbols);
+		return () => {
+			quoteGetters.delete(id);
+		};
 	});
 
 	return createQuery<QuotesResponse>(() => {
-		const symbols = getRegisteredSymbols();
+		const symbols = [...new Set(
+			[...quoteGetters.values()]
+				.flatMap((g) => g())
+				.map((s) => s.toUpperCase())
+		)].sort();
 		return {
 			queryKey: queryKeys.quotes.bySymbols(symbols),
 			queryFn: async () => {
