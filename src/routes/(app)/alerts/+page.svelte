@@ -19,7 +19,7 @@
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
-	import { lang, locale } from '$lib/i18n';
+	import { lang, locale, t } from '$lib/i18n';
 
 	const FREE_LIMIT = 3;
 	const auth = useAuth();
@@ -116,7 +116,7 @@
 		<div>
 			<h1 class="text-2xl font-semibold">Alerts</h1>
 			<p class="text-sm text-muted-foreground">
-				Rules fire on the next evaluate-alerts cron tick (weekdays, 14:00 UTC).
+				{$t('page.alerts.subtitle')}
 			</p>
 		</div>
 		{#if auth.isSignedIn}

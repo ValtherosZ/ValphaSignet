@@ -158,7 +158,10 @@ export const GET: RequestHandler = async ({ request, url }) => {
 	}
 
 	try {
-		const rules = await getAllActiveAlertRulesGlobal();
+		// Worker handles price/change_percent every minute — skip to prevent double-fire.
+		const rules = (await getAllActiveAlertRulesGlobal()).filter(
+			(r) => r.metric !== 'price' && r.metric !== 'change_percent'
+		);
 		if (rules.length === 0) {
 			return Response.json({ ok: true, rules: 0, triggered: 0, ms: Date.now() - start });
 		}

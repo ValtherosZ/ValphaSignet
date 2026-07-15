@@ -66,7 +66,7 @@ export const messages: Record<Lang, Record<string, string>> = {
 
 		// --- Page: Alerts ---
 		'page.alerts.title': 'Alerts',
-		'page.alerts.subtitle': 'Rules fire on the next evaluate-alerts cron tick (weekdays, 14:00 UTC).',
+		'page.alerts.subtitle': 'Price rules evaluate every minute during market hours (9:30–16:00 ET). Fundamentals checked daily.',
 		'page.alerts.newRule': 'New Rule',
 		'page.alerts.yourRules': 'Your rules',
 		'page.alerts.activeRules': 'Active rules',
@@ -185,7 +185,7 @@ export const messages: Record<Lang, Record<string, string>> = {
 
 		// --- หน้า: การแจ้งเตือน ---
 		'page.alerts.title': 'การแจ้งเตือน',
-		'page.alerts.subtitle': 'กฎจะทำงานใน cron ถัดไป (วันธรรมดา 14:00 UTC)',
+		'page.alerts.subtitle': 'กฎราคาตรวจทุกนาทีระหว่างเวลาการซื้อขาย (9:30–16:00 ET). ข้อมูลพื้นฐานตรวจทุกวัน',
 		'page.alerts.newRule': 'สร้างกฎใหม่',
 		'page.alerts.yourRules': 'กฎของคุณ',
 		'page.alerts.activeRules': 'กฎที่เปิดใช้งาน',
