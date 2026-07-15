@@ -12,16 +12,19 @@
 	import Star from '@lucide/svelte/icons/star';
 	import { Badge } from '$lib/components/ui/badge';
 	import type { EarningsCalendarItem } from '$lib/queries/calendar';
+	import type { EconomicEvent } from '$lib/queries/economic-calendar';
 
 	let {
 		items,
 		cursor,
 		held,
+		economicEvents = [],
 		onselectday
 	}: {
 		items: EarningsCalendarItem[];
 		cursor: Date;
 		held: Set<string>;
+		economicEvents?: EconomicEvent[];
 		onselectday?: (date: string) => void;
 	} = $props();
 
@@ -37,6 +40,17 @@
 			const arr = m.get(it.date) ?? [];
 			arr.push(it);
 			m.set(it.date, arr);
+		}
+		return m;
+	});
+
+	const ecoByDate = $derived.by(() => {
+		const m = new Map<string, EconomicEvent[]>();
+		for (const e of economicEvents) {
+			const day = e.date.split('T')[0];
+			const arr = m.get(day) ?? [];
+			arr.push(e);
+			m.set(day, arr);
 		}
 		return m;
 	});
@@ -58,7 +72,9 @@
 	{#each days as d (dayKey(d))}
 		{@const key = dayKey(d)}
 		{@const dayItems = byDate.get(key) ?? []}
-		{@const hasItems = dayItems.length > 0}
+		{@const dayEco = (ecoByDate.get(key) ?? []).filter((e) => e.impact === 'High' || e.impact === 'Medium')}
+		{@const totalCount = dayItems.length + dayEco.length}
+		{@const hasItems = totalCount > 0}
 		{@const inMonth = isSameMonth(d, cursor)}
 		{@const today = isDateToday(d)}
 		<button
@@ -77,12 +93,13 @@
 				</span>
 				{#if hasItems}
 					<Badge variant="secondary" class="h-4 px-1 text-[10px] tabular-nums">
-						{dayItems.length}
+						{totalCount}
 					</Badge>
 				{/if}
 			</div>
 			{#if hasItems}
 				<div class="flex flex-col gap-0.5">
+					<!-- Earnings -->
 					{#each dayItems.slice(0, 2) as it (it.symbol + key)}
 						{@const isHeld = held.has(it.symbol)}
 						<span
@@ -96,8 +113,19 @@
 							<span class="truncate">{it.symbol}</span>
 						</span>
 					{/each}
-					{#if dayItems.length > 2}
-						<span class="text-[10px] text-muted-foreground">+{dayItems.length - 2} more</span>
+					<!-- Economic events (High/Medium only on grid) -->
+					{#each dayEco.slice(0, 2 - Math.min(dayItems.length, 2)) as e (e.title + key)}
+						<span
+							class="flex items-center gap-0.5 truncate text-[10px] font-medium {e.impact === 'High'
+								? 'text-red-500'
+								: 'text-orange-500'}"
+						>
+							<span class="shrink-0">{e.impact === 'High' ? '🔴' : '🟠'}</span>
+							<span class="truncate">{e.currency} {e.title.slice(0, 12)}</span>
+						</span>
+					{/each}
+					{#if totalCount > 2}
+						<span class="text-[10px] text-muted-foreground">+{totalCount - 2} more</span>
 					{/if}
 				</div>
 			{/if}

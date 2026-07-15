@@ -177,7 +177,7 @@
 					<AlertCircle class="size-4" />
 					<AlertDescription>Failed to load earnings calendar.</AlertDescription>
 				</Alert>
-			{:else if byDate.size === 0}
+			{:else if byDate.size === 0 && (ecoQuery.data ?? []).length === 0}
 				<Card>
 					<CardContent>
 						<p class="py-8 text-center text-sm text-muted-foreground">
@@ -186,12 +186,13 @@
 					</CardContent>
 				</Card>
 			{:else}
-				<EarningsMonthGrid
-					items={earningsQuery.data ?? []}
-					{cursor}
-					held={holdingsSymbols}
-					onselectday={openDay}
-				/>
+			<EarningsMonthGrid
+				items={earningsQuery.data ?? []}
+				{cursor}
+				held={holdingsSymbols}
+				economicEvents={ecoQuery.data ?? []}
+				onselectday={openDay}
+			/>
 			{/if}
 		</TabsContent>
 
@@ -414,12 +415,20 @@
 				<SheetTitle>{selectedDay ? fmtDayHeader(selectedDay) : ''}</SheetTitle>
 				<SheetDescription>
 					{selectedDay ? (byDate.get(selectedDay)?.length ?? 0) : 0} earnings
+					{#if selectedDay && (ecoQuery.data ?? []).filter((e) => e.date.split('T')[0] === selectedDay).length > 0}
+						· {(ecoQuery.data ?? []).filter((e) => e.date.split('T')[0] === selectedDay).length} economic events
+					{/if}
 				</SheetDescription>
 			</SheetHeader>
 			<div class="-mx-1 divide-y overflow-y-auto">
 				{#if selectedDay}
+					<!-- Earnings -->
 					{#each byDate.get(selectedDay) ?? [] as e (e.symbol)}
 						{@render row(e)}
+					{/each}
+					<!-- Economic events -->
+					{#each (ecoQuery.data ?? []).filter((e) => e.date.split('T')[0] === selectedDay) as e (e.title + e.date)}
+						{@render ecoCard(e)}
 					{/each}
 				{/if}
 			</div>
