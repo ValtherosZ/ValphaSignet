@@ -15,7 +15,7 @@ import type { AuthContext, Env } from './env';
 import { resolveAuth } from './auth';
 import { handleQuotesBatch } from './routes/quotes';
 import { handleCandles } from './routes/candles';
-import { handleHistory } from './routes/history';
+import { handleHistory, warmHistory } from './routes/history';
 import { handleEconomicCalendar } from './routes/economic-calendar';
 import { handleNews } from './routes/news';
 import { handleSectors } from './routes/sectors';
@@ -31,6 +31,11 @@ export { FinnhubStreamDO } from './finnhub-stream.do';
 
 type AppEnv = { Bindings: Env; Variables: { auth: AuthContext } };
 const app = new Hono<AppEnv>();
+
+app.onError((err, c) => {
+	console.error('[gateway] uncaught error:', err);
+	return c.json({ error: 'Internal error' }, 500);
+});
 
 /** CORS: locked to the deployed site origin (Bearer auth, no cookies). */
 app.options('*', (c) =>
@@ -149,6 +154,10 @@ export default {
 			// Check for high-impact economic events every 4 hours
 			if (new Date().getUTCHours() % 4 === 0 && new Date().getUTCMinutes() < 5) {
 				ctx.waitUntil(handleEconomicCheck(env));
+			}
+			// Warm 1y history cache for tracked symbols every 15 minutes
+			if (new Date().getUTCMinutes() % 15 === 0) {
+				ctx.waitUntil(warmHistory(env));
 			}
 		} else {
 			// Pre-market warm (default + fallback for any other schedule).

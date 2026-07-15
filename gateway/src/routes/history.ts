@@ -14,7 +14,7 @@ import { isMarketOpen } from '../market-hours';
 import { cacheGet, cachePut } from '../cache';
 import { fetchYahooHistory } from '../providers/yahoo';
 
-const TTL_OPEN_SECS = 5 * 60;
+const TTL_OPEN_SECS = 15 * 60;
 const TTL_CLOSED_SECS = 60 * 60;
 
 function historyTtl(): number {
@@ -60,7 +60,7 @@ export async function handleHistory(
 
 	// --- L3: Yahoo Finance ---
 	try {
-		const candles = await fetchYahooHistory(sym, range, interval);
+		const candles = await fetchYahooHistory(env, sym, range, interval);
 		if (candles.length > 0) {
 			await Promise.all([
 				cachePut(key, candles, ttl).catch(() => {}),
@@ -94,4 +94,40 @@ export async function handleHistory(
 		}
 		return Response.json([]);
 	}
+}
+
+/**
+ * Prefetch 1y daily history for tracked symbols (those with fresh cached_quotes).
+ * Called every 15 min from the cron to keep D1 `cached_history` warm so user
+ * requests hit L2 instead of L3 (Yahoo). Limited to top 20 symbols to stay
+ * within Worker CPU limits.
+ */
+export async function warmHistory(env: Env): Promise<void> {
+	const cutoff = new Date(Date.now() - 15 * 60_000).toISOString();
+	const quotes = await env.DB
+		.prepare('SELECT DISTINCT symbol FROM cached_quotes WHERE updated_at > ?')
+		.bind(cutoff)
+		.all<{ symbol: string }>()
+		.catch(() => null);
+	if (!quotes?.results?.length) return;
+
+	const symbols = quotes.results.slice(0, 20).map((r) => r.symbol);
+	let warmed = 0;
+	for (const sym of symbols) {
+		const candles = await fetchYahooHistory(env, sym, '1y', '1d').catch(() => null);
+		if (candles && candles.length > 0) {
+			await env.DB
+				.prepare(
+					`INSERT INTO cached_history (symbol, range, interval, candles, updated_at)
+					VALUES (?, '1y', '1d', ?, ?)
+					ON CONFLICT(symbol, range, interval) DO UPDATE SET
+						candles = excluded.candles, updated_at = excluded.updated_at`
+				)
+				.bind(sym, JSON.stringify(candles), new Date().toISOString())
+				.run()
+				.catch(() => {});
+			warmed++;
+		}
+	}
+	console.log(`[warmHistory] ${warmed}/${symbols.length} symbols warmed`);
 }

@@ -41,7 +41,10 @@
 
 	let { data } = $props();
 	const symbol = $derived(page.params.symbol ?? '');
-	const candleQuery = createQuery(() => historyQueryOptions(symbol, range));
+	const candleQuery = createQuery(() => ({
+		...historyQueryOptions(symbol, range),
+		initialData: range === '1y' && data.initialHistory?.length ? data.initialHistory : undefined,
+	}));
 	const candleData = $derived(candleQuery.data ? candlesToCandles(candleQuery.data) : []);
 	const newsQuery = createQuery(() => ({
 		...symbolNewsQueryOptions(symbol),

@@ -14,6 +14,7 @@
 const WORKER_URL = process.env.WORKER_URL || process.env.VITE_WORKER_URL || '';
 const INTERNAL_SECRET = process.env.INTERNAL_API_SECRET || '';
 const TIMEOUT = 10_000;
+const HISTORY_TIMEOUT = 6_000;
 
 export function workerUrl(): string {
 	return WORKER_URL.replace(/\/+$/, '');
@@ -143,7 +144,7 @@ export async function getWorkerHistory(
 	try {
 		const res = await fetch(
 			`${workerUrl()}/history/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}`,
-			{ headers: { Authorization: `Bearer ${INTERNAL_SECRET}` }, signal: AbortSignal.timeout(TIMEOUT) }
+			{ headers: { Authorization: `Bearer ${INTERNAL_SECRET}` }, signal: AbortSignal.timeout(HISTORY_TIMEOUT) }
 		);
 		if (!res.ok) return null;
 		return (await res.json()) as WorkerHistoryCandle[];

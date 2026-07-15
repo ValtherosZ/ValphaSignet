@@ -1,4 +1,4 @@
-import { queryOptions } from '@tanstack/svelte-query';
+import { queryOptions, keepPreviousData } from '@tanstack/svelte-query';
 
 export interface OHLCVCandle {
 	date: string;
@@ -52,6 +52,7 @@ export function historyQueryOptions(symbol: string, range: string, interval = '1
 		queryKey: ['history', symbol, range, interval],
 		queryFn: () => fetchHistory(symbol, range, interval),
 		staleTime: 5 * 60_000,
+		placeholderData: keepPreviousData,
 		retry: 1,
 	});
 }

@@ -2,10 +2,11 @@
  * Yahoo Finance OHLCV fetcher for the Worker runtime.
  *
  * Mirrors the SvelteKit `src/lib/api/yahoo-finance.ts` logic: crumb/cookie
- * authentication → chart API → candle cleaning. Module-level crumb cache
- * persists for the Worker isolate's lifetime (kept warm by the every-minute
- * cron).
+ * authentication → chart API → candle cleaning. Crumb is cached at two
+ * levels: module-level (per-isolate) and D1 `yahoo_crumb` (cross-isolate)
+ * so new isolates don't re-fetch the Yahoo homepage unnecessarily.
  */
+import type { Env } from '../env';
 
 const YF_BASE = 'https://query1.finance.yahoo.com';
 
@@ -20,9 +21,18 @@ async function fetchCrumb(): Promise<{ crumb: string; cookie: string }> {
 	return { crumb, cookie };
 }
 
-async function getCrumb(): Promise<{ crumb: string; cookie: string }> {
+async function getCrumb(env?: Env): Promise<{ crumb: string; cookie: string }> {
 	if (crumbCache && Date.now() - crumbCache.ts < 3_600_000 && crumbCache.crumb) {
 		return { crumb: crumbCache.crumb, cookie: crumbCache.cookie };
+	}
+	if (env?.DB) {
+		try {
+			const row = await env.DB.prepare('SELECT crumb, cookie, ts FROM yahoo_crumb WHERE id = 1').first<{ crumb: string; cookie: string; ts: number }>();
+			if (row && Date.now() - row.ts < 3_600_000 && row.crumb) {
+				crumbCache = { crumb: row.crumb, cookie: row.cookie, ts: row.ts };
+				return { crumb: row.crumb, cookie: row.cookie };
+			}
+		} catch {}
 	}
 	let result = await fetchCrumb();
 	if (!result.crumb) {
@@ -34,6 +44,11 @@ async function getCrumb(): Promise<{ crumb: string; cookie: string }> {
 		throw new Error('Yahoo Finance: failed to obtain crumb');
 	}
 	crumbCache = { ...result, ts: Date.now() };
+	if (env?.DB) {
+		await env.DB.prepare(
+			'INSERT OR REPLACE INTO yahoo_crumb (id, crumb, cookie, ts) VALUES (1, ?, ?, ?)'
+		).bind(result.crumb, result.cookie, Date.now()).run().catch(() => {});
+	}
 	return result;
 }
 
@@ -73,6 +88,7 @@ function cleanCandles(
 }
 
 export async function fetchYahooHistory(
+	env: Env | undefined,
 	symbol: string,
 	range: string,
 	interval: string
@@ -80,7 +96,7 @@ export async function fetchYahooHistory(
 	let crumb = '';
 	let cookie = '';
 	try {
-		const c = await getCrumb();
+		const c = await getCrumb(env);
 		crumb = c.crumb;
 		cookie = c.cookie;
 	} catch {
