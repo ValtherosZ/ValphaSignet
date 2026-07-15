@@ -21,5 +21,6 @@ export function earningsCalendarQueryOptions(from: string, to: string) {
 		},
 		staleTime: 60_000,
 		retry: 1,
+		placeholderData: (prev: EarningsCalendarItem[] | undefined) => prev,
 	});
 }
