@@ -21,6 +21,7 @@
 import type { CachedQuote, Env, NewsItem } from '../env';
 import { getActiveAlertRules, getLineLinkedUsers, createNotification, updateRule } from '../lib/supabase-rest';
 import { sendLineAlert } from '../lib/line-push';
+import { getUserEmail, sendAlertEmail, wasEmailedToday, logEmailSent } from '../lib/email-push';
 import { isMarketOpen } from '../market-hours';
 
 /** Metrics the Worker can resolve from D1 cached_quotes alone. */
@@ -35,6 +36,7 @@ export interface AlertCheckResult {
 	evaluated: number;
 	triggered: number;
 	linePushed: number;
+	emailsSent: number;
 	aiAnalyzed: number;
 	errors: number;
 	ms: number;
@@ -48,7 +50,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	// Skip when Supabase isn't configured.
 	if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) {
 		const result: AlertCheckResult = {
-			ok: false, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, aiAnalyzed: 0, errors: 0,
+			ok: false, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, emailsSent: 0, aiAnalyzed: 0, errors: 0,
 			ms: Date.now() - start, skipped: true, reason: 'SUPABASE_URL / SUPABASE_SERVICE_KEY not set'
 		};
 		return Response.json(result);
@@ -57,7 +59,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	// Skip when market is closed (cron passes force=false; HTTP test passes force=true).
 	if (!force && !isMarketOpen()) {
 		const result: AlertCheckResult = {
-			ok: true, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, aiAnalyzed: 0, errors: 0,
+			ok: true, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, emailsSent: 0, aiAnalyzed: 0, errors: 0,
 			ms: Date.now() - start, skipped: true, reason: 'market closed'
 		};
 		return Response.json(result);
@@ -73,7 +75,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	const rules = allRules.filter((r) => WORKER_METRICS.has(r.metric));
 	if (rules.length === 0) {
 		const result: AlertCheckResult = {
-			ok: true, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, aiAnalyzed: 0, errors: 0,
+			ok: true, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, emailsSent: 0, aiAnalyzed: 0, errors: 0,
 			ms: Date.now() - start
 		};
 		console.log('[alert-check] no price/change_percent rules to evaluate');
@@ -87,6 +89,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	let evaluated = 0;
 	let triggeredCount = 0;
 	let linePushed = 0;
+	let emailsSent = 0;
 	let aiAnalyzed = 0;
 	let errors = 0;
 
@@ -166,9 +169,9 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 			errors++;
 		}
 
-		// Send LINE push (if user has LINE linked).
+		// Send LINE push (if rule opted into LINE channel + user has it linked).
 		const lineUserId = lineUsers.get(rule.user_id);
-		if (lineUserId) {
+		if (lineUserId && rule.channels.includes('line')) {
 			const sent = await sendLineAlert(env, lineUserId, {
 				symbol: rule.symbol,
 				priceLabel,
@@ -184,6 +187,28 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 				condition
 			});
 			if (sent) linePushed++;
+		}
+
+		// Send email (if rule opted into email channel — once per day per rule).
+		if (rule.channels.includes('email') && !(await wasEmailedToday(env, rule.user_id, rule.id))) {
+			const email = await getUserEmail(env, rule.user_id);
+			if (email) {
+				const sent = await sendAlertEmail(env, {
+					to: email,
+					symbol: rule.symbol,
+					title,
+					message,
+					severity: isBigMove ? 'warning' : 'info',
+					actionPath: `/stock/${encodeURIComponent(rule.symbol)}`,
+					price: quote.price,
+					changePercent: quote.change_percent,
+					insight
+				});
+				if (sent) {
+					emailsSent++;
+					await logEmailSent(env, rule.user_id, rule.id, rule.symbol, quote.price);
+				}
+			}
 		}
 
 		// Update rule trigger state.
@@ -202,12 +227,13 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		evaluated,
 		triggered: triggeredCount,
 		linePushed,
+		emailsSent,
 		aiAnalyzed,
 		errors,
 		ms
 	};
 	console.log(
-		`[alert-check] ${rules.length} rules | eval ${evaluated} | trig ${triggeredCount} | LINE ${linePushed} | AI ${aiAnalyzed} | ${ms}ms`
+		`[alert-check] ${rules.length} rules | eval ${evaluated} | trig ${triggeredCount} | LINE ${linePushed} | email ${emailsSent} | AI ${aiAnalyzed} | ${ms}ms`
 	);
 	return Response.json(result);
 }

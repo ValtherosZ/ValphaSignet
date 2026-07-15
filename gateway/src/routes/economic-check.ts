@@ -4,10 +4,8 @@
  * 1. Reads cached economic events from D1 (refreshed from Forex Factory)
  * 2. Filters for High-impact events in the next 24h
  * 3. For each LINE-linked user, sends a Flex Bubble + creates in-app notification
- * 4. Dedup via `economic_alerts_sent` table prevents duplicate alerts
- *
- * Emails are handled separately by the SvelteKit layer (Resend API key is
- * not available in the Worker env).
+ * 4. Sends email alerts (once per event per day)
+ * 5. Dedup via `economic_alerts_sent` table prevents duplicate alerts
  */
 import type { Env } from '../env';
 import type { EconomicEvent } from '../providers/forex-factory';
@@ -15,6 +13,7 @@ import { fetchEconomicEvents } from '../providers/forex-factory';
 import { analyzeEconomicImpact } from '../lib/economic-ai';
 import { sendEconomicLineAlert } from '../lib/line-push';
 import { getLineLinkedUsers, getPremiumUserIds, createNotification } from '../lib/supabase-rest';
+import { getUserEmail, sendEconomicEmail, logEmailSent, wasEmailedToday } from '../lib/email-push';
 
 const FREE_TIER_DAILY_LIMIT = 3;
 
@@ -144,6 +143,26 @@ export async function handleEconomicCheck(env: Env): Promise<{
 				.bind(eventKey, userId, 'line', new Date().toISOString())
 				.run()
 				.catch(() => {});
+
+			// Send email alert (once per event per day)
+			if (!(await wasEmailedToday(env, userId, null))) {
+				const email = await getUserEmail(env, userId);
+				if (email) {
+					const emailSent = await sendEconomicEmail(env, {
+						to: email,
+						title: event.title,
+						currency: event.currency,
+						impact: event.impact,
+						date: event.date,
+						forecast: event.forecast,
+						previous: event.previous,
+						aiInsight: insight
+					});
+					if (emailSent) {
+						await logEmailSent(env, userId, null, event.currency, null);
+					}
+				}
+			}
 		}
 	}
 

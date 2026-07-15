@@ -30,6 +30,10 @@ export interface Env {
 	LINE_CHANNEL_ACCESS_TOKEN: string;
 	/** OpenRouter API key — for Nemotron AI news analysis on big moves. */
 	OPENROUTER_API_KEY: string;
+	/** Resend API key — for email alert delivery. */
+	RESEND_API_KEY: string;
+	/** Clerk secret key — for resolving user email addresses. */
+	CLERK_SECRET_KEY: string;
 }
 
 /** `cached_quotes` row (snake_case, matches D1 schema + engine wire shape). */
