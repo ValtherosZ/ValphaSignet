@@ -110,33 +110,7 @@ app.post('/cron/alert-check', requireAuth, (c) => handleAlertCheck(c.env, true))
 // "Refresh data" button via the BFF `/api/warm/trigger` proxy.
 app.post('/admin/refresh', requireAuth, (c) => handleWarm(c.env, true));
 
-// --- test: send a random economic LINE push ---
-app.post('/test/eco-line', requireAuth, async (c) => {
-	const { analyzeEconomicImpact } = await import('./lib/economic-ai');
-	const { sendEconomicLineAlert } = await import('./lib/line-push');
-	const { getLineLinkedUsers } = await import('./lib/supabase-rest');
 
-	const event = await c.req.json();
-	if (!event || !event.title || !event.currency) {
-		return c.json({ error: 'Missing event data' }, 400);
-	}
-
-	const insight = await analyzeEconomicImpact(c.env, event);
-
-	const lineUsers = await getLineLinkedUsers(c.env);
-	let lineSent = false;
-	for (const [, lineId] of lineUsers) {
-		lineSent = await sendEconomicLineAlert(c.env, lineId, event, insight);
-	}
-
-	return c.json({
-		event: { title: event.title, currency: event.currency, impact: event.impact, forecast: event.forecast, previous: event.previous },
-		aiInsight: insight,
-		lineUsers: lineUsers.size,
-		lineSent,
-		timestamp: new Date().toISOString()
-	});
-});
 
 /**
  * Worker entry. Cron Triggers invoke `scheduled` (not `fetch`), so the
