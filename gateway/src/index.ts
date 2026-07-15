@@ -16,10 +16,12 @@ import { resolveAuth } from './auth';
 import { handleQuotesBatch } from './routes/quotes';
 import { handleCandles } from './routes/candles';
 import { handleHistory } from './routes/history';
+import { handleEconomicCalendar } from './routes/economic-calendar';
 import { handleNews } from './routes/news';
 import { handleSectors } from './routes/sectors';
 import { handleWarm } from './routes/warm';
 import { handleAlertCheck } from './routes/alert-check';
+import { handleEconomicCheck } from './routes/economic-check';
 import { handleWsQuotes } from './routes/ws-quotes';
 import { recordPricesToSupabase } from './lib/price-history';
 
@@ -96,6 +98,9 @@ app.get('/history/:symbol', requireAuth, (c) =>
 );
 app.get('/news', requireAuth, (c) => handleNews(c.env, new URL(c.req.url).searchParams));
 app.get('/sectors', requireAuth, (c) => handleSectors(c.env));
+app.get('/economic-calendar', requireAuth, (c) =>
+	handleEconomicCalendar(c.env, new URL(c.req.url).searchParams)
+);
 
 // --- cron (internal secret via requireAuth) ---
 app.post('/cron/warm', requireAuth, (c) => handleWarm(c.env));
@@ -132,6 +137,10 @@ export default {
 			// so sparkline charts have live data.
 			if (new Date().getUTCMinutes() % 5 === 0) {
 				ctx.waitUntil(recordPricesToSupabase(env));
+			}
+			// Check for high-impact economic events every 4 hours
+			if (new Date().getUTCHours() % 4 === 0 && new Date().getUTCMinutes() < 5) {
+				ctx.waitUntil(handleEconomicCheck(env));
 			}
 		} else {
 			// Pre-market warm (default + fallback for any other schedule).

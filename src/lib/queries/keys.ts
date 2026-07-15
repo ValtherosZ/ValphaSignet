@@ -52,6 +52,7 @@ export const queryKeys = {
   calendar: {
     all: ["calendar"] as const,
     earnings: (from: string, to: string) => [...queryKeys.calendar.all, "earnings", from, to] as const,
+    economic: () => [...queryKeys.calendar.all, "economic"] as const,
   },
   analytics: {
     all: ["analytics"] as const,

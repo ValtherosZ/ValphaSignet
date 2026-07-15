@@ -20,6 +20,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import EarningsMonthGrid from '$lib/components/EarningsMonthGrid.svelte';
 	import { earningsCalendarQueryOptions, type EarningsCalendarItem } from '$lib/queries/calendar';
+	import { economicCalendarQueryOptions, type EconomicEvent } from '$lib/queries/economic-calendar';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 	import { lang, locale } from '$lib/i18n';
 
@@ -31,12 +32,41 @@
 		{ value: '30d', label: 'Next 30 Days' }
 	];
 
+	const CURRENCY_FLAGS: Record<string, string> = {
+		USD: '🇺🇸', EUR: '🇪🇺', GBP: '🇬🇧', JPY: '🇯🇵',
+		AUD: '🇦🇺', CAD: '🇨🇦', CHF: '🇨🇭', NZD: '🇳🇿', CNY: '🇨🇳'
+	};
+
+	const IMPACT_STYLES: Record<string, { dot: string; text: string; label: string }> = {
+		High: { dot: 'bg-red-500', text: 'text-red-500', label: '🔴 High' },
+		Medium: { dot: 'bg-orange-500', text: 'text-orange-500', label: '🟠 Medium' },
+		Low: { dot: 'bg-gray-400', text: 'text-muted-foreground', label: '⚪ Low' },
+		Holiday: { dot: 'bg-blue-500', text: 'text-blue-500', label: '🔵 Holiday' }
+	};
+
 	let view = $state('month');
 	let range = $state<RangeKey>('week');
 	let cursor = $state(new Date());
 	let selectedDay = $state<string | null>(null);
 	let sheetOpen = $state(false);
+	let ecoImpactFilter = $state<string>('all');
 	const portfolio = usePortfolio();
+
+	const ecoQuery = createQuery(() => economicCalendarQueryOptions(
+		ecoImpactFilter === 'all' ? undefined : ecoImpactFilter
+	));
+
+	const ecoGrouped = $derived.by(() => {
+		const events = ecoQuery.data ?? [];
+		const map = new Map<string, EconomicEvent[]>();
+		for (const e of events) {
+			const day = e.date.split('T')[0];
+			const arr = map.get(day) ?? [];
+			arr.push(e);
+			map.set(day, arr);
+		}
+		return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+	});
 
 	function fmtDate(d: Date): string {
 		return d.toISOString().split('T')[0];
@@ -112,12 +142,13 @@
 </script>
 
 <div class="space-y-6">
-	<h1 class="text-2xl font-semibold">Earnings Calendar</h1>
+	<h1 class="text-2xl font-semibold">Calendar</h1>
 
 	<Tabs bind:value={view}>
 		<TabsList>
-			<TabsTrigger value="month">Month</TabsTrigger>
-			<TabsTrigger value="list">List</TabsTrigger>
+			<TabsTrigger value="month">Earnings · Month</TabsTrigger>
+			<TabsTrigger value="list">Earnings · List</TabsTrigger>
+			<TabsTrigger value="economic">Economic Events</TabsTrigger>
 		</TabsList>
 
 		<!-- Month grid view -->
@@ -229,6 +260,79 @@
 				</p>
 			{/if}
 		</TabsContent>
+
+		<!-- Economic events view -->
+		<TabsContent value="economic">
+			<div class="mb-4 flex flex-wrap items-center gap-2">
+				{#each ['all', 'High', 'Medium', 'Low'] as f}
+					<Button
+						size="sm"
+						variant={ecoImpactFilter === f ? 'default' : 'outline'}
+						onclick={() => (ecoImpactFilter = f)}
+					>
+						{f === 'all' ? 'All Impact' : IMPACT_STYLES[f]?.label ?? f}
+					</Button>
+				{/each}
+				<span class="ml-auto text-xs text-muted-foreground">
+					{ecoQuery.data?.length ?? 0} events this week
+				</span>
+			</div>
+
+			{#if ecoQuery.isPending}
+				<div class="space-y-3">
+					{#each Array(4) as _, i (i)}
+						<Skeleton class="h-16 w-full" />
+					{/each}
+				</div>
+			{:else if ecoQuery.isError}
+				<Alert variant="destructive">
+					<AlertCircle class="size-4" />
+					<AlertDescription>Failed to load economic calendar.</AlertDescription>
+				</Alert>
+			{:else if ecoGrouped.length === 0}
+				<Card>
+					<CardContent>
+						<p class="py-8 text-center text-sm text-muted-foreground">
+							No economic events this week.
+						</p>
+					</CardContent>
+				</Card>
+			{:else}
+				<div class="space-y-4">
+					{#each ecoGrouped as [date, events] (date)}
+						<div>
+							<h2 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+								{fmtDayHeader(date)}
+							</h2>
+
+							<!-- Desktop table -->
+							<Card class="hidden md:block">
+								<CardContent class="divide-y p-0">
+									<div class="grid grid-cols-[auto_50px_80px_1fr_80px_80px] items-center gap-2 px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+										<span>Time</span>
+										<span>Cur</span>
+										<span>Impact</span>
+										<span>Event</span>
+										<span class="text-right">Forecast</span>
+										<span class="text-right">Previous</span>
+									</div>
+									{#each events as e (e.title + e.date)}
+										{@render ecoRow(e)}
+									{/each}
+								</CardContent>
+							</Card>
+
+							<!-- Mobile cards -->
+							<div class="space-y-2 md:hidden">
+								{#each events as e (e.title + e.date)}
+									{@render ecoCard(e)}
+								{/each}
+							</div>
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</TabsContent>
 	</Tabs>
 
 	{#snippet row(e: EarningsCalendarItem)}
@@ -257,6 +361,49 @@
 				<span class="font-medium tabular-nums">
 					{e.epsEstimated != null ? `est ${e.epsEstimated.toFixed(2)}` : '—'}
 				</span>
+			</div>
+		</div>
+	{/snippet}
+
+	{#snippet ecoRow(e: EconomicEvent)}
+		{@const imp = IMPACT_STYLES[e.impact] ?? IMPACT_STYLES.Low}
+		{@const flag = CURRENCY_FLAGS[e.currency] ?? ''}
+		{@const time = new Date(e.date).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/New_York' })}
+		<div class="grid grid-cols-[auto_50px_80px_1fr_80px_80px] items-center gap-2 px-4 py-2.5 text-sm transition-colors hover:bg-accent/30">
+			<span class="text-xs tabular-nums text-muted-foreground">{time}</span>
+			<span class="text-xs font-medium">{flag} {e.currency}</span>
+			<span class="text-xs font-medium {imp.text}">{e.impact}</span>
+			<span class="truncate text-xs md:text-sm">{e.title}</span>
+			<span class="text-right text-xs tabular-nums text-muted-foreground">{e.forecast || '—'}</span>
+			<span class="text-right text-xs tabular-nums text-muted-foreground/70">{e.previous || '—'}</span>
+		</div>
+	{/snippet}
+
+	{#snippet ecoCard(e: EconomicEvent)}
+		{@const imp = IMPACT_STYLES[e.impact] ?? IMPACT_STYLES.Low}
+		{@const flag = CURRENCY_FLAGS[e.currency] ?? ''}
+		{@const time = new Date(e.date).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/New_York' })}
+		<div class="rounded-lg border p-3">
+			<div class="flex items-start justify-between gap-2">
+				<div class="min-w-0">
+					<div class="flex items-center gap-1.5">
+						<span class="text-xs font-medium {imp.text}">{e.impact}</span>
+						<span class="text-xs text-muted-foreground">·</span>
+						<span class="text-xs">{flag} {e.currency}</span>
+						<span class="text-xs text-muted-foreground">· {time} ET</span>
+					</div>
+					<p class="mt-1 text-sm font-medium">{e.title}</p>
+				</div>
+			</div>
+			<div class="mt-2 flex gap-4 text-xs">
+				<div>
+					<span class="text-muted-foreground">Forecast: </span>
+					<span class="tabular-nums font-medium">{e.forecast || '—'}</span>
+				</div>
+				<div>
+					<span class="text-muted-foreground">Previous: </span>
+					<span class="tabular-nums text-muted-foreground">{e.previous || '—'}</span>
+				</div>
 			</div>
 		</div>
 	{/snippet}

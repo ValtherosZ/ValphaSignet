@@ -1,0 +1,133 @@
+/**
+ * Economic event alert checker — runs every 4 hours from the Worker cron.
+ *
+ * 1. Reads cached economic events from D1 (refreshed from Forex Factory)
+ * 2. Filters for High-impact events in the next 24h
+ * 3. For each LINE-linked user, sends a Flex Bubble + creates in-app notification
+ * 4. Dedup via `economic_alerts_sent` table prevents duplicate alerts
+ *
+ * Emails are handled separately by the SvelteKit layer (Resend API key is
+ * not available in the Worker env).
+ */
+import type { Env } from '../env';
+import type { EconomicEvent } from '../providers/forex-factory';
+import { fetchEconomicEvents } from '../providers/forex-factory';
+import { analyzeEconomicImpact } from '../lib/economic-ai';
+import { sendEconomicLineAlert } from '../lib/line-push';
+import { getLineLinkedUsers, createNotification } from '../lib/supabase-rest';
+
+/** Check for upcoming high-impact economic events and alert users. */
+export async function handleEconomicCheck(env: Env): Promise<{
+	checked: number;
+	alerted: number;
+	skipped: number;
+}> {
+	if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) {
+		return { checked: 0, alerted: 0, skipped: 1 };
+	}
+
+	// Fetch fresh events (or fall back to D1 cache inside the provider)
+	const allEvents = await fetchEconomicEvents();
+	if (allEvents.length === 0) {
+		// Try D1 cache
+		const cached = await env.DB
+			.prepare('SELECT events FROM economic_events WHERE id = 1')
+			.first<{ events: string }>()
+			.catch(() => null);
+		if (cached) {
+			try {
+				const parsed = JSON.parse(cached.events) as EconomicEvent[];
+				allEvents.push(...parsed);
+			} catch {}
+		}
+	}
+
+	// Update D1 cache with fresh data
+	if (allEvents.length > 0) {
+		await env.DB
+			.prepare(
+				`INSERT INTO economic_events (id, events, updated_at) VALUES (1, ?, ?)
+				ON CONFLICT(id) DO UPDATE SET events = excluded.events, updated_at = excluded.updated_at`
+			)
+			.bind(JSON.stringify(allEvents), new Date().toISOString())
+			.run()
+			.catch(() => {});
+	}
+
+	// Filter: High impact, happening in next 24h
+	const now = Date.now();
+	const in24h = now + 24 * 60 * 60 * 1000;
+	const upcoming = allEvents.filter((e) => {
+		if (e.impact !== 'High') return false;
+		const ts = new Date(e.date).getTime();
+		return ts >= now && ts <= in24h;
+	});
+
+	if (upcoming.length === 0) {
+		return { checked: allEvents.length, alerted: 0, skipped: 0 };
+	}
+
+	// Get LINE-linked users
+	const lineUsers = await getLineLinkedUsers(env);
+	if (lineUsers.size === 0) {
+		return { checked: allEvents.length, alerted: 0, skipped: 0 };
+	}
+
+	let alerted = 0;
+
+	for (const event of upcoming) {
+		const eventKey = `${event.date.slice(0, 10)}:${event.title}`;
+
+		// Check which users haven't been alerted yet
+		for (const [userId, lineId] of lineUsers) {
+			// Dedup check
+			const alreadySent = await env.DB
+				.prepare(
+					'SELECT 1 FROM economic_alerts_sent WHERE event_key = ? AND user_id = ? AND channel = ?'
+				)
+				.bind(eventKey, userId, 'line')
+				.first()
+				.catch(() => null);
+
+			if (alreadySent) continue;
+
+			// Generate AI analysis
+			const insight = await analyzeEconomicImpact(env, event);
+
+			// Send LINE push
+			const sent = await sendEconomicLineAlert(env, lineId, event, insight);
+			if (sent) alerted++;
+
+			// Create in-app notification
+			await createNotification(env, {
+				user_id: userId,
+				alert_rule_id: null,
+				symbol: event.currency,
+				title: `${event.impact} Impact: ${event.title}`,
+				message: `Forecast: ${event.forecast || 'N/A'} | Previous: ${event.previous || 'N/A'}${insight ? `\n\n${insight}` : ''}`,
+				metric: 'economic_event',
+				current_value: null,
+				threshold_value: null,
+				is_read: false,
+				type: 'economic',
+				severity: event.impact === 'High' ? 'critical' : 'info',
+				action_url: '/calendar'
+			}).catch(() => {});
+
+			// Record in dedup table
+			await env.DB
+				.prepare(
+					'INSERT OR IGNORE INTO economic_alerts_sent (event_key, user_id, channel, sent_at) VALUES (?, ?, ?, ?)'
+				)
+				.bind(eventKey, userId, 'line', new Date().toISOString())
+				.run()
+				.catch(() => {});
+		}
+	}
+
+	console.log(
+		`[economic-check] ${allEvents.length} events | ${upcoming.length} upcoming high-impact | ${alerted} alerts sent`
+	);
+
+	return { checked: allEvents.length, alerted, skipped: 0 };
+}

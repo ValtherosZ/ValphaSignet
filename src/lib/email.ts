@@ -283,3 +283,92 @@ export async function sendDigestEmail(d: DigestEmail): Promise<{ ok?: true; skip
     return { error: e }
   }
 }
+
+// ─── Economic Event Email ───────────────────────────────────────────
+
+export interface EconomicEmail {
+  to: string
+  currency: string
+  title: string
+  impact: string
+  date: string
+  forecast: string
+  previous: string
+  aiInsight?: string | null
+}
+
+export async function sendEconomicEmail(e: EconomicEmail): Promise<{ ok?: true; skipped?: true; error?: unknown }> {
+  const c = getClient()
+  if (!c) return { skipped: true }
+
+  const impactColors: Record<string, string> = {
+    High: "#dc2626",
+    Medium: "#ea580c",
+    Low: "#64748b",
+    Holiday: "#2563eb",
+  }
+  const color = impactColors[e.impact] ?? "#64748b"
+  const time = new Date(e.date).toLocaleTimeString("en-US", {
+    hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York"
+  })
+
+  const html = `<div style="font-family:Inter,system-ui,Arial,sans-serif;max-width:520px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0">
+    <div style="background:${color};padding:20px 24px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="color:#fff;font-size:13px;font-weight:600">${e.impact} Impact</span>
+        <span style="color:#fff;font-size:13px;font-weight:700">${e.currency}</span>
+      </div>
+      <h2 style="color:#fff;margin:8px 0 0;font-size:18px;font-weight:700">${e.title}</h2>
+    </div>
+    <div style="padding:20px 24px">
+      <div style="display:flex;gap:24px;margin-bottom:16px">
+        <div>
+          <p style="font-size:11px;color:#94a3b8;margin:0 0 2px">Time (ET)</p>
+          <p style="font-size:15px;font-weight:600;margin:0">${time}</p>
+        </div>
+        <div>
+          <p style="font-size:11px;color:#94a3b8;margin:0 0 2px">Forecast</p>
+          <p style="font-size:15px;font-weight:600;margin:0">${e.forecast || "—"}</p>
+        </div>
+        <div>
+          <p style="font-size:11px;color:#94a3b8;margin:0 0 2px">Previous</p>
+          <p style="font-size:15px;color:#64748b;font-weight:600;margin:0">${e.previous || "—"}</p>
+        </div>
+      </div>
+      ${e.aiInsight ? `
+      <div style="background:#f8fafc;border-radius:8px;padding:12px 16px;margin-bottom:16px">
+        <p style="font-size:13px;color:#475569;margin:0;line-height:1.5">🤖 ${e.aiInsight}</p>
+      </div>` : ""}
+      <a href="${SITE_URL}/calendar" style="display:inline-block;background:#0d9488;color:#fff;text-decoration:none;padding:10px 24px;border-radius:8px;font-size:14px;font-weight:600">View Calendar →</a>
+    </div>
+    <div style="padding:12px 24px;border-top:1px solid #e2e8f0">
+      <a href="${SITE_URL}/settings" style="font-size:11px;color:#94a3b8;text-decoration:none">Manage email preferences</a>
+    </div>
+  </div>`
+
+  const text = `${e.impact} Impact — ${e.currency}
+${e.title}
+Time: ${time} ET
+Forecast: ${e.forecast || "—"}
+Previous: ${e.previous || "—"}
+${e.aiInsight ? `\nAI: ${e.aiInsight}\n` : ""}
+View: ${SITE_URL}/calendar`
+
+  try {
+    const { error } = await c.emails.send({
+      from: FROM,
+      to: e.to,
+      subject: `${e.impact} Impact: ${e.currency} ${e.title}`,
+      html,
+      text,
+    })
+    if (error) {
+      console.error("[email] economic send failed:", error)
+      return { error }
+    }
+    return { ok: true }
+  } catch (e) {
+    console.error("[email] economic send threw:", e)
+    return { error: e }
+  }
+}

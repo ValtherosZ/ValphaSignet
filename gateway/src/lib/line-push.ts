@@ -7,6 +7,7 @@
  * outbound (no webhook verification). Plain `fetch()` is fully Worker-safe.
  */
 import type { Env } from '../env';
+import type { EconomicEvent } from '../providers/forex-factory';
 
 const LINE_PUSH_URL = 'https://api.line.me/v2/bot/message/push';
 
@@ -279,6 +280,172 @@ export async function sendLineAlert(env: Env, lineUserId: string, data: LineAler
 		return true;
 	} catch (e) {
 		console.error('[line-push] threw:', e);
+		return false;
+	}
+}
+
+/** Send an economic event Flex Bubble to a LINE user. */
+export async function sendEconomicLineAlert(
+	env: Env,
+	lineUserId: string,
+	event: EconomicEvent,
+	aiInsight: string | null
+): Promise<boolean> {
+	if (!env.LINE_CHANNEL_ACCESS_TOKEN) return false;
+
+	const impactColors: Record<string, { bg: string; accent: string }> = {
+		High: { bg: '#dc2626', accent: '#ef4444' },
+		Medium: { bg: '#ea580c', accent: '#f97316' },
+		Low: { bg: '#64748b', accent: '#94a3b8' },
+		Holiday: { bg: '#2563eb', accent: '#3b82f6' }
+	};
+	const colors = impactColors[event.impact] ?? impactColors.Low;
+
+	const time = new Date(event.date).toLocaleTimeString('en-US', {
+		hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/New_York'
+	});
+
+	const bubble = {
+		type: 'bubble',
+		size: 'kilo',
+		header: {
+			type: 'box',
+			layout: 'vertical',
+			backgroundColor: colors.bg,
+			paddingAll: '14px',
+			contents: [
+				{
+					type: 'box',
+					layout: 'horizontal',
+					contents: [
+						{
+							type: 'text',
+							text: `${event.impact} Impact`,
+							size: 'sm',
+							weight: 'bold',
+							color: '#ffffff',
+							flex: 3
+						},
+						{
+							type: 'text',
+							text: `${event.currency}`,
+							size: 'sm',
+							weight: 'bold',
+							color: '#ffffff',
+							align: 'end',
+							flex: 2
+						}
+					]
+				},
+				{
+					type: 'text',
+					text: event.title,
+					size: 'md',
+					weight: 'bold',
+					color: '#ffffff',
+					wrap: true,
+					margin: 'sm'
+				}
+			]
+		},
+		body: {
+			type: 'box',
+			layout: 'vertical',
+			paddingAll: '14px',
+			spacing: 'sm',
+			contents: [
+				{
+					type: 'box',
+					layout: 'horizontal',
+					contents: [
+						{ type: 'text', text: `🕐 ${time} ET`, size: 'sm', color: '#475569', flex: 1 },
+						{ type: 'text', text: `📅 ${event.date.split('T')[0]}`, size: 'sm', color: '#475569', align: 'end', flex: 1 }
+					]
+				},
+				{ type: 'separator', margin: 'sm' },
+				{
+					type: 'box',
+					layout: 'horizontal',
+					margin: 'sm',
+					contents: [
+						{
+							type: 'box',
+							layout: 'vertical',
+							flex: 1,
+							contents: [
+								{ type: 'text', text: 'Forecast', size: 'xs', color: '#94a3b8' },
+								{ type: 'text', text: event.forecast || '—', size: 'md', weight: 'bold', color: '#1e293b' }
+							]
+						},
+						{
+							type: 'box',
+							layout: 'vertical',
+							flex: 1,
+							contents: [
+								{ type: 'text', text: 'Previous', size: 'xs', color: '#94a3b8' },
+								{ type: 'text', text: event.previous || '—', size: 'md', weight: 'bold', color: '#64748b' }
+							]
+						}
+					]
+				},
+				...(aiInsight ? [
+					{ type: 'separator', margin: 'md' } as const,
+					{
+						type: 'text',
+						text: `🤖 ${aiInsight}`,
+						size: 'sm',
+						color: '#475569',
+						wrap: true,
+						margin: 'md'
+					} as const
+				] : [])
+			]
+		},
+		footer: {
+			type: 'box',
+			layout: 'vertical',
+			paddingStart: '12px',
+			paddingEnd: '12px',
+			paddingBottom: '12px',
+			contents: [
+				{
+					type: 'button',
+					style: 'primary',
+					color: '#0d9488',
+					action: {
+						type: 'uri',
+						label: '📅 View Calendar',
+						uri: 'https://valphasignet.xyz/calendar'
+					}
+				}
+			]
+		}
+	};
+
+	try {
+		const res = await fetch(LINE_PUSH_URL, {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}`
+			},
+			body: JSON.stringify({
+				to: lineUserId,
+				messages: [{
+					type: 'flex',
+					altText: `${event.impact} Impact: ${event.currency} ${event.title}`,
+					contents: bubble
+				}]
+			}),
+			signal: AbortSignal.timeout(5_000)
+		});
+		if (!res.ok) {
+			console.error(`[line-push] economic push → ${res.status}`);
+			return false;
+		}
+		return true;
+	} catch (e) {
+		console.error('[line-push] economic threw:', e);
 		return false;
 	}
 }
