@@ -214,15 +214,16 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 
 // ─── Helpers ────────────────────────────────────────────────
 
-/** Read D1 cached quotes (any age — we want last-known values). */
+/** Read D1 cached quotes fresher than 90 seconds (prevents stale-data alerts). */
 async function readD1Quotes(env: Env, symbols: string[]): Promise<Map<string, CachedQuote>> {
 	if (symbols.length === 0) return new Map();
+	const cutoff = new Date(Date.now() - 90_000).toISOString();
 	const placeholders = symbols.map(() => '?').join(',');
 	const res = await env.DB.prepare(
 		`SELECT symbol, price, change, change_percent, high, low, open, previous_close, updated_at
-		FROM cached_quotes WHERE symbol IN (${placeholders})`
+		FROM cached_quotes WHERE symbol IN (${placeholders}) AND updated_at > ?`
 	)
-		.bind(...symbols)
+		.bind(...symbols, cutoff)
 		.all<CachedQuote>()
 		.catch(() => null);
 	const map = new Map<string, CachedQuote>();

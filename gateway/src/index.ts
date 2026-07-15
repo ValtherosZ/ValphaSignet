@@ -126,7 +126,13 @@ export default {
 	fetch: (req: Request, env: Env, ctx: ExecutionContext) => app.fetch(req, env, ctx),
 	async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
 		if (controller.cron === '* * * * *') {
-			ctx.waitUntil(handleAlertCheck(env));
+			// Warm quotes FIRST (fetch from Finnhub → write D1), THEN evaluate
+			// alerts against fresh data. Chained to guarantee ordering — the
+			// alert checker's 90s freshness filter would skip everything if the
+			// warm hadn't completed yet.
+			ctx.waitUntil(
+				handleWarm(env).then(() => handleAlertCheck(env))
+			);
 			// Keep the Vercel serverless function warm (prevents 1-3s cold
 			// starts on Hobby plan). Fire-and-forget — never blocks the cron.
 			ctx.waitUntil(
