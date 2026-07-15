@@ -22,8 +22,10 @@
 	let ready = $state(false);
 	function trackDimensions(el: HTMLElement): { destroy: () => void } {
 		let raf = 0;
+		let zeroSince = 0;
 		const check = () => {
 			if (el.clientWidth > 0 && el.clientHeight > 0) {
+				zeroSince = 0;
 				if (!ready) {
 					cancelAnimationFrame(raf);
 					raf = requestAnimationFrame(() => {
@@ -31,7 +33,8 @@
 					});
 				}
 			} else if (ready) {
-				ready = false;
+				if (!zeroSince) zeroSince = Date.now();
+				else if (Date.now() - zeroSince > 200) ready = false;
 			}
 		};
 		check();

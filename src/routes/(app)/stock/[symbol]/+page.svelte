@@ -90,7 +90,7 @@
 			<h1 class="text-2xl font-semibold">{symbol}</h1>
 			<p class="text-sm text-muted-foreground">Stock Detail</p>
 		</div>
-		<div class="flex gap-2">
+		<div class="flex flex-wrap gap-2">
 			{#each RANGES as r}
 				<Button variant={range === r ? 'default' : 'outline'} size="sm" onclick={() => (range = r)}>
 					{r.toUpperCase()}

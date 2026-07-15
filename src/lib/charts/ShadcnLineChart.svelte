@@ -31,16 +31,14 @@
 </script>
 
 <Chart.Container config={chartConfig} class="aspect-auto w-full {className}" style="height: {height}px">
-	{#if chartData.length >= 2}
-		<LineChart
-			data={chartData}
-			x="time"
-			y="value"
-			series={[{ key: 'value', label: chartConfig.value.label, color: chartConfig.value.color }]}
-		>
-			{#snippet tooltip()}
-				<Chart.Tooltip />
-			{/snippet}
-		</LineChart>
-	{/if}
+	<LineChart
+		data={chartData}
+		x="time"
+		y="value"
+		series={[{ key: 'value', label: chartConfig.value.label, color: chartConfig.value.color }]}
+	>
+		{#snippet tooltip()}
+			<Chart.Tooltip />
+		{/snippet}
+	</LineChart>
 </Chart.Container>

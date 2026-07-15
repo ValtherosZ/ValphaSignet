@@ -46,16 +46,23 @@
 		</CardHeader>
 	{/if}
 	<CardContent>
-		{#if query.isPending}
-			<Skeleton class="w-full" style="height: {height}px" />
-		{:else if query.isError || !lineData.length}
-			<div
-				class="flex items-center justify-center text-sm text-muted-foreground"
-				style="height: {height}px"
-			>
-				No data available
-			</div>
-		{:else}
+	{#if query.isPending}
+		<Skeleton class="w-full" style="height: {height}px" />
+	{:else if query.isError || !lineData.length}
+		<div
+			class="flex items-center justify-center text-sm text-muted-foreground"
+			style="height: {height}px"
+		>
+			No data available
+		</div>
+	{:else if lineData.length < 2}
+		<div
+			class="flex items-center justify-center text-sm text-muted-foreground"
+			style="height: {height}px"
+		>
+			Not enough data to chart
+		</div>
+	{:else}
 			<ShadcnLineChart data={lineData} {height} label={symbol} />
 			{#if showVolume}
 				<LightweightChart
