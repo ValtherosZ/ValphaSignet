@@ -45,3 +45,4 @@ supabase/.temp/
 # cloudflare wrangler local state (D1, etc.)
 .wrangler/
 .env*.local
+.env.vercel
