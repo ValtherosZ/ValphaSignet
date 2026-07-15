@@ -358,12 +358,12 @@ Write the insight (20-30 words):`;
 				'X-Title': 'ValphaSignet Alert Engine'
 			},
 			body: JSON.stringify({
-				model: 'openai/gpt-oss-120b:free',
+				model: 'nvidia/nemotron-nano-9b-v2:free',
 				messages: [
 					{ role: 'system', content: systemPrompt },
 					{ role: 'user', content: userPrompt }
 				],
-				max_tokens: 120,
+				max_tokens: 500,
 				temperature: 0.2
 			}),
 			signal: AbortSignal.timeout(10_000)
@@ -374,6 +374,15 @@ Write the insight (20-30 words):`;
 		}
 		const data: any = await res.json();
 		let text: string | undefined = data?.choices?.[0]?.message?.content?.trim();
+		// Reasoning models (gpt-oss) may put the answer in `reasoning` with
+		// `content` null — extract the last meaningful sentence.
+		if (!text) {
+			const reasoning: string | undefined = data?.choices?.[0]?.message?.reasoning?.trim();
+			if (reasoning) {
+				const lines = reasoning.split('\n').map((l) => l.trim()).filter((l) => l.length > 20);
+				text = lines[lines.length - 1];
+			}
+		}
 		if (!text) return null;
 		// Nemotron (reasoning model) often prepends chain-of-thought to content.
 		// Extract just the final insight: look for "Draft:"/"Final:" markers, or take the last sentence.

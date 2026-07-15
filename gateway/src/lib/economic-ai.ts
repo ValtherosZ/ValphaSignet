@@ -18,21 +18,11 @@ export async function analyzeEconomicImpact(
 ): Promise<string | null> {
 	if (!env.OPENROUTER_API_KEY) return null;
 
-	const systemPrompt = `You are a macroeconomic analyst. Predict the market impact of an upcoming economic event.
-Rules:
-1. Consider the Forecast vs Previous values
-2. Identify which assets are affected (currencies, gold, equities, bonds, oil)
-3. Predict direction (strengthen/weaken, rally/sell-off)
-4. 20-30 words, English
-5. Use hedged language: "may", "likely", "could"
-6. If no forecast/previous, focus on the event's general significance`;
+	const systemPrompt = `You are a macroeconomic analyst. Predict the market impact in 20-30 words, English. Use hedged language.`;
 
 	const fc = event.forecast || 'N/A';
 	const prev = event.previous || 'N/A';
-	const userPrompt = `${event.currency} — ${event.title} (${event.impact} Impact)
-Forecast: ${fc} | Previous: ${prev}
-
-Predict the market impact (20-30 words):`;
+	const userPrompt = `${event.currency} — ${event.title} (${event.impact} Impact). Forecast: ${fc}. Previous: ${prev}.`;
 
 	try {
 		const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -44,15 +34,15 @@ Predict the market impact (20-30 words):`;
 				'X-Title': 'ValphaSignet Economic Calendar'
 			},
 			body: JSON.stringify({
-				model: 'openai/gpt-oss-120b:free',
+				model: 'nvidia/nemotron-nano-9b-v2:free',
 				messages: [
 					{ role: 'system', content: systemPrompt },
 					{ role: 'user', content: userPrompt }
 				],
-				max_tokens: 120,
+				max_tokens: 500,
 				temperature: 0.2
 			}),
-			signal: AbortSignal.timeout(10_000)
+			signal: AbortSignal.timeout(15_000)
 		});
 
 		if (!res.ok) {
@@ -62,6 +52,15 @@ Predict the market impact (20-30 words):`;
 
 		const data: any = await res.json();
 		let text: string | undefined = data?.choices?.[0]?.message?.content?.trim();
+		// Reasoning models (gpt-oss) may put the answer in `reasoning` field
+		// with `content` null. Extract the last meaningful sentence.
+		if (!text) {
+			const reasoning: string | undefined = data?.choices?.[0]?.message?.reasoning?.trim();
+			if (reasoning) {
+				const lines = reasoning.split('\n').map((l) => l.trim()).filter((l) => l.length > 20);
+				text = lines[lines.length - 1];
+			}
+		}
 		if (!text) return null;
 
 		// Reasoning models may prepend chain-of-thought — extract the final answer.
