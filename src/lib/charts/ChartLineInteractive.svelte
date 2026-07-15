@@ -78,7 +78,11 @@
 
 	const closedTrades = $derived(portfolio.data?.closedTrades ?? []);
 	const dailySeries = $derived(buildEquitySeries(entries.data ?? [], closedTrades));
-	const daily = $derived(bucketDaily(dailySeries));
+	const daily = $derived(
+		bucketDaily(dailySeries).filter(
+			(d) => Number.isFinite(d.deposits) && Number.isFinite(d.realizedPnl)
+		)
+	);
 
 	// Cumulative totals (last daily point) for the toggle cards.
 	const totals = $derived({

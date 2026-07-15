@@ -77,7 +77,9 @@
 			for (const b of benchmark) bmByDate.set(b.date.getTime(), (b.value / bmBase) * 100);
 		}
 		const has = bmByDate.size > 0;
-		return equity.map((p) => ({
+		return equity
+			.filter((p) => Number.isFinite(p.value))
+			.map((p) => ({
 			date: p.date,
 			portfolio: p.value,
 			benchmark: has ? (bmByDate.get(p.date.getTime()) ?? null) : null

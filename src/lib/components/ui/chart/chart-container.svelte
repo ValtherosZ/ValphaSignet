@@ -23,11 +23,15 @@
 	function trackDimensions(el: HTMLElement): { destroy: () => void } {
 		let raf = 0;
 		const check = () => {
-			if (el.clientWidth > 0 && el.clientHeight > 0 && !ready) {
-				cancelAnimationFrame(raf);
-				raf = requestAnimationFrame(() => {
-					ready = true;
-				});
+			if (el.clientWidth > 0 && el.clientHeight > 0) {
+				if (!ready) {
+					cancelAnimationFrame(raf);
+					raf = requestAnimationFrame(() => {
+						ready = true;
+					});
+				}
+			} else if (ready) {
+				ready = false;
 			}
 		};
 		check();
