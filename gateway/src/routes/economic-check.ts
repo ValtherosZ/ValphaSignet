@@ -14,7 +14,9 @@ import type { EconomicEvent } from '../providers/forex-factory';
 import { fetchEconomicEvents } from '../providers/forex-factory';
 import { analyzeEconomicImpact } from '../lib/economic-ai';
 import { sendEconomicLineAlert } from '../lib/line-push';
-import { getLineLinkedUsers, createNotification } from '../lib/supabase-rest';
+import { getLineLinkedUsers, getPremiumUserIds, createNotification } from '../lib/supabase-rest';
+
+const FREE_TIER_DAILY_LIMIT = 3;
 
 /** Check for upcoming high-impact economic events and alert users. */
 export async function handleEconomicCheck(env: Env): Promise<{
@@ -73,12 +75,16 @@ export async function handleEconomicCheck(env: Env): Promise<{
 		return { checked: allEvents.length, alerted: 0, skipped: 0 };
 	}
 
+	// Get premium user IDs (premium = unlimited, free = 3/day)
+	const premiumIds = await getPremiumUserIds(env);
+	const todayStart = new Date().toISOString().split('T')[0];
+
 	let alerted = 0;
+	let skippedFree = 0;
 
 	for (const event of upcoming) {
 		const eventKey = `${event.date.slice(0, 10)}:${event.title}`;
 
-		// Check which users haven't been alerted yet
 		for (const [userId, lineId] of lineUsers) {
 			// Dedup check
 			const alreadySent = await env.DB
@@ -90,6 +96,22 @@ export async function handleEconomicCheck(env: Env): Promise<{
 				.catch(() => null);
 
 			if (alreadySent) continue;
+
+			// Free tier limit: max 3 economic alerts per day
+			if (!premiumIds.has(userId)) {
+				const countRes = await env.DB
+					.prepare(
+						'SELECT COUNT(*) as cnt FROM economic_alerts_sent WHERE user_id = ? AND sent_at >= ?'
+					)
+					.bind(userId, todayStart)
+					.first<{ cnt: number }>()
+					.catch(() => null);
+
+				if ((countRes?.cnt ?? 0) >= FREE_TIER_DAILY_LIMIT) {
+					skippedFree++;
+					continue;
+				}
+			}
 
 			// Generate AI analysis
 			const insight = await analyzeEconomicImpact(env, event);
@@ -126,7 +148,7 @@ export async function handleEconomicCheck(env: Env): Promise<{
 	}
 
 	console.log(
-		`[economic-check] ${allEvents.length} events | ${upcoming.length} upcoming high-impact | ${alerted} alerts sent`
+		`[economic-check] ${allEvents.length} events | ${upcoming.length} upcoming high-impact | ${alerted} alerts sent | ${skippedFree} free-tier skipped`
 	);
 
 	return { checked: allEvents.length, alerted, skipped: 0 };

@@ -143,3 +143,12 @@ export async function updateRule(
 ): Promise<void> {
 	await rest(env, 'PATCH', `alert_rules?id=eq.${encodeURIComponent(id)}`, patch);
 }
+
+/** Return user_ids with subscription_status = 'premium'. */
+export async function getPremiumUserIds(env: Env): Promise<Set<string>> {
+	const res = await rest<{ user_id: string }[]>(env, 'GET', 'user_profiles', undefined, {
+		subscription_status: 'eq.premium',
+		select: 'user_id'
+	});
+	return new Set((res ?? []).map((r) => r.user_id));
+}
