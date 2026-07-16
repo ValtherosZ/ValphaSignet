@@ -13,17 +13,13 @@
  const queryClient = getQueryClient();
 	let { children } = $props();
 
-	// Use Worker proxy for Clerk Frontend API so browsers that can't resolve
-	// clerk.valphasignet.xyz (e.g. Thai ISP DNS) can still authenticate.
-	// frontendApi: controls where API calls go (v1/client, v1/environment)
-	// __internal_clerkJSUrl: controls where the ClerkJS script loads from
+	// Use Worker proxy for ALL Clerk requests so browsers that can't resolve
+	// clerk.valphasignet.xyz (Thai ISP DNS) can still authenticate.
+	// proxyUrl is Clerk's official proxy feature — routes scripts, UI, and API.
 	const clerkProxy = 'https://valphasignet-gateway.napath8899.workers.dev/clerk-api';
 </script>
 
-<ClerkProvider
-	frontendApi={clerkProxy}
-	__internal_clerkJSUrl={`${clerkProxy}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`}
->
+<ClerkProvider proxyUrl={clerkProxy}>
 	<QueryClientProvider client={queryClient}>
 		<AuthCacheGuard />
 		{@render children?.()}
