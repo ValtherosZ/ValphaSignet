@@ -10,16 +10,11 @@
 	import '@fontsource-variable/outfit';
 	import './globals.css';
 
- const queryClient = getQueryClient();
+	const queryClient = getQueryClient();
 	let { children } = $props();
-
-	// Same-origin Clerk proxy via Vercel rewrite — avoids cross-origin
-	// cookie issues. Vercel proxies /clerk-api/* to clerk.valphasignet.xyz
-	// server-side (Vercel can resolve the DNS; user's browser can't).
-	const clerkProxy = '/clerk-api';
 </script>
 
-<ClerkProvider proxyUrl={clerkProxy}>
+<ClerkProvider>
 	<QueryClientProvider client={queryClient}>
 		<AuthCacheGuard />
 		{@render children?.()}
