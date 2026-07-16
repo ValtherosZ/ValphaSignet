@@ -11,7 +11,7 @@
  */
 import type { Env, CachedQuote, NewsItem } from '../env';
 
-const MODEL = '@cf/meta/llama-3.1-8b-instruct';
+const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 
 /**
  * Generate a 20-30 word insight explaining why a stock moved, using
