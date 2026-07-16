@@ -15,7 +15,8 @@
 
 	// Use Worker proxy for Clerk Frontend API so browsers that can't resolve
 	// clerk.valphasignet.xyz (e.g. Thai ISP DNS) can still authenticate.
-	const clerkFrontendApi = import.meta.env.VITE_CLERK_FRONTEND_API as string | undefined;
+	const clerkFrontendApi = import.meta.env.VITE_CLERK_FRONTEND_API as string | undefined
+		|| 'https://valphasignet-gateway.napath8899.workers.dev/clerk-api';
 </script>
 
 <ClerkProvider frontendApi={clerkFrontendApi || undefined}>
