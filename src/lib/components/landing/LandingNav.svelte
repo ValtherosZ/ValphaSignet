@@ -1,6 +1,19 @@
 <script lang="ts">
 	import { Show, SignInButton, SignUpButton } from 'svelte-clerk';
+	import { useAuth } from '$lib/auth/clerk.svelte';
 	import Logo from '$lib/components/Logo.svelte';
+
+	const auth = useAuth();
+
+	// If ClerkJS fails to load (DNS issue), fall back to /login link after 5s
+	let clerkFailed = $state(false);
+	$effect(() => {
+		if (auth.isLoaded) return;
+		const timer = setTimeout(() => {
+			if (!auth.isLoaded) clerkFailed = true;
+		}, 5000);
+		return () => clearTimeout(timer);
+	});
 </script>
 
 <nav class="fixed inset-x-0 top-0 z-50">
@@ -20,19 +33,29 @@
 		</div>
 
 		<div class="flex items-center gap-3">
-			<Show when="signed-out">
-				<SignInButton class="ls-btn ls-btn-secondary !px-5 !py-2 !text-sm">
+			{#if clerkFailed}
+				<!-- ClerkJS failed to load (DNS) — fallback to direct links -->
+				<a href="/login" class="ls-btn ls-btn-secondary !px-5 !py-2 !text-sm">
 					Sign in
-				</SignInButton>
-				<SignUpButton class="ls-btn ls-btn-primary !px-5 !py-2 !text-sm">
+				</a>
+				<a href="/signup" class="ls-btn ls-btn-primary !px-5 !py-2 !text-sm">
 					Get started
-				</SignUpButton>
-				{#snippet fallback()}
-					<a href="/dashboard" class="ls-btn ls-btn-primary !px-5 !py-2 !text-sm">
-						Dashboard
-					</a>
-				{/snippet}
-			</Show>
+				</a>
+			{:else}
+				<Show when="signed-out">
+					<SignInButton class="ls-btn ls-btn-secondary !px-5 !py-2 !text-sm">
+						Sign in
+					</SignInButton>
+					<SignUpButton class="ls-btn ls-btn-primary !px-5 !py-2 !text-sm">
+						Get started
+					</SignUpButton>
+					{#snippet fallback()}
+						<a href="/dashboard" class="ls-btn ls-btn-primary !px-5 !py-2 !text-sm">
+							Dashboard
+						</a>
+					{/snippet}
+				</Show>
+			{/if}
 		</div>
 	</div>
 </nav>

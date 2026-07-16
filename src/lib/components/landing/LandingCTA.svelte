@@ -1,7 +1,18 @@
 <script lang="ts">
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import { Show, SignUpButton } from 'svelte-clerk';
+	import { useAuth } from '$lib/auth/clerk.svelte';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+
+	const auth = useAuth();
+	let clerkFailed = $state(false);
+	$effect(() => {
+		if (auth.isLoaded) return;
+		const timer = setTimeout(() => {
+			if (!auth.isLoaded) clerkFailed = true;
+		}, 5000);
+		return () => clearTimeout(timer);
+	});
 </script>
 
 <section class="px-6 py-32">
@@ -22,18 +33,25 @@
 		</p>
 
 		<div class="mt-10 flex justify-center">
-			<Show when="signed-out">
-				<SignUpButton class="ls-btn ls-btn-primary">
+			{#if clerkFailed}
+				<a href="/signup" class="ls-btn ls-btn-primary">
 					Create your free account
 					<ArrowRight size={18} />
-				</SignUpButton>
-				{#snippet fallback()}
-					<a href="/dashboard" class="ls-btn ls-btn-primary">
-						Open your dashboard
+				</a>
+			{:else}
+				<Show when="signed-out">
+					<SignUpButton class="ls-btn ls-btn-primary">
+						Create your free account
 						<ArrowRight size={18} />
-					</a>
-				{/snippet}
-			</Show>
+					</SignUpButton>
+					{#snippet fallback()}
+						<a href="/dashboard" class="ls-btn ls-btn-primary">
+							Open your dashboard
+							<ArrowRight size={18} />
+						</a>
+					{/snippet}
+				</Show>
+			{/if}
 		</div>
 	</div>
 </section>
