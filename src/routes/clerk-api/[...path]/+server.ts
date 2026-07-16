@@ -50,9 +50,18 @@ async function proxy(url: URL, request: Request): Promise<Response> {
 		body
 	});
 
+	// Clone headers but strip compression/length — fetch() auto-decompresses
+	// so Content-Encoding and Content-Length would be wrong.
 	const newHeaders = new Headers(res.headers);
+	newHeaders.delete('content-encoding');
+	newHeaders.delete('content-length');
 	newHeaders.delete('set-cookie');
 
-	const response = new Response(res.body, { status: res.status, headers: newHeaders });
-	return response;
+	// Read the decompressed body and let SvelteKit set correct headers
+	const responseBody = await res.text();
+
+	return new Response(responseBody, {
+		status: res.status,
+		headers: newHeaders
+	});
 }
