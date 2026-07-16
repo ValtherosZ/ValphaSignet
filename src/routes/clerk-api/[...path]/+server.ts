@@ -56,6 +56,18 @@ async function proxy(url: URL, request: Request): Promise<Response> {
 	newHeaders.delete('content-encoding');
 	newHeaders.delete('content-length');
 
+	// Rewrite Set-Cookie: strip domain attribute so cookies set on
+	// www.valphasignet.xyz (proxy origin) instead of clerk.valphasignet.xyz
+	// (cross-origin → browser would reject).
+	const setCookies = (res.headers as any).getSetCookie?.() ?? [];
+	if (setCookies.length > 0) {
+		newHeaders.delete('set-cookie');
+		for (const cookie of setCookies) {
+			const rewritten = cookie.replace(/;\s*domain=[^;]*/gi, '');
+			newHeaders.append('set-cookie', rewritten);
+		}
+	}
+
 	// Rewrite Location header: replace clerk.valphasignet.xyz with /clerk-api
 	// so browser redirects stay same-origin (Thai ISP can't resolve the domain).
 	const location = newHeaders.get('location');
