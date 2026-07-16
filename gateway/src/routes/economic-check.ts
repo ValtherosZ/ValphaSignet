@@ -11,6 +11,7 @@ import type { Env } from '../env';
 import type { EconomicEvent } from '../providers/forex-factory';
 import { fetchEconomicEvents } from '../providers/forex-factory';
 import { analyzeEconomicImpact } from '../lib/economic-ai';
+import { analyzeEconomicLlama } from '../lib/llama-ai';
 import { sendEconomicLineAlert } from '../lib/line-push';
 import { getLineLinkedUsers, getPremiumUserIds, createNotification } from '../lib/supabase-rest';
 import { getUserEmail, sendEconomicEmail, logEmailSent, wasEmailedToday } from '../lib/email-push';
@@ -112,20 +113,22 @@ export async function handleEconomicCheck(env: Env): Promise<{
 				}
 			}
 
-			// Generate AI analysis
-			const insight = await analyzeEconomicImpact(env, event);
+			// Generate AI analysis — dual model.
+			// Llama (fast, ~1-2s) for in-app + email. Nemotron (deeper) for LINE.
+			const fastInsight = await analyzeEconomicLlama(env, event);
+			const lineInsight = await analyzeEconomicImpact(env, event);
 
-			// Send LINE push
-			const sent = await sendEconomicLineAlert(env, lineId, event, insight);
+			// Send LINE push (Nemotron insight, fallback to Llama)
+			const sent = await sendEconomicLineAlert(env, lineId, event, lineInsight ?? fastInsight);
 			if (sent) alerted++;
 
-			// Create in-app notification
+			// Create in-app notification (Llama insight)
 			await createNotification(env, {
 				user_id: userId,
 				alert_rule_id: null,
 				symbol: event.currency,
 				title: `${event.impact} Impact: ${event.title}`,
-				message: `Forecast: ${event.forecast || 'N/A'} | Previous: ${event.previous || 'N/A'}${insight ? `\n\n${insight}` : ''}`,
+				message: `Forecast: ${event.forecast || 'N/A'} | Previous: ${event.previous || 'N/A'}${fastInsight ? `\n\n${fastInsight}` : ''}`,
 				metric: 'economic_event',
 				current_value: null,
 				threshold_value: null,
@@ -144,7 +147,7 @@ export async function handleEconomicCheck(env: Env): Promise<{
 				.run()
 				.catch(() => {});
 
-			// Send email alert (once per event per day)
+			// Send email alert (Llama insight, once per event per day)
 			if (!(await wasEmailedToday(env, userId, null))) {
 				const email = await getUserEmail(env, userId);
 				if (email) {
@@ -156,7 +159,7 @@ export async function handleEconomicCheck(env: Env): Promise<{
 						date: event.date,
 						forecast: event.forecast,
 						previous: event.previous,
-						aiInsight: insight
+						aiInsight: fastInsight
 					});
 					if (emailSent) {
 						await logEmailSent(env, userId, null, event.currency, null);

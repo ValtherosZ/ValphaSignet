@@ -24,6 +24,7 @@ import { sendLineAlert } from '../lib/line-push';
 import { getUserEmail, sendAlertEmail, wasEmailedToday, logEmailSent } from '../lib/email-push';
 import { isMarketOpen } from '../market-hours';
 import { withBudget } from '../providers/finnhub';
+import { getLlamaInsight } from '../lib/llama-ai';
 
 /** Metrics the Worker can resolve from D1 cached_quotes alone. */
 const WORKER_METRICS = new Set(['price', 'change_percent']);
@@ -119,36 +120,36 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		const absChange = Math.abs(quote.change_percent);
 		const isBigMove = absChange >= BIG_MOVE_THRESHOLD;
 
-		let insight: string;
+		let fastInsight: string;
 		let sources: string | undefined;
 		let newsCount = 0;
 
-		if (isBigMove && env.OPENROUTER_API_KEY) {
-			// Fetch company-specific news for this symbol (Finnhub company-news endpoint).
+		if (isBigMove) {
 			const companyNews = await fetchCompanyNews(env, rule.symbol).catch(() => null);
 			if (companyNews && companyNews.length > 0) {
-				const ai = await getNemotronInsight(env, rule.symbol, quote, companyNews).catch(() => null);
-				if (ai) {
-					insight = ai.text;
-					sources = ai.sources;
-					newsCount = ai.newsCount;
+				// Fast path: Llama 3.1 via Workers AI (~1-2s, edge-native).
+				const llama = await getLlamaInsight(env, rule.symbol, quote, companyNews).catch(() => null);
+				if (llama) {
+					fastInsight = llama.text;
+					sources = llama.sources;
+					newsCount = llama.newsCount;
 					aiAnalyzed++;
 				} else {
-					insight = buildTemplateInsight(rule.symbol, quote);
+					fastInsight = buildTemplateInsight(rule.symbol, quote);
 				}
 			} else {
-				insight = buildTemplateInsight(rule.symbol, quote);
+				fastInsight = buildTemplateInsight(rule.symbol, quote);
 			}
 		} else {
-			insight = buildTemplateInsight(rule.symbol, quote);
+			fastInsight = buildTemplateInsight(rule.symbol, quote);
 		}
 
 		const condition = buildConditionLabel(rule);
 		const priceLabel = `$${quote.price.toFixed(2)}`;
 
-		// Create in-app notification.
+		// Create in-app notification — sent immediately with fast (Llama) insight.
 		const title = `${rule.symbol} ${rule.metric === 'price' ? 'Price' : '% Change'} Alert`;
-		const message = `${rule.symbol} ${rule.metric.replace('_', ' ')} is now ${currentValue.toFixed(2)} (${condition}). ${insight}`;
+		const message = `${rule.symbol} ${rule.metric.replace('_', ' ')} is now ${currentValue.toFixed(2)} (${condition}). ${fastInsight}`;
 
 		try {
 			await createNotification(env, {
@@ -170,27 +171,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 			errors++;
 		}
 
-		// Send LINE push (if rule opted into LINE channel + user has it linked).
-		const lineUserId = lineUsers.get(rule.user_id);
-		if (lineUserId && rule.channels.includes('line')) {
-			const sent = await sendLineAlert(env, lineUserId, {
-				symbol: rule.symbol,
-				priceLabel,
-				changePercent: quote.change_percent,
-				dollarChange: quote.change,
-				dayLow: quote.low,
-				dayHigh: quote.high,
-				openPrice: quote.open,
-				previousClose: quote.previous_close,
-				insight,
-				sources,
-				newsCount,
-				condition
-			});
-			if (sent) linePushed++;
-		}
-
-		// Send email (if rule opted into email channel — once per day per rule).
+		// Send email — sent immediately with fast (Llama) insight.
 		if (rule.channels.includes('email') && !(await wasEmailedToday(env, rule.user_id, rule.id))) {
 			const email = await getUserEmail(env, rule.user_id);
 			if (email) {
@@ -203,13 +184,51 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 					actionPath: `/stock/${encodeURIComponent(rule.symbol)}`,
 					price: quote.price,
 					changePercent: quote.change_percent,
-					insight
+					insight: fastInsight
 				});
 				if (sent) {
 					emailsSent++;
 					await logEmailSent(env, rule.user_id, rule.id, rule.symbol, quote.price);
 				}
 			}
+		}
+
+		// Send LINE push — uses Nemotron (higher quality) if available, falls
+		// back to Llama's fastInsight. Nemotron runs here (not backgrounded)
+		// because LINE is the last step and we can afford to wait.
+		const lineUserId = lineUsers.get(rule.user_id);
+		if (lineUserId && rule.channels.includes('line')) {
+			let lineInsight = fastInsight;
+			let lineSources = sources;
+			let lineNewsCount = newsCount;
+
+			if (isBigMove && env.OPENROUTER_API_KEY) {
+				const companyNews = await fetchCompanyNews(env, rule.symbol).catch(() => null);
+				if (companyNews && companyNews.length > 0) {
+					const nemotron = await getNemotronInsight(env, rule.symbol, quote, companyNews).catch(() => null);
+					if (nemotron) {
+						lineInsight = nemotron.text;
+						lineSources = nemotron.sources;
+						lineNewsCount = nemotron.newsCount;
+					}
+				}
+			}
+
+			const sent = await sendLineAlert(env, lineUserId, {
+				symbol: rule.symbol,
+				priceLabel,
+				changePercent: quote.change_percent,
+				dollarChange: quote.change,
+				dayLow: quote.low,
+				dayHigh: quote.high,
+				openPrice: quote.open,
+				previousClose: quote.previous_close,
+				insight: lineInsight,
+				sources: lineSources,
+				newsCount: lineNewsCount,
+				condition
+			});
+			if (sent) linePushed++;
 		}
 
 		// Update rule trigger state.
