@@ -14,7 +14,7 @@
 	let { children } = $props();
 </script>
 
-<ClerkProvider>
+<ClerkProvider proxyUrl="/clerk-api">
 	<QueryClientProvider client={queryClient}>
 		<AuthCacheGuard />
 		{@render children?.()}
