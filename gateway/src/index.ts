@@ -18,6 +18,8 @@ import { handleCandles } from './routes/candles';
 import { handleHistory, warmHistory } from './routes/history';
 import { handleEconomicCalendar } from './routes/economic-calendar';
 import { handleNews } from './routes/news';
+import { handleSymbolNews } from './routes/symbol-news';
+import { warmCrumb } from './providers/yahoo';
 import { handleSectors } from './routes/sectors';
 import { handleWarm } from './routes/warm';
 import { handleAlertCheck } from './routes/alert-check';
@@ -102,6 +104,7 @@ app.get('/history/:symbol', requireAuth, (c) =>
 	handleHistory(c.env, c.req.param('symbol'), new URL(c.req.url).searchParams)
 );
 app.get('/news', requireAuth, (c) => handleNews(c.env, new URL(c.req.url).searchParams));
+app.get('/news/:symbol', requireAuth, (c) => handleSymbolNews(c.env, c.req.param('symbol')));
 app.get('/sectors', requireAuth, (c) => handleSectors(c.env));
 app.get('/economic-calendar', requireAuth, (c) =>
 	handleEconomicCalendar(c.env, new URL(c.req.url).searchParams)
@@ -155,13 +158,15 @@ export default {
 			if (new Date().getUTCHours() % 4 === 0 && new Date().getUTCMinutes() < 5) {
 				ctx.waitUntil(handleEconomicCheck(env));
 			}
-			// Warm 1y history cache for tracked symbols every 15 minutes
+			// Warm 1y history cache for tracked symbols every 15 minutes.
+			// Pre-warm Yahoo crumb first so the history fetch doesn't stall.
 			if (new Date().getUTCMinutes() % 15 === 0) {
-				ctx.waitUntil(warmHistory(env));
+				ctx.waitUntil(warmCrumb(env).then(() => warmHistory(env)));
 			}
 		} else {
-			// Pre-market warm (default + fallback for any other schedule).
-			ctx.waitUntil(handleWarm(env));
+			// Pre-market warm — pre-warm Yahoo crumb FIRST so the first
+			// user request doesn't stall on Yahoo homepage fetch.
+			ctx.waitUntil(warmCrumb(env).then(() => handleWarm(env)));
 		}
 	}
 };

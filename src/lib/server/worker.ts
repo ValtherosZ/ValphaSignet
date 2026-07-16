@@ -152,3 +152,19 @@ export async function getWorkerHistory(
 		return null;
 	}
 }
+
+/** Fetch per-symbol company news from the gateway (D1 cached, Finnhub fallback). */
+export async function getWorkerSymbolNews(symbol: string): Promise<unknown[] | null> {
+	if (!workerConfigured()) return null;
+	try {
+		const res = await fetch(
+			`${workerUrl()}/news/${encodeURIComponent(symbol)}`,
+			{ headers: { Authorization: `Bearer ${INTERNAL_SECRET}` }, signal: AbortSignal.timeout(8_000) }
+		);
+		if (!res.ok) return null;
+		const json = await res.json();
+		return Array.isArray(json) ? json : null;
+	} catch {
+		return null;
+	}
+}

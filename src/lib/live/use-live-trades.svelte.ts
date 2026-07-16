@@ -76,7 +76,12 @@ export function useLiveTrades(getSymbol: () => string): LiveTrades {
 
 		const connect = async (): Promise<void> => {
 			const token = await auth.getToken();
-			if (closed || !token) return;
+			if (closed) return;
+			if (!token) {
+				status = 'closed';
+				scheduleReconnect();
+				return;
+			}
 
 			const url = `${workerUrl}/ws/quotes?symbol=${encodeURIComponent(
 				symbol

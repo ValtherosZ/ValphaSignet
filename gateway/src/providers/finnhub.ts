@@ -10,7 +10,7 @@
 import type { CachedQuote, Env } from '../env';
 
 const FINNHUB_BASE = 'https://finnhub.io/api/v1';
-const ACQUIRE_TIMEOUT_MS = 15_000;
+const ACQUIRE_TIMEOUT_MS = 5_000;
 
 function sleep(ms: number): Promise<void> {
 	return new Promise((r) => setTimeout(r, ms));

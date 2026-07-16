@@ -48,6 +48,34 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		super(ctx, env);
 	}
 
+	/**
+	 * Rebuild the in-memory `subs` Map from hibernated WS tags.
+	 *
+	 * After eviction, `this.subs` is empty even though the platform still
+	 * holds hibernated client sockets with their original tags. This must
+	 * be called on every entry point (fetch, webSocketMessage) so that:
+	 *   - `ensureUpstream()`'s 'open' handler resubscribes the right symbols
+	 *   - `broadcastStatus()` reaches all interested clients
+	 *   - ref-counts are accurate for `maybeUnsubscribe()`
+	 */
+	private rebuildSubs(): void {
+		if (this.subs.size > 0) return;
+		const all = this.ctx.getWebSockets();
+		if (all.length === 0) return;
+		for (const ws of all) {
+			const tags = this.ctx.getTags(ws) ?? [];
+			const extra = (ws as unknown as { _subs?: Set<string> })._subs;
+			const symbols = new Set<string>(tags);
+			if (extra) for (const s of extra) symbols.add(s);
+			for (const symbol of symbols) {
+				this.subs.set(symbol, (this.subs.get(symbol) ?? 0) + 1);
+			}
+		}
+		if (this.subs.size > 0) {
+			console.log(`[finnhub-stream] rebuilt subs from ${all.length} hibernated sockets:`, [...this.subs.keys()]);
+		}
+	}
+
 	// --- HTTP upgrade entry (forwarded from the Worker route) ---------------
 
 	async fetch(req: Request): Promise<Response> {
@@ -57,7 +85,7 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 			return new Response('Expected a WebSocket upgrade with ?symbol=', { status: 400 });
 		}
 
-		// Ensure the upstream Finnhub socket exists and is subscribed.
+		this.rebuildSubs();
 		this.ensureUpstream();
 		await this.subscribe(symbol);
 
@@ -76,6 +104,8 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 	// --- Hibernatable WS event handlers --------------------------------------
 
 	async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string): Promise<void> {
+		this.rebuildSubs();
+		this.ensureUpstream();
 		let msg: { action?: string; symbol?: string } = {};
 		try {
 			msg = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message));

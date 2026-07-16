@@ -11,11 +11,8 @@ export const GET: RequestHandler = async ({ url }) => {
 	try {
 		const workerData = await getWorkerHistory(symbol, range, interval);
 		if (workerData) return Response.json(workerData, { headers: CACHE_OK });
-
-		const { getHistory } = await import('@/lib/api/yahoo-finance');
-		const data = await getHistory(symbol, range, interval);
-		return Response.json(data, { headers: CACHE_OK });
+		return Response.json([], { headers: CACHE_ERR });
 	} catch {
-		return Response.json(null, { headers: CACHE_ERR });
+		return Response.json([], { headers: CACHE_ERR });
 	}
 };

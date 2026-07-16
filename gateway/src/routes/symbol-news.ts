@@ -1,0 +1,76 @@
+/**
+ * `GET /news/:symbol` — per-symbol company news (Finnhub, D1 cached).
+ *
+ * Finnhub's `/company-news` endpoint returns articles relevant to a single
+ * ticker. Cached in D1 `cached_symbol_news` (5min TTL) with stale fallback
+ * so the BFF never has to hit Yahoo directly (fixes cold-start delay).
+ */
+import type { Env, NewsItem } from '../env';
+import { withBudget } from '../providers/finnhub';
+
+const NEWS_TTL_SECS = 5 * 60;
+const FINNHUB_BASE = 'https://finnhub.io/api/v1';
+
+export async function handleSymbolNews(env: Env, symbol: string): Promise<Response> {
+	const sym = symbol.toUpperCase();
+	const cutoff = new Date(Date.now() - NEWS_TTL_SECS * 1000).toISOString();
+
+	const cached = await env.DB
+		.prepare('SELECT news_json FROM cached_symbol_news WHERE symbol = ? AND updated_at > ?')
+		.bind(sym, cutoff)
+		.first<{ news_json: string }>()
+		.catch(() => null);
+	if (cached) {
+		try {
+			return Response.json(JSON.parse(cached.news_json));
+		} catch {}
+	}
+
+	const today = new Date();
+	const from = new Date(today.getTime() - 3 * 24 * 60 * 60 * 1000);
+	const fmt = (d: Date) => d.toISOString().slice(0, 10);
+
+	const items = await withBudget(env, async (): Promise<NewsItem[] | null> => {
+		const res = await fetch(
+			`${FINNHUB_BASE}/company-news?symbol=${encodeURIComponent(sym)}&from=${fmt(from)}&to=${fmt(today)}&token=${env.FINNHUB_API_KEY}`,
+			{ signal: AbortSignal.timeout(8000) }
+		);
+		if (!res.ok) return null;
+		const raw = await res.json();
+		if (!Array.isArray(raw)) return null;
+		return raw.slice(0, 10).map((n: any) => ({
+			headline: n.headline || '',
+			source: n.source || '',
+			url: n.url || '',
+			image: n.image || '',
+			datetime: n.datetime ?? null,
+			summary: n.summary || '',
+			related: sym,
+		}));
+	});
+
+	if (!items || items.length === 0) {
+		const stale = await env.DB
+			.prepare('SELECT news_json FROM cached_symbol_news WHERE symbol = ?')
+			.bind(sym)
+			.first<{ news_json: string }>()
+			.catch(() => null);
+		if (stale) {
+			try {
+				return Response.json(JSON.parse(stale.news_json));
+			} catch {}
+		}
+		return Response.json([]);
+	}
+
+	await env.DB
+		.prepare(
+			`INSERT INTO cached_symbol_news (symbol, news_json, updated_at) VALUES (?, ?, ?)
+			ON CONFLICT(symbol) DO UPDATE SET news_json = excluded.news_json, updated_at = excluded.updated_at`
+		)
+		.bind(sym, JSON.stringify(items), new Date().toISOString())
+		.run()
+		.catch(() => {});
+
+	return Response.json(items);
+}

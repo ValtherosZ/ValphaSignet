@@ -10,6 +10,9 @@ import type { Env } from '../env';
 
 const YF_BASE = 'https://query1.finance.yahoo.com';
 
+/** Crumb TTL — 6 hours. Yahoo crumbs are long-lived; 1h was unnecessarily aggressive. */
+const CRUMB_TTL_MS = 6 * 60 * 60 * 1000;
+
 let crumbCache: { crumb: string; cookie: string; ts: number } | null = null;
 
 async function fetchCrumb(): Promise<{ crumb: string; cookie: string }> {
@@ -22,24 +25,29 @@ async function fetchCrumb(): Promise<{ crumb: string; cookie: string }> {
 }
 
 async function getCrumb(env?: Env): Promise<{ crumb: string; cookie: string }> {
-	if (crumbCache && Date.now() - crumbCache.ts < 3_600_000 && crumbCache.crumb) {
+	if (crumbCache && Date.now() - crumbCache.ts < CRUMB_TTL_MS && crumbCache.crumb) {
 		return { crumb: crumbCache.crumb, cookie: crumbCache.cookie };
 	}
 	if (env?.DB) {
 		try {
 			const row = await env.DB.prepare('SELECT crumb, cookie, ts FROM yahoo_crumb WHERE id = 1').first<{ crumb: string; cookie: string; ts: number }>();
-			if (row && Date.now() - row.ts < 3_600_000 && row.crumb) {
+			if (row && Date.now() - row.ts < CRUMB_TTL_MS && row.crumb) {
 				crumbCache = { crumb: row.crumb, cookie: row.cookie, ts: row.ts };
 				return { crumb: row.crumb, cookie: row.cookie };
 			}
 		} catch {}
 	}
-	let result = await fetchCrumb();
+	const result = await fetchCrumb();
 	if (!result.crumb) {
-		await new Promise((r) => setTimeout(r, 500));
-		result = await fetchCrumb();
-	}
-	if (!result.crumb) {
+		if (env?.DB) {
+			try {
+				const stale = await env.DB.prepare('SELECT crumb, cookie FROM yahoo_crumb WHERE id = 1').first<{ crumb: string; cookie: string }>();
+				if (stale?.crumb) {
+					crumbCache = { crumb: stale.crumb, cookie: stale.cookie, ts: Date.now() };
+					return { crumb: stale.crumb, cookie: stale.cookie };
+				}
+			} catch {}
+		}
 		crumbCache = null;
 		throw new Error('Yahoo Finance: failed to obtain crumb');
 	}
@@ -50,6 +58,22 @@ async function getCrumb(env?: Env): Promise<{ crumb: string; cookie: string }> {
 		).bind(result.crumb, result.cookie, Date.now()).run().catch(() => {});
 	}
 	return result;
+}
+
+/** Pre-warm the Yahoo crumb cache (called from pre-market cron). */
+export async function warmCrumb(env: Env): Promise<void> {
+	try {
+		const result = await fetchCrumb();
+		if (result.crumb) {
+			crumbCache = { ...result, ts: Date.now() };
+			await env.DB.prepare(
+				'INSERT OR REPLACE INTO yahoo_crumb (id, crumb, cookie, ts) VALUES (1, ?, ?, ?)'
+			).bind(result.crumb, result.cookie, Date.now()).run().catch(() => {});
+			console.log('[crumb] pre-warmed successfully');
+		}
+	} catch (e) {
+		console.error('[crumb] pre-warm failed:', e);
+	}
 }
 
 export interface OHLCVCandle {

@@ -23,6 +23,7 @@ import { getActiveAlertRules, getLineLinkedUsers, createNotification, updateRule
 import { sendLineAlert } from '../lib/line-push';
 import { getUserEmail, sendAlertEmail, wasEmailedToday, logEmailSent } from '../lib/email-push';
 import { isMarketOpen } from '../market-hours';
+import { withBudget } from '../providers/finnhub';
 
 /** Metrics the Worker can resolve from D1 cached_quotes alone. */
 const WORKER_METRICS = new Set(['price', 'change_percent']);
@@ -430,13 +431,13 @@ Write the insight (20-30 words):`;
 	}
 }
 
-/** Fetch company-specific news from Finnhub (last 3 days, top 5 items). */
+/** Fetch company-specific news from Finnhub (last 3 days, top 5 items, budget-gated). */
 async function fetchCompanyNews(env: Env, symbol: string): Promise<NewsItem[] | null> {
 	if (!env.FINNHUB_API_KEY) return null;
 	const today = new Date();
 	const from = new Date(today.getTime() - 3 * 24 * 60 * 60 * 1000);
 	const fmt = (d: Date) => d.toISOString().slice(0, 10);
-	try {
+	return withBudget(env, async (): Promise<NewsItem[] | null> => {
 		const res = await fetch(
 			`https://finnhub.io/api/v1/company-news?symbol=${encodeURIComponent(symbol)}&from=${fmt(from)}&to=${fmt(today)}&token=${env.FINNHUB_API_KEY}`,
 			{ signal: AbortSignal.timeout(8_000) }
@@ -444,7 +445,7 @@ async function fetchCompanyNews(env: Env, symbol: string): Promise<NewsItem[] | 
 		if (!res.ok) return null;
 		const raw = await res.json();
 		if (!Array.isArray(raw) || raw.length === 0) return null;
-		const items: NewsItem[] = raw.slice(0, 5).map((n: any) => ({
+		return raw.slice(0, 5).map((n: any) => ({
 			headline: n.headline || '',
 			source: n.source || '',
 			url: n.url || '',
@@ -453,9 +454,5 @@ async function fetchCompanyNews(env: Env, symbol: string): Promise<NewsItem[] | 
 			summary: n.summary || '',
 			related: symbol
 		}));
-		return items;
-	} catch (e) {
-		console.error('[company-news] threw:', e);
-		return null;
-	}
+	});
 }
