@@ -10,11 +10,15 @@
 	import '@fontsource-variable/outfit';
 	import './globals.css';
 
-	const queryClient = getQueryClient();
+ const queryClient = getQueryClient();
 	let { children } = $props();
+
+	// Use Worker proxy for Clerk Frontend API so browsers that can't resolve
+	// clerk.valphasignet.xyz (e.g. Thai ISP DNS) can still authenticate.
+	const clerkFrontendApi = import.meta.env.VITE_CLERK_FRONTEND_API as string | undefined;
 </script>
 
-<ClerkProvider>
+<ClerkProvider frontendApi={clerkFrontendApi || undefined}>
 	<QueryClientProvider client={queryClient}>
 		<AuthCacheGuard />
 		{@render children?.()}

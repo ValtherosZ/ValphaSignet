@@ -114,6 +114,41 @@ app.get('/economic-calendar', requireAuth, (c) =>
 app.post('/cron/warm', requireAuth, (c) => handleWarm(c.env));
 app.post('/cron/alert-check', requireAuth, (c) => handleAlertCheck(c.env, true));
 
+// Clerk Frontend API reverse proxy — serves clerk.valphasignet.xyz
+// content through the Worker domain so browsers with broken DNS for
+// the custom Clerk domain can still load ClerkJS and authenticate.
+app.all('/clerk-api/*', async (c) => {
+	const url = new URL(c.req.url);
+	const path = url.pathname.replace(/^\/clerk-api\/?/, '');
+	const clerkUrl = `https://clerk.valphasignet.xyz/${path}${url.search}`;
+	const headers = new Headers(c.req.headers);
+	headers.delete('host');
+	const res = await fetch(clerkUrl, {
+		method: c.req.method,
+		headers,
+		body: c.req.method !== 'GET' && c.req.method !== 'HEAD' ? c.req.raw.body : undefined,
+	});
+
+	const newHeaders = new Headers(res.headers);
+	newHeaders.set('Access-Control-Allow-Origin', c.req.header('origin') || 'https://www.valphasignet.xyz');
+	newHeaders.set('Access-Control-Allow-Credentials', 'true');
+	newHeaders.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+	newHeaders.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+
+	// Rewrite Set-Cookie: strip domain attribute so cookies set on the
+	// proxy domain (Worker) instead of clerk.valphasignet.xyz.
+	const setCookies = (res.headers as any).getSetCookie?.() ?? [];
+	if (setCookies.length > 0) {
+		newHeaders.delete('Set-Cookie');
+		for (const cookie of setCookies) {
+			const rewritten = cookie.replace(/;\s*domain=[^;]*/gi, '');
+			newHeaders.append('Set-Cookie', rewritten);
+		}
+	}
+
+	return new Response(res.body, { status: res.status, headers: newHeaders });
+});
+
 // Operator force-refresh (ignores market hours) — backs the dashboard
 // "Refresh data" button via the BFF `/api/warm/trigger` proxy.
 app.post('/admin/refresh', requireAuth, (c) => handleWarm(c.env, true));
