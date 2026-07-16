@@ -74,6 +74,7 @@ function corsHeaders(env: Env, requestOrigin?: string): Record<string, string> {
 		'Access-Control-Allow-Origin': allow,
 		'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 		'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+		'Access-Control-Allow-Credentials': 'true',
 		'Access-Control-Max-Age': '86400',
 		Vary: 'Origin'
 	};
