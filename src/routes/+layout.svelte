@@ -13,10 +13,10 @@
  const queryClient = getQueryClient();
 	let { children } = $props();
 
-	// Use Worker proxy for ALL Clerk requests so browsers that can't resolve
-	// clerk.valphasignet.xyz (Thai ISP DNS) can still authenticate.
-	// proxyUrl is Clerk's official proxy feature — routes scripts, UI, and API.
-	const clerkProxy = 'https://valphasignet-gateway.napath8899.workers.dev/clerk-api';
+	// Same-origin Clerk proxy via Vercel rewrite — avoids cross-origin
+	// cookie issues. Vercel proxies /clerk-api/* to clerk.valphasignet.xyz
+	// server-side (Vercel can resolve the DNS; user's browser can't).
+	const clerkProxy = '/clerk-api';
 </script>
 
 <ClerkProvider proxyUrl={clerkProxy}>
