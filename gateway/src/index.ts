@@ -115,60 +115,6 @@ app.get('/economic-calendar', requireAuth, (c) =>
 app.post('/cron/warm', requireAuth, (c) => handleWarm(c.env));
 app.post('/cron/alert-check', requireAuth, (c) => handleAlertCheck(c.env, true));
 
-const CLERK_ORIGIN = 'https://clerk.valphasignet.xyz';
-const PROXY_BASE = 'https://valphasignet-gateway.napath8899.workers.dev/clerk-api';
-
-// Clerk Frontend API reverse proxy — serves clerk.valphasignet.xyz
-// content through the Worker domain so browsers with broken DNS for
-// the custom Clerk domain can still load ClerkJS and authenticate.
-app.all('/clerk-api/*', async (c) => {
-	const url = new URL(c.req.url);
-	const path = url.pathname.replace(/^\/clerk-api\/?/, '');
-	const clerkUrl = `${CLERK_ORIGIN}/${path}${url.search}`;
-	const headers = new Headers(c.req.raw.headers);
-	headers.delete('host');
-	const res = await fetch(clerkUrl, {
-		method: c.req.method,
-		headers,
-		body: c.req.method !== 'GET' && c.req.method !== 'HEAD' ? c.req.raw.body : undefined,
-	});
-
-	const newHeaders = new Headers(res.headers);
-	newHeaders.set('Access-Control-Allow-Origin', c.req.header('origin') || 'https://www.valphasignet.xyz');
-	newHeaders.set('Access-Control-Allow-Credentials', 'true');
-	newHeaders.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-	newHeaders.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-
-	// Rewrite Location header: replace clerk.valphasignet.xyz with proxy
-	// so browser redirects stay on the proxy domain (always resolvable).
-	const location = newHeaders.get('Location');
-	if (location) {
-		newHeaders.set('Location', location.replaceAll(CLERK_ORIGIN, PROXY_BASE));
-	}
-
-	// Rewrite Set-Cookie: strip domain attribute so cookies set on the
-	// proxy domain (Worker) instead of clerk.valphasignet.xyz.
-	const setCookies = (res.headers as any).getSetCookie?.() ?? [];
-	if (setCookies.length > 0) {
-		newHeaders.delete('Set-Cookie');
-		for (const cookie of setCookies) {
-			const rewritten = cookie.replace(/;\s*domain=[^;]*/gi, '');
-			newHeaders.append('Set-Cookie', rewritten);
-		}
-	}
-
-	// For JSON responses, rewrite any clerk.valphasignet.xyz URLs in the body
-	const contentType = newHeaders.get('Content-Type') || '';
-	if (contentType.includes('application/json')) {
-		const text = await res.text();
-		const rewritten = text.replaceAll(CLERK_ORIGIN, PROXY_BASE);
-		newHeaders.set('Content-Length', new TextEncoder().encode(rewritten).length.toString());
-		return new Response(rewritten, { status: res.status, headers: newHeaders });
-	}
-
-	return new Response(res.body, { status: res.status, headers: newHeaders });
-});
-
 // Operator force-refresh (ignores market hours) — backs the dashboard
 // "Refresh data" button via the BFF `/api/warm/trigger` proxy.
 app.post('/admin/refresh', requireAuth, (c) => handleWarm(c.env, true));
