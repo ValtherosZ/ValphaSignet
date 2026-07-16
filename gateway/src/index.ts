@@ -121,7 +121,7 @@ app.all('/clerk-api/*', async (c) => {
 	const url = new URL(c.req.url);
 	const path = url.pathname.replace(/^\/clerk-api\/?/, '');
 	const clerkUrl = `https://clerk.valphasignet.xyz/${path}${url.search}`;
-	const headers = new Headers(c.req.headers);
+	const headers = new Headers(c.req.raw.headers);
 	headers.delete('host');
 	const res = await fetch(clerkUrl, {
 		method: c.req.method,
