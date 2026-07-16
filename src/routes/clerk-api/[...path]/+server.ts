@@ -57,8 +57,22 @@ async function proxy(url: URL, request: Request): Promise<Response> {
 	newHeaders.delete('content-length');
 	newHeaders.delete('set-cookie');
 
-	// Read the decompressed body and let SvelteKit set correct headers
-	const responseBody = await res.text();
+	// Rewrite Location header: replace clerk.valphasignet.xyz with /clerk-api
+	// so browser redirects stay same-origin (Thai ISP can't resolve the domain).
+	const location = newHeaders.get('location');
+	if (location) {
+		newHeaders.set('location', location.replaceAll(CLERK_ORIGIN, '/clerk-api'));
+	}
+
+	// Read the decompressed body
+	let responseBody = await res.text();
+
+	// Rewrite any clerk.valphasignet.xyz URLs in JSON responses
+	// (OAuth callback URLs, redirect URLs, etc.)
+	const contentType = newHeaders.get('content-type') || '';
+	if (contentType.includes('application/json') || contentType.includes('text/html') || contentType.includes('javascript')) {
+		responseBody = responseBody.replaceAll(CLERK_ORIGIN, '/clerk-api');
+	}
 
 	return new Response(responseBody, {
 		status: res.status,
