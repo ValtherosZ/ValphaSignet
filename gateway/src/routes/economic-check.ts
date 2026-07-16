@@ -12,6 +12,7 @@ import type { EconomicEvent } from '../providers/forex-factory';
 import { fetchEconomicEvents } from '../providers/forex-factory';
 import { analyzeEconomicImpact } from '../lib/economic-ai';
 import { analyzeEconomicLlama } from '../lib/llama-ai';
+import { getCachedInsight, cacheInsight, economicCacheKey } from '../lib/ai-cache';
 import { sendEconomicLineAlert } from '../lib/line-push';
 import { getLineLinkedUsers, getPremiumUserIds, createNotification } from '../lib/supabase-rest';
 import { getUserEmail, sendEconomicEmail, logEmailSent, wasEmailedToday } from '../lib/email-push';
@@ -113,10 +114,29 @@ export async function handleEconomicCheck(env: Env): Promise<{
 				}
 			}
 
-			// Generate AI analysis — dual model.
-			// Llama (fast, ~1-2s) for in-app + email. Nemotron (deeper) for LINE.
-			const fastInsight = await analyzeEconomicLlama(env, event);
-			const lineInsight = await analyzeEconomicImpact(env, event);
+			// Generate AI analysis — dual model with 7-day D1 cache.
+			// Economic events don't change, so the analysis is reused across
+			// the 4-hour cron ticks.
+			const eKey = economicCacheKey(event.title, event.date);
+			const ECON_TTL = 7 * 86400;
+
+			const cachedLlama = await getCachedInsight(env, eKey, 'llama', ECON_TTL).catch(() => null);
+			let fastInsight: string | null;
+			if (cachedLlama) {
+				fastInsight = cachedLlama.insight;
+			} else {
+				fastInsight = await analyzeEconomicLlama(env, event);
+				if (fastInsight) await cacheInsight(env, eKey, 'llama', fastInsight, undefined, 0);
+			}
+
+			const cachedNemotron = await getCachedInsight(env, eKey, 'nemotron', ECON_TTL).catch(() => null);
+			let lineInsight: string | null;
+			if (cachedNemotron) {
+				lineInsight = cachedNemotron.insight;
+			} else {
+				lineInsight = await analyzeEconomicImpact(env, event);
+				if (lineInsight) await cacheInsight(env, eKey, 'nemotron', lineInsight, undefined, 0);
+			}
 
 			// Send LINE push (Nemotron insight, fallback to Llama)
 			const sent = await sendEconomicLineAlert(env, lineId, event, lineInsight ?? fastInsight);

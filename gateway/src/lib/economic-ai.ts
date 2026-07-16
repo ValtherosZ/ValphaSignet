@@ -25,32 +25,41 @@ export async function analyzeEconomicImpact(
 	const userPrompt = `${event.currency} — ${event.title} (${event.impact} Impact). Forecast: ${fc}. Previous: ${prev}.`;
 
 	try {
-		const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-			method: 'POST',
-			headers: {
-				Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-				'Content-Type': 'application/json',
-				'HTTP-Referer': 'https://valphasignet.xyz',
-				'X-Title': 'ValphaSignet Economic Calendar'
-			},
-			body: JSON.stringify({
-				model: 'nvidia/nemotron-nano-9b-v2:free',
-				messages: [
-					{ role: 'system', content: systemPrompt },
-					{ role: 'user', content: userPrompt }
-				],
-				max_tokens: 500,
-				temperature: 0.2
-			}),
-			signal: AbortSignal.timeout(15_000)
-		});
+		let data: any;
+		let attempt = 0;
+		for (;;) {
+			const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+				method: 'POST',
+				headers: {
+					Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+					'Content-Type': 'application/json',
+					'HTTP-Referer': 'https://valphasignet.xyz',
+					'X-Title': 'ValphaSignet Economic Calendar'
+				},
+				body: JSON.stringify({
+					model: 'nvidia/nemotron-nano-9b-v2:free',
+					messages: [
+						{ role: 'system', content: systemPrompt },
+						{ role: 'user', content: userPrompt }
+					],
+					max_tokens: 300,
+					temperature: 0.2
+				}),
+				signal: AbortSignal.timeout(15_000)
+			});
 
-		if (!res.ok) {
-			console.error(`[economic-ai] ${res.status}: ${await res.text()}`);
+			if (res.ok) {
+				data = await res.json();
+				break;
+			}
+			if ((res.status === 429 || res.status === 503) && attempt < 1) {
+				attempt++;
+				await new Promise((r) => setTimeout(r, 1000));
+				continue;
+			}
+			console.error(`[economic-ai] ${res.status}: ${await res.text().catch(() => '')}`);
 			return null;
 		}
-
-		const data: any = await res.json();
 		let text: string | undefined = data?.choices?.[0]?.message?.content?.trim();
 		// Reasoning models (gpt-oss) may put the answer in `reasoning` field
 		// with `content` null. Extract the last meaningful sentence.

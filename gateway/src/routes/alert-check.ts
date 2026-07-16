@@ -25,6 +25,7 @@ import { getUserEmail, sendAlertEmail, wasEmailedToday, logEmailSent } from '../
 import { isMarketOpen } from '../market-hours';
 import { withBudget } from '../providers/finnhub';
 import { getLlamaInsight } from '../lib/llama-ai';
+import { getCachedInsight, cacheInsight, stockCacheKey } from '../lib/ai-cache';
 
 /** Metrics the Worker can resolve from D1 cached_quotes alone. */
 const WORKER_METRICS = new Set(['price', 'change_percent']);
@@ -123,22 +124,32 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		let fastInsight: string;
 		let sources: string | undefined;
 		let newsCount = 0;
+		let companyNews: NewsItem[] | null = null;
 
 		if (isBigMove) {
-			const companyNews = await fetchCompanyNews(env, rule.symbol).catch(() => null);
-			if (companyNews && companyNews.length > 0) {
-				// Fast path: Llama 3.1 via Workers AI (~1-2s, edge-native).
-				const llama = await getLlamaInsight(env, rule.symbol, quote, companyNews).catch(() => null);
-				if (llama) {
-					fastInsight = llama.text;
-					sources = llama.sources;
-					newsCount = llama.newsCount;
-					aiAnalyzed++;
+			const sKey = stockCacheKey(rule.symbol);
+			const cached = await getCachedInsight(env, sKey, 'llama').catch(() => null);
+			if (cached) {
+				fastInsight = cached.insight;
+				sources = cached.sources ?? undefined;
+				newsCount = cached.newsCount;
+				aiAnalyzed++;
+			} else {
+				companyNews = await fetchCompanyNews(env, rule.symbol).catch(() => null);
+				if (companyNews && companyNews.length > 0) {
+					const llama = await getLlamaInsight(env, rule.symbol, quote, companyNews).catch(() => null);
+					if (llama) {
+						fastInsight = llama.text;
+						sources = llama.sources;
+						newsCount = llama.newsCount;
+						aiAnalyzed++;
+						await cacheInsight(env, sKey, 'llama', llama.text, llama.sources, llama.newsCount);
+					} else {
+						fastInsight = buildTemplateInsight(rule.symbol, quote);
+					}
 				} else {
 					fastInsight = buildTemplateInsight(rule.symbol, quote);
 				}
-			} else {
-				fastInsight = buildTemplateInsight(rule.symbol, quote);
 			}
 		} else {
 			fastInsight = buildTemplateInsight(rule.symbol, quote);
@@ -203,13 +214,19 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 			let lineNewsCount = newsCount;
 
 			if (isBigMove && env.OPENROUTER_API_KEY) {
-				const companyNews = await fetchCompanyNews(env, rule.symbol).catch(() => null);
-				if (companyNews && companyNews.length > 0) {
+				const sKey = stockCacheKey(rule.symbol);
+				const cachedNemotron = await getCachedInsight(env, sKey, 'nemotron').catch(() => null);
+				if (cachedNemotron) {
+					lineInsight = cachedNemotron.insight;
+					lineSources = cachedNemotron.sources ?? undefined;
+					lineNewsCount = cachedNemotron.newsCount;
+				} else if (companyNews && companyNews.length > 0) {
 					const nemotron = await getNemotronInsight(env, rule.symbol, quote, companyNews).catch(() => null);
 					if (nemotron) {
 						lineInsight = nemotron.text;
 						lineSources = nemotron.sources;
 						lineNewsCount = nemotron.newsCount;
+						await cacheInsight(env, sKey, 'nemotron', nemotron.text, nemotron.sources, nemotron.newsCount);
 					}
 				}
 			}
@@ -395,30 +412,40 @@ ${headlines}
 Write the insight (20-30 words):`;
 
 	try {
-		const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-			method: 'POST',
-			headers: {
-				Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-				'Content-Type': 'application/json',
-				'HTTP-Referer': 'https://valphasignet.xyz',
-				'X-Title': 'ValphaSignet Alert Engine'
-			},
-			body: JSON.stringify({
-				model: 'nvidia/nemotron-nano-9b-v2:free',
-				messages: [
-					{ role: 'system', content: systemPrompt },
-					{ role: 'user', content: userPrompt }
-				],
-				max_tokens: 500,
-				temperature: 0.2
-			}),
-			signal: AbortSignal.timeout(10_000)
-		});
-		if (!res.ok) {
-			console.error(`[nemotron] ${res.status}: ${await res.text()}`);
+		let data: any;
+		let attempt = 0;
+		for (;;) {
+			const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+				method: 'POST',
+				headers: {
+					Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+					'Content-Type': 'application/json',
+					'HTTP-Referer': 'https://valphasignet.xyz',
+					'X-Title': 'ValphaSignet Alert Engine'
+				},
+				body: JSON.stringify({
+					model: 'nvidia/nemotron-nano-9b-v2:free',
+					messages: [
+						{ role: 'system', content: systemPrompt },
+						{ role: 'user', content: userPrompt }
+					],
+					max_tokens: 300,
+					temperature: 0.2
+				}),
+				signal: AbortSignal.timeout(10_000)
+			});
+			if (res.ok) {
+				data = await res.json();
+				break;
+			}
+			if ((res.status === 429 || res.status === 503) && attempt < 1) {
+				attempt++;
+				await new Promise((r) => setTimeout(r, 1000));
+				continue;
+			}
+			console.error(`[nemotron] ${res.status}: ${await res.text().catch(() => '')}`);
 			return null;
 		}
-		const data: any = await res.json();
 		let text: string | undefined = data?.choices?.[0]?.message?.content?.trim();
 		// Reasoning models (gpt-oss) may put the answer in `reasoning` with
 		// `content` null — extract the last meaningful sentence.

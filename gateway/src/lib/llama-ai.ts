@@ -1,13 +1,13 @@
 /**
- * Workers AI (Llama 3.1 8B) — fast insight generation for in-app + email.
+ * Workers AI (Llama 3.3 70B fp8-fast) — fast insight generation for in-app + email.
  *
  * This is the "fast path" (~1-2s, edge-native, no cold load) that generates
  * the insight shown in in-app notifications and email alerts. Nemotron via
- * OpenRouter runs separately in the background for higher-quality LINE Flex
- * pushes (see `getNemotronInsight` in alert-check.ts).
+ * OpenRouter runs separately for higher-quality LINE Flex pushes (see
+ * `getNemotronInsight` in alert-check.ts).
  *
- * Model: @cf/meta/llama-3.1-8b-instruct (instruction-tuned, direct response,
- * no chain-of-thought extraction needed unlike Nemotron).
+ * Model: @cf/meta/llama-3.3-70b-instruct-fp8-fast (instruction-tuned, direct
+ * response, no chain-of-thought extraction needed unlike Nemotron).
  */
 import type { Env, CachedQuote, NewsItem } from '../env';
 
@@ -49,16 +49,26 @@ ${headlines}
 Write the insight (20-30 words):`;
 
 	try {
-		const res = await env.AI.run(MODEL, {
-			messages: [
-				{ role: 'system', content: systemPrompt },
-				{ role: 'user', content: userPrompt }
-			],
-			max_tokens: 200,
-			temperature: 0.3
-		});
+		let res: { response?: string };
+		let attempt = 0;
+		for (;;) {
+			try {
+				res = await env.AI.run(MODEL, {
+					messages: [
+						{ role: 'system', content: systemPrompt },
+						{ role: 'user', content: userPrompt }
+					],
+					max_tokens: 200,
+					temperature: 0.3
+				}) as { response?: string };
+				break;
+			} catch (e) {
+				if (++attempt > 1) throw e;
+				await new Promise((r) => setTimeout(r, 1000));
+			}
+		}
 
-		let text = (res as { response?: string }).response?.trim();
+		let text = res.response?.trim();
 		if (!text) return null;
 		if (text.length > 200) text = text.slice(0, 197) + '...';
 		return { text, sources, newsCount };
@@ -89,16 +99,26 @@ export async function analyzeEconomicLlama(
 	const userPrompt = `${event.currency} — ${event.title} (${event.impact} Impact). Forecast: ${fc}. Previous: ${prev}.`;
 
 	try {
-		const res = await env.AI.run(MODEL, {
-			messages: [
-				{ role: 'system', content: systemPrompt },
-				{ role: 'user', content: userPrompt }
-			],
-			max_tokens: 200,
-			temperature: 0.2
-		});
+		let res: { response?: string };
+		let attempt = 0;
+		for (;;) {
+			try {
+				res = await env.AI.run(MODEL, {
+					messages: [
+						{ role: 'system', content: systemPrompt },
+						{ role: 'user', content: userPrompt }
+					],
+					max_tokens: 200,
+					temperature: 0.2
+				}) as { response?: string };
+				break;
+			} catch (e) {
+				if (++attempt > 1) throw e;
+				await new Promise((r) => setTimeout(r, 1000));
+			}
+		}
 
-		let text = (res as { response?: string }).response?.trim();
+		let text = res.response?.trim();
 		if (!text) return null;
 		if (text.length > 200) text = text.slice(0, 197) + '...';
 		return text;
