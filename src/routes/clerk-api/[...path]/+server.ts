@@ -55,7 +55,6 @@ async function proxy(url: URL, request: Request): Promise<Response> {
 	const newHeaders = new Headers(res.headers);
 	newHeaders.delete('content-encoding');
 	newHeaders.delete('content-length');
-	newHeaders.delete('set-cookie');
 
 	// Rewrite Location header: replace clerk.valphasignet.xyz with /clerk-api
 	// so browser redirects stay same-origin (Thai ISP can't resolve the domain).
