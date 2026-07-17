@@ -21,6 +21,13 @@
 		}
 	],
 
+	"kv_namespaces": [
+		{
+			"binding": "CLERK_CACHE",
+			"id": "a1532bd921b0460fbf454f1ea549a004"
+		}
+	],
+
 	"durable_objects": {
 		"bindings": [
 			{

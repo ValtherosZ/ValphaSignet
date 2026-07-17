@@ -8,6 +8,8 @@
 export interface Env {
 	/** D1 L2 cache (cached_quotes / cached_news / warm_runs). */
 	DB: D1Database;
+	/** KV namespace for Clerk FAPI response caching (environment, client). */
+	CLERK_CACHE: KVNamespace;
 	/** Cloudflare Workers AI — Llama 3.1 for fast in-app/email insights. */
 	AI: Ai;
 	/** Global Finnhub rate-limit / concurrency gate (single-shard DO). */

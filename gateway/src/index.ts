@@ -25,6 +25,7 @@ import { handleWarm } from './routes/warm';
 import { handleAlertCheck } from './routes/alert-check';
 import { handleEconomicCheck } from './routes/economic-check';
 import { handleWsQuotes } from './routes/ws-quotes';
+import { handleClerkProxy } from './routes/clerk-proxy';
 import { recordPricesToSupabase } from './lib/price-history';
 
 // Re-export so wrangler can resolve the DO classes from the entry module.
@@ -90,6 +91,9 @@ const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 
 // --- health (no auth) ---
 app.get('/healthz', (c) => c.text('ok'));
+
+// --- Clerk FAPI caching proxy (no auth — public pass-through with KV cache) ---
+app.all('/clerk-api/*', (c) => handleClerkProxy(c.env, new URL(c.req.url), c.req.raw));
 
 // --- real-time trade stream (WS upgrade; auth verified inside the handler) ---
 // Hono can't short-circuit a 101 Upgrade through JSON middleware, so this raw
