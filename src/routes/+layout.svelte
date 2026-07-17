@@ -14,7 +14,15 @@
 	let { children } = $props();
 </script>
 
-<ClerkProvider proxyUrl="/clerk-api">
+<ClerkProvider
+	proxyUrl="/clerk-api"
+	signInUrl="/login"
+	signUpUrl="/signup"
+	signInForceRedirectUrl="/dashboard"
+	signUpForceRedirectUrl="/dashboard"
+	signInFallbackRedirectUrl="/dashboard"
+	signUpFallbackRedirectUrl="/dashboard"
+>
 	<QueryClientProvider client={queryClient}>
 		<AuthCacheGuard />
 		{@render children?.()}
