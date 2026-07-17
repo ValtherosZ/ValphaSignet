@@ -1,5 +1,24 @@
 import { useClerkContext } from 'svelte-clerk';
 
+const TOKEN_REFRESH_BUFFER_MS = 10_000;
+
+let cachedToken: string | null = null;
+let cachedTokenExp = 0;
+let refreshPromise: Promise<string | null> | null = null;
+
+function decodeExp(jwt: string): number {
+	try {
+		const parts = jwt.split('.');
+		if (parts.length !== 3) return 0;
+		let s = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+		while (s.length % 4) s += '=';
+		const payload = JSON.parse(atob(s));
+		return typeof payload.exp === 'number' ? payload.exp * 1000 : 0;
+	} catch {
+		return 0;
+	}
+}
+
 /**
  * Reactive view over the Clerk session state.
  *
@@ -30,11 +49,49 @@ export function useAuth() {
 		 * calls, or `null` when signed out / not yet loaded. Safe to call from
 		 * a `queryFn` — `ctx` is captured at component init (the
 		 * `useClerkContext` constraint), while `session` is read at call time.
+		 *
+		 * Deduplicates concurrent calls: when multiple TanStack Query polls
+		 * fire at once, only ONE token refresh POST goes to Clerk FAPI.
+		 * All concurrent callers share the same in-flight promise.
 		 */
 		getToken(): Promise<string | null> {
 			const session = ctx.session;
-			if (!session) return Promise.resolve(null);
-			return session.getToken();
+			if (!session) {
+				cachedToken = null;
+				cachedTokenExp = 0;
+				refreshPromise = null;
+				return Promise.resolve(null);
+			}
+
+			const now = Date.now();
+
+			if (cachedToken && cachedTokenExp > now + TOKEN_REFRESH_BUFFER_MS) {
+				return Promise.resolve(cachedToken);
+			}
+
+			if (refreshPromise) {
+				return refreshPromise;
+			}
+
+			refreshPromise = session
+				.getToken()
+				.then((token) => {
+					if (token) {
+						cachedToken = token;
+						cachedTokenExp = decodeExp(token);
+					} else {
+						cachedToken = null;
+						cachedTokenExp = 0;
+					}
+					refreshPromise = null;
+					return token;
+				})
+				.catch((err) => {
+					refreshPromise = null;
+					throw err;
+				});
+
+			return refreshPromise;
 		}
 	};
 }
