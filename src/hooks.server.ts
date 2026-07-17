@@ -42,4 +42,18 @@ const cors: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 	return response;
 };
 
-export const handle = sequence(redirectToCustomDomain, cors, withClerkHandler());
+/**
+ * Wraps withClerkHandler so that /clerk-api/* routes fall through to the
+ * SvelteKit +server.ts handler (which proxies to the Worker with KV cache).
+ * Without this, withClerkHandler would intercept those routes and proxy
+ * directly to Clerk FAPI, bypassing the KV cache and causing conflicts.
+ */
+const clerkHandler = withClerkHandler();
+const skipClerkProxyRoutes: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
+	if (event.url.pathname.startsWith('/clerk-api')) {
+		return resolve(event);
+	}
+	return clerkHandler({ event, resolve });
+};
+
+export const handle = sequence(redirectToCustomDomain, cors, skipClerkProxyRoutes);
