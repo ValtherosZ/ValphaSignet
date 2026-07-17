@@ -5,7 +5,7 @@ import type { BalanceEntry } from "./types"
 export async function getBalanceEntries(limit = 100, userId?: string): Promise<BalanceEntry[]> {
   const { data, error } = await supabaseAdmin
     .from("balance_entries")
-    .select("*")
+    .select("id,date,balance,type,amount,note")
     .eq("user_id", requireUserId(userId))
     .order("date", { ascending: false })
     .limit(limit)

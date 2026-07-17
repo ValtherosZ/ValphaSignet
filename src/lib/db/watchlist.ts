@@ -5,7 +5,7 @@ import type { WatchlistRow } from "./types"
 export async function getWatchlist(userId?: string): Promise<WatchlistRow[]> {
   const { data, error } = await supabaseAdmin
     .from("watchlist")
-    .select("*")
+    .select("id,symbol,name,notes,sort_order")
     .eq("user_id", requireUserId(userId))
     .order("sort_order", { ascending: true })
   if (error) throw error

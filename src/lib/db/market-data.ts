@@ -8,7 +8,7 @@ export async function getLatestFundamentals(symbols: string[]): Promise<Map<stri
 
   const { data, error } = await supabaseAdmin
     .from("fundamental_data")
-    .select("*")
+    .select("symbol,recorded_at,market_cap,pe_ratio,pb_ratio,dividend_yield,revenue_growth,roe,debt_to_equity,free_cash_flow,earnings_growth")
     .in("symbol", symbols)
     .order("recorded_at", { ascending: false })
   if (error) return map
@@ -24,7 +24,7 @@ export async function getLatestFundamentals(symbols: string[]): Promise<Map<stri
 export async function getFundamentalHistory(symbol: string, limit = 30): Promise<FundamentalData[]> {
   const { data, error } = await supabaseAdmin
     .from("fundamental_data")
-    .select("*")
+    .select("symbol,recorded_at,market_cap,pe_ratio,pb_ratio,dividend_yield,revenue_growth,roe,debt_to_equity,free_cash_flow,earnings_growth")
     .eq("symbol", symbol)
     .order("recorded_at", { ascending: false })
     .limit(limit)
@@ -41,7 +41,7 @@ export async function getSparkline(symbol: string, hours = 24): Promise<PriceHis
   const since = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString()
   const { data, error } = await supabaseAdmin
     .from("price_history")
-    .select("*")
+    .select("symbol,price,recorded_at")
     .eq("symbol", symbol)
     .gte("recorded_at", since)
     .order("recorded_at", { ascending: true })
@@ -54,7 +54,7 @@ export async function getMultiSparklines(symbols: string[], hours = 24): Promise
   const since = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString()
   const { data, error } = await supabaseAdmin
     .from("price_history")
-    .select("*")
+    .select("symbol,price,recorded_at")
     .in("symbol", symbols)
     .gte("recorded_at", since)
     .order("recorded_at", { ascending: true })

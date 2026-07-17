@@ -24,7 +24,7 @@ const VALID_ACTIONS = new Set([
   'deposit', 'withdraw', 'reset',
 ]);
 
-const EMBEDDED_QUOTES_TIMEOUT = 2_000;
+const EMBEDDED_QUOTES_TIMEOUT = 800;
 
 export const GET: RequestHandler = async (event) => {
 	const userId = getAuthUserId(event);

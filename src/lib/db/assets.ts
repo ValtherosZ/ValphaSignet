@@ -5,7 +5,7 @@ import type { Asset, ClosedTrade, Strategy, WalletSettings } from "./types"
 export async function getActiveAssets(userId?: string): Promise<Asset[]> {
   const { data, error } = await supabaseAdmin
     .from("assets")
-    .select("*")
+    .select("id,symbol,name,quantity,average_cost,asset_type,strategy_id,stop_loss,take_profit,is_active,created_at,updated_at")
     .eq("user_id", requireUserId(userId))
     .eq("is_active", true)
     .order("created_at", { ascending: false })
@@ -58,7 +58,7 @@ export async function addOrMergeAsset(asset: {
 
   const { data: existing } = await supabaseAdmin
     .from("assets")
-    .select("*")
+    .select("id,quantity,average_cost,strategy_id,stop_loss,take_profit,symbol")
     .eq("user_id", uid)
     .eq("symbol", symbol)
     .eq("is_active", true)
@@ -144,7 +144,7 @@ export async function updateAssetWithCashRebalance(
 
 export async function closeAsset(id: string, exitPrice: number, userId?: string): Promise<ClosedTrade> {
   const uid = requireUserId(userId)
-  const { data: asset } = await supabaseAdmin.from("assets").select("*").eq("id", id).eq("user_id", uid).single()
+  const { data: asset } = await supabaseAdmin.from("assets").select("id,symbol,average_cost,quantity,strategy_id").eq("id", id).eq("user_id", uid).single()
   if (!asset) throw new Error("Asset not found")
 
   const pnl = (exitPrice - asset.average_cost) * asset.quantity
@@ -221,7 +221,7 @@ export async function resetAnalyticsData(userId?: string): Promise<{
 export async function getClosedTrades(limit = 50, userId?: string): Promise<ClosedTrade[]> {
   const { data, error } = await supabaseAdmin
     .from("closed_trades")
-    .select("*")
+    .select("id,symbol,entry_price,exit_price,quantity,pnl,pnl_percent,closed_at,strategy_id,asset_id")
     .eq("user_id", requireUserId(userId))
     .order("closed_at", { ascending: false })
     .limit(limit)
@@ -230,7 +230,7 @@ export async function getClosedTrades(limit = 50, userId?: string): Promise<Clos
 }
 
 export async function getStrategies(userId?: string): Promise<Strategy[]> {
-  const { data, error } = await supabaseAdmin.from("strategies").select("*").eq("user_id", requireUserId(userId))
+  const { data, error } = await supabaseAdmin.from("strategies").select("id,name,description,color").eq("user_id", requireUserId(userId))
   if (error) throw error
   return data
 }
@@ -263,7 +263,7 @@ export async function updateStrategy(id: string, updates: { name?: string; descr
 }
 
 export async function getWalletSettings(userId?: string): Promise<WalletSettings | null> {
-  const { data, error } = await supabaseAdmin.from("wallet_settings").select("*").eq("user_id", requireUserId(userId)).single()
+  const { data, error } = await supabaseAdmin.from("wallet_settings").select("id,user_id,cash_balance,currency").eq("user_id", requireUserId(userId)).single()
   if (error && error.code === "PGRST116") return null
   if (error) throw error
   return data

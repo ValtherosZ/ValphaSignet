@@ -9,7 +9,7 @@ import type { UserNotificationPreferences } from "./types"
 export async function ensurePreferences(userId: string): Promise<UserNotificationPreferences> {
   const { data: existing, error: selErr } = await supabaseAdmin
     .from("user_notification_preferences")
-    .select("*")
+    .select("user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled,pending_link_code,pending_link_expires")
     .eq("user_id", userId)
     .maybeSingle()
   if (selErr) throw selErr
@@ -28,7 +28,7 @@ export async function getPreferences(userId?: string): Promise<UserNotificationP
   const uid = requireUserId(userId)
   const { data, error } = await supabaseAdmin
     .from("user_notification_preferences")
-    .select("*")
+    .select("user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled,pending_link_code,pending_link_expires")
     .eq("user_id", uid)
     .maybeSingle()
   if (error) throw error
@@ -81,7 +81,7 @@ export async function clearLinkCode(userId: string): Promise<void> {
 export async function getByLinkCode(code: string): Promise<UserNotificationPreferences | null> {
   const { data, error } = await supabaseAdmin
     .from("user_notification_preferences")
-    .select("*")
+    .select("user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled")
     .eq("pending_link_code", code)
     .gt("pending_link_expires", new Date().toISOString())
     .maybeSingle()
@@ -126,7 +126,7 @@ export async function unlinkLineAccount(userId: string): Promise<void> {
 export async function getByLineUserId(lineUserId: string): Promise<UserNotificationPreferences | null> {
   const { data, error } = await supabaseAdmin
     .from("user_notification_preferences")
-    .select("*")
+    .select("user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled")
     .eq("line_user_id", lineUserId)
     .maybeSingle()
   if (error) throw error

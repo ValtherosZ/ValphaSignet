@@ -48,10 +48,8 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 		freshCount += fresh.length;
 		if (missing.length > 0) {
 			const got = await fetchQuotes(env, missing);
-			for (const q of got.values()) {
-				toUpsert.push(q);
-				await cachePut(quoteKey(q.symbol), q, ttl);
-			}
+			for (const q of got.values()) toUpsert.push(q);
+			await Promise.all([...got.values()].map((q) => cachePut(quoteKey(q.symbol), q, ttl)));
 			freshCount += got.size;
 			failed += missing.length - got.size;
 		}
@@ -68,10 +66,8 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 		freshCount += cryptoFresh.length;
 		if (cryptoMissing.length > 0) {
 			const got = await fetchYahooQuotes(env, cryptoMissing);
-			for (const q of got.values()) {
-				toUpsert.push(q);
-				await cachePut(quoteKey(q.symbol), q, cryptoTtl);
-			}
+			for (const q of got.values()) toUpsert.push(q);
+			await Promise.all([...got.values()].map((q) => cachePut(quoteKey(q.symbol), q, cryptoTtl)));
 			freshCount += got.size;
 			failed += cryptoMissing.length - got.size;
 		}

@@ -9,7 +9,7 @@ import type { UserProfile, SubscriptionStatus } from "./types"
 export async function ensureUserProfile(userId: string): Promise<UserProfile> {
   const { data: existing, error: selErr } = await supabaseAdmin
     .from("user_profiles")
-    .select("*")
+    .select("user_id,email,subscription_status")
     .eq("user_id", userId)
     .maybeSingle()
   if (selErr) throw selErr
@@ -28,7 +28,7 @@ export async function getUserProfile(userId?: string): Promise<UserProfile | nul
   const uid = requireUserId(userId)
   const { data, error } = await supabaseAdmin
     .from("user_profiles")
-    .select("*")
+    .select("user_id,email,subscription_status")
     .eq("user_id", uid)
     .maybeSingle()
   if (error) throw error

@@ -13,15 +13,26 @@ export const GET: RequestHandler = async (event) => {
 	const symbol = event.url.searchParams.get('symbol')?.trim().toUpperCase();
 	if (!symbol) return Response.json({ error: 'symbol is required' }, { status: 400 });
 
-	const { getActiveAssets, getClosedTrades } = await import('@/lib/db/assets');
-	const [allPositions, allClosedTrades] = await Promise.all([
-		getActiveAssets(userId).catch(() => []),
-		// Wider net than the portfolio endpoint so per-symbol history is populated.
-		getClosedTrades(200, userId).catch(() => [])
+	const { supabaseAdmin } = await import('@/lib/db/supabase-client');
+	const [positionsRes, closedTradesRes] = await Promise.all([
+		supabaseAdmin
+			.from('assets')
+			.select('id,symbol,name,quantity,average_cost,strategy_id,stop_loss,take_profit')
+			.eq('user_id', userId)
+			.eq('symbol', symbol)
+			.eq('is_active', true)
+			.order('created_at', { ascending: false }),
+		supabaseAdmin
+			.from('closed_trades')
+			.select('id,symbol,entry_price,exit_price,quantity,pnl,pnl_percent,closed_at,strategy_id')
+			.eq('user_id', userId)
+			.eq('symbol', symbol)
+			.order('closed_at', { ascending: false })
+			.limit(200)
 	]);
 
-	const positions = allPositions.filter((p) => p.symbol.toUpperCase() === symbol);
-	const closedTrades = allClosedTrades.filter((t) => t.symbol.toUpperCase() === symbol);
-
-	return Response.json({ positions, closedTrades });
+	return Response.json({
+		positions: positionsRes.data ?? [],
+		closedTrades: closedTradesRes.data ?? []
+	});
 };

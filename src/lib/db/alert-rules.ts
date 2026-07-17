@@ -5,7 +5,7 @@ import type { AlertRule, Notification, AlertMetric, AlertOperator, AlertChannel 
 export async function getActiveAlertRules(userId?: string): Promise<AlertRule[]> {
   const { data, error } = await supabaseAdmin
     .from("alert_rules")
-    .select("*")
+    .select("id,user_id,symbol,metric,operator,threshold,channels,cooldown_minutes,is_active,trigger_count,last_triggered_at,last_evaluated_value,created_at")
     .eq("user_id", requireUserId(userId))
     .eq("is_active", true)
   if (error) throw error
@@ -20,7 +20,7 @@ export async function getActiveAlertRules(userId?: string): Promise<AlertRule[]>
 export async function getAllActiveAlertRulesGlobal(): Promise<AlertRule[]> {
   const { data, error } = await supabaseAdmin
     .from("alert_rules")
-    .select("*")
+    .select("id,user_id,symbol,metric,operator,threshold,channels,cooldown_minutes,is_active,trigger_count,last_triggered_at,last_evaluated_value,created_at")
     .eq("is_active", true)
   if (error) throw error
   return data || []
@@ -29,7 +29,7 @@ export async function getAllActiveAlertRulesGlobal(): Promise<AlertRule[]> {
 export async function getAllAlertRules(userId?: string): Promise<AlertRule[]> {
   const { data, error } = await supabaseAdmin
     .from("alert_rules")
-    .select("*")
+    .select("id,user_id,symbol,metric,operator,threshold,channels,cooldown_minutes,is_active,trigger_count,last_triggered_at,last_evaluated_value,created_at")
     .eq("user_id", requireUserId(userId))
     .order("created_at", { ascending: false })
   if (error) throw error
@@ -112,7 +112,7 @@ export async function updateEvaluatedValue(id: string, value: number, userId?: s
 export async function getUnreadNotifications(limit = 20, userId?: string): Promise<Notification[]> {
   const { data, error } = await supabaseAdmin
     .from("notifications")
-    .select("*")
+    .select("id,symbol,title,message,metric,current_value,threshold_value,is_read,type,severity,created_at,action_url,alert_rule_id")
     .eq("user_id", requireUserId(userId))
     .eq("is_read", false)
     .order("created_at", { ascending: false })
@@ -124,7 +124,7 @@ export async function getUnreadNotifications(limit = 20, userId?: string): Promi
 export async function getAllNotifications(limit = 50, userId?: string): Promise<Notification[]> {
   const { data, error } = await supabaseAdmin
     .from("notifications")
-    .select("*")
+    .select("id,symbol,title,message,metric,current_value,threshold_value,is_read,type,severity,created_at,action_url,alert_rule_id")
     .eq("user_id", requireUserId(userId))
     .order("created_at", { ascending: false })
     .limit(limit)
