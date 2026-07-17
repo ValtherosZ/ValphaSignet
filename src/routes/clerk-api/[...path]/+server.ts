@@ -75,17 +75,7 @@ async function proxy(url: URL, request: Request): Promise<Response> {
 		newHeaders.set('location', location.replaceAll(CLERK_ORIGIN, '/clerk-api'));
 	}
 
-	// Read the decompressed body
-	let responseBody = await res.text();
-
-	// Rewrite any clerk.valphasignet.xyz URLs in JSON responses
-	// (OAuth callback URLs, redirect URLs, etc.)
-	const contentType = newHeaders.get('content-type') || '';
-	if (contentType.includes('application/json') || contentType.includes('text/html') || contentType.includes('javascript')) {
-		responseBody = responseBody.replaceAll(CLERK_ORIGIN, '/clerk-api');
-	}
-
-	return new Response(responseBody, {
+	return new Response(res.body, {
 		status: res.status,
 		headers: newHeaders
 	});
