@@ -38,6 +38,8 @@ export const fallback: RequestHandler = async ({ request, url }) => {
 
 	const respHeaders = new Headers();
 	for (const [k, v] of upstream.headers) {
+		const lk = k.toLowerCase();
+		if (lk === 'content-encoding' || lk === 'content-length' || lk === 'transfer-encoding') continue;
 		respHeaders.set(k, v);
 	}
 

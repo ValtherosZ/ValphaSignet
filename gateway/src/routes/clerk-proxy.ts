@@ -92,13 +92,18 @@ export async function handleClerkProxy(env: Env, url: URL, request: Request): Pr
 
 	const proxyBody = method !== 'GET' && method !== 'HEAD' ? await request.arrayBuffer() : undefined;
 
+	// Follow redirects for non-API paths (JS files, assets) so version
+	// redirects like /npm/@clerk/clerk-js@6 → @6.25.3 are resolved internally.
+	// Keep manual for /v1/ API calls so ClerkJS sees handshake redirects.
+	const shouldFollowRedirects = !path.startsWith('/v1/');
+
 	let upstream: Response;
 	try {
 		upstream = await fetch(targetUrl, {
 			method,
 			headers: proxyHeaders,
 			body: proxyBody,
-			redirect: 'manual'
+			redirect: shouldFollowRedirects ? 'follow' : 'manual'
 		});
 	} catch {
 		return Response.json({ error: 'Clerk FAPI unreachable' }, { status: 502 });
@@ -113,8 +118,9 @@ export async function handleClerkProxy(env: Env, url: URL, request: Request): Pr
 	}
 	respHeaders.set('x-clerk-cache', 'MISS');
 
-	// Forward 3xx redirects with rewritten Location (prepend /clerk-api).
-	if (upstream.status >= 300 && upstream.status < 400) {
+	// Forward 3xx redirects with rewritten Location (only for /v1/ API paths
+	// where redirects are manual — ClerkJS handles these client-side).
+	if (!shouldFollowRedirects && upstream.status >= 300 && upstream.status < 400) {
 		const loc = upstream.headers.get('location');
 		if (loc && loc.startsWith('/')) {
 			respHeaders.set('location', `/clerk-api${loc}`);
