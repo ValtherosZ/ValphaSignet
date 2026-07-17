@@ -17,7 +17,7 @@
 		if (auth.isLoaded) return;
 		const timer = setTimeout(() => {
 			if (!auth.isLoaded) clerkFailed = true;
-		}, 5000);
+		}, 15000);
 		return () => clearTimeout(timer);
 	});
 
