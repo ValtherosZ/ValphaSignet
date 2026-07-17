@@ -42,4 +42,23 @@ const cors: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 	return response;
 };
 
-export const handle = sequence(redirectToCustomDomain, cors, withClerkHandler());
+const clerkHandler = withClerkHandler();
+
+const withClerkTiming: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
+	const start = performance.now();
+
+	const wrappedResolve: typeof resolve = async (event) => {
+		const clerkMs = performance.now() - start;
+		console.log(`[clerk-auth] ${event.url.pathname}: ${clerkMs.toFixed(0)}ms`);
+		const resolveStart = performance.now();
+		const response = await resolve(event);
+		console.log(`[load-fns]  ${event.url.pathname}: ${(performance.now() - resolveStart).toFixed(0)}ms`);
+		return response;
+	};
+
+	const response = await clerkHandler({ event, resolve: wrappedResolve });
+	console.log(`[ssr-total] ${event.url.pathname}: ${(performance.now() - start).toFixed(0)}ms`);
+	return response;
+};
+
+export const handle = sequence(redirectToCustomDomain, cors, withClerkTiming);
