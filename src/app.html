@@ -13,8 +13,12 @@
 	<body data-sveltekit-preload-data="hover" class="font-sans">
 		<script>
 			if ('serviceWorker' in navigator) {
-				navigator.serviceWorker.getRegistrations()
-					.then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
+				navigator.serviceWorker.getRegistrations().then(function (rs) {
+					if (rs.length) {
+						Promise.all(rs.map(function (r) { return r.unregister(); }))
+							.then(function () { window.location.reload(); });
+					}
+				});
 			}
 		</script>
 		<div style="display: contents">%sveltekit.body%</div>
