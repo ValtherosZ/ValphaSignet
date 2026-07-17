@@ -42,4 +42,13 @@ const cors: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 	return response;
 };
 
-export const handle = sequence(redirectToCustomDomain, cors, withClerkHandler());
+const clerkHandler = withClerkHandler();
+
+const conditionalClerk: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
+	if (event.url.pathname.startsWith('/clerk-api')) {
+		return resolve(event);
+	}
+	return clerkHandler({ event, resolve });
+};
+
+export const handle = sequence(redirectToCustomDomain, cors, conditionalClerk);
