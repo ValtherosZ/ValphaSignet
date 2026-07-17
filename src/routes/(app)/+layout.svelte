@@ -28,19 +28,10 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import { goto } from '$app/navigation';
-	import { useAuth } from '$lib/auth/clerk.svelte';
 
 	let { children } = $props();
 	let sidebarOpen = $state(false);
 	let paletteOpen = $state(false);
-
-	const auth = useAuth();
-
-	$effect(() => {
-		if (auth.isLoaded && !auth.isSignedIn) {
-			goto('/login', { replaceState: true });
-		}
-	});
 
 	// Lock body scroll when the mobile sidebar is open to prevent scroll
 	// chaining (sidebar + page scrolling together on mobile).
@@ -155,11 +146,6 @@
 	</div>
 {/snippet}
 
-{#if !auth.isLoaded}
-	<div class="flex min-h-screen items-center justify-center bg-background">
-		<div class="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
-	</div>
-{:else if auth.isSignedIn}
 <div use:hotkeys={hotkeyTable} class="dashboard-theme flex min-h-screen bg-background text-foreground">
 	<NotificationWatcher />
 	<BigMoveWatcher />
@@ -240,4 +226,3 @@
 		</Dialog.Content>
 	</Dialog.Root>
 </div>
-{/if}

@@ -1,3 +1,8 @@
-export const load = () => {
-	return {};
+import { redirect } from '@sveltejs/kit';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = ({ locals }) => {
+	if (locals.auth?.()?.userId) {
+		throw redirect(307, '/dashboard');
+	}
 };

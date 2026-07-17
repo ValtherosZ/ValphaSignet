@@ -42,34 +42,4 @@ const cors: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 	return response;
 };
 
-const clerkHandler = withClerkHandler();
-
-const signedOutAuth = {
-	userId: null,
-	sessionId: null,
-	session: undefined,
-	actor: null,
-	orgId: null,
-	orgRole: null,
-	orgPermissions: [] as string[],
-	organization: undefined,
-	claims: {},
-	token: null,
-};
-
-const conditionalClerk: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
-	if (event.url.pathname.startsWith('/clerk-api')) {
-		return resolve(event);
-	}
-	event.locals.auth = () => signedOutAuth as any;
-	const response = await clerkHandler({ event, resolve });
-	if (response.status === 307) {
-		const location = response.headers.get('location') || '';
-		if (location.includes('handshake')) {
-			return resolve(event);
-		}
-	}
-	return response;
-};
-
-export const handle = sequence(redirectToCustomDomain, cors, conditionalClerk);
+export const handle = sequence(redirectToCustomDomain, cors, withClerkHandler());
