@@ -13,6 +13,7 @@ import { cacheGet, cachePut } from './cache';
 
 const JWKS_CACHE_KEY = 'clerk/jwks';
 const JWKS_TTL_SECS = 3600;
+const CLOCK_SKEW_MS = 5_000;
 
 interface ClerkClaims {
 	sub: string;
@@ -91,9 +92,10 @@ export async function verifyClerkJwt(token: string, env: Env): Promise<ClerkClai
 
 	const { header, payload, signature, signingInput } = parsed;
 
-	// `exp` is mandatory; reject already-expired tokens.
+	// `exp` is mandatory; reject already-expired tokens (with 5s clock-skew
+	// tolerance to bridge the gap between JWT expiry and ClerkJS refresh).
 	if (typeof payload.exp !== 'number') return null;
-	if (payload.exp * 1000 < Date.now()) return null;
+	if (payload.exp * 1000 + CLOCK_SKEW_MS < Date.now()) return null;
 
 	let refreshed = false;
 	for (;;) {
