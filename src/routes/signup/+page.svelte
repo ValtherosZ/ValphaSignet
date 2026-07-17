@@ -41,6 +41,12 @@
 			<Button onclick={reload} class="w-full">Retry</Button>
 		</div>
 	{:else}
-		<SignUp fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signInUrl="/login" />
+		<div class="w-full max-w-md space-y-4">
+			<SignUp fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signInUrl="/login" />
+			<p class="text-center text-sm text-muted-foreground">
+				Already have an account?
+				<a href="/login" class="font-medium text-primary hover:underline">Sign in</a>
+			</p>
+		</div>
 	{/if}
 </div>
