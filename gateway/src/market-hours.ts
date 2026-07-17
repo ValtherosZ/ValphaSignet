@@ -19,6 +19,17 @@ export function quoteTtlSeconds(at: Date = new Date()): number {
 	return isMarketOpen(at) ? TTL_OPEN_SECS : TTL_CLOSED_SECS;
 }
 
+/** Detects Yahoo Finance crypto format: BTC-USD, ETH-USD, SOL-USD, etc. */
+export function isCryptoSymbol(symbol: string): boolean {
+	return /^[A-Z0-9]+-USD$/.test(symbol);
+}
+
+/** Per-symbol TTL — crypto always uses 15s (24/7 market). */
+export function quoteTtlSecondsFor(symbol: string, at: Date = new Date()): number {
+	if (isCryptoSymbol(symbol)) return TTL_OPEN_SECS;
+	return quoteTtlSeconds(at);
+}
+
 /** `true` if the instant is inside the regular NYSE session (Mon–Fri 09:30–16:00 ET). */
 export function isMarketOpen(at: Date = new Date()): boolean {
 	const parts = new Intl.DateTimeFormat('en-US', {

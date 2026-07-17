@@ -11,14 +11,18 @@
  * records a `warm_runs` telemetry row.
  */
 import type { CachedQuote, Env, WarmResult } from '../env';
-import { isMarketOpen } from '../market-hours';
+import { isMarketOpen, TTL_OPEN_SECS } from '../market-hours';
 import { readFreshQuotes, upsertQuotes, recordWarmRun } from '../db';
 import { cachePut, quoteKey } from '../cache';
 import { quoteTtlSeconds } from '../market-hours';
 import { fetchQuotes } from '../providers/finnhub';
+import { fetchYahooQuotes } from '../providers/yahoo';
 
 /** Symbols to keep warm. Mirrors `WARM_SYMBOLS` in `src/lib/server/warm.ts`. */
 const WARM_SYMBOLS = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA', 'META', 'TSLA', 'BRK.B'];
+
+/** Crypto symbols to keep warm 24/7 (Yahoo Finance, no budget DO). */
+const CRYPTO_WARM_SYMBOLS = ['BTC-USD', 'ETH-USD', 'SOL-USD', 'BNB-USD', 'XRP-USD', 'ADA-USD', 'DOGE-USD', 'AVAX-USD'];
 
 /**
  * @param force bypass the market-hours gate (operator-triggered refresh from
@@ -27,41 +31,50 @@ const WARM_SYMBOLS = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA', 'META', 'TSLA', '
 export async function handleWarm(env: Env, force = false): Promise<Response> {
 	const start = Date.now();
 	const startedAt = new Date().toISOString();
+	const marketOpen = force || isMarketOpen();
 
-	// Market-hours gate: skip on weekends (the cron runs weekdays only, but
-	// a holiday still wastes fetches). Honour it to spare the Finnhub budget.
-	// `force` (operator refresh) bypasses it.
-	if (!force && !isMarketOpen()) {
-		const result: WarmResult = {
-			ok: true,
-			fresh: 0,
-			failed: 0,
-			ms: Date.now() - start,
-			skipped: true,
-			reason: 'market closed'
-		};
-		await recordWarmRun(env.DB, toRunRow(startedAt, result)).catch(() => {});
-		return Response.json(result);
-	}
-
-	const ttl = quoteTtlSeconds();
-	const cutoff = new Date(Date.now() - ttl * 1000).toISOString();
-	const fresh = await readFreshQuotes(env.DB, WARM_SYMBOLS, cutoff).catch(() => []);
-	const freshSyms = new Set(fresh.map((q) => q.symbol));
-	const missing = WARM_SYMBOLS.filter((s) => !freshSyms.has(s));
-
-	let freshCount = fresh.length;
+	let freshCount = 0;
 	let failed = 0;
 	const toUpsert: CachedQuote[] = [];
 
-	if (missing.length > 0) {
-		const got = await fetchQuotes(env, missing);
-		for (const q of got.values()) {
-			toUpsert.push(q);
-			await cachePut(quoteKey(q.symbol), q, ttl);
+	// ----- Stock warm (gated on US market hours to spare Finnhub budget) -----
+	if (marketOpen) {
+		const ttl = quoteTtlSeconds();
+		const cutoff = new Date(Date.now() - ttl * 1000).toISOString();
+		const fresh = await readFreshQuotes(env.DB, WARM_SYMBOLS, cutoff).catch(() => []);
+		const freshSyms = new Set(fresh.map((q) => q.symbol));
+		const missing = WARM_SYMBOLS.filter((s) => !freshSyms.has(s));
+
+		freshCount += fresh.length;
+		if (missing.length > 0) {
+			const got = await fetchQuotes(env, missing);
+			for (const q of got.values()) {
+				toUpsert.push(q);
+				await cachePut(quoteKey(q.symbol), q, ttl);
+			}
+			freshCount += got.size;
+			failed += missing.length - got.size;
 		}
-		freshCount += got.size;
-		failed = missing.length - got.size;
+	}
+
+	// ----- Crypto warm (always runs — 24/7 market, Yahoo Finance, no budget DO) -----
+	{
+		const cryptoTtl = TTL_OPEN_SECS;
+		const cryptoCutoff = new Date(Date.now() - cryptoTtl * 1000).toISOString();
+		const cryptoFresh = await readFreshQuotes(env.DB, CRYPTO_WARM_SYMBOLS, cryptoCutoff).catch(() => []);
+		const cryptoFreshSyms = new Set(cryptoFresh.map((q) => q.symbol));
+		const cryptoMissing = CRYPTO_WARM_SYMBOLS.filter((s) => !cryptoFreshSyms.has(s));
+
+		freshCount += cryptoFresh.length;
+		if (cryptoMissing.length > 0) {
+			const got = await fetchYahooQuotes(env, cryptoMissing);
+			for (const q of got.values()) {
+				toUpsert.push(q);
+				await cachePut(quoteKey(q.symbol), q, cryptoTtl);
+			}
+			freshCount += got.size;
+			failed += cryptoMissing.length - got.size;
+		}
 	}
 
 	if (toUpsert.length > 0) {
@@ -69,9 +82,15 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 	}
 
 	const ms = Date.now() - start;
-	const result: WarmResult = { ok: true, fresh: freshCount, failed, ms };
+	const result: WarmResult = {
+		ok: true,
+		fresh: freshCount,
+		failed,
+		ms,
+		...(marketOpen ? {} : { skipped: true, reason: 'stock warm skipped (market closed), crypto warmed' })
+	};
 	await recordWarmRun(env.DB, toRunRow(startedAt, result)).catch(() => {});
-	console.log(`[warm] ${WARM_SYMBOLS.length} symbols | fresh: ${freshCount} | failed: ${failed} | ${ms}ms`);
+	console.log(`[warm] stocks:${marketOpen ? 'on' : 'off'} crypto:on | fresh: ${freshCount} | failed: ${failed} | ${ms}ms`);
 	return Response.json(result);
 }
 

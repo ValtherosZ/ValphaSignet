@@ -1,12 +1,11 @@
 /**
- * Yahoo Finance OHLCV fetcher for the Worker runtime.
- *
+ * Provider for Yahoo Finance - includes OHLCV history and crypto quote fetching.
  * Mirrors the SvelteKit `src/lib/api/yahoo-finance.ts` logic: crumb/cookie
- * authentication → chart API → candle cleaning. Crumb is cached at two
- * levels: module-level (per-isolate) and D1 `yahoo_crumb` (cross-isolate)
- * so new isolates don't re-fetch the Yahoo homepage unnecessarily.
+ * authentication → chart API. Crumb is cached at two levels: module-level
+ * (per-isolate) and D1 `yahoo_crumb` (cross-isolate) so new isolates don't
+ * re-fetch the Yahoo homepage unnecessarily.
  */
-import type { Env } from '../env';
+import type { CachedQuote, Env } from '../env';
 
 const YF_BASE = 'https://query1.finance.yahoo.com';
 
@@ -153,4 +152,92 @@ export async function fetchYahooHistory(
 	const timestamps: number[] = result.timestamp || [];
 	const q = result.indicators?.quote?.[0] || {};
 	return cleanCandles(timestamps, q);
+}
+
+interface YahooChartMeta {
+	regularMarketPrice?: number;
+	chartPreviousClose?: number;
+	previousClose?: number;
+	regularMarketDayHigh?: number;
+	regularMarketDayLow?: number;
+	regularMarketOpen?: number;
+}
+
+/**
+ * Fetch a single crypto quote from Yahoo Finance via the chart API.
+ * Uses `meta` block for price/OHLC — no budget DO needed (Yahoo is free).
+ * Returns `CachedQuote` in the same shape as Finnhub's fetchQuote.
+ */
+export async function fetchYahooQuote(
+	env: Env | undefined,
+	symbol: string
+): Promise<CachedQuote | null> {
+	let crumb = '';
+	let cookie = '';
+	try {
+		const c = await getCrumb(env);
+		crumb = c.crumb;
+		cookie = c.cookie;
+	} catch {
+		/* proceed without crumb */
+	}
+
+	const url = new URL(`${YF_BASE}/v8/finance/chart/${symbol}`);
+	url.searchParams.set('range', '1d');
+	url.searchParams.set('interval', '2m');
+	if (crumb) url.searchParams.set('crumb', crumb);
+
+	try {
+		const res = await fetch(url.toString(), {
+			signal: AbortSignal.timeout(8000),
+			headers: {
+				'User-Agent':
+					'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+				...(cookie ? { Cookie: cookie } : {})
+			}
+		});
+
+		if (!res.ok) {
+			crumbCache = null;
+			return null;
+		}
+
+		const data: any = await res.json();
+		const meta: YahooChartMeta | undefined = data?.chart?.result?.[0]?.meta;
+		if (!meta || typeof meta.regularMarketPrice !== 'number' || meta.regularMarketPrice <= 0) {
+			return null;
+		}
+
+		const price = meta.regularMarketPrice;
+		const prevClose = meta.chartPreviousClose ?? meta.previousClose ?? price;
+		const change = price - prevClose;
+		const changePercent = prevClose > 0 ? (change / prevClose) * 100 : 0;
+
+		return {
+			symbol,
+			price,
+			change,
+			change_percent: changePercent,
+			high: meta.regularMarketDayHigh ?? price,
+			low: meta.regularMarketDayLow ?? price,
+			open: meta.regularMarketOpen ?? prevClose,
+			previous_close: prevClose,
+			updated_at: new Date().toISOString()
+		};
+	} catch {
+		return null;
+	}
+}
+
+/** Fetch many crypto quotes from Yahoo (parallel, no budget gating). */
+export async function fetchYahooQuotes(
+	env: Env | undefined,
+	symbols: string[]
+): Promise<Map<string, CachedQuote>> {
+	const out = new Map<string, CachedQuote>();
+	const results = await Promise.allSettled(symbols.map((s) => fetchYahooQuote(env, s)));
+	for (const r of results) {
+		if (r.status === 'fulfilled' && r.value) out.set(r.value.symbol, r.value);
+	}
+	return out;
 }

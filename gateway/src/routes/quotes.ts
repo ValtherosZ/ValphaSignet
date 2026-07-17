@@ -14,8 +14,9 @@
 import type { CachedQuote, Env, QuoteBatchResponse } from '../env';
 import { cacheGet, cachePut, quoteKey } from '../cache';
 import { readFreshQuotes, readStaleQuotes, upsertQuotes } from '../db';
-import { quoteTtlSeconds, STALE_GRACE_MS } from '../market-hours';
+import { quoteTtlSeconds, quoteTtlSecondsFor, isCryptoSymbol, STALE_GRACE_MS } from '../market-hours';
 import { fetchQuotes } from '../providers/finnhub';
+import { fetchYahooQuotes } from '../providers/yahoo';
 
 /** Max symbols per request — leaves headroom under the Finnhub rate limit. */
 const MAX_SYMBOLS = 50;
@@ -65,19 +66,33 @@ export async function handleQuotesBatch(env: Env, symbolsParam: string): Promise
 		}
 	}
 
-	// ----- L3: Finnhub (DO-gated) for symbols with NO cached value ------
+	// ----- L3: Provider fetch for symbols with NO cached value ------
 	const trulyMissing = requested.filter((s) => !fresh.has(s) && !stale.has(s));
 	const fetched: CachedQuote[] = [];
 	if (trulyMissing.length > 0) {
-		const got = await fetchQuotes(env, trulyMissing);
-		for (const q of got.values()) {
+		// Split by asset type — stocks go to Finnhub, crypto goes to Yahoo.
+		const stockMissing = trulyMissing.filter((s) => !isCryptoSymbol(s));
+		const cryptoMissing = trulyMissing.filter((s) => isCryptoSymbol(s));
+
+		const [finnhubResults, yahooResults] = await Promise.all([
+			stockMissing.length > 0 ? fetchQuotes(env, stockMissing) : Promise.resolve(new Map<string, CachedQuote>()),
+			cryptoMissing.length > 0 ? fetchYahooQuotes(env, cryptoMissing) : Promise.resolve(new Map<string, CachedQuote>())
+		]);
+
+		for (const q of finnhubResults.values()) {
 			fresh.set(q.symbol, q);
 			fetched.push(q);
 		}
+		for (const q of yahooResults.values()) {
+			fresh.set(q.symbol, q);
+			fetched.push(q);
+		}
+
 		// Write-through to L1 + D1 in parallel (best-effort).
+		// Per-symbol TTL so crypto gets 15s even when US market is closed.
 		if (fetched.length > 0) {
 			await Promise.all([
-				...fetched.map((q) => cachePut(quoteKey(q.symbol), q, ttl).catch(() => {})),
+				...fetched.map((q) => cachePut(quoteKey(q.symbol), q, quoteTtlSecondsFor(q.symbol)).catch(() => {})),
 				upsertQuotes(env.DB, fetched).catch(() => {})
 			]);
 		}
