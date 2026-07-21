@@ -101,12 +101,12 @@ app.all('/clerk-api/*', (c) => handleClerkProxy(c.env, new URL(c.req.url), c.req
 app.all('/ws/quotes', (c) => handleWsQuotes(c.env, new URL(c.req.url), c.req.raw));
 
 // --- market-data (authed) ---
-app.get('/quotes/batch', requireAuth, (c) => handleQuotesBatch(c.env, c.req.query('symbols') ?? ''));
+app.get('/quotes/batch', requireAuth, (c) => handleQuotesBatch(c.env, c.req.query('symbols') ?? '', c.executionCtx));
 app.get('/candles/:symbol', requireAuth, (c) =>
 	handleCandles(c.env, c.req.param('symbol'), new URL(c.req.url).searchParams)
 );
 app.get('/history/:symbol', requireAuth, (c) =>
-	handleHistory(c.env, c.req.param('symbol'), new URL(c.req.url).searchParams)
+	handleHistory(c.env, c.req.param('symbol'), new URL(c.req.url).searchParams, c.executionCtx)
 );
 app.get('/news', requireAuth, (c) => handleNews(c.env, new URL(c.req.url).searchParams));
 app.get('/news/:symbol', requireAuth, (c) => handleSymbolNews(c.env, c.req.param('symbol')));

@@ -10,18 +10,40 @@
  * Fetched rows are written back through L1 + L2. Response shape matches the
  * engine's `QuoteBatchResponse` so the existing client (`engine-fetch.ts`)
  * consumes it unchanged.
+ *
+ * Latency notes:
+ *   - L2 is a SINGLE D1 query (fresh + stale partitioned in JS).
+ *   - All write-through is non-blocking via `ctx.waitUntil`.
+ *   - Large batches skip the per-symbol L1 fan-out (one D1 query is cheaper).
+ *   - The response is edge-cached for a few seconds so identical polls re-run
+ *     the cascade only after the s-max-age elapses.
  */
 import type { CachedQuote, Env, QuoteBatchResponse } from '../env';
 import { cacheGet, cachePut, quoteKey } from '../cache';
-import { readFreshQuotes, readStaleQuotes, upsertQuotes } from '../db';
+import { readQuotes, upsertQuotes } from '../db';
 import { quoteTtlSeconds, quoteTtlSecondsFor, isCryptoSymbol, STALE_GRACE_MS } from '../market-hours';
 import { fetchQuotes } from '../providers/finnhub';
 import { fetchYahooQuotes } from '../providers/yahoo';
 
 /** Max symbols per request — leaves headroom under the Finnhub rate limit. */
 const MAX_SYMBOLS = 50;
+/** Above this batch size, skip L1 (N parallel cache lookups) and go straight to D1. */
+const BATCH_L1_LIMIT = 8;
+/** Edge cache window for repeated identical symbol-list polls (s). */
+const EDGE_MAX_AGE = 3;
 
-export async function handleQuotesBatch(env: Env, symbolsParam: string): Promise<Response> {
+const EDGE_CACHE_HEADERS = {
+	'cache-control': `public, s-maxage=${EDGE_MAX_AGE}, stale-while-revalidate=${EDGE_MAX_AGE * 4}`
+};
+
+/** Minimal execution-context shape — only `waitUntil` is used (non-blocking writes). */
+type ExecCtx = { waitUntil(promise: Promise<unknown>): void };
+
+export async function handleQuotesBatch(
+	env: Env,
+	symbolsParam: string,
+	ctx: ExecCtx
+): Promise<Response> {
 	const requested = parseSymbols(symbolsParam);
 	if (requested.length === 0) {
 		return Response.json({ error: 'missing symbols' }, { status: 400 });
@@ -31,44 +53,47 @@ export async function handleQuotesBatch(env: Env, symbolsParam: string): Promise
 	}
 
 	const ttl = quoteTtlSeconds();
-	const cutoffIso = new Date(Date.now() - ttl * 1000).toISOString();
+	const cutoffMs = Date.now() - ttl * 1000;
+	const now = Date.now();
 	const fresh = new Map<string, CachedQuote>();
 	const stale = new Map<string, CachedQuote>();
 
-	// ----- L1: Cache API (per symbol, parallel) -------------------------
-	const l1Hits = await Promise.all(
-		requested.map(async (sym) => {
-			const hit = await cacheGet<CachedQuote>(quoteKey(sym));
-			return hit ? ([sym, hit] as const) : null;
-		})
-	);
-	for (const h of l1Hits) if (h) fresh.set(h[0], h[1]);
-
-	// ----- L2: D1 fresh --------------------------------------------------
-	const l1Miss = requested.filter((s) => !fresh.has(s));
-	if (l1Miss.length > 0) {
-		const dbFresh = await readFreshQuotes(env.DB, l1Miss, cutoffIso).catch(() => []);
-		// Write-through to L1 in parallel (best-effort).
-		await Promise.all(
-			dbFresh.map((q) => cachePut(quoteKey(q.symbol), q, ttl).catch(() => {}))
+	// ----- L1: Cache API (per symbol, parallel) — skipped for large batches ---
+	if (requested.length <= BATCH_L1_LIMIT) {
+		const l1Hits = await Promise.all(
+			requested.map(async (sym) => {
+				const hit = await cacheGet<CachedQuote>(quoteKey(sym));
+				return hit ? ([sym, hit] as const) : null;
+			})
 		);
-		for (const q of dbFresh) fresh.set(q.symbol, q);
+		for (const h of l1Hits) if (h) fresh.set(h[0], h[1]);
 	}
 
-	// ----- L2.5: D1 stale (within grace window) -------------------------
-	const staleCandidates = requested.filter((s) => !fresh.has(s));
-	if (staleCandidates.length > 0) {
-		const dbStale = await readStaleQuotes(env.DB, staleCandidates).catch(() => []);
-		const now = Date.now();
-		for (const q of dbStale) {
-			const age = now - new Date(q.updated_at).getTime();
-			if (age < STALE_GRACE_MS) stale.set(q.symbol, q);
+	// ----- L2: D1 single query, partition fresh vs stale in JS ---------------
+	// (was two sequential round-trips — readFreshQuotes + readStaleQuotes.)
+	const l2Miss = requested.filter((s) => !fresh.has(s));
+	if (l2Miss.length > 0) {
+		const rows = await readQuotes(env.DB, l2Miss).catch(() => []);
+		const l1Backfill: CachedQuote[] = [];
+		for (const q of rows) {
+			const ts = new Date(q.updated_at).getTime();
+			if (ts > cutoffMs) {
+				fresh.set(q.symbol, q);
+				l1Backfill.push(q);
+			} else if (now - ts < STALE_GRACE_MS) {
+				stale.set(q.symbol, q);
+			}
+		}
+		// Non-blocking write-through to L1.
+		if (l1Backfill.length > 0) {
+			ctx.waitUntil(
+				Promise.all(l1Backfill.map((q) => cachePut(quoteKey(q.symbol), q, ttl).catch(() => {})))
+			);
 		}
 	}
 
-	// ----- L3: Provider fetch for symbols with NO cached value ------
+	// ----- L3: Provider fetch for symbols with NO cached value --------------
 	const trulyMissing = requested.filter((s) => !fresh.has(s) && !stale.has(s));
-	const fetched: CachedQuote[] = [];
 	if (trulyMissing.length > 0) {
 		// Split by asset type — stocks go to Finnhub, crypto goes to Yahoo.
 		const stockMissing = trulyMissing.filter((s) => !isCryptoSymbol(s));
@@ -79,6 +104,7 @@ export async function handleQuotesBatch(env: Env, symbolsParam: string): Promise
 			cryptoMissing.length > 0 ? fetchYahooQuotes(env, cryptoMissing) : Promise.resolve(new Map<string, CachedQuote>())
 		]);
 
+		const fetched: CachedQuote[] = [];
 		for (const q of finnhubResults.values()) {
 			fresh.set(q.symbol, q);
 			fetched.push(q);
@@ -88,17 +114,18 @@ export async function handleQuotesBatch(env: Env, symbolsParam: string): Promise
 			fetched.push(q);
 		}
 
-		// Write-through to L1 + D1 in parallel (best-effort).
-		// Per-symbol TTL so crypto gets 15s even when US market is closed.
+		// Non-blocking write-through to L1 + D1.
 		if (fetched.length > 0) {
-			await Promise.all([
-				...fetched.map((q) => cachePut(quoteKey(q.symbol), q, quoteTtlSecondsFor(q.symbol)).catch(() => {})),
-				upsertQuotes(env.DB, fetched).catch(() => {})
-			]);
+			ctx.waitUntil(
+				Promise.all([
+					...fetched.map((q) => cachePut(quoteKey(q.symbol), q, quoteTtlSecondsFor(q.symbol)).catch(() => {})),
+					upsertQuotes(env.DB, fetched).catch(() => {})
+				])
+			);
 		}
 	}
 
-	// ----- Build response (fresh wins over stale) -----------------------
+	// ----- Build response (fresh wins over stale) ---------------------------
 	const have = new Set<string>([...fresh.keys(), ...stale.keys()]);
 	const missing = requested.filter((s) => !have.has(s));
 
@@ -109,7 +136,7 @@ export async function handleQuotesBatch(env: Env, symbolsParam: string): Promise
 			.filter((v): v is CachedQuote => !!v),
 		missing
 	};
-	return Response.json(body);
+	return Response.json(body, { headers: EDGE_CACHE_HEADERS });
 }
 
 function parseSymbols(param: string): string[] {

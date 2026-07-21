@@ -10,7 +10,10 @@
 import type { CachedQuote, Env } from '../env';
 
 const FINNHUB_BASE = 'https://finnhub.io/api/v1';
+/** Warm/cron acquire timeout — generous, the warm can wait. */
 const ACQUIRE_TIMEOUT_MS = 5_000;
+/** Serving-path acquire timeout — fail fast to stale rather than long-tail. */
+const ACQUIRE_TIMEOUT_MS_SERVING = 1_500;
 
 function sleep(ms: number): Promise<void> {
 	return new Promise((r) => setTimeout(r, ms));
@@ -28,14 +31,18 @@ function budgetStub(env: Env): DurableObjectStub {
  * failed — callers (quotes cascade) treat that as a cache miss and serve
  * stale rather than erroring.
  */
-export async function withBudget<T>(env: Env, fn: () => Promise<T>): Promise<T | null> {
+export async function withBudget<T>(
+	env: Env,
+	fn: () => Promise<T>,
+	acquireTimeoutMs = ACQUIRE_TIMEOUT_MS
+): Promise<T | null> {
 	const stub = budgetStub(env);
 	for (let attempt = 0; attempt < 4; attempt++) {
 		let acquired = false;
 		try {
 			const acq = await Promise.race([
 				stub.fetch('https://budget/acquire', { method: 'POST' }),
-				sleep(ACQUIRE_TIMEOUT_MS).then(() => null)
+				sleep(acquireTimeoutMs).then(() => null)
 			]);
 			if (!acq || acq.status === 429) {
 				const retry = Number(acq?.headers.get('Retry-After') ?? '1') * 1000;
@@ -65,35 +72,76 @@ interface FinnhubQuote {
 	pc: number; // previous close
 }
 
+/** Parse a Finnhub `/quote` payload into a `CachedQuote`, or `null`. */
+function parseFinnhubQuote(symbol: string, d: Partial<FinnhubQuote>): CachedQuote | null {
+	if (!d.c || d.c <= 0) return null;
+	return {
+		symbol,
+		price: d.c,
+		change: d.d ?? 0,
+		change_percent: d.dp ?? 0,
+		high: d.h ?? d.c,
+		low: d.l ?? d.c,
+		open: d.o ?? d.c,
+		previous_close: d.pc ?? d.c,
+		updated_at: new Date().toISOString()
+	};
+}
+
+/** Raw Finnhub quote fetch (NO budget gate) — used by the batch path. */
+async function fetchQuoteRaw(env: Env, symbol: string): Promise<CachedQuote | null> {
+	const url = `${FINNHUB_BASE}/quote?symbol=${encodeURIComponent(symbol)}&token=${env.FINNHUB_API_KEY}`;
+	const res = await fetch(url, { cf: { cacheTtl: 0 } });
+	if (!res.ok) return null;
+	return parseFinnhubQuote(symbol, (await res.json()) as Partial<FinnhubQuote>);
+}
+
 /** Fetch one quote via Finnhub, budget-gated. `null` on any failure. */
 export async function fetchQuote(env: Env, symbol: string): Promise<CachedQuote | null> {
 	if (!env.FINNHUB_API_KEY) return null;
-	return withBudget(env, async () => {
-		const url = `${FINNHUB_BASE}/quote?symbol=${encodeURIComponent(symbol)}&token=${env.FINNHUB_API_KEY}`;
-		const res = await fetch(url, { cf: { cacheTtl: 0 } });
-		if (!res.ok) return null;
-		const d = (await res.json()) as Partial<FinnhubQuote>;
-		if (!d.c || d.c <= 0) return null;
-		return {
-			symbol,
-			price: d.c,
-			change: d.d ?? 0,
-			change_percent: d.dp ?? 0,
-			high: d.h ?? d.c,
-			low: d.l ?? d.c,
-			open: d.o ?? d.c,
-			previous_close: d.pc ?? d.c,
-			updated_at: new Date().toISOString()
-		};
-	});
+	return withBudget(env, async () => fetchQuoteRaw(env, symbol));
 }
 
-/** Fetch many quotes (concurrency is governed by the budget DO). */
-export async function fetchQuotes(env: Env, symbols: string[]): Promise<Map<string, CachedQuote>> {
+/**
+ * Fetch many quotes with ONE budget acquire/release round-trip (was 2N — an
+ * acquire+release pair per symbol through the single-shard DO, which serializes).
+ * The DO grants up to `n` tokens non-blocking; only `granted` HTTP calls fan
+ * out, the rest stay "missing" (same outcome as today's per-call failures under
+ * load). Defaults to the shorter serving-path timeout; the warm cron passes the
+ * longer one explicitly.
+ */
+export async function fetchQuotes(
+	env: Env,
+	symbols: string[],
+	opts: { acquireTimeoutMs?: number } = {}
+): Promise<Map<string, CachedQuote>> {
 	const out = new Map<string, CachedQuote>();
-	const results = await Promise.allSettled(symbols.map((s) => fetchQuote(env, s)));
-	for (const r of results) {
-		if (r.status === 'fulfilled' && r.value) out.set(r.value.symbol, r.value);
+	if (!env.FINNHUB_API_KEY || symbols.length === 0) return out;
+
+	const stub = budgetStub(env);
+	const timeout = opts.acquireTimeoutMs ?? ACQUIRE_TIMEOUT_MS_SERVING;
+
+	const acq = await Promise.race([
+		stub.fetch(`https://budget/acquire?n=${symbols.length}`, { method: 'POST' }),
+		sleep(timeout).then(() => null)
+	]);
+	let granted = 0;
+	try {
+		if (acq && acq.ok) {
+			const body = (await acq.json()) as { granted?: number };
+			granted = Math.max(0, Math.min(symbols.length, body.granted ?? 0));
+		}
+		if (granted === 0) return out;
+
+		const targets = symbols.slice(0, granted);
+		const results = await Promise.allSettled(targets.map((s) => fetchQuoteRaw(env, s)));
+		for (const r of results) {
+			if (r.status === 'fulfilled' && r.value) out.set(r.value.symbol, r.value);
+		}
+	} finally {
+		if (granted > 0) {
+			await stub.fetch(`https://budget/release?n=${granted}`, { method: 'POST' }).catch(() => {});
+		}
 	}
 	return out;
 }
@@ -125,5 +173,5 @@ export async function fetchCandles(
 		const d = (await res.json()) as FinnhubCandle & { s?: string };
 		if (d.s === 'no_data' || !d.c?.length) return null;
 		return d;
-	});
+	}, ACQUIRE_TIMEOUT_MS_SERVING);
 }

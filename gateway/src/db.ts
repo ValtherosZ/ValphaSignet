@@ -57,11 +57,13 @@ export async function readFreshQuotes(
 	return (res.results ?? []).map(rowToQuote);
 }
 
-/** Read any-age rows for symbols missing from the fresh set (last-known fallback). */
-export async function readStaleQuotes(
-	db: D1Database,
-	symbols: string[]
-): Promise<CachedQuote[]> {
+/**
+ * Read all cached rows for the given symbols in a SINGLE query (no freshness
+ * filter). The serving path partitions the result into fresh vs stale in JS
+ * by comparing `updated_at` — halving D1 round-trips vs the old two-stage
+ * (readFreshQuotes + readStaleQuotes) cascade.
+ */
+export async function readQuotes(db: D1Database, symbols: string[]): Promise<CachedQuote[]> {
 	if (symbols.length === 0) return [];
 	const sql = `SELECT symbol, price, change, change_percent, high, low, open, previous_close, updated_at
 		FROM cached_quotes

@@ -39,6 +39,14 @@ export class FinnhubBudgetDO extends DurableObject {
 	async fetch(req: Request): Promise<Response> {
 		const url = new URL(req.url);
 		if (req.method === 'POST' && url.pathname === '/acquire') {
+			const nParam = url.searchParams.get('n');
+			if (nParam) {
+				// Batch path — non-blocking, returns granted count (may be < n when
+				// the budget is tight). Caller fans out only `granted` HTTP calls.
+				const n = Math.max(1, Math.min(64, Number(nParam) || 1));
+				return Response.json({ granted: this.acquireBatch(n) });
+			}
+			// Single path — blocking (queues on concurrency), existing 200/429 protocol.
 			const res = await this.acquire();
 			if (res.granted) return new Response('ok', { status: 200 });
 			return new Response('throttled', {
@@ -47,7 +55,8 @@ export class FinnhubBudgetDO extends DurableObject {
 			});
 		}
 		if (req.method === 'POST' && url.pathname === '/release') {
-			this.release();
+			const nParam = url.searchParams.get('n');
+			this.release(nParam ? Math.max(1, Math.min(64, Number(nParam) || 1)) : 1);
 			return new Response('ok', { status: 200 });
 		}
 		return new Response('Not found', { status: 404 });
@@ -83,8 +92,26 @@ export class FinnhubBudgetDO extends DurableObject {
 		return { granted: true };
 	}
 
-	private release(): void {
-		this.inFlight = Math.max(0, this.inFlight - 1);
+	/**
+	 * Non-blocking batch acquire: grants up to `n`, limited by available tokens
+	 * and concurrency headroom. Returns the count actually granted (may be 0).
+	 * Unlike the single `acquire`, this never queues — leftover demand simply
+	 * stays un-served, which the quotes cascade maps to "missing".
+	 */
+	private acquireBatch(n: number): number {
+		this.refill();
+		const byToken = Math.floor(this.tokens);
+		const byConc = MAX_CONCURRENT - this.inFlight;
+		const grant = Math.max(0, Math.min(n, byToken, byConc));
+		if (grant > 0) {
+			this.tokens -= grant;
+			this.inFlight += grant;
+		}
+		return grant;
+	}
+
+	private release(n = 1): void {
+		this.inFlight = Math.max(0, this.inFlight - n);
 		this.drain();
 	}
 
