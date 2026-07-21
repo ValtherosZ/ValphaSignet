@@ -45,6 +45,13 @@ const cors: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 const clerkHandler = withClerkHandler();
 
 const withClerkTiming: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
+	// Timing logs were added to isolate Clerk-auth vs load-fn vs cold-start
+	// latency. Now that the cause is diagnosed, keep them in dev only so they
+	// don't fire on every production SSR request.
+	if (!import.meta.env.DEV) {
+		return clerkHandler({ event, resolve });
+	}
+
 	const start = performance.now();
 
 	const wrappedResolve: typeof resolve = async (event) => {
