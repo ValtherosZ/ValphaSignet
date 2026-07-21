@@ -1,11 +1,13 @@
 import type { OHLCVCandle } from '$lib/queries/history';
+import type { SymbolNewsResult } from '$lib/queries/news';
+import type { UnifiedNewsItem } from '$lib/api/news';
 
 export const ssr = false;
 
 interface LoadData {
 	initialHistory?: OHLCVCandle[];
-	initialSymbolNews?: unknown;
-	initialFilings?: unknown;
+	initialSymbolNews?: SymbolNewsResult;
+	initialFilings?: UnifiedNewsItem[];
 }
 
 export async function load({ params, fetch }): Promise<LoadData> {
