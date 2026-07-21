@@ -1,6 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "sveltekit",
+  "rewrites": [
+    {
+      "source": "/clerk-api/(.*)",
+      "destination": "https://valphasignet-gateway.napath8899.workers.dev/clerk-api/$1"
+    }
+  ],
   "crons": [
     { "path": "/api/cron/warm-news", "schedule": "26 13 * * 1-5" },
     { "path": "/api/cron/warm-sectors", "schedule": "30 13 * * 1-5" },
