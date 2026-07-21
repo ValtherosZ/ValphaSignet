@@ -26,6 +26,7 @@ import { isMarketOpen } from '../market-hours';
 import { withBudget } from '../providers/finnhub';
 import { getLlamaInsight } from '../lib/llama-ai';
 import { getCachedInsight, cacheInsight, stockCacheKey } from '../lib/ai-cache';
+import { callOpenRouter, extractReasoningText } from '../lib/openrouter';
 
 /** Metrics the Worker can resolve from D1 cached_quotes alone. */
 const WORKER_METRICS = new Set(['price', 'change_percent']);
@@ -420,64 +421,15 @@ ${headlines}
 Write the insight (20-30 words):`;
 
 	try {
-		let data: any;
-		let attempt = 0;
-		for (;;) {
-			const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-				method: 'POST',
-				headers: {
-					Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-					'Content-Type': 'application/json',
-					'HTTP-Referer': 'https://valphasignet.xyz',
-					'X-Title': 'ValphaSignet Alert Engine'
-				},
-				body: JSON.stringify({
-					model: 'nvidia/nemotron-nano-9b-v2:free',
-					messages: [
-						{ role: 'system', content: systemPrompt },
-						{ role: 'user', content: userPrompt }
-					],
-					max_tokens: 300,
-					temperature: 0.2
-				}),
-				signal: AbortSignal.timeout(10_000)
-			});
-			if (res.ok) {
-				data = await res.json();
-				break;
-			}
-			if ((res.status === 429 || res.status === 503) && attempt < 1) {
-				attempt++;
-				await new Promise((r) => setTimeout(r, 1000));
-				continue;
-			}
-			console.error(`[nemotron] ${res.status}: ${await res.text().catch(() => '')}`);
-			return null;
-		}
-		let text: string | undefined = data?.choices?.[0]?.message?.content?.trim();
-		// Reasoning models (gpt-oss) may put the answer in `reasoning` with
-		// `content` null — extract the last meaningful sentence.
-		if (!text) {
-			const reasoning: string | undefined = data?.choices?.[0]?.message?.reasoning?.trim();
-			if (reasoning) {
-				const lines = reasoning.split('\n').map((l) => l.trim()).filter((l) => l.length > 20);
-				text = lines[lines.length - 1];
-			}
-		}
+		const data = await callOpenRouter(env, {
+			systemPrompt,
+			userPrompt,
+			xTitle: 'ValphaSignet Alert Engine',
+			timeoutMs: 10_000
+		});
+		if (!data) return null;
+		const text = extractReasoningText(data);
 		if (!text) return null;
-		// Nemotron (reasoning model) often prepends chain-of-thought to content.
-		// Extract just the final insight: look for "Draft:"/"Final:" markers, or take the last sentence.
-		const draftMatch = text.match(/(?:Draft|Final|Answer|Response|Insight):\s*(.+)/is);
-		if (draftMatch) {
-			text = draftMatch[1].trim();
-		} else if (text.includes('\n')) {
-			// Multi-line: take the last non-empty line (the actual answer).
-			const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
-			const last = lines[lines.length - 1];
-			if (last.length > 20 && last.length < text.length) text = last;
-		}
-		// Truncate for LINE Flex body.
-		if (text.length > 200) text = text.slice(0, 197) + '...';
 		return { text, sources, newsCount };
 	} catch (e) {
 		console.error('[nemotron] threw:', e);
