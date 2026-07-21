@@ -26,6 +26,10 @@
 
 	const displayItems = $derived(maxItems ? items.slice(0, maxItems) : items);
 
+	// Broken/ORB-blocked thumbnails swap to the placeholder icon instead of
+	// leaving an empty gap (the old onerror just set display:none).
+	let erroredImages = $state(new Set<string>());
+
 	function timeAgo(ts: number | null): string {
 		if (ts === null) return 'date unknown';
 		const diff = Date.now() - ts;
@@ -79,27 +83,27 @@
 				rel="noopener noreferrer"
 				class="group flex gap-3 py-3 first:pt-0 last:pb-0 transition-colors hover:bg-accent/50 -mx-2 rounded-md px-2"
 			>
-				{#if item.image}
-					<img
-						src={item.image}
-						alt=""
-						class="h-12 w-12 shrink-0 rounded-md object-cover"
-						loading="lazy"
-						onerror={(e) => {
-							(e.currentTarget as HTMLImageElement).style.display = 'none';
-						}}
-					/>
-				{:else}
-					<div
-						class="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-muted"
-					>
-						{#if item.kind === 'filing'}
-							<FileText class="h-5 w-5 text-muted-foreground" />
-						{:else}
-							<ExternalLink class="h-5 w-5 text-muted-foreground" />
-						{/if}
-					</div>
-				{/if}
+			{#if item.image && !erroredImages.has(item.id)}
+				<img
+					src={item.image}
+					alt=""
+					class="h-12 w-12 shrink-0 rounded-md object-cover"
+					loading="lazy"
+					onerror={() => {
+						erroredImages = new Set([...erroredImages, item.id]);
+					}}
+				/>
+			{:else}
+				<div
+					class="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-muted"
+				>
+					{#if item.kind === 'filing'}
+						<FileText class="h-5 w-5 text-muted-foreground" />
+					{:else}
+						<ExternalLink class="h-5 w-5 text-muted-foreground" />
+					{/if}
+				</div>
+			{/if}
 
 				<div class="min-w-0 flex-1">
 					<p
