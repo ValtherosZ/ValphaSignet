@@ -33,6 +33,14 @@ const WORKER_METRICS = new Set(['price', 'change_percent']);
 /** Absolute change_percent threshold for AI news analysis. */
 const BIG_MOVE_THRESHOLD = 3.0;
 
+/**
+ * Max age (seconds) of a cached quote to count as fresh for alert evaluation.
+ * The every-minute warm writes new rows before alert-check runs (chained in
+ * `scheduled`), so 90s comfortably covers one warm cycle plus slack — a slow
+ * cycle skips that tick and self-heals the next minute.
+ */
+const ALERT_FRESHNESS_SECS = 90;
+
 export interface AlertCheckResult {
 	ok: boolean;
 	rules: number;
@@ -277,10 +285,10 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 
 // ─── Helpers ────────────────────────────────────────────────
 
-/** Read D1 cached quotes fresher than 90 seconds (prevents stale-data alerts). */
+/** Read D1 cached quotes fresher than the alert window (prevents stale-data alerts). */
 async function readD1Quotes(env: Env, symbols: string[]): Promise<Map<string, CachedQuote>> {
 	if (symbols.length === 0) return new Map();
-	const cutoff = new Date(Date.now() - 90_000).toISOString();
+	const cutoff = new Date(Date.now() - ALERT_FRESHNESS_SECS * 1000).toISOString();
 	const placeholders = symbols.map(() => '?').join(',');
 	const res = await env.DB.prepare(
 		`SELECT symbol, price, change, change_percent, high, low, open, previous_close, updated_at

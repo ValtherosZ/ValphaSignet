@@ -130,12 +130,16 @@ app.post('/admin/refresh', requireAuth, (c) => handleWarm(c.env, true));
  * handlers are wired here directly — they bypass HTTP auth since the platform
  * is the caller.
  *
- * Two cron triggers (see wrangler.jsonc):
- *   - `25 13 * * 1-5`  pre-market warm     → handleWarm
- *   - every-5-min       alert evaluation   → handleAlertCheck
+ * Two cron triggers (see wrangler.jsonc `["25 13 * * 1-5", "* * * * *"]`):
+ *   - `* * * * *`       every minute      → handleWarm → handleAlertCheck,
+ *                                          plus gated sub-jobs: price recording
+ *                                          (every 5m), economic-check (every 4h),
+ *                                          history warm (every 15m). Alert-check
+ *                                          self-skips when the market is closed
+ *                                          or Supabase isn't configured.
+ *   - `25 13 * * 1-5`   pre-market weekday → warmCrumb → handleWarm.
  *
  * The `.cron` string on the controller routes each invocation to its handler.
- * When Supabase secrets aren't configured yet, alert-check self-skips.
  */
 export default {
 	fetch: (req: Request, env: Env, ctx: ExecutionContext) => app.fetch(req, env, ctx),
