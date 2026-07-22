@@ -6,8 +6,12 @@ import type { WatchlistRow } from '$lib/db/types';
 
 // ---- Plain fetchers (no query client) --------------------------------------
 
-export async function fetchWatchlist(): Promise<WatchlistRow[]> {
-	const res = await fetch('/api/watchlist');
+export async function fetchWatchlist(token: string): Promise<WatchlistRow[]> {
+	const workerUrl = import.meta.env.VITE_WORKER_URL;
+	if (!workerUrl) throw new Error('VITE_WORKER_URL not configured');
+	const res = await fetch(`${workerUrl}/watchlist`, {
+		headers: { Authorization: `Bearer ${token}` }
+	});
 	if (!res.ok) throw new Error('Failed to load watchlist');
 	return res.json();
 }
@@ -49,9 +53,14 @@ export async function reorderWatchlistItems(symbols: string[]): Promise<void> {
 
 /** Auth-aware watchlist query. Keyed under `['auth', userId, 'watchlist']`. */
 export function useWatchlist() {
+	const auth = useAuth();
 	return createAuthQuery<WatchlistRow[]>(() => ({
 		queryKey: queryKeys.watchlist.all,
-		queryFn: () => fetchWatchlist(),
+		queryFn: async () => {
+			const token = await auth.getToken();
+			if (!token) throw new Error('Not authenticated');
+			return fetchWatchlist(token);
+		},
 		staleTime: 60_000,
 		retry: 1,
 	}));

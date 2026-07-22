@@ -23,7 +23,13 @@ export function useUnreadNotifications(
 		queryKey: queryKeys.notifications.unread(),
 		queryFn: async () => {
 			if (!auth.isSignedIn) return [];
-			const res = await fetch('/api/notifications?unread=true');
+			const workerUrl = import.meta.env.VITE_WORKER_URL;
+			if (!workerUrl) return [];
+			const token = await auth.getToken();
+			if (!token) return [];
+			const res = await fetch(`${workerUrl}/notifications?unread=true`, {
+				headers: { Authorization: `Bearer ${token}` }
+			});
 			if (!res.ok) return [];
 			return (await res.json()) as Notification[];
 		},
@@ -45,7 +51,13 @@ export function useAllNotifications(
 		queryKey: queryKeys.notifications.allItems(),
 		queryFn: async () => {
 			if (!auth.isSignedIn) return [];
-			const res = await fetch('/api/notifications');
+			const workerUrl = import.meta.env.VITE_WORKER_URL;
+			if (!workerUrl) return [];
+			const token = await auth.getToken();
+			if (!token) return [];
+			const res = await fetch(`${workerUrl}/notifications?limit=50`, {
+				headers: { Authorization: `Bearer ${token}` }
+			});
 			if (!res.ok) return [];
 			return (await res.json()) as Notification[];
 		},
