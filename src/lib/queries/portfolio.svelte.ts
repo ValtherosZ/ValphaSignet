@@ -58,7 +58,6 @@ export interface PortfolioWithQuotes {
 	totalValue: number;
 	totalCost: number;
 	totalChange: number;
-	totalChangePercent: number;
 	/** Today's % change vs yesterday's portfolio value. */
 	todayChangePercent: number;
 	/** Total unrealized P&L % (current value vs cost basis). */
@@ -308,9 +307,6 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	// mental model, while live gains still show while holding.
 	const totalValue = $derived(cash + (holdingsValue - totalCost));
 	const totalChange = $derived(holdings.reduce((s, h) => s + h.change * h.shares, 0));
-	const totalChangePercent = $derived(
-		totalCost > 0 ? ((holdingsValue - totalCost) / totalCost) * 100 : 0
-	);
 	const todayChangePercent = $derived(
 		holdingsValue > 0 ? (totalChange / (holdingsValue - totalChange)) * 100 : 0
 	);
@@ -344,7 +340,6 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 		get totalValue() { return totalValue; },
 		get totalCost() { return totalCost; },
 		get totalChange() { return totalChange; },
-		get totalChangePercent() { return totalChangePercent; },
 		get todayChangePercent() { return todayChangePercent; },
 		get totalPnlPercent() { return totalPnlPercent; },
 		get cash() { return cash; },
