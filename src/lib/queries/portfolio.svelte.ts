@@ -278,6 +278,10 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 			const costBasis = pos.average_cost * pos.quantity;
 			const value = price * pos.quantity;
 			const unrealizedPnl = value - costBasis;
+			// Positions opened TODAY show P&L from the entry price (not the
+			// full day's move — you didn't hold since market open). Positions
+			// from prior days show the full day's change.
+			const isOpenedToday = pos.created_at?.slice(0, 10) === new Date().toISOString().slice(0, 10);
 			return {
 				id: pos.id,
 				symbol: pos.symbol,
@@ -286,7 +290,9 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 				price,
 				change: quote?.change ?? 0,
 				changePercent: quote?.changePercent ?? 0,
-				todayPnl: (quote?.change ?? 0) * pos.quantity,
+				todayPnl: isOpenedToday
+					? (price - pos.average_cost) * pos.quantity
+					: (quote?.change ?? 0) * pos.quantity,
 				value,
 				costBasis,
 				unrealizedPnl,
@@ -306,7 +312,7 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	// visibly reduce the total and closes visibly increase it, per the user's
 	// mental model, while live gains still show while holding.
 	const totalValue = $derived(cash + (holdingsValue - totalCost));
-	const totalChange = $derived(holdings.reduce((s, h) => s + h.change * h.shares, 0));
+	const totalChange = $derived(holdings.reduce((s, h) => s + h.todayPnl, 0));
 	const todayChangePercent = $derived(
 		holdingsValue > 0 ? (totalChange / (holdingsValue - totalChange)) * 100 : 0
 	);
