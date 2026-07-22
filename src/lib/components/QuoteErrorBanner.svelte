@@ -1,30 +1,21 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { isCircuitOpen } from '$lib/queries/portfolio.svelte';
 	import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
 	import X from '@lucide/svelte/icons/x';
 
 	const auth = useAuth();
 
+	// Read the quotes circuit-breaker directly (local, zero network) instead of
+	// polling the gateway /healthz every 60s. The circuit opens after 3
+	// consecutive quote-fetch failures — exactly when prices are unavailable.
 	const quoteHealth = createQuery<boolean>(() => ({
 		queryKey: ['quote-health'],
-		queryFn: async () => {
-			if (!auth.isSignedIn) return true;
-			const workerUrl = import.meta.env.VITE_WORKER_URL;
-			if (!workerUrl) return true;
-			try {
-				const res = await fetch(`${workerUrl}/healthz`, {
-					signal: AbortSignal.timeout(5000)
-				});
-				return res.ok;
-			} catch {
-				return false;
-			}
-		},
+		queryFn: () => !isCircuitOpen(),
 		enabled: auth.isSignedIn,
-		refetchInterval: 60_000,
-		staleTime: 30_000,
-		retry: 1
+		refetchInterval: 15_000,
+		staleTime: 5_000
 	}));
 
 	let dismissed = $state(false);

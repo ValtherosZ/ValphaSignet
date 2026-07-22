@@ -138,7 +138,7 @@ let circuitOpenUntil = 0;
 const CIRCUIT_THRESHOLD = 3;
 const CIRCUIT_COOLDOWN_MS = 120_000; // 2 min
 
-function isCircuitOpen(): boolean {
+export function isCircuitOpen(): boolean {
 	if (circuitOpenUntil === 0) return false;
 	if (Date.now() >= circuitOpenUntil) {
 		// Half-open: allow one probe request.

@@ -14,4 +14,4 @@ export const POLL = {
 
 // Quote-cache freshness window (seconds). When the market is closed, served
 // prices can be much older before we hit a provider again.
-export const QUOTE_CACHE_TTL = { open: 55, closed: 600 }
+export const QUOTE_CACHE_TTL = { open: 90, closed: 600 }
