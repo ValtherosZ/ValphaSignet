@@ -1,0 +1,60 @@
+# ValphaSignet — Build & Deploy Guide
+
+## Stack
+- **Frontend**: SvelteKit (Svelte 5 runes) → Vercel (Hobby, region `sin1`).
+- **Gateway**: Cloudflare Worker (`valphasignet-gateway`) — Hono + D1 + DOs + KV + Workers AI.
+- **Auth**: Clerk (RS256 JWT, custom domain `clerk.valphasignet.xyz`).
+- **DB**: Supabase (PostgreSQL, region `ap-southeast-1`) — server-side only (`supabaseAdmin` service-role).
+- **Providers**: Finnhub (quotes, 60/min free tier), Yahoo (crypto + history), TradingView (screener), OpenRouter (AI insights).
+
+## Commands
+```bash
+# Typecheck
+npx tsc -p gateway/tsconfig.json    # gateway (Worker)
+npm run typecheck                    # app (svelte-check)
+
+# Deploy gateway (Worker — picks up wrangler.jsonc)
+npx wrangler deploy
+
+# Deploy app (push triggers Vercel auto-deploy)
+git push origin main
+
+# D1 queries (read-only)
+npx wrangler d1 execute valphasignet --remote --command "SELECT ..."
+
+# Supabase migration
+npx supabase db push   # or paste SQL into dashboard SQL Editor
+```
+
+## Gateway architecture (`gateway/src/`)
+- **L1/L2/L3 cascade** (`routes/quotes.ts`): edge cache (s-maxage=10) → D1 `cached_quotes` (TTL 30s open) → Finnhub (DO-gated). All write-through non-blocking via `ctx.waitUntil`.
+- **Dynamic warm** (`routes/warm.ts`): queries `getHeldSymbols(env)` (Supabase assets) → warms exactly what users hold (cap 40, fallback to hardcoded 8). Runs via cron + **demand-warm on fetch** (self-heals Cloudflare cron stalls).
+- **Finnhub budget** (`finnhub-budget.do.ts`): singleton DO, token-bucket (CAPACITY 55, REFILL 0.9/s ≈ 54/min). `fetchQuotes` retries (4× 800ms) on budget contention.
+- **Auth** (`auth.ts`): dual-mode — Clerk JWT (RS256/JWKS, cached 1h) OR `INTERNAL_API_SECRET` (BFF/cron). `c.set('auth', ctx)` exposes userId to handlers.
+- **Clerk proxy** (`routes/clerk-proxy.ts`): caches FAPI GETs in KV (`environment` 1h, `client` 5s). Upstream fetch bounded to 8s (`UPSTREAM_TIMEOUT_MS`).
+- **Notifications/watchlist reads** (`routes/notifications.ts`, `routes/watchlist.ts`): user-scapped reads via PostgREST, JWT-authed (avoids Vercel cold starts).
+- **AI insights** (`lib/openrouter.ts`): shared client with model fallback chain (Nemotron → Llama 3.1 8B). Alert pipeline in `routes/alert-check.ts`.
+
+## App architecture (`src/`)
+- **Queries**: TanStack Svelte Query. `createAuthQuery` prefixes keys with `['auth', userId]`. SSR prefetch via `useHydrate(data.queryClientState)`.
+- **Quotes**: browser → Worker directly (`fetchEngineQuotes` via `VITE_WORKER_URL`, JWT bearer). Circuit breaker (3 failures → 2-min pause).
+- **Portfolio**: SSR-prefetched in `dashboard/+page.server.ts` (`/api/assets` embeds quotes). `usePortfolioWithQuotes` merges embedded + live quotes.
+- **Charts**: lightweight-charts v5 (candlestick via `chartAction`), layerchart/shadcn (line/bar/radial), custom SVG sparklines. `toUnix` handles both date-only + ISO.
+- **Tick table**: vanilla custom element `<vsl-tick-table>` (virtualized, client-sortable).
+- **Atomic trades**: `close_position` + `open_or_merge_position` Postgres RPCs (migration 012). Code falls back to multi-step if RPC unavailable.
+
+## Critical env vars (Vercel Production)
+| Var | Purpose |
+|-----|---------|
+| `VITE_WORKER_URL` | `https://valphasignet-gateway.napath8899.workers.dev` — browser→gateway calls (quotes, notifications, watchlist) |
+| `CLERK_SECRET_KEY` | `sk_live_...` — svelte-clerk SSR auth (`authenticateRequest`) |
+| `PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_live_...` — ClerkJS bootstrap |
+| `PUBLIC_CLERK_PROXY_URL` | `https://valphasignet-gateway.napath8899.workers.dev/clerk-api` — routes ClerkJS through the Worker |
+| `INTERNAL_API_SECRET` | BFF→gateway auth (cron, warm, admin) |
+
+## Gotchas
+- **`vercel.json` `rewrites` is INCOMPATIBLE** with `"framework":"sveltekit"` — corrupts the route manifest → 500 on all routes. Use a SvelteKit route or the absolute Worker URL instead.
+- **Cloudflare cron `* * * * *`** stalls periodically (platform throttle). The demand-warm on the fetch path (`index.ts`) self-heals it.
+- **`.env.vercel`** is a stale `vercel env pull` snapshot — secret values appear empty but may be set in the live env. Verify via the deployed build, not the file.
+- **Clerk session JWTs** have a 60s lifetime → frequent `tokens`/`touch` requests. Increase to 5min in the Clerk dashboard to reduce frequency.
+- **svelte-check is slow** (~2-5 min) — always run with a long timeout.
