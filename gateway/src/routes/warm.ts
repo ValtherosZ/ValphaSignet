@@ -47,7 +47,7 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 
 		freshCount += fresh.length;
 		if (missing.length > 0) {
-			const got = await fetchQuotes(env, missing, { acquireTimeoutMs: 5000 });
+			const got = await fetchQuotes(env, missing, { acquireTimeoutMs: 5000, retries: 4, retryDelayMs: 800 });
 			for (const q of got.values()) toUpsert.push(q);
 			await Promise.all([...got.values()].map((q) => cachePut(quoteKey(q.symbol), q, ttl)));
 			freshCount += got.size;

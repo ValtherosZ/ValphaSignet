@@ -113,35 +113,46 @@ export async function fetchQuote(env: Env, symbol: string): Promise<CachedQuote 
 export async function fetchQuotes(
 	env: Env,
 	symbols: string[],
-	opts: { acquireTimeoutMs?: number } = {}
+	opts: { acquireTimeoutMs?: number; retries?: number; retryDelayMs?: number } = {}
 ): Promise<Map<string, CachedQuote>> {
 	const out = new Map<string, CachedQuote>();
 	if (!env.FINNHUB_API_KEY || symbols.length === 0) return out;
 
 	const stub = budgetStub(env);
 	const timeout = opts.acquireTimeoutMs ?? ACQUIRE_TIMEOUT_MS_SERVING;
+	const maxRetries = opts.retries ?? 0;
+	const retryDelayMs = opts.retryDelayMs ?? 800;
 
-	const acq = await Promise.race([
-		stub.fetch(`https://budget/acquire?n=${symbols.length}`, { method: 'POST' }),
-		sleep(timeout).then(() => null)
-	]);
-	let granted = 0;
-	try {
-		if (acq && acq.ok) {
-			const body = (await acq.json()) as { granted?: number };
-			granted = Math.max(0, Math.min(symbols.length, body.granted ?? 0));
-		}
-		if (granted === 0) return out;
+	// Loop so patient callers (the warm cron) can wait out budget contention:
+	// each pass re-acquires only still-missing symbols as the token bucket
+	// refills. Serving callers pass retries:0 -> single attempt, fail-fast.
+	let remaining = [...symbols];
+	for (let attempt = 0; attempt <= maxRetries && remaining.length > 0; attempt++) {
+		if (attempt > 0) await sleep(retryDelayMs);
 
-		const targets = symbols.slice(0, granted);
-		const results = await Promise.allSettled(targets.map((s) => fetchQuoteRaw(env, s)));
-		for (const r of results) {
-			if (r.status === 'fulfilled' && r.value) out.set(r.value.symbol, r.value);
+		const acq = await Promise.race([
+			stub.fetch(`https://budget/acquire?n=${remaining.length}`, { method: 'POST' }),
+			sleep(timeout).then(() => null)
+		]);
+		let granted = 0;
+		try {
+			if (acq && acq.ok) {
+				const body = (await acq.json()) as { granted?: number };
+				granted = Math.max(0, Math.min(remaining.length, body.granted ?? 0));
+			}
+			if (granted === 0) continue;
+
+			const targets = remaining.slice(0, granted);
+			const results = await Promise.allSettled(targets.map((s) => fetchQuoteRaw(env, s)));
+			for (const r of results) {
+				if (r.status === 'fulfilled' && r.value) out.set(r.value.symbol, r.value);
+			}
+		} finally {
+			if (granted > 0) {
+				await stub.fetch(`https://budget/release?n=${granted}`, { method: 'POST' }).catch(() => {});
+			}
 		}
-	} finally {
-		if (granted > 0) {
-			await stub.fetch(`https://budget/release?n=${granted}`, { method: 'POST' }).catch(() => {});
-		}
+		remaining = remaining.filter((s) => !out.has(s));
 	}
 	return out;
 }
