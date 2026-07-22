@@ -42,6 +42,9 @@ interface CacheEntry {
 
 const ENV_TTL = 3600;
 const CLIENT_TTL = 5;
+/** Bound upstream Clerk FAPI calls so a stalled connection never hangs the
+ *  proxy (and the browser) for Cloudflare's ~30s subrequest limit. */
+const UPSTREAM_TIMEOUT_MS = 8_000;
 
 export async function handleClerkProxy(env: Env, url: URL, request: Request): Promise<Response> {
 	const fapiBase = clerkFapiBase(env);
@@ -103,7 +106,8 @@ export async function handleClerkProxy(env: Env, url: URL, request: Request): Pr
 			method,
 			headers: proxyHeaders,
 			body: proxyBody,
-			redirect: shouldFollowRedirects ? 'follow' : 'manual'
+			redirect: shouldFollowRedirects ? 'follow' : 'manual',
+			signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
 		});
 	} catch {
 		return Response.json({ error: 'Clerk FAPI unreachable' }, { status: 502 });
