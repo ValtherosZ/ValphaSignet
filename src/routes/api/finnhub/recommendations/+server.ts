@@ -2,6 +2,8 @@ import type { RequestHandler } from '@sveltejs/kit';
 import { POLL } from '$lib/config/polling';
 
 const CACHE_TTL = POLL.news;
+const CACHE_OK = { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' };
+const CACHE_ERR = { 'Cache-Control': 'no-store' };
 
 interface CacheEntry {
 	data: RecommendationResponse | null;
@@ -51,7 +53,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	// 1. In-process cache — hot path, no I/O.
 	const hit = cache.get(symbol);
 	if (hit && Date.now() - hit.ts < CACHE_TTL) {
-		return Response.json(hit.data ?? { error: 'No data' }, { status: hit.data ? 200 : 404 });
+		return Response.json(hit.data ?? { error: 'No data' }, { status: hit.data ? 200 : 404, headers: hit.data ? CACHE_OK : CACHE_ERR });
 	}
 
 	// 2. Provider.
@@ -61,7 +63,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	);
 
 	if (!res.ok) {
-		return Response.json({ error: 'Failed to fetch recommendations' }, { status: 502 });
+		return Response.json({ error: 'Failed to fetch recommendations' }, { status: 502, headers: CACHE_ERR });
 	}
 
 	const data = normalize(symbol, await res.json());
@@ -69,7 +71,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	cache.set(symbol, { data, ts: Date.now() });
 
 	if (!data) {
-		return Response.json({ error: 'No recommendation data' }, { status: 404 });
+		return Response.json({ error: 'No recommendation data' }, { status: 404, headers: CACHE_ERR });
 	}
-	return Response.json(data);
+	return Response.json(data, { headers: CACHE_OK });
 };
