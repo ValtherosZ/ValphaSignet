@@ -46,7 +46,11 @@ type AnySeries = ISeriesApi<'Area' | 'Line' | 'Candlestick' | 'Histogram'>;
 
 function toUnix(t: string | number): UTCTimestamp {
 	if (typeof t === 'number') return t as UTCTimestamp;
-	return Math.floor(new Date(t + 'T00:00:00Z').getTime() / 1000) as UTCTimestamp;
+	// Date-only strings (YYYY-MM-DD) need T00:00:00Z appended; full ISO
+	// timestamps (already contain 'T') parse as-is. Without this guard, a
+	// full ISO like 2026-07-21T14:30:00Z becomes ...ZT00:00:00Z → NaN.
+	const iso = t.includes('T') ? t : t + 'T00:00:00Z';
+	return Math.floor(new Date(iso).getTime() / 1000) as UTCTimestamp;
 }
 
 function mapData(pts: ChartDataPoint[]): Record<string, unknown>[] {
