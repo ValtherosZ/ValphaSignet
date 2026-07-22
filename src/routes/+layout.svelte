@@ -17,7 +17,9 @@
 <ClerkProvider>
 	<QueryClientProvider client={queryClient}>
 		<AuthCacheGuard />
-		{@render children?.()}
+		<div data-sveltekit-preload-data="hover">
+			{@render children?.()}
+		</div>
 		<Toaster position="top-right" richColors expand={false} duration={6000} />
 	</QueryClientProvider>
 </ClerkProvider>

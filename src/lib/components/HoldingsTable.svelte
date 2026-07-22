@@ -12,7 +12,8 @@
 	import Search from '@lucide/svelte/icons/search';
 	import { getQueryClient } from '$lib/queries/query-client';
 	import { queryKeys } from '$lib/queries/keys';
-	import type { Holding } from '$lib/queries/portfolio.svelte';
+	import { useAuth } from '$lib/auth/clerk.svelte';
+	import type { Holding, PortfolioResponse } from '$lib/queries/portfolio.svelte';
 	import { lang, locale } from '$lib/i18n';
 
 	let {
@@ -34,6 +35,7 @@
 	let sortKey = $state<SortKey | null>(null);
 	let sortDir = $state<'asc' | 'desc'>('asc');
 	let query = $state('');
+	const auth = useAuth();
 
 	const currency = (n: number) =>
 		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
@@ -196,6 +198,22 @@
 		}
 		closeSubmitting = true;
 		closeError = null;
+
+		// Optimistic update: instantly remove the position + credit cash.
+		const qc = getQueryClient();
+		const portfolioKey = auth.userId
+			? (['auth', auth.userId, ...queryKeys.portfolio.assets()] as const)
+			: null;
+		const prev = portfolioKey ? qc.getQueryData<PortfolioResponse>(portfolioKey) : undefined;
+		const target = closeTarget;
+		if (portfolioKey && prev && target) {
+			qc.setQueryData<PortfolioResponse>(portfolioKey, {
+				...prev,
+				positions: prev.positions.filter((p) => p.id !== target.id),
+				cash: prev.cash + exit * target.shares
+			});
+		}
+
 		try {
 			const res = await fetch('/api/assets', {
 				method: 'POST',
@@ -214,6 +232,8 @@
 			closeOpen = false;
 			closeTarget = null;
 		} catch (err) {
+			// Rollback the optimistic update.
+			if (portfolioKey && prev) qc.setQueryData(portfolioKey, prev);
 			closeError = err instanceof Error ? err.message : 'Failed to close position.';
 		} finally {
 			closeSubmitting = false;

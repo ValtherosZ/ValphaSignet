@@ -10,7 +10,9 @@
 	import type { ScreenerResult } from '$lib/queries/screener';
 	import { getQueryClient } from '$lib/queries/query-client';
 	import { queryKeys } from '$lib/queries/keys';
-	import { useQuotes, usePortfolio, type Quote } from '$lib/queries/portfolio.svelte';
+	import { useQuotes, usePortfolio, type Quote, type PortfolioResponse } from '$lib/queries/portfolio.svelte';
+	import { useAuth } from '$lib/auth/clerk.svelte';
+	import type { Asset } from '$lib/db/types';
 	import { sparklinesQueryOptions } from '$lib/queries/sparklines';
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import { toast } from 'svelte-sonner';
@@ -24,6 +26,7 @@
 	let submitting = $state(false);
 	let error = $state<string | null>(null);
 
+	const auth = useAuth();
 	const portfolio = usePortfolio();
 	const quotes = useQuotes(() => (symbol ? [symbol] : []));
 	const sparkQuery = createQuery(() => sparklinesQueryOptions(symbol ? [symbol] : [], 24));
@@ -71,6 +74,38 @@
 			return;
 		}
 		submitting = true;
+
+		// Optimistic update: instantly add the position + deduct cash in the cache.
+		const qc = getQueryClient();
+		const portfolioKey = auth.userId
+			? (['auth', auth.userId, ...queryKeys.portfolio.assets()] as const)
+			: null;
+		const prev = portfolioKey ? qc.getQueryData<PortfolioResponse>(portfolioKey) : undefined;
+		if (portfolioKey && prev) {
+			qc.setQueryData<PortfolioResponse>(portfolioKey, {
+				...prev,
+				positions: [
+					...prev.positions,
+					{
+						id: `tmp-${Date.now()}`,
+						user_id: auth.userId ?? '',
+						symbol: symbol.toUpperCase(),
+						name: name || symbol.toUpperCase(),
+						quantity: qty,
+						average_cost: cost,
+						asset_type: 'stock',
+						strategy_id: null,
+						stop_loss: null,
+						take_profit: null,
+						is_active: true,
+						created_at: new Date().toISOString(),
+						updated_at: new Date().toISOString()
+					} as Asset
+				],
+				cash: prev.cash - qty * cost
+			});
+		}
+
 		try {
 			const res = await fetch('/api/assets', {
 				method: 'POST',
@@ -87,7 +122,6 @@
 				const j = (await res.json().catch(() => ({}))) as { error?: string };
 				throw new Error(j.error || `Failed (${res.status})`);
 			}
-			const qc = getQueryClient();
 			await Promise.all([
 				qc.invalidateQueries({ queryKey: ['auth'] }),
 				qc.invalidateQueries({ queryKey: queryKeys.quotes.all })
@@ -98,6 +132,8 @@
 			open = false;
 			reset();
 		} catch (err) {
+			// Rollback the optimistic update.
+			if (portfolioKey && prev) qc.setQueryData(portfolioKey, prev);
 			const msg = err instanceof Error ? err.message : 'Failed to open position.';
 			error = msg;
 			toast.error(msg);
