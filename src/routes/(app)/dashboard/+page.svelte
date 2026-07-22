@@ -12,6 +12,8 @@
 	import { usePortfolioWithQuotes, type Holding } from '$lib/queries/portfolio.svelte';
 	import { createQuery, useHydrate } from '@tanstack/svelte-query';
 	import { marketNewsQueryOptions } from '$lib/queries/news';
+	import { getQueryClient } from '$lib/queries/query-client';
+	import { historyQueryOptions } from '$lib/queries/history';
 	import { lang, locale } from '$lib/i18n';
 	import ExportButton from '$lib/components/ExportButton.svelte';
 	import { toCsv, downloadCsv, type CsvColumn } from '$lib/export/csv';
@@ -22,6 +24,18 @@
 	let { data } = $props();
 	untrack(() => useHydrate(data.queryClientState));
 	const newsQuery = createQuery(() => marketNewsQueryOptions(6));
+
+	// Background-prefetch the largest holding's candle history so navigating
+	// to that stock page is instant (data already in the TanStack cache).
+	let prefetchedHistory = false;
+	$effect(() => {
+		if (prefetchedHistory) return;
+		const top = portfolio.holdings[0];
+		if (top?.symbol) {
+			prefetchedHistory = true;
+			getQueryClient().prefetchQuery(historyQueryOptions(top.symbol, '1y'));
+		}
+	});
 
 	let selectedSymbol = $state('AAPL');
 	let userPicked = $state(false);
