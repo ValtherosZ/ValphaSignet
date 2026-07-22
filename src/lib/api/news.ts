@@ -80,7 +80,7 @@ export function normalizeFinnhub(item: FinnhubItem): UnifiedNewsItem {
 
 export function normalizeYahoo(item: YahooNewsItem): UnifiedNewsItem {
 	return {
-		id: item.uuid || item.link || '',
+		id: item.uuid || item.link || `yf-${(item.title || '').slice(0, 40)}-${item.providerPublishTime ?? 0}`,
 		title: item.title || '',
 		source: item.publisher || 'Yahoo Finance',
 		url: item.link || '',
@@ -94,7 +94,7 @@ export function normalizeYahoo(item: YahooNewsItem): UnifiedNewsItem {
 
 export function normalizeFMP(item: FMPNewsItem): UnifiedNewsItem {
 	return {
-		id: item.url || `${item.title}-${item.publishedDate}`,
+		id: item.url || `fmp-${(item.title || '').slice(0, 40)}-${item.publishedDate || ''}`,
 		title: item.title || '',
 		source: item.site || 'FMP',
 		url: item.url || '',
@@ -128,13 +128,16 @@ function titleKey(title: string): string {
 }
 
 export function dedupeNews(items: UnifiedNewsItem[]): UnifiedNewsItem[] {
+	const seenId = new Set<string>();
 	const seenUrl = new Set<string>();
 	const seenTitle = new Set<string>();
 	const result: UnifiedNewsItem[] = [];
 	for (const item of items) {
+		if (item.id && seenId.has(item.id)) continue;
 		if (item.url && seenUrl.has(item.url)) continue;
 		const tkey = titleKey(item.title);
 		if (tkey && seenTitle.has(tkey)) continue;
+		if (item.id) seenId.add(item.id);
 		if (item.url) seenUrl.add(item.url);
 		if (tkey) seenTitle.add(tkey);
 		result.push(item);
