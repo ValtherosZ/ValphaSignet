@@ -108,13 +108,30 @@
 		}
 		editSubmitting = true;
 		editError = null;
+
+		// Optimistic update: instantly update the position's qty/cost in the cache.
+		const target = editTarget;
+		const qc = getQueryClient();
+		const portfolioKey = auth.userId
+			? (['auth', auth.userId, ...queryKeys.portfolio.assets()] as const)
+			: null;
+		const prev = portfolioKey ? qc.getQueryData<PortfolioResponse>(portfolioKey) : undefined;
+		if (portfolioKey && prev && target) {
+			qc.setQueryData<PortfolioResponse>(portfolioKey, {
+				...prev,
+				positions: prev.positions.map((p) =>
+					p.id === target.id ? { ...p, quantity: qty, average_cost: cost } : p
+				)
+			});
+		}
+
 		try {
 			const res = await fetch('/api/assets', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					action: 'update',
-					id: editTarget.id,
+					id: target.id,
 					updates: { quantity: qty, average_cost: cost }
 				})
 			});
@@ -126,6 +143,8 @@
 			editOpen = false;
 			editTarget = null;
 		} catch (err) {
+			// Rollback the optimistic update.
+			if (portfolioKey && prev) qc.setQueryData(portfolioKey, prev);
 			editError = err instanceof Error ? err.message : 'Failed to update position.';
 		} finally {
 			editSubmitting = false;
