@@ -13,6 +13,7 @@
 	import { useQuotes, usePortfolio, type Quote } from '$lib/queries/portfolio.svelte';
 	import { sparklinesQueryOptions } from '$lib/queries/sparklines';
 	import { motionReveal } from '$lib/actions/motion-reveal';
+	import { toast } from 'svelte-sonner';
 
 	let open = $state(false);
 
@@ -91,10 +92,15 @@
 				qc.invalidateQueries({ queryKey: ['auth'] }),
 				qc.invalidateQueries({ queryKey: queryKeys.quotes.all })
 			]);
+			toast.success(`Added ${qty} ${symbol.toUpperCase()} @ $${cost.toFixed(2)}`, {
+				description: 'Position opened'
+			});
 			open = false;
 			reset();
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to open position.';
+			const msg = err instanceof Error ? err.message : 'Failed to open position.';
+			error = msg;
+			toast.error(msg);
 		} finally {
 			submitting = false;
 		}
