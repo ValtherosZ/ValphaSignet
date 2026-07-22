@@ -253,6 +253,25 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	try {
+		// Try the atomic RPC (open_or_merge_position). Falls back to the
+		// multi-step path if the function doesn't exist (migration 012 not applied).
+		try {
+			const { supabaseAdmin } = await import('@/lib/db/supabase-client');
+			const { error: rpcError } = await (supabaseAdmin as any)
+				.rpc('open_or_merge_position', {
+					p_symbol: body.symbol.toUpperCase(),
+					p_quantity: body.quantity,
+					p_average_cost: body.average_cost,
+					p_name: body.name ?? null,
+					p_user_id: userId
+				})
+				.single();
+			if (!rpcError) return Response.json({ ok: true });
+		} catch {
+			// RPC unavailable — fall through to the multi-step fallback.
+		}
+
+		// --- Multi-step fallback (non-atomic; replaced by RPC when available) ---
 		let wallet = await getWalletSettings(userId);
 		if (!wallet) wallet = await initWallet(0, userId);
 		if (!wallet) return Response.json({ error: 'No wallet' }, { status: 500 });

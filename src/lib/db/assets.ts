@@ -144,6 +144,19 @@ export async function updateAssetWithCashRebalance(
 
 export async function closeAsset(id: string, exitPrice: number, userId?: string): Promise<ClosedTrade> {
   const uid = requireUserId(userId)
+
+  // Try the atomic RPC (close_position). Falls back to the multi-step path
+  // if the function doesn't exist yet (migration 012 not applied).
+  try {
+    const { data: rpcData, error: rpcError } = await (supabaseAdmin as any)
+      .rpc('close_position', { p_asset_id: id, p_exit_price: exitPrice, p_user_id: uid })
+      .single();
+    if (!rpcError && rpcData) return rpcData as ClosedTrade;
+  } catch {
+    // RPC unavailable — fall through to the multi-step fallback.
+  }
+
+  // --- Multi-step fallback (non-atomic; replaced by close_position RPC when available) ---
   const { data: asset } = await supabaseAdmin.from("assets").select("id,symbol,average_cost,quantity,strategy_id").eq("id", id).eq("user_id", uid).single()
   if (!asset) throw new Error("Asset not found")
 
