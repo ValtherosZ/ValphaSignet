@@ -227,9 +227,10 @@ export const GET: RequestHandler = async ({ url }) => {
 			return Response.json({ earnings: await fetchEarnings(from, to) });
 		}
 		if (!searchQuery) return Response.json({ results: [] });
+		const results = await fetchScreener(searchQuery, limit);
 		return Response.json(
-			{ results: await fetchScreener(searchQuery, limit) },
-			{ headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' } }
+			{ results },
+			{ headers: { 'Cache-Control': results.length > 0 ? 'public, s-maxage=60, stale-while-revalidate=300' : 'no-store' } }
 		);
 	} catch {
 		return Response.json({ results: [], error: 'Screener request failed' }, { status: 500 });

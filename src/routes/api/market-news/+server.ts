@@ -24,7 +24,8 @@ export const GET: RequestHandler = async ({ url }) => {
 
 	// 1. In-process cache — hot path, no I/O.
 	if (cache && Date.now() - cache.ts < CACHE_TTL) {
-		return Response.json(cache.data.slice(0, limit), { headers: CACHE_OK });
+		const cached = cache.data.slice(0, limit);
+		return Response.json(cached, { headers: cached.length > 0 ? CACHE_OK : CACHE_ERR });
 	}
 
 	// 2. Persistent cache — survives serverless cold starts (warmed by cron + read-through writes).
@@ -46,6 +47,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	// Write-through so the next cold instance finds a fresh row.
 	cache = { data: items, ts: Date.now() };
 	await upsertCachedNews('general', items).catch(() => {});
-	return Response.json(items.slice(0, limit), { headers: CACHE_OK });
+	const sliced = items.slice(0, limit);
+	return Response.json(sliced, { headers: sliced.length > 0 ? CACHE_OK : CACHE_ERR });
 };
 
