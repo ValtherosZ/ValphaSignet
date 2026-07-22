@@ -26,6 +26,8 @@ import { handleAlertCheck } from './routes/alert-check';
 import { handleEconomicCheck } from './routes/economic-check';
 import { handleWsQuotes } from './routes/ws-quotes';
 import { handleClerkProxy } from './routes/clerk-proxy';
+import { handleNotifications } from './routes/notifications';
+import { handleWatchlist } from './routes/watchlist';
 import { recordPricesToSupabase } from './lib/price-history';
 
 // Re-export so wrangler can resolve the DO classes from the entry module.
@@ -114,6 +116,19 @@ app.get('/sectors', requireAuth, (c) => handleSectors(c.env));
 app.get('/economic-calendar', requireAuth, (c) =>
 	handleEconomicCalendar(c.env, new URL(c.req.url).searchParams)
 );
+
+// User-scoped reads fronted by the Worker (no Vercel cold start). Auth via
+// Clerk JWT → sub is the Supabase user_id. Writes stay on the Vercel BFF.
+app.get('/notifications', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleNotifications(c.env, a.sub, new URL(c.req.url));
+});
+app.get('/watchlist', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleWatchlist(c.env, a.sub);
+});
 
 // --- cron (internal secret via requireAuth) ---
 app.post('/cron/warm', requireAuth, (c) => handleWarm(c.env));

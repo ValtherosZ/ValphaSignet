@@ -117,6 +117,52 @@ export async function getHeldSymbols(env: Env): Promise<string[]> {
 	return [...seen].slice(0, 40);
 }
 
+/** Notification row shape returned to the client (matches the BFF select). */
+export type NotificationRow = Record<string, unknown>;
+
+/**
+ * Read a user's notifications from Supabase (PostgREST). `unreadOnly` filters
+ * to is_read=false. Mirrors `getUnreadNotifications`/`getAllNotifications` in
+ * `src/lib/db/alert-rules.ts` — same columns + ordering — so the client
+ * consumes the response unchanged.
+ */
+export async function getNotifications(
+	env: Env,
+	userId: string,
+	unreadOnly: boolean,
+	limit = 20
+): Promise<NotificationRow[]> {
+	const query: Record<string, string> = {
+		select:
+			'id,symbol,title,message,metric,current_value,threshold_value,is_read,type,severity,created_at,action_url,alert_rule_id',
+		user_id: `eq.${userId}`,
+		order: 'created_at.desc',
+		limit: String(limit)
+	};
+	if (unreadOnly) query.is_read = 'eq.false';
+	const res = await rest<NotificationRow[]>(env, 'GET', 'notifications', undefined, query);
+	return res ?? [];
+}
+
+/** Watchlist row shape (matches the BFF select). */
+export interface WatchlistRow {
+	id: string;
+	symbol: string;
+	name: string | null;
+	notes: string | null;
+	sort_order: number;
+}
+
+/** Read a user's watchlist (PostgREST). Mirrors `getWatchlist` in src/lib/db/watchlist.ts. */
+export async function getWatchlist(env: Env, userId: string): Promise<WatchlistRow[]> {
+	const res = await rest<WatchlistRow[]>(env, 'GET', 'watchlist', undefined, {
+		select: 'id,symbol,name,notes,sort_order',
+		user_id: `eq.${userId}`,
+		order: 'sort_order.asc'
+	});
+	return res ?? [];
+}
+
 /** Fetch all users with LINE enabled + linked (line_user_id IS NOT NULL). */
 export async function getLineLinkedUsers(env: Env): Promise<Map<string, string>> {
 	const res = await rest<LineUserRow[]>(env, 'GET', 'user_notification_preferences', undefined, {
