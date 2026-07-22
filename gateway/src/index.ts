@@ -186,11 +186,16 @@ export default {
 			ctx.waitUntil(
 				handleWarm(env).then(() => handleAlertCheck(env))
 			);
-			// Keep the Vercel serverless function warm (prevents 1-3s cold
-			// starts on Hobby plan). Fire-and-forget — never blocks the cron.
+			// Keep the Vercel serverless functions warm (prevents 8-10s cold
+			// starts on Hobby plan). Each API route is a separate function, so
+			// ping the slow routes individually. Fire-and-forget.
 			ctx.waitUntil(
-				fetch('https://www.valphasignet.xyz/api/health')
-					.catch(() => {})
+				Promise.all([
+					fetch('https://www.valphasignet.xyz/api/health').catch(() => {}),
+					fetch('https://www.valphasignet.xyz/api/market-news?limit=5').catch(() => {}),
+					fetch('https://www.valphasignet.xyz/api/screener?q=aapl&limit=5').catch(() => {}),
+					fetch('https://www.valphasignet.xyz/api/finnhub/recommendations?symbol=AAPL').catch(() => {}),
+				])
 			);
 			// Record prices to Supabase every 5 minutes during market hours
 			// so sparkline charts have live data.
