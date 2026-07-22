@@ -125,6 +125,11 @@ app.post('/admin/refresh', requireAuth, (c) => handleWarm(c.env, true));
 
 
 
+// Demand-warm throttle (per-isolate): gates the fetch-path warm so each
+// isolate triggers at most one warm per DEMAND_WARM_GAP_MS. See fetch().
+let lastDemandWarmAt = 0;
+const DEMAND_WARM_GAP_MS = 120_000;
+
 /**
  * Worker entry. Cron Triggers invoke `scheduled` (not `fetch`), so the
  * handlers are wired here directly — they bypass HTTP auth since the platform
@@ -142,7 +147,21 @@ app.post('/admin/refresh', requireAuth, (c) => handleWarm(c.env, true));
  * The `.cron` string on the controller routes each invocation to its handler.
  */
 export default {
-	fetch: (req: Request, env: Env, ctx: ExecutionContext) => app.fetch(req, env, ctx),
+	fetch: (req: Request, env: Env, ctx: ExecutionContext) => {
+		// Demand-warm: if this isolate hasn't triggered a warm in 2 min, fire
+		// one on the incoming request. handleWarm reads fresh quotes first and
+		// only fetches stale/missing symbols, so this is a near-no-op when the
+		// every-minute cron is healthy (everything fresh -> skips L3). It only
+		// does real work — and recovers freshness — when the Cloudflare cron
+		// trigger has stalled (observed periodically on the free plan). Cheap
+		// gate (a Date check); the warm itself is non-blocking via waitUntil.
+		const now = Date.now();
+		if (now - lastDemandWarmAt > DEMAND_WARM_GAP_MS) {
+			lastDemandWarmAt = now;
+			ctx.waitUntil(handleWarm(env));
+		}
+		return app.fetch(req, env, ctx);
+	},
 	async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
 		if (controller.cron === '* * * * *') {
 			// Warm quotes FIRST (fetch from Finnhub → write D1), THEN evaluate
