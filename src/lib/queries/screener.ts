@@ -42,15 +42,16 @@ async function fetchScreenerSearch(query: string, limit: number): Promise<Screen
 }
 
 /**
- * Symbol-search query options. Disabled for empty input so the query stays
- * idle until the user types. 60s stale time mirrors the server-side cache.
+ * Symbol-search query options. Disabled until 2+ chars so single-character
+ * typing doesn't fire a TradingView search (noise + wasted upstream calls).
+ * 60s stale time mirrors the server-side cache.
  */
 export function screenerSearchQueryOptions(query: string, limit = 8) {
 	const q = query.trim();
 	return queryOptions({
 		queryKey: ['screener', 'search', q, limit],
 		queryFn: () => fetchScreenerSearch(q, limit),
-		enabled: q.length > 0,
+		enabled: q.length >= 2,
 		staleTime: 60_000,
 		retry: 1
 	});

@@ -19,13 +19,13 @@
 	let debounced = $state('');
 	let activeIndex = $state(0);
 
-	// Debounce the input — only fire the query 250ms after typing settles.
+	// Debounce the input — only fire the query 400ms after typing settles.
 	$effect(() => {
 		const t = term;
 		const handle = setTimeout(() => {
 			debounced = t.trim();
 			activeIndex = 0;
-		}, 250);
+		}, 400);
 		return () => clearTimeout(handle);
 	});
 
