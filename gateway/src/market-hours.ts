@@ -8,7 +8,7 @@
  */
 
 /** Market-aware freshness TTL (seconds). Matches engine `cache.rs` policy. */
-export const TTL_OPEN_SECS = 15;
+export const TTL_OPEN_SECS = 30;
 export const TTL_CLOSED_SECS = 6 * 60 * 60;
 
 /** Per-request stale-grace window: serve last-known within this age (ms). */

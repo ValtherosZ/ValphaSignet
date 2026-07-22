@@ -30,7 +30,7 @@ const MAX_SYMBOLS = 50;
 /** Above this batch size, skip L1 (N parallel cache lookups) and go straight to D1. */
 const BATCH_L1_LIMIT = 8;
 /** Edge cache window for repeated identical symbol-list polls (s). */
-const EDGE_MAX_AGE = 3;
+const EDGE_MAX_AGE = 10;
 
 const EDGE_CACHE_HEADERS = {
 	'cache-control': `public, s-maxage=${EDGE_MAX_AGE}, stale-while-revalidate=${EDGE_MAX_AGE * 4}`

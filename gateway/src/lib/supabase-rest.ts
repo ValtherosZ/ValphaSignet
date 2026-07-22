@@ -98,6 +98,25 @@ export async function getActiveAlertRules(env: Env): Promise<AlertRuleRow[]> {
 	return res ?? [];
 }
 
+/**
+ * Distinct symbols currently held across ALL users (active positions only).
+ * Drives the dynamic warm list so the cron refreshes exactly what users hold
+ * — every user then hits L2 (D1), not L3 (Finnhub). Capped + deduped; returns
+ * an empty array on any failure (caller falls back to a hardcoded set).
+ */
+export async function getHeldSymbols(env: Env): Promise<string[]> {
+	const res = await rest<{ symbol: string }[]>(env, 'GET', 'assets', undefined, {
+		is_active: 'eq.true',
+		select: 'symbol'
+	});
+	const seen = new Set<string>();
+	for (const row of res ?? []) {
+		const s = row.symbol?.toUpperCase();
+		if (s && !seen.has(s)) seen.add(s);
+	}
+	return [...seen].slice(0, 40);
+}
+
 /** Fetch all users with LINE enabled + linked (line_user_id IS NOT NULL). */
 export async function getLineLinkedUsers(env: Env): Promise<Map<string, string>> {
 	const res = await rest<LineUserRow[]>(env, 'GET', 'user_notification_preferences', undefined, {

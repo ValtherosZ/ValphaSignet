@@ -17,9 +17,10 @@ import { cachePut, quoteKey } from '../cache';
 import { quoteTtlSeconds } from '../market-hours';
 import { fetchQuotes } from '../providers/finnhub';
 import { fetchYahooQuotes } from '../providers/yahoo';
+import { getHeldSymbols } from '../lib/supabase-rest';
 
-/** Symbols to keep warm. Mirrors `WARM_SYMBOLS` in `src/lib/server/warm.ts`. */
-const WARM_SYMBOLS = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA', 'META', 'TSLA', 'BRK.B'];
+/** Fallback when the Supabase held-symbols query fails or returns nothing. */
+const FALLBACK_SYMBOLS = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA', 'META', 'TSLA', 'BRK.B'];
 
 /** Crypto symbols to keep warm 24/7 (Yahoo Finance, no budget DO). */
 const CRYPTO_WARM_SYMBOLS = ['BTC-USD', 'ETH-USD', 'SOL-USD', 'BNB-USD', 'XRP-USD', 'ADA-USD', 'DOGE-USD', 'AVAX-USD'];
@@ -41,9 +42,14 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 	if (marketOpen) {
 		const ttl = quoteTtlSeconds();
 		const cutoff = new Date(Date.now() - ttl * 1000).toISOString();
-		const fresh = await readFreshQuotes(env.DB, WARM_SYMBOLS, cutoff).catch(() => []);
+		// Dynamic warm list: the union of symbols users actually hold, so every
+		// user hits L2 (D1) instead of triggering L3 Finnhub refreshes for
+		// non-warmed tickers. Falls back to the hardcoded set on failure.
+		const held = await getHeldSymbols(env);
+		const symbols = held.length > 0 ? held : FALLBACK_SYMBOLS;
+		const fresh = await readFreshQuotes(env.DB, symbols, cutoff).catch(() => []);
 		const freshSyms = new Set(fresh.map((q) => q.symbol));
-		const missing = WARM_SYMBOLS.filter((s) => !freshSyms.has(s));
+		const missing = symbols.filter((s) => !freshSyms.has(s));
 
 		freshCount += fresh.length;
 		if (missing.length > 0) {
