@@ -30,6 +30,16 @@
 	// leaving an empty gap (the old onerror just set display:none).
 	let erroredImages = $state(new Set<string>());
 
+	/**
+	 * Route cross-origin news images through the same-origin /api/news-image
+	 * proxy. The server validates the upstream is actually an image and serves
+	 * a clean SVG placeholder for broken ones — so the browser never logs an
+	 * ORB block. Non-http(s) / relative URLs pass through unchanged.
+	 */
+	function imgUrl(src: string): string {
+		return src.startsWith('http') ? `/api/news-image?url=${encodeURIComponent(src)}` : src;
+	}
+
 	function timeAgo(ts: number | null): string {
 		if (ts === null) return 'date unknown';
 		const diff = Date.now() - ts;
@@ -85,7 +95,7 @@
 			>
 			{#if item.image && !erroredImages.has(item.id)}
 				<img
-					src={item.image}
+					src={imgUrl(item.image)}
 					alt=""
 					class="h-12 w-12 shrink-0 rounded-md object-cover"
 					loading="lazy"
