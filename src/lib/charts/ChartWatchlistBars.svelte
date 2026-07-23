@@ -94,7 +94,7 @@
 	<CardContent class="px-2 pt-4 sm:px-6 sm:pt-6">
 		{#if loading}
 			<Skeleton class="aspect-auto h-[280px] w-full" />
-		{:else if points.length === 0 || isFlat}
+		{:else if points.length < 2 || isFlat}
 			<div class="flex h-[280px] items-center justify-center text-center text-sm text-muted-foreground">
 				{trackedCount === 0
 					? 'Add stocks to your watchlist to see movers.'

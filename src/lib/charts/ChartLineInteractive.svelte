@@ -100,7 +100,7 @@
 
 	const loading = $derived(portfolio.isPending || entries.isPending);
 	const errored = $derived(!!portfolio.error || !!entries.error);
-	const hasData = $derived(dailySeries.length >= 2);
+	const hasData = $derived(daily.length >= 2);
 	const activeIsFlat = $derived(
 		daily.length >= 2 && daily.every((d) => d[activeChart] === daily[0][activeChart])
 	);

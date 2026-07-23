@@ -69,7 +69,7 @@
 	// The benchmark stays rebased to 100 since it's only ever shown on its own
 	// toggle, so the two never share an axis. The toggle-card header still
 	// reports each series' period return % for direct comparison.
-	const merged = $derived.by<{ date: Date; portfolio: number; benchmark: number | null }[]>(() => {
+	const merged = $derived.by<{ date: Date; portfolio: number; benchmark: number | undefined }[]>(() => {
 		if (equity.length < 2) return [];
 		const bmByDate = new Map<number, number>();
 		if (benchmark && benchmark.length > 0 && benchmark[0].value > 0) {
@@ -82,7 +82,7 @@
 			.map((p) => ({
 			date: p.date,
 			portfolio: p.value,
-			benchmark: has ? (bmByDate.get(p.date.getTime()) ?? null) : null
+			benchmark: has ? (bmByDate.get(p.date.getTime()) ?? undefined) : undefined
 		}));
 	});
 
