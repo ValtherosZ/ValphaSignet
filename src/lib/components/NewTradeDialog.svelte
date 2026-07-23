@@ -13,6 +13,7 @@
 	import { useQuotes, usePortfolio, type Quote, type PortfolioResponse } from '$lib/queries/portfolio.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useLiveTrades } from '$lib/live/use-live-trades.svelte';
+	import { fetchEngineQuotes } from '$lib/engine-fetch';
 	import type { Asset } from '$lib/db/types';
 	import { sparklinesQueryOptions } from '$lib/queries/sparklines';
 	import { motionReveal } from '$lib/actions/motion-reveal';
@@ -25,6 +26,8 @@
 	let quantity = $state<number | ''>('');
 	let avgCost = $state<number | ''>('');
 	let avgCostTouched = $state(false);
+	let ownQuote = $state<Quote | null>(null);
+	let pickSeq = 0;
 	let submitting = $state(false);
 	let error = $state<string | null>(null);
 
@@ -44,9 +47,7 @@
 
 	$effect(() => {
 		if (avgCostTouched) return;
-		const livePrice = live.lastPrice;
-		const polledPrice = quote?.price;
-		const next = livePrice ?? polledPrice;
+		const next = live.lastPrice ?? ownQuote?.price ?? quote?.price;
 		if (typeof next === 'number' && Number.isFinite(next)) {
 			avgCost = next;
 		}
@@ -61,12 +62,24 @@
 		return v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 	}
 
-	function onPick(r: ScreenerResult): void {
+	async function onPick(r: ScreenerResult): Promise<void> {
 		symbol = r.symbol;
 		name = r.name ?? r.symbol;
 		avgCost = '';
 		avgCostTouched = false;
+		ownQuote = null;
 		error = null;
+
+		const seq = ++pickSeq;
+		const token = await auth.getToken();
+		if (seq !== pickSeq || !token) return;
+		try {
+			const map = await fetchEngineQuotes([r.symbol], token);
+			if (seq !== pickSeq) return;
+			ownQuote = map[r.symbol.toUpperCase()] ?? null;
+		} catch {
+			/* fall back to shared useQuotes */
+		}
 	}
 
 	function reset(): void {
@@ -75,6 +88,7 @@
 		quantity = '';
 		avgCost = '';
 		avgCostTouched = false;
+		ownQuote = null;
 		submitting = false;
 		error = null;
 	}
