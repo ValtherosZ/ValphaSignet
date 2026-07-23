@@ -12,6 +12,7 @@
 	import { queryKeys } from '$lib/queries/keys';
 	import { useQuotes, usePortfolio, type Quote, type PortfolioResponse } from '$lib/queries/portfolio.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { useLiveTrades } from '$lib/live/use-live-trades.svelte';
 	import type { Asset } from '$lib/db/types';
 	import { sparklinesQueryOptions } from '$lib/queries/sparklines';
 	import { motionReveal } from '$lib/actions/motion-reveal';
@@ -23,12 +24,14 @@
 	let name = $state('');
 	let quantity = $state<number | ''>('');
 	let avgCost = $state<number | ''>('');
+	let avgCostTouched = $state(false);
 	let submitting = $state(false);
 	let error = $state<string | null>(null);
 
 	const auth = useAuth();
 	const portfolio = usePortfolio();
 	const quotes = useQuotes(() => (symbol ? [symbol] : []));
+	const live = useLiveTrades(() => symbol);
 	const sparkQuery = createQuery(() => sparklinesQueryOptions(symbol ? [symbol] : [], 24));
 
 	const cash = $derived(portfolio.data?.cash ?? 0);
@@ -38,6 +41,16 @@
 	const total = $derived((Number(quantity) || 0) * (Number(avgCost) || 0));
 	const affordable = $derived(total > 0 && total <= cash);
 	const canSubmit = $derived(!!symbol && !!quantity && !!avgCost && total > 0 && affordable && !submitting);
+
+	$effect(() => {
+		if (avgCostTouched) return;
+		const livePrice = live.lastPrice;
+		const polledPrice = quote?.price;
+		const next = livePrice ?? polledPrice;
+		if (typeof next === 'number' && Number.isFinite(next)) {
+			avgCost = next;
+		}
+	});
 
 	function fmtPrice(v?: number): string {
 		return v == null
@@ -52,6 +65,7 @@
 		symbol = r.symbol;
 		name = r.name ?? r.symbol;
 		avgCost = '';
+		avgCostTouched = false;
 		error = null;
 	}
 
@@ -60,6 +74,7 @@
 		name = '';
 		quantity = '';
 		avgCost = '';
+		avgCostTouched = false;
 		submitting = false;
 		error = null;
 	}
@@ -202,7 +217,7 @@
 				</div>
 				<div class="flex flex-col gap-1.5">
 					<Label for="nt-cost">Avg cost</Label>
-					<Input id="nt-cost" type="number" step="any" min="0" bind:value={avgCost} placeholder="0.00" class="h-9" />
+					<Input id="nt-cost" type="number" step="any" min="0" bind:value={avgCost} oninput={() => (avgCostTouched = true)} placeholder="0.00" class="h-9" />
 				</div>
 			</div>
 
