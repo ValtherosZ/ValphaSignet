@@ -70,7 +70,7 @@
 			</div>
 
 			<h1
-				class="font-display text-5xl font-bold leading-[1.05] tracking-tight text-[var(--ls-text)] sm:text-6xl"
+				class="font-display text-4xl font-bold leading-[1.05] tracking-tight text-[var(--ls-text)] min-[400px]:text-5xl sm:text-6xl"
 			>
 				<span data-hero-word class="inline-block" style="opacity: 0;">Track</span>
 				<span data-hero-word class="inline-block" style="opacity: 0;">every</span>

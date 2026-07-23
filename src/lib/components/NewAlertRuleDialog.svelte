@@ -150,7 +150,7 @@
 			<!-- Condition row -->
 			<div class="flex flex-col gap-1.5">
 				<Label>Condition</Label>
-				<div class="grid grid-cols-2 gap-2">
+				<div class="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
 					<Select.Root type="single" bind:value={metric}>
 						<Select.Trigger class="w-full">{METRICS.find((m) => m.value === metric)?.label}</Select.Trigger>
 						<Select.Content>

@@ -297,19 +297,19 @@
 					<dl class="grid grid-cols-3 gap-2 text-sm">
 						<div>
 							<dt class="text-xs text-muted-foreground">Portfolio</dt>
-							<dd class="font-medium tabular-nums {hasReturn ? colorFor(scoped.totalReturnPct) : 'text-muted-foreground'}">
+							<dd class="min-w-0 truncate font-medium tabular-nums {hasReturn ? colorFor(scoped.totalReturnPct) : 'text-muted-foreground'}">
 								{hasReturn ? signedPct(scoped.totalReturnPct) : '—'}
 							</dd>
 						</div>
 						<div>
 							<dt class="text-xs text-muted-foreground">SPY</dt>
-							<dd class="font-medium tabular-nums {scoped.benchmarkReturn === null ? 'text-muted-foreground' : colorFor(scoped.benchmarkReturn)}">
+							<dd class="min-w-0 truncate font-medium tabular-nums {scoped.benchmarkReturn === null ? 'text-muted-foreground' : colorFor(scoped.benchmarkReturn)}">
 								{signedPct(scoped.benchmarkReturn)}
 							</dd>
 						</div>
 						<div>
 							<dt class="text-xs text-muted-foreground">Alpha</dt>
-							<dd class="font-medium tabular-nums {scoped.alpha === null ? 'text-muted-foreground' : colorFor(scoped.alpha)}">
+							<dd class="min-w-0 truncate font-medium tabular-nums {scoped.alpha === null ? 'text-muted-foreground' : colorFor(scoped.alpha)}">
 								{signedPct(scoped.alpha)}
 							</dd>
 						</div>
@@ -339,7 +339,7 @@
 							</div>
 							<div>
 								<dt class="text-xs text-muted-foreground">Expectancy</dt>
-								<dd class="font-medium tabular-nums {colorFor(scoped.tradeStats.expectancy)}">{currency(scoped.tradeStats.expectancy)}</dd>
+								<dd class="min-w-0 truncate font-medium tabular-nums {colorFor(scoped.tradeStats.expectancy)}">{currency(scoped.tradeStats.expectancy)}</dd>
 							</div>
 							<div>
 								<dt class="text-xs text-muted-foreground">Best Trade</dt>
@@ -351,7 +351,7 @@
 							</div>
 							<div>
 								<dt class="text-xs text-muted-foreground">Net P&amp;L</dt>
-								<dd class="font-medium tabular-nums {colorFor(scoped.tradeStats.totalPnl)}">{currency(scoped.tradeStats.totalPnl)}</dd>
+								<dd class="min-w-0 truncate font-medium tabular-nums {colorFor(scoped.tradeStats.totalPnl)}">{currency(scoped.tradeStats.totalPnl)}</dd>
 							</div>
 						</dl>
 					{:else}

@@ -92,16 +92,16 @@
 			{/each}
 		</svg>
 
-			<div class="mt-4 grid grid-cols-2 gap-x-4 gap-y-1.5">
+			<div class="mt-4 grid grid-cols-1 gap-x-4 gap-y-1.5 min-[420px]:grid-cols-2">
 				{#each top6 as sector (sector.sector)}
 					<div class="flex items-center gap-2 text-xs">
 						<span
 							class="size-2.5 shrink-0 rounded-[2px]"
 							style="background: {barColor(sector.avgChangePercent)}"
 						></span>
-						<span class="truncate text-muted-foreground">{sector.sector}</span>
+						<span class="min-w-0 truncate text-muted-foreground">{sector.sector}</span>
 						<span
-							class="ml-auto font-medium tabular-nums {sector.avgChangePercent >= 0
+							class="ml-auto shrink-0 whitespace-nowrap font-medium tabular-nums {sector.avgChangePercent >= 0
 								? 'text-emerald-600 dark:text-emerald-400'
 								: 'text-red-600 dark:text-red-400'}"
 						>

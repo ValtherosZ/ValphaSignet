@@ -244,7 +244,7 @@
 				</span>
 			</div>
 			{#if total > 0 && !affordable}
-				<p class="-mt-2 text-xs text-chart-5">
+				<p class="mt-1 text-xs text-chart-5">
 					Exceeds available cash. <a href="/wallet" class="underline">Add funds on the Wallet page</a>.
 				</p>
 			{/if}

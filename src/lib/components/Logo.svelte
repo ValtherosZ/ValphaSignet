@@ -4,11 +4,13 @@
 	let {
 		size = 'md',
 		linked = true,
-		showTagline = false
+		showTagline = false,
+		wordmarkClass = ''
 	}: {
 		size?: 'sm' | 'md' | 'lg';
 		linked?: boolean;
 		showTagline?: boolean;
+		wordmarkClass?: string;
 	} = $props();
 
 	const sizes = {
@@ -27,7 +29,7 @@
 			alt=""
 			class="{s.img} object-contain transition-transform duration-300 hover:scale-110"
 		/>
-		<div class="flex flex-col leading-tight">
+		<div class="flex flex-col leading-tight {wordmarkClass}">
 			<span class="font-display {s.text} font-bold tracking-tight text-[var(--ls-text)]">
 				Valpha<span class="text-gradient-blue">Signet</span>
 			</span>

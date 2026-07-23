@@ -91,12 +91,12 @@
 						Command center
 					</span>
 					<div class="mt-2 flex items-center justify-between">
-						<h3 class="font-display text-2xl font-bold text-[var(--ls-text)]"
+						<h3 class="min-w-0 pr-2 font-display text-2xl font-bold text-[var(--ls-text)]"
 							>Portfolio Dashboard</h3
 						>
 						<ArrowUpRight
 							size={20}
-							class="text-[var(--ls-text-secondary)] transition-all duration-300 group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-[var(--ls-text)]"
+							class="shrink-0 text-[var(--ls-text-secondary)] transition-all duration-300 group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-[var(--ls-text)]"
 						/>
 					</div>
 					<p class="mt-2 text-sm text-[var(--ls-text-secondary)]"
@@ -128,10 +128,10 @@
 						Audit trail
 					</span>
 					<div class="mt-2 flex items-center justify-between">
-						<h3 class="font-display text-2xl font-bold text-[var(--ls-text)]">Trade History</h3>
+						<h3 class="min-w-0 pr-2 font-display text-2xl font-bold text-[var(--ls-text)]">Trade History</h3>
 						<ArrowUpRight
 							size={20}
-							class="text-[var(--ls-text-secondary)] transition-all duration-300 group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-[var(--ls-text)]"
+							class="shrink-0 text-[var(--ls-text-secondary)] transition-all duration-300 group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-[var(--ls-text)]"
 						/>
 					</div>
 					<p class="mt-2 text-sm text-[var(--ls-text-secondary)]"
@@ -165,12 +165,12 @@
 						Insights
 					</span>
 					<div class="mt-2 flex items-center justify-between">
-						<h3 class="font-display text-2xl font-bold text-[var(--ls-text)]"
+						<h3 class="min-w-0 pr-2 font-display text-2xl font-bold text-[var(--ls-text)]"
 							>Performance Analytics</h3
 						>
 						<ArrowUpRight
 							size={20}
-							class="text-[var(--ls-text-secondary)] transition-all duration-300 group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-[var(--ls-text)]"
+							class="shrink-0 text-[var(--ls-text-secondary)] transition-all duration-300 group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-[var(--ls-text)]"
 						/>
 					</div>
 					<p class="mt-2 text-sm text-[var(--ls-text-secondary)]"
@@ -219,10 +219,10 @@
 						Stay informed
 					</span>
 					<div class="mt-2 flex items-center justify-between">
-						<h3 class="font-display text-2xl font-bold text-[var(--ls-text)]">Market News</h3>
+						<h3 class="min-w-0 pr-2 font-display text-2xl font-bold text-[var(--ls-text)]">Market News</h3>
 						<ArrowUpRight
 							size={20}
-							class="text-[var(--ls-text-secondary)] transition-all duration-300 group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-[var(--ls-text)]"
+							class="shrink-0 text-[var(--ls-text-secondary)] transition-all duration-300 group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-[var(--ls-text)]"
 						/>
 					</div>
 					<p class="mt-2 text-sm text-[var(--ls-text-secondary)]"
