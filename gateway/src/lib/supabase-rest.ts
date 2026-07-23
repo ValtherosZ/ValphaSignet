@@ -207,6 +207,31 @@ export async function tryClaimRule(env: Env, ruleId: string, cooldownMinutes: nu
 	return !!(res && res.length > 0);
 }
 
+/**
+ * ALL users with notification preferences. Used by economic-check to send
+ * in-app + email alerts to everyone, not just LINE-linked users.
+ */
+export interface UserNotifPrefs {
+	emailEnabled: boolean;
+	lineUserId: string | null;
+}
+
+export async function getAllUserNotifPrefs(env: Env): Promise<Map<string, UserNotifPrefs>> {
+	const res = await rest<{ user_id: string; email_enabled: boolean; line_user_id: string | null }[]>(
+		env, 'GET', 'user_notification_preferences', undefined, {
+			select: 'user_id,email_enabled,line_user_id'
+		}
+	);
+	const map = new Map<string, UserNotifPrefs>();
+	for (const row of res ?? []) {
+		map.set(row.user_id, {
+			emailEnabled: !!row.email_enabled,
+			lineUserId: row.line_user_id ?? null
+		});
+	}
+	return map;
+}
+
 /** Fetch all users with LINE enabled + linked (line_user_id IS NOT NULL). */
 export async function getLineLinkedUsers(env: Env): Promise<Map<string, string>> {
 	const res = await rest<LineUserRow[]>(env, 'GET', 'user_notification_preferences', undefined, {

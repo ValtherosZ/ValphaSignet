@@ -88,18 +88,6 @@ export async function deleteAlertRule(id: string, userId?: string) {
   if (error) throw error
 }
 
-export async function markRuleTriggered(id: string, currentTriggerCount: number, userId?: string) {
-  const { error } = await supabaseAdmin
-    .from("alert_rules")
-    .update({
-      last_triggered_at: new Date().toISOString(),
-      trigger_count: currentTriggerCount + 1,
-    })
-    .eq("id", id)
-    .eq("user_id", requireUserId(userId))
-  if (error) throw error
-}
-
 /**
  * Atomically claim a rule for triggering — sets last_triggered_at only if
  * the cooldown window has elapsed. Returns true if this caller won the

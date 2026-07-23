@@ -14,7 +14,7 @@ import { analyzeEconomicImpact } from '../lib/economic-ai';
 import { analyzeEconomicLlama } from '../lib/llama-ai';
 import { getCachedInsight, cacheInsight, economicCacheKey } from '../lib/ai-cache';
 import { sendEconomicLineAlert } from '../lib/line-push';
-import { getLineLinkedUsers, getPremiumUserIds, createNotification } from '../lib/supabase-rest';
+import { getLineLinkedUsers, getAllUserNotifPrefs, getPremiumUserIds, createNotification } from '../lib/supabase-rest';
 import { getUserEmail, sendEconomicEmail, logEmailSent, wasEmailedToday } from '../lib/email-push';
 
 const FREE_TIER_DAILY_LIMIT = 3;
@@ -70,11 +70,14 @@ export async function handleEconomicCheck(env: Env): Promise<{
 		return { checked: allEvents.length, alerted: 0, skipped: 0 };
 	}
 
-	// Get LINE-linked users
-	const lineUsers = await getLineLinkedUsers(env);
-	if (lineUsers.size === 0) {
+	// Get ALL users with notification preferences (not just LINE-linked).
+	const allUsers = await getAllUserNotifPrefs(env);
+	if (allUsers.size === 0) {
 		return { checked: allEvents.length, alerted: 0, skipped: 0 };
 	}
+
+	// LINE user IDs (subset of allUsers who have LINE linked).
+	const lineUsers = await getLineLinkedUsers(env);
 
 	// Get premium user IDs (premium = unlimited, free = 3/day)
 	const premiumIds = await getPremiumUserIds(env);
@@ -86,13 +89,13 @@ export async function handleEconomicCheck(env: Env): Promise<{
 	for (const event of upcoming) {
 		const eventKey = `${event.date.slice(0, 10)}:${event.title}`;
 
-		for (const [userId, lineId] of lineUsers) {
-			// Dedup check
+		for (const [userId, prefs] of allUsers) {
+			// Dedup check — any channel (prevents re-alerting on next 4h tick)
 			const alreadySent = await env.DB
 				.prepare(
-					'SELECT 1 FROM economic_alerts_sent WHERE event_key = ? AND user_id = ? AND channel = ?'
+					'SELECT 1 FROM economic_alerts_sent WHERE event_key = ? AND user_id = ?'
 				)
-				.bind(eventKey, userId, 'line')
+				.bind(eventKey, userId)
 				.first()
 				.catch(() => null);
 
@@ -138,11 +141,14 @@ export async function handleEconomicCheck(env: Env): Promise<{
 				if (lineInsight) await cacheInsight(env, eKey, 'nemotron', lineInsight, undefined, 0);
 			}
 
-			// Send LINE push (Nemotron insight, fallback to Llama)
-			const sent = await sendEconomicLineAlert(env, lineId, event, lineInsight ?? fastInsight);
-			if (sent) alerted++;
+			// Send LINE push — only if user has LINE linked.
+			const lineUserId = lineUsers.get(userId);
+			if (lineUserId) {
+				const sent = await sendEconomicLineAlert(env, lineUserId, event, lineInsight ?? fastInsight);
+				if (sent) alerted++;
+			}
 
-			// Create in-app notification (Llama insight)
+			// Create in-app notification — always (all users).
 			await createNotification(env, {
 				user_id: userId,
 				alert_rule_id: null,
@@ -158,17 +164,17 @@ export async function handleEconomicCheck(env: Env): Promise<{
 				action_url: '/calendar'
 			}).catch(() => {});
 
-			// Record in dedup table
+			// Record in dedup table (channel = 'all' — covers in-app + email + LINE).
 			await env.DB
 				.prepare(
 					'INSERT OR IGNORE INTO economic_alerts_sent (event_key, user_id, channel, sent_at) VALUES (?, ?, ?, ?)'
 				)
-				.bind(eventKey, userId, 'line', new Date().toISOString())
+				.bind(eventKey, userId, 'all', new Date().toISOString())
 				.run()
 				.catch(() => {});
 
-			// Send email alert (Llama insight, once per event per day)
-			if (!(await wasEmailedToday(env, userId, null))) {
+			// Send email — only if user opted into email globally.
+			if (prefs.emailEnabled && !(await wasEmailedToday(env, userId, null))) {
 				const email = await getUserEmail(env, userId);
 				if (email) {
 					const emailSent = await sendEconomicEmail(env, {
