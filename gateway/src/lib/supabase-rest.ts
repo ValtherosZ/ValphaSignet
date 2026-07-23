@@ -163,6 +163,50 @@ export async function getWatchlist(env: Env, userId: string): Promise<WatchlistR
 	return res ?? [];
 }
 
+/**
+ * Distinct symbols from active alert rules with Worker-evaluable metrics
+ * (price, change_percent). Ensures the warm list covers alert-only symbols
+ * that no user holds, so those rules get fresh D1 quotes to evaluate against.
+ */
+export async function getAlertRuleSymbols(env: Env): Promise<string[]> {
+	const res = await rest<{ symbol: string }[]>(env, 'GET', 'alert_rules', undefined, {
+		is_active: 'eq.true',
+		metric: 'in.(price,change_percent)',
+		select: 'symbol'
+	});
+	const seen = new Set<string>();
+	for (const row of res ?? []) {
+		const s = row.symbol?.toUpperCase();
+		if (s) seen.add(s);
+	}
+	return [...seen];
+}
+
+/** User IDs with email_enabled = true (global email opt-in). */
+export async function getEmailOptedInUsers(env: Env): Promise<Set<string>> {
+	const res = await rest<{ user_id: string }[]>(env, 'GET', 'user_notification_preferences', undefined, {
+		email_enabled: 'eq.true',
+		select: 'user_id'
+	});
+	return new Set((res ?? []).map((r) => r.user_id));
+}
+
+/**
+ * Atomically claim a rule for triggering by setting last_triggered_at only
+ * if the cooldown window has elapsed. Returns true if this caller won the
+ * claim (rows affected > 0), preventing duplicate notifications from
+ * overlapping cron ticks.
+ */
+export async function tryClaimRule(env: Env, ruleId: string, cooldownMinutes: number): Promise<boolean> {
+	const cooldownMs = cooldownMinutes * 60_000;
+	const cutoff = new Date(Date.now() - cooldownMs).toISOString();
+	const res = await rest<unknown[]>(env, 'PATCH',
+		`alert_rules?id=eq.${encodeURIComponent(ruleId)}&or=(last_triggered_at.is.null,last_triggered_at.lt.${cutoff})`,
+		{ last_triggered_at: new Date().toISOString() }
+	);
+	return !!(res && res.length > 0);
+}
+
 /** Fetch all users with LINE enabled + linked (line_user_id IS NOT NULL). */
 export async function getLineLinkedUsers(env: Env): Promise<Map<string, string>> {
 	const res = await rest<LineUserRow[]>(env, 'GET', 'user_notification_preferences', undefined, {

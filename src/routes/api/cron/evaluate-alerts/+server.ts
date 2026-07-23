@@ -34,7 +34,7 @@ function evaluateCondition(
 		case 'lte':
 			return currentValue <= threshold;
 		case 'eq':
-			return Math.abs(currentValue - threshold) < 0.01;
+			return Math.abs(currentValue - threshold) <= Math.max(0.01, Math.abs(threshold) * 0.001);
 		case 'crosses_above':
 			if (lastEvaluated === null) return false;
 			return lastEvaluated <= threshold && currentValue > threshold;
@@ -44,12 +44,6 @@ function evaluateCondition(
 		default:
 			return false;
 	}
-}
-
-function isInCooldown(rule: AlertRule): boolean {
-	if (!rule.last_triggered_at) return false;
-	const cooldownMs = rule.cooldown_minutes * 60_000;
-	return Date.now() - new Date(rule.last_triggered_at).getTime() < cooldownMs;
 }
 
 function operatorLabel(op: string): string {
@@ -142,11 +136,12 @@ export const GET: RequestHandler = async ({ request, url }) => {
 	const {
 		getAllActiveAlertRulesGlobal,
 		createNotification,
-		markRuleTriggered,
+		tryClaimRule,
 		updateEvaluatedValue,
 	} = await import('@/lib/db/alert-rules');
 	const { getUserEmail } = await import('@/lib/server/clerk-user');
 	const { sendAlertEmail, isEmailConfigured } = await import('@/lib/email');
+	const { getEmailOptedInUserIds, getLineLinkedUserMap } = await import('@/lib/db/notification-preferences');
 
 	// Resolve each user's email at most once per run.
 	const emailCache = new Map<string, string | null>();
@@ -167,9 +162,11 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		}
 
 		const symbols = [...new Set(rules.map((r) => r.symbol.toUpperCase()))];
-		const [quotes, fundamentals] = await Promise.all([
+		const [quotes, fundamentals, emailOptedIn, lineUsers] = await Promise.all([
 			fetchQuotes(symbols),
 			fetchFundamentals(symbols),
+			getEmailOptedInUserIds(),
+			getLineLinkedUserMap(),
 		]);
 
 		let triggeredCount = 0;
@@ -177,6 +174,8 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		let emailsSkippedChannel = 0;
 		let unresolved = 0;
 		let skippedMacd = 0;
+		let linePushed = 0;
+		const LINE_TOKEN = process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
 
 		for (const rule of rules) {
 			const sym = rule.symbol.toUpperCase();
@@ -202,7 +201,11 @@ export const GET: RequestHandler = async ({ request, url }) => {
 			// (fixes the client engine bug where last_evaluated_value was never written).
 			await updateEvaluatedValue(rule.id, currentValue, rule.user_id).catch(() => {});
 
-			if (!triggered || isInCooldown(rule)) continue;
+			if (!triggered) continue;
+
+			// Atomically claim the rule (atomic cooldown — prevents duplicates).
+			const claimed = await tryClaimRule(rule.id, rule.cooldown_minutes, rule.trigger_count, rule.user_id).catch(() => false);
+			if (!claimed) continue;
 
 			const metricLabel = rule.metric === 'price' ? 'price' : rule.metric;
 			const title = `${rule.symbol} ${rule.metric === 'price' ? 'Price' : rule.metric} Alert`;
@@ -224,12 +227,10 @@ export const GET: RequestHandler = async ({ request, url }) => {
 					},
 					rule.user_id,
 				);
-				await markRuleTriggered(rule.id, rule.trigger_count, rule.user_id);
 				triggeredCount++;
 
-				// Email delivery — only when the rule opted into the email channel
-				// and RESEND_API_KEY is configured. Sends to the user's Clerk email.
-				if (rule.channels.includes('email')) {
+				// Email — only if user opted into email globally AND rule selected email.
+				if (rule.channels.includes('email') && emailOptedIn.has(rule.user_id)) {
 					if (isEmailConfigured()) {
 						const to = await emailFor(rule.user_id);
 						if (to) {
@@ -251,6 +252,28 @@ export const GET: RequestHandler = async ({ request, url }) => {
 				} else {
 					emailsSkippedChannel++;
 				}
+
+				// LINE push — simple text message for fundamental alerts.
+				if (rule.channels.includes('line') && LINE_TOKEN) {
+					const lineUserId = lineUsers.get(rule.user_id);
+					if (lineUserId) {
+						try {
+							const res = await fetch('https://api.line.me/v2/bot/message/push', {
+								method: 'POST',
+								headers: {
+									Authorization: `Bearer ${LINE_TOKEN}`,
+									'Content-Type': 'application/json',
+								},
+								body: JSON.stringify({
+									to: lineUserId,
+									messages: [{ type: 'text', text: `${title}\n${message}` }],
+								}),
+								signal: AbortSignal.timeout(8_000),
+							});
+							if (res.ok) linePushed++;
+						} catch {}
+					}
+				}
 			} catch (e: any) {
 				console.error(`[cron/evaluate-alerts] rule ${rule.id} failed:`, e?.message || e);
 			}
@@ -264,6 +287,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 			triggered: triggeredCount,
 			emailsSent,
 			emailsSkippedChannel,
+			linePushed,
 			unresolved,
 			skippedMacd,
 			ms,

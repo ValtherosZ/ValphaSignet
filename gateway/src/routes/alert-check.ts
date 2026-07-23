@@ -19,7 +19,7 @@
  * based metrics (rsi, pe_ratio, …). Cooldown prevents double in-app.
  */
 import type { CachedQuote, Env, NewsItem } from '../env';
-import { getActiveAlertRules, getLineLinkedUsers, createNotification, updateRule } from '../lib/supabase-rest';
+import { getActiveAlertRules, getLineLinkedUsers, getEmailOptedInUsers, getAlertRuleSymbols, createNotification, updateRule, tryClaimRule } from '../lib/supabase-rest';
 import { sendLineAlert } from '../lib/line-push';
 import { getUserEmail, sendAlertEmail, wasEmailedToday, logEmailSent } from '../lib/email-push';
 import { isMarketOpen } from '../market-hours';
@@ -77,10 +77,11 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		return Response.json(result);
 	}
 
-	// --- Fetch rules + LINE users in parallel ---
-	const [allRules, lineUsers] = await Promise.all([
+	// --- Fetch rules + LINE users + email opt-ins in parallel ---
+	const [allRules, lineUsers, emailUsers] = await Promise.all([
 		getActiveAlertRules(env),
-		getLineLinkedUsers(env)
+		getLineLinkedUsers(env),
+		getEmailOptedInUsers(env)
 	]);
 
 	// Filter to metrics the Worker can evaluate (price, change_percent).
@@ -124,7 +125,13 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		// Persist last_evaluated_value every run (crossing detection).
 		await updateRule(env, rule.id, { last_evaluated_value: currentValue }).catch(() => {});
 
-		if (!isTriggered || isInCooldown(rule)) continue;
+		if (!isTriggered) continue;
+
+		// Atomically claim the rule (sets last_triggered_at only if cooldown
+		// has elapsed). Prevents duplicate notifications from overlapping cron
+		// ticks — if another tick already claimed it, we skip.
+		const claimed = await tryClaimRule(env, rule.id, rule.cooldown_minutes);
+		if (!claimed) continue;
 
 		// --- Triggered! Build the alert ---
 		const absChange = Math.abs(quote.change_percent);
@@ -191,8 +198,9 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 			errors++;
 		}
 
-		// Send email — sent immediately with fast (Llama) insight.
-		if (rule.channels.includes('email') && !(await wasEmailedToday(env, rule.user_id, rule.id))) {
+		// Send email — only if the user opted into email globally AND the rule
+		// selected the email channel, and not already sent today.
+		if (rule.channels.includes('email') && emailUsers.has(rule.user_id) && !(await wasEmailedToday(env, rule.user_id, rule.id))) {
 			const email = await getUserEmail(env, rule.user_id);
 			if (email) {
 				const sent = await sendAlertEmail(env, {
@@ -257,9 +265,8 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 			if (sent) linePushed++;
 		}
 
-		// Update rule trigger state.
+		// Update trigger count (last_triggered_at already set by tryClaimRule).
 		await updateRule(env, rule.id, {
-			last_triggered_at: new Date().toISOString(),
 			trigger_count: rule.trigger_count + 1
 		}).catch(() => {});
 
@@ -332,7 +339,7 @@ function evaluateCondition(
 		case 'lte':
 			return current <= threshold;
 		case 'eq':
-			return Math.abs(current - threshold) < 0.01;
+			return Math.abs(current - threshold) <= Math.max(0.01, Math.abs(threshold) * 0.001);
 		case 'crosses_above':
 			if (lastEvaluated === null) return false;
 			return lastEvaluated <= threshold && current > threshold;
@@ -342,13 +349,6 @@ function evaluateCondition(
 		default:
 			return false;
 	}
-}
-
-/** Check if a rule is still in its cooldown window. */
-function isInCooldown(rule: { last_triggered_at: string | null; cooldown_minutes: number }): boolean {
-	if (!rule.last_triggered_at) return false;
-	const cooldownMs = rule.cooldown_minutes * 60_000;
-	return Date.now() - new Date(rule.last_triggered_at).getTime() < cooldownMs;
 }
 
 /** Build a human-readable condition label (e.g. "crossed above $200"). */

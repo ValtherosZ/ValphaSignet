@@ -17,7 +17,7 @@ import { cachePut, quoteKey } from '../cache';
 import { quoteTtlSeconds } from '../market-hours';
 import { fetchQuotes } from '../providers/finnhub';
 import { fetchYahooQuotes } from '../providers/yahoo';
-import { getHeldSymbols } from '../lib/supabase-rest';
+import { getHeldSymbols, getAlertRuleSymbols } from '../lib/supabase-rest';
 
 /** Fallback when the Supabase held-symbols query fails or returns nothing. */
 const FALLBACK_SYMBOLS = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA', 'META', 'TSLA', 'BRK.B'];
@@ -42,12 +42,17 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 	if (marketOpen) {
 		const ttl = quoteTtlSeconds();
 		const cutoff = new Date(Date.now() - ttl * 1000).toISOString();
-		// Dynamic warm list: the union of symbols users actually hold, so every
-		// user hits L2 (D1) instead of triggering L3 Finnhub refreshes for
-		// non-warmed tickers. Falls back to the hardcoded set on failure.
-		const held = await getHeldSymbols(env);
-		const symbols = held.length > 0 ? held : FALLBACK_SYMBOLS;
-		const fresh = await readFreshQuotes(env.DB, symbols, cutoff).catch(() => []);
+		// Dynamic warm list: the union of symbols users actually hold AND symbols
+		// with active price/change_percent alert rules, so every user hits L2
+		// (D1) instead of triggering L3 Finnhub refreshes for non-warmed
+		// tickers. Falls back to the hardcoded set on failure.
+		const [held, alertSyms] = await Promise.all([
+			getHeldSymbols(env),
+			getAlertRuleSymbols(env)
+		]);
+		const symbols = [...new Set([...held, ...alertSyms])].slice(0, 80);
+		const warmList = symbols.length > 0 ? symbols : FALLBACK_SYMBOLS;
+		const fresh = await readFreshQuotes(env.DB, warmList, cutoff).catch(() => []);
 		const freshSyms = new Set(fresh.map((q) => q.symbol));
 		const missing = symbols.filter((s) => !freshSyms.has(s));
 

@@ -104,7 +104,7 @@
 			operator,
 			threshold: Number(threshold),
 			channels: [...channels],
-			cooldown_minutes: cooldown === '' ? 60 : Math.max(0, Math.floor(Number(cooldown) || 60))
+			cooldown_minutes: cooldown === '' ? 60 : Math.max(1, Math.floor(Number(cooldown) || 60))
 		};
 		submitting = true;
 		try {
@@ -198,7 +198,7 @@
 				<Input
 					id="ar-cooldown"
 					type="number"
-					min="0"
+					min="1"
 					step="1"
 					bind:value={cooldown}
 					placeholder="60"

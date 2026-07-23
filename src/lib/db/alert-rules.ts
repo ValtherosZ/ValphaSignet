@@ -100,6 +100,28 @@ export async function markRuleTriggered(id: string, currentTriggerCount: number,
   if (error) throw error
 }
 
+/**
+ * Atomically claim a rule for triggering — sets last_triggered_at only if
+ * the cooldown window has elapsed. Returns true if this caller won the
+ * claim. Prevents duplicate notifications from overlapping executions.
+ */
+export async function tryClaimRule(id: string, cooldownMinutes: number, currentTriggerCount: number, userId?: string): Promise<boolean> {
+  const cooldownMs = cooldownMinutes * 60_000
+  const cutoff = new Date(Date.now() - cooldownMs).toISOString()
+  const { data, error } = await supabaseAdmin
+    .from("alert_rules")
+    .update({
+      last_triggered_at: new Date().toISOString(),
+      trigger_count: currentTriggerCount + 1,
+    })
+    .eq("id", id)
+    .eq("user_id", requireUserId(userId))
+    .or(`last_triggered_at.is.null,last_triggered_at.lt.${cutoff}`)
+    .select("id")
+  if (error) throw error
+  return !!(data && data.length > 0)
+}
+
 export async function updateEvaluatedValue(id: string, value: number, userId?: string) {
   const { error } = await supabaseAdmin
     .from("alert_rules")

@@ -153,6 +153,33 @@ export async function updateEmailPreferences(
 }
 
 /**
+ * Return all users who opted into email notifications globally.
+ */
+export async function getEmailOptedInUserIds(): Promise<Set<string>> {
+  const { data, error } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .select("user_id")
+    .eq("email_enabled", true)
+  if (error) throw error
+  return new Set((data ?? []).map((r: { user_id: string }) => r.user_id))
+}
+
+/**
+ * Return all users with LINE enabled + linked (line_user_id IS NOT NULL).
+ */
+export async function getLineLinkedUserMap(): Promise<Map<string, string>> {
+  const { data, error } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .select("user_id,line_user_id")
+    .eq("line_enabled", true)
+    .not("line_user_id", "is", null)
+  if (error) throw error
+  const map = new Map<string, string>()
+  for (const row of data ?? []) map.set(row.user_id, row.line_user_id)
+  return map
+}
+
+/**
  * Return all users who opted into the daily digest email.
  * Used by the daily-digest cron.
  */
