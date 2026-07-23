@@ -77,7 +77,7 @@
 			bind:value={term}
 			{placeholder}
 			onkeydown={onKeydown}
-			class="pl-9 bg-background text-center"
+			class="pl-9 pr-9 bg-background text-center"
 			autocomplete="off"
 		/>
 	</div>
