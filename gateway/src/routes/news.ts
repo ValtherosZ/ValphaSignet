@@ -48,6 +48,17 @@ export async function handleNews(env: Env, search: URLSearchParams): Promise<Res
 	});
 
 	if (!items || items.length === 0) {
+		// Stale D1 fallback — serve whatever's cached even if expired.
+		const stale = await env.DB
+			.prepare('SELECT items FROM cached_news WHERE category = ?')
+			.bind(category)
+			.first<{ items: string }>()
+			.catch(() => null);
+		if (stale) {
+			try {
+				return Response.json((JSON.parse(stale.items) as NewsItem[]).slice(0, limit));
+			} catch {}
+		}
 		return Response.json({ error: 'news unavailable' }, { status: 502 });
 	}
 
