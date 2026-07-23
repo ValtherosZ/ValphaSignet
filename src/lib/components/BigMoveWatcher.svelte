@@ -7,7 +7,7 @@
 	import { queryKeys } from '$lib/queries/keys';
 	import { useQueryClient } from '@tanstack/svelte-query';
 
-	const MOVE_THRESHOLD = 3;
+	const MOVE_THRESHOLD = 2;
 	const auth = useAuth();
 	const qc = useQueryClient();
 

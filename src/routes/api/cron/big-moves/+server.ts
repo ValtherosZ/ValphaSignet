@@ -4,7 +4,7 @@ import { getWorkerQuotes, workerBatchToFlat } from '@/lib/server/worker';
 import { createNotification } from '@/lib/db/alert-rules';
 
 const CRON_SECRET = process.env.CRON_SECRET;
-const MOVE_THRESHOLD_PCT = 3; // |changePercent| >= 3% triggers a big-move alert
+const MOVE_THRESHOLD_PCT = 2; // |changePercent| >= 2% triggers a big-move alert
 
 function unauthorized() {
 	return new Response('unauthorized', { status: 401 });
