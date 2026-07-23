@@ -68,6 +68,23 @@ export const GET: RequestHandler = async ({ request }) => {
 	const batch = await getWorkerQuotes(allSymbols).catch(() => null);
 	const quotes = batch ? workerBatchToFlat(batch) : {};
 
+	// Fetch AI market briefing from the Worker (once-daily, cached per day).
+	let marketBriefing: string | null = null;
+	const worker = process.env.WORKER_URL || process.env.VITE_WORKER_URL || '';
+	const secret = process.env.INTERNAL_API_SECRET || '';
+	if (worker && secret) {
+		try {
+			const res = await fetch(`${worker.replace(/\/+$/, '')}/daily-insight`, {
+				headers: { Authorization: `Bearer ${secret}` },
+				signal: AbortSignal.timeout(15_000)
+			});
+			if (res.ok) {
+				const data = await res.json() as { insight?: string };
+				marketBriefing = data.insight || null;
+			}
+		} catch {}
+	}
+
 	// 3. Per-user digest.
 	const todayPrefix = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
 	const dateStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -158,6 +175,7 @@ export const GET: RequestHandler = async ({ request }) => {
 							bigMovers: [],
 							isFreeTier: true,
 							totalHoldings: movers.length,
+							marketBriefing,
 						});
 						if (result.ok) emailsSent++;
 					} else {
@@ -171,6 +189,7 @@ export const GET: RequestHandler = async ({ request }) => {
 							losers: losers as DigestMover[],
 							bigMovers: bigMovers as DigestMover[],
 							isFreeTier: false,
+							marketBriefing,
 						});
 						if (result.ok) emailsSent++;
 					}

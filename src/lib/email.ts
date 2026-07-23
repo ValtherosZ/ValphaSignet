@@ -156,6 +156,7 @@ export interface DigestEmail {
   bigMovers: DigestMover[]
   isFreeTier?: boolean
   totalHoldings?: number
+  marketBriefing?: string | null
 }
 
 function renderMoverRow(m: DigestMover): string {
@@ -176,6 +177,28 @@ function renderMoverRow(m: DigestMover): string {
     </tr>`
 }
 
+/** Convert the AI briefing (markdown-ish) to styled HTML for email. */
+function renderBriefingHtml(briefing: string): string {
+  const lines = briefing.split("\n").filter((l) => l.trim())
+  const html: string[] = []
+  let inList = false
+  for (const line of lines) {
+    const trimmed = line.trim()
+    if (trimmed.startsWith("## ")) {
+      if (inList) { html.push("</ul>"); inList = false }
+      html.push(`<p style="font-size:12px;font-weight:700;color:#f59e0b;text-transform:uppercase;letter-spacing:.5px;margin:16px 0 6px">${trimmed.slice(3)}</p>`)
+    } else if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+      if (!inList) { html.push('<ul style="margin:0;padding:0;list-style:none">'); inList = true }
+      html.push(`<li style="font-size:13px;color:#cbd5e1;line-height:1.6;margin:0 0 6px;padding-left:14px;position:relative"><span style="position:absolute;left:0;color:#64748b">•</span>${trimmed.slice(2)}</li>`)
+    } else if (trimmed) {
+      if (inList) { html.push("</ul>"); inList = false }
+      html.push(`<p style="font-size:13px;color:#cbd5e1;line-height:1.6;margin:0 0 8px">${trimmed}</p>`)
+    }
+  }
+  if (inList) html.push("</ul>")
+  return html.join("\n")
+}
+
 function renderDigestHtml(d: DigestEmail): string {
   // Free tier: single "Top Movers" list + upgrade CTA.
   if (d.isFreeTier) {
@@ -187,6 +210,7 @@ function renderDigestHtml(d: DigestEmail): string {
         <div style="display:inline-block;background:#05966922;color:#10b981;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:4px 10px;border-radius:6px;margin-bottom:16px">Daily Digest</div>
         <span style="display:block;font-size:22px;font-weight:700;color:#fff;margin-bottom:4px">${d.date}</span>
         <span style="display:block;font-size:13px;color:#94a3b8;margin-bottom:24px">Your top ${d.gainers.length} portfolio movers today</span>
+        ${d.marketBriefing ? `<div style="background:#1e293b;border-radius:8px;padding:16px;margin-bottom:20px"><p style="font-size:14px;font-weight:700;color:#fff;margin:0 0 10px">📰 Market Briefing</p>${renderBriefingHtml(d.marketBriefing)}</div>` : ""}
         <table style="width:100%;border-collapse:collapse;margin-bottom:20px">
           <tr><td colspan="2" style="font-size:12px;font-weight:700;color:#f59e0b;text-transform:uppercase;letter-spacing:.5px;padding-bottom:4px">Biggest Movers</td></tr>
           ${d.gainers.map(renderMoverRow).join("")}
@@ -224,6 +248,7 @@ function renderDigestHtml(d: DigestEmail): string {
       <div style="display:inline-block;background:#05966922;color:#10b981;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:4px 10px;border-radius:6px;margin-bottom:16px">Daily Digest</div>
       <span style="display:block;font-size:22px;font-weight:700;color:#fff;margin-bottom:4px">${d.date}</span>
       <span style="display:block;font-size:13px;color:#94a3b8;margin-bottom:24px">Your portfolio movers at market close</span>
+      ${d.marketBriefing ? `<div style="background:#1e293b;border-radius:8px;padding:16px;margin-bottom:20px"><p style="font-size:14px;font-weight:700;color:#fff;margin:0 0 10px">📰 Market Briefing</p>${renderBriefingHtml(d.marketBriefing)}</div>` : ""}
       ${gainersHtml}
       ${losersHtml}
       ${d.bigMovers.length > 0
@@ -239,6 +264,11 @@ function renderDigestHtml(d: DigestEmail): string {
 
 function renderDigestText(d: DigestEmail): string {
   const lines: string[] = [`Daily Digest — ${d.date}`, ""]
+  if (d.marketBriefing) {
+    lines.push("=== Market Briefing ===")
+    lines.push(d.marketBriefing)
+    lines.push("")
+  }
   if (d.isFreeTier) {
     lines.push("Your top movers:")
     for (const m of d.gainers) lines.push(`  ${m.symbol} ${fmtPercent(m.changePercent)}`)
