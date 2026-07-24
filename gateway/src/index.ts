@@ -31,6 +31,7 @@ import { handleWatchlist } from './routes/watchlist';
 import { handleDailyInsight } from './routes/daily-insight';
 import { handleLogoid } from './routes/logoid';
 import { handleEarningsInsight } from './routes/earnings-insight';
+import { handleAuthToken } from './routes/auth-token';
 import { recordPricesToSupabase } from './lib/price-history';
 
 // Re-export so wrangler can resolve the DO classes from the entry module.
@@ -96,6 +97,12 @@ const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 
 // --- health (no auth) ---
 app.get('/healthz', (c) => c.text('ok'));
+
+// --- app token exchange (Clerk JWT → 15-min app token) ---
+app.post('/auth/token', async (c) => {
+	const auth = c.req.header('authorization');
+	return handleAuthToken(c.env, auth);
+});
 
 // --- Clerk FAPI caching proxy (no auth — public pass-through with KV cache) ---
 app.all('/clerk-api/*', (c) => handleClerkProxy(c.env, new URL(c.req.url), c.req.raw));

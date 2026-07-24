@@ -10,6 +10,7 @@
  */
 import type { AuthContext, Env } from './env';
 import { cacheGet, cachePut } from './cache';
+import { verifyAppToken } from './lib/app-token';
 
 const JWKS_CACHE_KEY = 'clerk/jwks';
 const JWKS_TTL_SECS = 3600;
@@ -152,9 +153,19 @@ export async function resolveAuth(
 	if (!m) return null;
 	const token = m[1].trim();
 
+	// 1. Internal secret (BFF / cron callers)
 	if (env.INTERNAL_API_SECRET && token === env.INTERNAL_API_SECRET) {
 		return { kind: 'internal' };
 	}
+
+	// 2. App token (fast HMAC check — no JWKS, no RSA)
+	if (token.startsWith('vat_')) {
+		const userId = await verifyAppToken(env, token);
+		if (userId) return { kind: 'clerk', sub: userId };
+		return null;
+	}
+
+	// 3. Clerk JWT (fallback — RSA signature + JWKS verification)
 	const claims = await verifyClerkJwt(token, env);
 	if (claims) return { kind: 'clerk', sub: claims.sub };
 	return null;
