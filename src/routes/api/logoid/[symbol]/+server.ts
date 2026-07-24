@@ -1,0 +1,19 @@
+import type { RequestHandler } from '@sveltejs/kit';
+
+export const GET: RequestHandler = async ({ params }) => {
+	const symbol = params.symbol ?? '';
+	const worker = process.env.WORKER_URL || process.env.VITE_WORKER_URL || '';
+	const secret = process.env.INTERNAL_API_SECRET || '';
+	if (!worker || !secret) {
+		return Response.json({ url: null, logoid: null });
+	}
+	try {
+		const res = await fetch(`${worker.replace(/\/+$/, '')}/logoid/${encodeURIComponent(symbol)}`, {
+			headers: { Authorization: `Bearer ${secret}` },
+			signal: AbortSignal.timeout(10_000)
+		});
+		return Response.json(await res.json());
+	} catch {
+		return Response.json({ url: null, logoid: null });
+	}
+};

@@ -17,7 +17,7 @@
 	import { hotkeys } from '$lib/actions/keymap';
 	import '$lib/vanilla/tick-table';
 	import type { TickTableElement } from '$lib/vanilla/tick-table';
-	import StockAvatar from '$lib/components/StockAvatar.svelte';
+	import StockLogo from '$lib/components/StockLogo.svelte';
 
 	let tickTable = $state<TickTableElement | null>(null);
 	const stockHotkeys = {
@@ -91,7 +91,7 @@
 <div use:hotkeys={stockHotkeys} class="space-y-6">
 	<div class="flex flex-wrap items-center justify-between gap-4">
 		<div class="flex items-center gap-3">
-			<StockAvatar {symbol} size="lg" />
+			<StockLogo {symbol} size="lg" />
 			<div>
 				<h1 class="text-2xl font-semibold">{symbol}</h1>
 				<p class="text-sm text-muted-foreground">Stock Detail</p>

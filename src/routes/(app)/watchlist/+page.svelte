@@ -18,7 +18,7 @@
 	import type { PriceHistory } from '$lib/db/types';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
-	import StockAvatar from '$lib/components/StockAvatar.svelte';
+	import StockLogo from '$lib/components/StockLogo.svelte';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
@@ -515,7 +515,7 @@
 										{/if}
 										<td class="px-2 py-2 align-middle">
 										<a href="/stock/{item.symbol}" class="flex items-center gap-2" onclick={(e) => e.stopPropagation()}>
-											<StockAvatar symbol={item.symbol} size="sm" />
+											<StockLogo symbol={item.symbol} size="sm" />
 											<span class="min-w-0">
 												<span class="font-semibold">{item.symbol}</span>
 												<span class="block truncate text-xs text-muted-foreground">
@@ -599,7 +599,7 @@
 							>
 								<div class="flex items-start justify-between gap-2">
 								<a href="/stock/{item.symbol}" class="flex items-center gap-2">
-									<StockAvatar symbol={item.symbol} size="sm" />
+									<StockLogo symbol={item.symbol} size="sm" />
 									<span class="min-w-0">
 										<span class="font-semibold">{item.symbol}</span>
 										<span class="block truncate text-xs text-muted-foreground">
