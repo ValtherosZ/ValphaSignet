@@ -7,7 +7,7 @@ const createRuleSchema = z.object({
 	operator: z.enum(['gt', 'lt', 'gte', 'lte', 'eq', 'crosses_above', 'crosses_below']),
 	threshold: z.number(),
 	channels: z.array(z.enum(['in_app', 'email', 'line'])).default(['in_app']),
-	cooldown_minutes: z.number().int().min(0).default(60),
+	cooldown_minutes: z.number().int().min(1).default(60),
 });
 
 const updateRuleSchema = z.object({

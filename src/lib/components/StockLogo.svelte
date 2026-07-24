@@ -15,7 +15,7 @@
 	const query = createQuery(() => ({
 		queryKey: ['logoid', symbol.toUpperCase()],
 		queryFn: async () => {
-			const res = await fetch(`/api/logoid/${encodeURIComponent(symbol)}`);
+			const res = await fetch(`/api/logoid?symbol=${encodeURIComponent(symbol)}`);
 			if (!res.ok) return { url: null };
 			return (await res.json()) as { url: string | null };
 		},

@@ -22,59 +22,7 @@ function unauthorized() {
  * Deduped: skips a user who already has a daily_digest notification created
  * today, so a re-run (or manual trigger) doesn't double-post.
  */
-export const GET: RequestHandler = async ({ request, url }) => {
-	// Test hook: ?testEmailTo=you@example.com — sends one sample digest with AI briefing.
-	const testEmailTo = url.searchParams.get('testEmailTo');
-	if (testEmailTo) {
-		const { sendDigestEmail, isEmailConfigured } = await import('@/lib/email');
-		if (!isEmailConfigured()) {
-			return Response.json({ ok: false, error: 'RESEND_API_KEY not set' }, { status: 503 });
-		}
-
-		// Fetch AI briefing from the Worker.
-		const worker = process.env.WORKER_URL || process.env.VITE_WORKER_URL || '';
-		const secret = process.env.INTERNAL_API_SECRET || '';
-		let marketBriefing: string | null = null;
-		if (worker && secret) {
-			try {
-				const res = await fetch(`${worker.replace(/\/+$/, '')}/daily-insight`, {
-					headers: { Authorization: `Bearer ${secret}` },
-					signal: AbortSignal.timeout(20_000)
-				});
-				if (res.ok) {
-					const data = await res.json() as { insight?: string };
-					marketBriefing = data.insight || null;
-				}
-			} catch {}
-		}
-
-		// Sample movers for the test email.
-		const sampleMovers: DigestMover[] = [
-			{ symbol: 'NVDA', changePercent: -2.21, price: 207.37 },
-			{ symbol: 'KTOS', changePercent: 4.28, price: 49.94 },
-			{ symbol: 'AVGO', changePercent: -1.96, price: 389.04 },
-			{ symbol: 'BA', changePercent: -0.43, price: 207.75 },
-		];
-
-		const dateStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-		const result = await sendDigestEmail({
-			to: testEmailTo,
-			date: dateStr,
-			gainers: sampleMovers.filter((m) => m.changePercent >= 0),
-			losers: sampleMovers.filter((m) => m.changePercent < 0).sort((a, b) => a.changePercent - b.changePercent),
-			bigMovers: sampleMovers.filter((m) => Math.abs(m.changePercent) >= 5),
-			isFreeTier: false,
-			marketBriefing,
-		});
-
-		return Response.json({
-			ok: !!result.ok,
-			error: result.error,
-			marketBriefing: marketBriefing?.slice(0, 200) + (marketBriefing && marketBriefing.length > 200 ? '...' : ''),
-			movers: sampleMovers,
-		});
-	}
-
+export const GET: RequestHandler = async ({ request }) => {
 	if (!CRON_SECRET) return unauthorized();
 	const auth = request.headers.get('authorization') || '';
 	if (auth !== `Bearer ${CRON_SECRET}`) return unauthorized();
