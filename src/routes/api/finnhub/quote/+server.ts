@@ -17,7 +17,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		if (!q || q.price <= 0) {
 			return Response.json(
 				{ symbol, price: null, change: null, changePercent: null },
-				{ status: 502, headers: { 'Cache-Control': NO_STORE } }
+				{ headers: { 'Cache-Control': NO_STORE } }
 			);
 		}
 		return Response.json(
@@ -32,7 +32,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	} catch {
 		return Response.json(
 			{ symbol, price: null, change: null, changePercent: null },
-			{ status: 502, headers: { 'Cache-Control': NO_STORE } }
+			{ headers: { 'Cache-Control': NO_STORE } }
 		);
 	}
 };

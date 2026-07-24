@@ -24,7 +24,7 @@
 		onRetry?: () => void;
 	} = $props();
 
-	const displayItems = $derived(maxItems ? items.slice(0, maxItems) : items);
+	const displayItems = $derived(maxItems ? (items ?? []).slice(0, maxItems) : (items ?? []));
 
 	// Broken/ORB-blocked thumbnails swap to the placeholder icon instead of
 	// leaving an empty gap (the old onerror just set display:none).
@@ -86,7 +86,7 @@
 		</div>
 	{/if}
 	<div class="divide-y divide-border">
-		{#each displayItems as item (item.id)}
+		{#each displayItems as item, i (`${item.id ?? 'n'}-${i}`)}
 			<a
 				href={item.url}
 				target="_blank"

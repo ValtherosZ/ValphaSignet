@@ -53,7 +53,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	// 1. In-process cache — hot path, no I/O.
 	const hit = cache.get(symbol);
 	if (hit && Date.now() - hit.ts < CACHE_TTL) {
-		return Response.json(hit.data ?? { error: 'No data' }, { status: hit.data ? 200 : 404, headers: hit.data ? CACHE_OK : CACHE_ERR });
+		return Response.json(hit.data ?? { symbol, total: 0, strongBuy: 0, buy: 0, hold: 0, sell: 0, strongSell: 0, period: null }, { status: 200, headers: hit.data ? CACHE_OK : CACHE_ERR });
 	}
 
 	// 2. Provider.
@@ -71,7 +71,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	cache.set(symbol, { data, ts: Date.now() });
 
 	if (!data) {
-		return Response.json({ error: 'No recommendation data' }, { status: 404, headers: CACHE_ERR });
+		return Response.json({ symbol, total: 0, strongBuy: 0, buy: 0, hold: 0, sell: 0, strongSell: 0, period: null });
 	}
 	return Response.json(data, { headers: CACHE_OK });
 };

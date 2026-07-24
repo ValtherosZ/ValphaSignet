@@ -39,7 +39,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	const FINNHUB_KEY = process.env.FINNHUB_API_KEY || 'demo';
 	const res = await fetch(`https://finnhub.io/api/v1/news?category=general&token=${FINNHUB_KEY}`);
 
-	if (!res.ok) return Response.json({ error: 'Failed to fetch market news' }, { status: 502, headers: CACHE_ERR });
+	if (!res.ok) return Response.json([], { headers: CACHE_ERR });
 
 	const raw = await res.json();
 	const items = mapFinnhub(Array.isArray(raw) ? raw : []);
