@@ -29,8 +29,8 @@
 						<!-- AI Briefing block -->
 						<div class="mt-4 rounded-lg bg-[#1e293b] p-4">
 							<div class="flex items-center gap-2">
-								<BrainCircuit size={14} class="text-amber-400" />
-								<span class="text-xs font-bold text-white">📰 Market Briefing</span>
+								<span class="inline-block rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-400">AI</span>
+								<span class="text-xs font-bold text-white">Market Briefing</span>
 							</div>
 							<p class="mt-2 text-xs font-semibold uppercase tracking-wide text-amber-400">Market Summary</p>
 							<p class="mt-1 text-xs leading-relaxed text-slate-300">

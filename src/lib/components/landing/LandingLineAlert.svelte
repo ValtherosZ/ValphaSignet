@@ -78,8 +78,8 @@
 
 							<!-- AI Insight -->
 							<div class="mt-3 rounded-lg bg-slate-800 p-3">
-								<span class="text-[10px] font-semibold uppercase tracking-wide text-amber-400">AI Insight</span>
-								<p class="mt-1 text-xs leading-relaxed text-slate-300">
+								<span class="inline-block rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-400">AI</span>
+								<p class="mt-1.5 text-xs leading-relaxed text-slate-300">
 									NVDA likely declined on profit-taking after recent gains. Semiconductor sector broadly weak ahead of ECB rate decision.
 								</p>
 							</div>

@@ -26,9 +26,9 @@ export const scaleReveal: Action<HTMLElement, ScaleRevealOptions | undefined> = 
 	node.style.transform = `scale(${scaleStart})`;
 
 	const stop = inView(node, () => {
-		// @ts-expect-error — scale/opacity are valid at runtime but not in CSSStyleDeclarationWithTransform types
 		animate(
 			node,
+			// @ts-expect-error — scale/opacity are valid at runtime but not in type defs
 			{ opacity: [0, 1], scale: [scaleStart, 1] },
 			{ duration: 0.5, delay, easing: [0.22, 1, 0.36, 1] }
 		);

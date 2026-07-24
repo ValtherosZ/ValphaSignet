@@ -27,9 +27,9 @@
 		});
 
 		const stop = inView(container, () => {
-			// @ts-expect-error — motion accepts NodeListOf with keyframe props at runtime
 			animate(
 				spans,
+				// @ts-expect-error — motion accepts NodeListOf with keyframe props at runtime
 				{ opacity: [0, 1], y: [16, 0] },
 				{ duration: 0.4, delay: stagger(0.05), easing: [0.22, 1, 0.36, 1] }
 			);
