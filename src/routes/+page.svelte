@@ -2,11 +2,9 @@
 	import LandingBackground from '$lib/components/landing/LandingBackground.svelte';
 	import LandingNav from '$lib/components/landing/LandingNav.svelte';
 	import LandingHero from '$lib/components/landing/LandingHero.svelte';
-	import LandingStats from '$lib/components/landing/LandingStats.svelte';
 	import LandingFeatures from '$lib/components/landing/LandingFeatures.svelte';
 	import LandingLineAlert from '$lib/components/landing/LandingLineAlert.svelte';
 	import LandingAIBriefing from '$lib/components/landing/LandingAIBriefing.svelte';
-	import LandingShowcase from '$lib/components/landing/LandingShowcase.svelte';
 	import LandingCTA from '$lib/components/landing/LandingCTA.svelte';
 	import LandingFooter from '$lib/components/landing/LandingFooter.svelte';
 	import Marquee from '$lib/components/magic/Marquee.svelte';
@@ -42,11 +40,9 @@
 			<div class="relative z-10 border-y border-[var(--ls-border)] bg-[var(--ls-card)]/50 py-3">
 				<Marquee items={tickerItems} />
 			</div>
-			<LandingStats />
 			<LandingFeatures />
 			<LandingLineAlert />
 			<LandingAIBriefing />
-			<LandingShowcase />
 			<LandingCTA />
 		</main>
 		<LandingFooter />

@@ -2,6 +2,8 @@
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import TextReveal from '$lib/components/magic/TextReveal.svelte';
+	import { scaleReveal } from '$lib/actions/scale-reveal';
 	import { Show, SignUpButton } from 'svelte-clerk';
 </script>
 
@@ -12,9 +14,10 @@
 			<span class="text-sm font-semibold uppercase tracking-[0.2em] text-[var(--ls-accent)]">
 				LINE OA Alerts
 			</span>
-			<h2 class="mt-3 font-display text-3xl font-bold text-[var(--ls-text)] md:text-4xl">
-				Get alerts on LINE with rich charts
-			</h2>
+			<TextReveal
+				text="Get alerts on LINE with rich charts"
+				class="mt-3 block font-display text-3xl font-bold text-[var(--ls-text)] md:text-4xl"
+			/>
 			<p class="mt-4 text-lg text-[var(--ls-text-secondary)]">
 				When a stock hits your target, you don't just get a text — you get a full Flex Bubble
 				with price, daily change, sparkline chart, and AI insight explaining the move.
@@ -33,7 +36,7 @@
 		</div>
 
 		<!-- Right: LINE mockup -->
-		<div use:motionReveal={{ delay: 150 }} class="flex justify-center">
+		<div use:scaleReveal class="flex justify-center">
 			<div class="w-full max-w-sm">
 				<!-- Phone frame -->
 				<div class="rounded-[2rem] border-2 border-[var(--ls-border)] bg-[var(--ls-card)] p-4 shadow-2xl">

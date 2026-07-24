@@ -2,12 +2,14 @@
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import Newspaper from '@lucide/svelte/icons/newspaper';
 	import BrainCircuit from '@lucide/svelte/icons/brain-circuit';
+	import TextReveal from '$lib/components/magic/TextReveal.svelte';
+	import { scaleReveal } from '$lib/actions/scale-reveal';
 </script>
 
 <section class="px-6 py-24">
 	<div class="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-2">
 		<!-- Left: Email mockup -->
-		<div use:motionReveal class="flex justify-center order-2 lg:order-1">
+		<div use:scaleReveal class="flex justify-center order-2 lg:order-1">
 			<div class="w-full max-w-md">
 				<!-- Email frame -->
 				<div class="overflow-hidden rounded-2xl border border-[var(--ls-border)] shadow-2xl">
@@ -67,9 +69,10 @@
 			<span class="text-sm font-semibold uppercase tracking-[0.2em] text-[var(--ls-accent)]">
 				AI Market Briefing
 			</span>
-			<h2 class="mt-3 font-display text-3xl font-bold text-[var(--ls-text)] md:text-4xl">
-				A newspaper for your portfolio — every day
-			</h2>
+			<TextReveal
+				text="A newspaper for your portfolio — every day"
+				class="mt-3 block font-display text-3xl font-bold text-[var(--ls-text)] md:text-4xl"
+			/>
 			<p class="mt-4 text-lg text-[var(--ls-text-secondary)]">
 				Every market close, ValphaSignet's AI writes a personalized briefing — market summary,
 				key drivers, and stocks in focus. Delivered via email with your portfolio's top movers.
