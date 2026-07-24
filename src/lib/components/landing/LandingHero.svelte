@@ -4,6 +4,7 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import AnimatedGradientText from '$lib/components/magic/AnimatedGradientText.svelte';
+	import BorderBeam from '$lib/components/magic/BorderBeam.svelte';
 	import LandingHeroPreview from './LandingHeroPreview.svelte';
 
 	let heroSection: HTMLElement;
@@ -113,7 +114,9 @@
 
 		<!-- Right: Dashboard mockup -->
 		<div class="flex justify-center lg:justify-end">
-			<LandingHeroPreview />
+			<BorderBeam class="shadow-2xl">
+				<LandingHeroPreview />
+			</BorderBeam>
 		</div>
 	</div>
 

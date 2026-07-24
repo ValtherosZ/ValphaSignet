@@ -19,13 +19,6 @@
 		let raf = 0;
 
 		const colors = ['#14b8a6', '#2dd4bf', '#FFAA00', '#fbbf24'];
-		const series = colors.map((color, i) => ({
-			color,
-			amp: 36 + i * 16,
-			freq: 0.0024 + i * 0.0007,
-			phase: i * 1.7,
-			speed: 0.5 + i * 0.22
-		}));
 
 		interface Candle {
 			x: number;
@@ -80,28 +73,6 @@
 			ctx.restore();
 		};
 
-		const drawSeries = () => {
-			for (const s of series) {
-				ctx.save();
-				ctx.lineWidth = 2;
-				ctx.strokeStyle = s.color;
-				ctx.shadowColor = s.color;
-				ctx.shadowBlur = 16;
-				ctx.globalAlpha = 0.15;
-				ctx.beginPath();
-				for (let x = 0; x <= w; x += 8) {
-					const y =
-						h / 2 +
-						Math.sin(x * s.freq + t * s.speed * 0.01 + s.phase) * s.amp +
-						Math.sin(x * s.freq * 2.3 + t * s.speed * 0.008) * (s.amp * 0.3);
-					if (x === 0) ctx.moveTo(x, y);
-					else ctx.lineTo(x, y);
-				}
-				ctx.stroke();
-				ctx.restore();
-			}
-		};
-
 		const drawCandles = () => {
 			for (const c of candles) {
 				const a = Math.sin((c.life / c.max) * Math.PI) * 0.8;
@@ -122,7 +93,6 @@
 			t += 1;
 			ctx.clearRect(0, 0, w, h);
 			drawGrid();
-			drawSeries();
 			if (Math.random() > 0.7 && candles.length < 36) spawn();
 			for (const c of candles) {
 				c.y += c.vy;
@@ -142,7 +112,6 @@
 		if (reduce) {
 			ctx.clearRect(0, 0, w, h);
 			drawGrid();
-			drawSeries();
 		} else {
 			raf = requestAnimationFrame(frame);
 		}
