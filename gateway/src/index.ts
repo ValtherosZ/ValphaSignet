@@ -29,6 +29,7 @@ import { handleClerkProxy } from './routes/clerk-proxy';
 import { handleNotifications } from './routes/notifications';
 import { handleWatchlist } from './routes/watchlist';
 import { handleDailyInsight } from './routes/daily-insight';
+import { handleTestLine } from './routes/test-line';
 import { recordPricesToSupabase } from './lib/price-history';
 
 // Re-export so wrangler can resolve the DO classes from the entry module.
@@ -118,6 +119,7 @@ app.get('/economic-calendar', requireAuth, (c) =>
 	handleEconomicCalendar(c.env, new URL(c.req.url).searchParams)
 );
 app.get('/daily-insight', requireAuth, (c) => handleDailyInsight(c.env));
+app.get('/test-line', requireAuth, (c) => handleTestLine(c.env));
 
 // User-scoped reads fronted by the Worker (no Vercel cold start). Auth via
 // Clerk JWT → sub is the Supabase user_id. Writes stay on the Vercel BFF.
