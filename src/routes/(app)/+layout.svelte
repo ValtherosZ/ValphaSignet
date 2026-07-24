@@ -7,6 +7,7 @@
 	import NotificationsDropdown from '$lib/components/NotificationsDropdown.svelte';
 	import NotificationWatcher from '$lib/components/NotificationWatcher.svelte';
 	import BigMoveWatcher from '$lib/components/BigMoveWatcher.svelte';
+	import EarningsWatcher from '$lib/components/EarningsWatcher.svelte';
 	import QuoteErrorBanner from '$lib/components/QuoteErrorBanner.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import { initLang, readCookieLang, t } from '$lib/i18n';
@@ -149,6 +150,7 @@
 <div use:hotkeys={hotkeyTable} class="dashboard-theme flex min-h-screen bg-background text-foreground">
 	<NotificationWatcher />
 	<BigMoveWatcher />
+	<EarningsWatcher />
 	<!-- Desktop sidebar -->
 	<aside class="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar md:block">
 		{@render sidebarContent()}
