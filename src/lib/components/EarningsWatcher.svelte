@@ -2,6 +2,7 @@
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
+	import { useWatchlist } from '$lib/queries/watchlist.svelte';
 	import { earningsCalendarQueryOptions } from '$lib/queries/calendar';
 	import { createQuery } from '@tanstack/svelte-query';
 
@@ -9,9 +10,13 @@
 	const STORAGE_KEY = 'earnings-alerted';
 
 	const portfolio = usePortfolio();
+	const watchlist = useWatchlist();
 
-	const today = new Date().toISOString().slice(0, 10);
-	const earningsQ = createQuery(() => earningsCalendarQueryOptions(today, today));
+	function todayStr(): string {
+		return new Date().toISOString().slice(0, 10);
+	}
+
+	const earningsQ = createQuery(() => earningsCalendarQueryOptions(todayStr(), todayStr()));
 
 	function todayKey(): string {
 		return new Date().toISOString().slice(0, 10);
@@ -35,8 +40,9 @@
 	}
 
 	let alerted = loadAlerted();
+	let tick = $state(0);
 
-	function getETParts(): { hours: number; minutes: number } {
+	function getETMinutes(): number {
 		const fmt = new Intl.DateTimeFormat('en-US', {
 			timeZone: 'America/New_York',
 			hour: '2-digit',
@@ -46,27 +52,41 @@
 		const parts = fmt.formatToParts(new Date());
 		const h = parseInt(parts.find((p) => p.type === 'hour')?.value || '0', 10);
 		const m = parseInt(parts.find((p) => p.type === 'minute')?.value || '0', 10);
-		return { hours: h === 24 ? 0 : h, minutes: m };
+		return (h === 24 ? 0 : h) * 60 + m;
+	}
+
+	async function fetchAIInsight(symbol: string): Promise<string | null> {
+		try {
+			const res = await fetch(`/api/earnings-insight?symbol=${encodeURIComponent(symbol)}`);
+			if (!res.ok) return null;
+			const data = await res.json();
+			return data.insight ?? null;
+		} catch {
+			return null;
+		}
 	}
 
 	$effect(() => {
+		void tick;
+
 		const positions = portfolio.data?.positions ?? [];
+		const wl = watchlist.data ?? [];
 		const earnings = earningsQ.data ?? [];
-		if (positions.length === 0 || earnings.length === 0) return;
 
-		const held = new Set(positions.filter((p) => p.is_active).map((p) => p.symbol.toUpperCase()));
+		const tracked = new Set([
+			...positions.filter((p) => p.is_active).map((p) => p.symbol.toUpperCase()),
+			...wl.map((w) => w.symbol.toUpperCase())
+		]);
 
-		const { hours, minutes } = getETParts();
-		const etMinutes = hours * 60 + minutes;
+		if (tracked.size === 0 || earnings.length === 0) return;
+
+		const etMinutes = getETMinutes();
+		const today = todayStr();
 
 		for (const e of earnings) {
 			const sym = e.symbol.toUpperCase();
-			if (!held.has(sym)) continue;
+			if (!tracked.has(sym)) continue;
 
-			// Alert windows (ET):
-			// BMO → 8:30–9:30 (market opens 9:30)
-			// AMC → 15:00–16:00 (market closes 16:00)
-			// null → 8:30–9:30 (default)
 			const isBMO = e.time === 'BMO' || !e.time;
 			const startMin = isBMO ? 8 * 60 + 30 : 15 * 60;
 			const endMin = isBMO ? 9 * 60 + 30 : 16 * 60;
@@ -87,23 +107,31 @@
 						onClick: () => goto(`/stock/${sym}`)
 					}
 				});
+
+				fetchAIInsight(sym).then((insight) => {
+					if (insight) {
+						toast.warning(`⏰ ${sym} earnings in less than 1 hour`, {
+							description: `AI: ${insight}`,
+							duration: 10_000,
+							action: {
+								label: `View ${sym}`,
+								onClick: () => goto(`/stock/${sym}`)
+							}
+						});
+					}
+				});
 			}
 		}
 	});
 
-	let interval: ReturnType<typeof setInterval> | null = null;
-
 	$effect(() => {
-		interval = setInterval(() => {
+		const interval = setInterval(() => {
+			tick++;
 			alerted = loadAlerted();
-			portfolio.refetch();
-			earningsQ.refetch();
 		}, CHECK_INTERVAL);
 
-		return () => {
-			if (interval) clearInterval(interval);
-		};
+		return () => clearInterval(interval);
 	});
 </script>
 
-<!-- Invisible — polls holdings + earnings, fires toast 1h before earnings -->
+<!-- Invisible — polls holdings + watchlist + earnings, fires AI-enhanced toast 1h before earnings -->
