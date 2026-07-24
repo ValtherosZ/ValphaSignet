@@ -10,6 +10,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
 	import Search from '@lucide/svelte/icons/search';
+	import StockAvatar from '$lib/components/StockAvatar.svelte';
 	import { getQueryClient } from '$lib/queries/query-client';
 	import { queryKeys } from '$lib/queries/keys';
 	import { useAuth } from '$lib/auth/clerk.svelte';
@@ -316,10 +317,13 @@
 						}}
 					>
 						<td class="px-3 py-2">
-							<a href="/stock/{h.symbol}" class="block" data-no-row-click>
-								<span class="font-semibold">{h.symbol}</span>
+						<a href="/stock/{h.symbol}" class="flex items-center gap-2" data-no-row-click>
+							<StockAvatar symbol={h.symbol} size="sm" />
+							<span class="min-w-0">
+								<span class="block font-semibold">{h.symbol}</span>
 								<span class="block truncate text-xs text-muted-foreground">{h.name}</span>
-							</a>
+							</span>
+						</a>
 						</td>
 						<td class="px-3 py-2 text-right tabular-nums">{h.shares}</td>
 					<td class="px-3 py-2 text-right tabular-nums">{currency(h.price)}</td>
