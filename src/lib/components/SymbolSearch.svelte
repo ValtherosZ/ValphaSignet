@@ -83,7 +83,7 @@
 	</div>
 
 	{#if debounced !== ''}
-	<div class="min-h-[160px] max-h-[360px] flex-1 overflow-y-auto rounded-md border border-border">
+	<div class="min-h-[120px] max-h-[200px] flex-1 overflow-y-auto rounded-md border border-border">
 		{#if query.isPending}
 			<div class="flex flex-col gap-2 p-2">
 				{#each Array(5) as _, i (i)}
