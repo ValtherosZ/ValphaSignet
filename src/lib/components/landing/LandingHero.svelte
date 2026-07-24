@@ -3,6 +3,7 @@
 	import { Show, SignUpButton } from 'svelte-clerk';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
+	import AnimatedGradientText from '$lib/components/magic/AnimatedGradientText.svelte';
 	import LandingHeroPreview from './LandingHeroPreview.svelte';
 
 	let heroSection: HTMLElement;
@@ -77,7 +78,7 @@
 				<span data-hero-word class="inline-block" style="opacity: 0;">stock</span>
 				<br />
 				<span data-hero-word class="inline-block" style="opacity: 0;">you</span>
-				<span data-hero-word class="text-gradient inline-block" style="opacity: 0;">own.</span>
+				<span data-hero-word class="inline-block" style="opacity: 0;"><AnimatedGradientText class="font-display text-4xl font-bold leading-[1.05] tracking-tight min-[400px]:text-5xl sm:text-6xl">own.</AnimatedGradientText></span>
 			</h1>
 
 			<p

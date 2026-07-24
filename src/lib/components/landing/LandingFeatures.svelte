@@ -8,6 +8,7 @@
 	import BellRing from '@lucide/svelte/icons/bell-ring';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
 	import CalendarDays from '@lucide/svelte/icons/calendar-days';
+	import GlowCard from '$lib/components/magic/GlowCard.svelte';
 
 	const features = [
 		{
@@ -77,8 +78,8 @@
 
 		<div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
 			{#each features as feature, i}
-				<div
-					use:motionReveal={{ delay: (i % 4) * 80 }}
+				<div use:motionReveal={{ delay: (i % 4) * 80 }}>
+				<GlowCard
 					class="glass-card group rounded-2xl p-7 transition-transform duration-300 hover:-translate-y-1"
 				>
 					<div
@@ -92,6 +93,7 @@
 					<p class="text-sm leading-relaxed text-[var(--ls-text-secondary)]">
 						{feature.body}
 					</p>
+				</GlowCard>
 				</div>
 			{/each}
 		</div>
