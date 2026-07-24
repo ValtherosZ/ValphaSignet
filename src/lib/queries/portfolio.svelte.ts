@@ -123,7 +123,7 @@ export function usePortfolio(): CreateQueryResult<PortfolioResponse> {
 			void userId;
 			return fetchPortfolio();
 		},
-		staleTime: 30_000,
+		staleTime: 120_000,
 		retry: 2
 	}));
 }

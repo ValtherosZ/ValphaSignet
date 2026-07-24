@@ -52,7 +52,7 @@ export function screenerSearchQueryOptions(query: string, limit = 8) {
 		queryKey: ['screener', 'search', q, limit],
 		queryFn: () => fetchScreenerSearch(q, limit),
 		enabled: q.length >= 2,
-		staleTime: 60_000,
+		staleTime: 300_000,
 		retry: 1
 	});
 }
@@ -81,7 +81,7 @@ export function sectorsQueryOptions(enabled = true) {
 			return json.sectors;
 		},
 		enabled,
-		staleTime: 60_000,
+		staleTime: 300_000,
 		retry: 1
 	});
 }

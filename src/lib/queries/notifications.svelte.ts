@@ -3,8 +3,8 @@ import { useAuth } from '$lib/auth/clerk.svelte';
 import { queryKeys } from '$lib/queries/keys';
 import type { Notification } from '$lib/db/types';
 
-const STALE = 30_000;
-const REFETCH = 30_000;
+const STALE = 60_000;
+const REFETCH = 60_000;
 
 /**
  * Shared unread-notifications query. All callers (NotificationWatcher,

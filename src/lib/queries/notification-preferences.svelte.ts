@@ -51,7 +51,7 @@ export function useNotificationPreferences() {
 	return createAuthQuery<UserNotificationPreferences>(() => ({
 		queryKey: queryKeys.preferences.notifications(),
 		queryFn: () => fetchNotificationPreferences(),
-		staleTime: 5_000,
+		staleTime: 60_000,
 	}));
 }
 

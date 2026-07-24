@@ -59,7 +59,7 @@ export function useAlertRules() {
 	return createAuthQuery<AlertRule[]>(() => ({
 		queryKey: queryKeys.alerts.rules(),
 		queryFn: () => fetchAlertRules(),
-		staleTime: 30_000,
+		staleTime: 60_000,
 		retry: 1
 	}));
 }
