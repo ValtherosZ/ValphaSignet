@@ -9,6 +9,7 @@
 			links: [
 				{ label: 'Dashboard', href: '/dashboard' },
 				{ label: 'Analytics', href: '/analytics' },
+				{ label: 'Watchlist', href: '/watchlist' },
 				{ label: 'Trade History', href: '/trade-history' },
 				{ label: 'News', href: '/news' }
 			]
@@ -16,10 +17,11 @@
 		{
 			heading: 'Tools',
 			links: [
-				{ label: 'Calculator', href: '/calculator' },
-				{ label: 'Calendar', href: '/calendar' },
 				{ label: 'Alerts', href: '/alerts' },
-				{ label: 'Wallet', href: '/wallet' }
+				{ label: 'Calendar', href: '/calendar' },
+				{ label: 'Calculator', href: '/calculator' },
+				{ label: 'Wallet', href: '/wallet' },
+				{ label: 'Notifications', href: '/notifications' }
 			]
 		}
 	];
@@ -61,7 +63,7 @@
 				© {year} ValphaSignet. All rights reserved.
 			</p>
 			<p class="text-xs text-[var(--ls-text-muted)]">
-				Built for serious tracking. Not financial advice.
+				Secured by Clerk OAuth · Read-only · No bank access · Not financial advice
 			</p>
 		</div>
 	</div>

@@ -66,7 +66,7 @@
 				style="opacity: 0;"
 			>
 				<Sparkles size={14} class="text-[var(--ls-accent)]" />
-				Real-time portfolio tracking, reimagined
+				AI-powered portfolio tracking with real-time alerts
 			</div>
 
 			<h1
@@ -74,11 +74,10 @@
 			>
 				<span data-hero-word class="inline-block" style="opacity: 0;">Track</span>
 				<span data-hero-word class="inline-block" style="opacity: 0;">every</span>
-				<span data-hero-word class="inline-block" style="opacity: 0;">position</span>
+				<span data-hero-word class="inline-block" style="opacity: 0;">stock</span>
 				<br />
-				<span data-hero-word class="inline-block" style="opacity: 0;">in</span>
-				<span data-hero-word class="text-gradient inline-block" style="opacity: 0;">real</span>
-				<span data-hero-word class="text-gradient inline-block" style="opacity: 0;">time</span>
+				<span data-hero-word class="inline-block" style="opacity: 0;">you</span>
+				<span data-hero-word class="text-gradient inline-block" style="opacity: 0;">own.</span>
 			</h1>
 
 			<p
@@ -86,8 +85,8 @@
 				class="mx-auto mt-7 max-w-xl text-lg text-[var(--ls-text-secondary)] md:text-xl lg:mx-0"
 				style="opacity: 0;"
 			>
-				ValphaSignet unifies live quotes, P&amp;L analytics, and trade markers into one
-				powerful dashboard — so you always know exactly where your portfolio stands.
+				ValphaSignet unifies live quotes, AI market insights, and instant alerts —
+				so you always know exactly what your portfolio is doing and why.
 			</p>
 
 			<div

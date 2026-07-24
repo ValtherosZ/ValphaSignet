@@ -26,7 +26,7 @@
 		></div>
 
 		<h2 class="font-display text-4xl font-bold text-[var(--ls-text)] md:text-5xl">
-			Ready to take control of your portfolio?
+			Start tracking — free, no credit card
 		</h2>
 		<p class="mx-auto mt-4 max-w-xl text-lg text-[var(--ls-text-secondary)]">
 			Join ValphaSignet and track every position with the precision you deserve. Free to start, no credit card.

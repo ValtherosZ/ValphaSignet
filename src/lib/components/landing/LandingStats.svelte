@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import Zap from '@lucide/svelte/icons/zap';
-	import TrendingUp from '@lucide/svelte/icons/trending-up';
-	import ShieldCheck from '@lucide/svelte/icons/shield-check';
-	import Download from '@lucide/svelte/icons/download';
+	import Brain from '@lucide/svelte/icons/brain-circuit';
+	import MessageCircle from '@lucide/svelte/icons/message-circle';
+	import Bitcoin from '@lucide/svelte/icons/bitcoin';
 
 	const stats = [
-		{ icon: Zap, label: 'Real-time quotes', sub: 'Streaming, no refresh' },
-		{ icon: TrendingUp, label: 'Multi-market', sub: 'Stocks, ETFs & crypto' },
-		{ icon: ShieldCheck, label: 'Bank-grade security', sub: '256-bit encryption' },
-		{ icon: Download, label: 'CSV export', sub: 'Your data, anytime' }
+		{ icon: Zap, label: 'Real-time WebSocket', sub: 'True streaming, not polling' },
+		{ icon: Brain, label: 'AI Insights', sub: 'Llama 3.3 explains the moves' },
+		{ icon: MessageCircle, label: 'LINE + Email alerts', sub: 'Instant push notifications' },
+		{ icon: Bitcoin, label: 'Multi-market', sub: 'Stocks, ETFs & crypto' }
 	];
 </script>
 

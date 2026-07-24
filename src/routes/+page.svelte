@@ -4,10 +4,9 @@
 	import LandingHero from '$lib/components/landing/LandingHero.svelte';
 	import LandingStats from '$lib/components/landing/LandingStats.svelte';
 	import LandingFeatures from '$lib/components/landing/LandingFeatures.svelte';
-	import LandingHowItWorks from '$lib/components/landing/LandingHowItWorks.svelte';
+	import LandingLineAlert from '$lib/components/landing/LandingLineAlert.svelte';
+	import LandingAIBriefing from '$lib/components/landing/LandingAIBriefing.svelte';
 	import LandingShowcase from '$lib/components/landing/LandingShowcase.svelte';
-	import LandingTestimonials from '$lib/components/landing/LandingTestimonials.svelte';
-	import LandingSecurity from '$lib/components/landing/LandingSecurity.svelte';
 	import LandingCTA from '$lib/components/landing/LandingCTA.svelte';
 	import LandingFooter from '$lib/components/landing/LandingFooter.svelte';
 </script>
@@ -16,7 +15,7 @@
 	<title>ValphaSignet — Real-time Portfolio Tracking</title>
 	<meta
 		name="description"
-		content="Track every position in real time. ValphaSignet unifies live quotes, P&L analytics, and trade markers into one powerful trading dashboard."
+		content="Track every stock you own with real-time quotes, AI market insights, and instant LINE + email alerts. Free portfolio tracker with pro analytics."
 	/>
 </svelte:head>
 
@@ -28,10 +27,9 @@
 			<LandingHero />
 			<LandingStats />
 			<LandingFeatures />
-			<LandingHowItWorks />
+			<LandingLineAlert />
+			<LandingAIBriefing />
 			<LandingShowcase />
-			<LandingTestimonials />
-			<LandingSecurity />
 			<LandingCTA />
 		</main>
 		<LandingFooter />
