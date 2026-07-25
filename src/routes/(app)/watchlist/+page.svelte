@@ -98,6 +98,25 @@
 		staleTime: 5 * 60_000,
 		retry: 1
 	}));
+	// Top-3 daily gainers' 6mo history — drives the multi-series 'leading' chart.
+	const top3 = $derived(ranked.slice(0, 3).map((r) => r.it.symbol));
+	const top3_6m = createQuery(() => ({
+		queryKey: ['history', 'top3-6mo', [...top3].sort()] as const,
+		queryFn: async (): Promise<Record<string, OHLCVCandle[]>> => {
+			const entries = await Promise.all(
+				top3.map(async (s): Promise<[string, OHLCVCandle[]]> => {
+					const res = await fetch(`/api/yf/history?symbol=${encodeURIComponent(s)}&range=6mo&interval=1d`);
+					if (!res.ok) return [s, []];
+					const json: unknown = await res.json();
+					return [s, Array.isArray(json) ? (json as OHLCVCandle[]) : []];
+				})
+			);
+			return Object.fromEntries(entries);
+		},
+		enabled: top3.length > 0,
+		staleTime: 5 * 60_000,
+		retry: 1
+	}));
 
 	$effect(() => {
 		if (!selectedSymbol && topGainer) selectedSymbol = topGainer;
@@ -191,6 +210,35 @@
 	function fmtTrend(n: number | null): string {
 		return n === null ? '—' : `${n >= 0 ? '+' : ''}${n.toFixed(1)}% over 6 months`;
 	}
+
+	// Multi-series 'leading' chart: top-3 daily gainers, each rebased to 100 at
+	// its first month so the three share one axis. Returns rows keyed by month
+	// with one field per symbol, plus the category (= symbol) list.
+	const gainerMulti = $derived.by<{ rows: Record<string, unknown>[]; categories: string[] }>(() => {
+		const data = top3_6m.data;
+		if (!data || top3.length === 0) return { rows: [], categories: [] };
+		const perSym: Record<string, Map<string, number>> = {};
+		for (const s of top3) {
+			const candles = data[s];
+			if (!candles || candles.length < 2) continue;
+			const sorted = [...candles].sort((a, b) => a.date.localeCompare(b.date));
+			const first = sorted[0].close || 1;
+			const m = new Map<string, number>();
+			for (const c of sorted) m.set(c.date.slice(0, 7), (c.close / first) * 100);
+			perSym[s] = m;
+		}
+		const cats = top3.filter((s) => perSym[s]);
+		const months = new Set<string>();
+		for (const s of cats) for (const k of perSym[s].keys()) months.add(k);
+		const rows = [...months].sort().map((k) => {
+			const row: Record<string, unknown> = {
+				date: new Date(k + '-01T00:00:00Z').toLocaleDateString(locale($lang), { month: 'short', timeZone: 'UTC' })
+			};
+			for (const s of cats) row[s] = perSym[s]?.get(k) ?? 0;
+			return row;
+		});
+		return { rows, categories: cats };
+	});
 
 	$effect(() => {
 		const next: Record<string, string> = {};
@@ -389,43 +437,51 @@
 			</Card>
 			</div>
 
-		{#if topGainer}
-			<Card>
-				<CardHeader>
-					<CardTitle class="flex items-center gap-2">
-						<Star class="size-4" />
-						{topGainer}
-						<span class="text-sm font-normal text-muted-foreground">leading the watchlist · 6 months</span>
-					</CardTitle>
-					<CardDescription>Monthly close · 6 months</CardDescription>
-				</CardHeader>
-				<CardContent>
-				{#if gainerMonthly.length < 2 || gainerMonthlyFlat}
-					<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
-						Not enough price history yet for {topGainer}.
-					</div>
-				{:else}
-					<BarChart
-						data={gainerMonthly}
-						index="date"
-						categories={['value']}
-						valueFormatter={(n) => fmtPrice(n)}
-					/>
-					{/if}
-				</CardContent>
-				<CardFooter>
-					<div class="flex items-center gap-2 text-sm leading-none font-medium">
+	{#if topGainer}
+		<Card>
+			<CardHeader>
+				<CardTitle class="flex items-center gap-2">
+					<Star class="size-4" />
+					Bar Chart - Multiple
+					<span class="text-sm font-normal text-muted-foreground">leading the watchlist · 6 months</span>
+				</CardTitle>
+				<CardDescription>Top 3 daily gainers, rebased to 100 · 6 months</CardDescription>
+			</CardHeader>
+			<CardContent>
+			{#if gainerMulti.rows.length < 2}
+				<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
+					Not enough price history yet for the top gainers.
+				</div>
+			{:else}
+				<BarChart
+					data={gainerMulti.rows}
+					index="date"
+					categories={gainerMulti.categories}
+					valueFormatter={(n) => n.toFixed(0)}
+				/>
+				{/if}
+			</CardContent>
+			<CardFooter>
+				<div class="flex flex-wrap items-center gap-3 text-sm leading-none font-medium">
+					<div class="flex items-center gap-2">
 						{#if (gainerTrend ?? 0) >= 0}
 							<TrendingUp class="size-4 text-chart-1" />
 						{:else}
 							<TrendingDown class="size-4 text-chart-5" />
 						{/if}
-						{fmtTrend(gainerTrend)}
+						{topGainer} {fmtTrend(gainerTrend)}
 					</div>
-				</CardFooter>
-			</Card>
-		{/if}
-		{/if}
+					{#each gainerMulti.categories as sym, i (sym)}
+						<span class="flex items-center gap-1.5 text-muted-foreground">
+							<span class="size-2 rounded-[2px]" style="background: var(--chart-{i + 1})"></span>
+							{sym}
+						</span>
+					{/each}
+				</div>
+			</CardFooter>
+		</Card>
+	{/if}
+	{/if}
 
 		<Card>
 			<CardHeader>
