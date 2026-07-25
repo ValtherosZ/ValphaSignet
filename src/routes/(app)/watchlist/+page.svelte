@@ -5,6 +5,7 @@
 	import { useQuotes, type Quote } from '$lib/queries/portfolio.svelte';
 	import { useWatchlist, useWatchlistMutations } from '$lib/queries/watchlist.svelte';
 	import { sparklinesQueryOptions } from '$lib/queries/sparklines';
+	import type { OHLCVCandle } from '$lib/queries/history';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
 	import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '$lib/components/ui/card';
@@ -12,7 +13,6 @@
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import BarChart from '$lib/components/BarChart.svelte';
 	import { motionReveal } from '$lib/actions/motion-reveal';
-	import type { PriceHistory } from '$lib/db/types';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import StockLogo from '$lib/components/StockLogo.svelte';
@@ -33,7 +33,6 @@
 
 	const quotes = useQuotes(() => symbols);
 	const spark24h = createQuery(() => sparklinesQueryOptions(symbols, 24));
-	const spark7d = createQuery(() => sparklinesQueryOptions(symbols, 168));
 
 	type SortKey = 'manual' | 'symbol' | 'price' | 'changePercent';
 	let sortKey = $state<SortKey>('manual');
@@ -51,6 +50,54 @@
 	const topLoser = $derived(ranked[ranked.length - 1]?.it.symbol ?? null);
 	const advancers = $derived(ranked.filter((x) => (x.q!.changePercent ?? 0) >= 0).length);
 	const decliners = $derived(ranked.length - advancers);
+
+	// 6-month daily history (Yahoo, edge-cached) for the watchlist charts.
+	// Selected symbol + top gainer are single-symbol; the index batches all.
+	const selSym = $derived(selectedSymbol ?? '');
+	const sel6m = createQuery(() => ({
+		queryKey: ['history', selSym, '6mo', '1d'] as const,
+		queryFn: async (): Promise<OHLCVCandle[]> => {
+			if (!selSym) return [];
+			const res = await fetch(`/api/yf/history?symbol=${encodeURIComponent(selSym)}&range=6mo&interval=1d`);
+			if (!res.ok) return [];
+			const json: unknown = await res.json();
+			return Array.isArray(json) ? (json as OHLCVCandle[]) : [];
+		},
+		enabled: !!selSym,
+		staleTime: 5 * 60_000,
+		retry: 1
+	}));
+	const gainer6m = createQuery(() => ({
+		queryKey: ['history', topGainer ?? '', '6mo', '1d'] as const,
+		queryFn: async (): Promise<OHLCVCandle[]> => {
+			if (!topGainer) return [];
+			const res = await fetch(`/api/yf/history?symbol=${encodeURIComponent(topGainer)}&range=6mo&interval=1d`);
+			if (!res.ok) return [];
+			const json: unknown = await res.json();
+			return Array.isArray(json) ? (json as OHLCVCandle[]) : [];
+		},
+		enabled: !!topGainer,
+		staleTime: 5 * 60_000,
+		retry: 1
+	}));
+	// Batch: every watchlist symbol's 6mo history (N calls, cached 5 min) for the index.
+	const index6m = createQuery(() => ({
+		queryKey: ['history', '6mo-index', [...symbols].sort()] as const,
+		queryFn: async (): Promise<Record<string, OHLCVCandle[]>> => {
+			const entries = await Promise.all(
+				symbols.map(async (s): Promise<[string, OHLCVCandle[]]> => {
+					const res = await fetch(`/api/yf/history?symbol=${encodeURIComponent(s)}&range=6mo&interval=1d`);
+					if (!res.ok) return [s, []];
+					const json: unknown = await res.json();
+					return [s, Array.isArray(json) ? (json as OHLCVCandle[]) : []];
+				})
+			);
+			return Object.fromEntries(entries);
+		},
+		enabled: symbols.length > 0,
+		staleTime: 5 * 60_000,
+		retry: 1
+	}));
 
 	$effect(() => {
 		if (!selectedSymbol && topGainer) selectedSymbol = topGainer;
@@ -73,77 +120,76 @@
 		return arr;
 	});
 
-	const selected7d = $derived(
-		selectedSymbol
-			? (spark7d.data?.[selectedSymbol] ?? []).map((p) => ({ date: new Date(p.recorded_at), price: p.price }))
-			: []
-	);
-	const selected7dFlat = $derived(
-		selected7d.length >= 2 && selected7d.every((p) => p.price === selected7d[0].price)
-	);
-	const gainer7d = $derived(
-		topGainer
-			? (spark7d.data?.[topGainer] ?? []).map((p) => ({ date: new Date(p.recorded_at), price: p.price }))
-			: []
-	);
-	const gainer7dFlat = $derived(
-		gainer7d.length >= 2 && gainer7d.every((p) => p.price === gainer7d[0].price)
-	);
-	const avgIndex7d = $derived(buildAvgIndex(symbols, spark7d.data));
-	const avgIndex7dFlat = $derived(
-		avgIndex7d.length >= 2 && avgIndex7d.every((p) => p.index === avgIndex7d[0].index)
-	);
-
-	/** Aggregate intraday points to one bar per UTC day (last value wins),
-	 *  so the 7-day BarChart shows ~7 clean daily bars instead of ~128 thin
-	 *  intraday ones. Returns [{ date: label, value }]. */
-	function toDaily(series: { date: Date }[], field: 'price' | 'index'): { date: string; value: number }[] {
-		const byDay = new Map<string, number>();
-		for (const p of series) {
-			const k = p.date.toISOString().slice(0, 10);
-			byDay.set(k, Number((p as Record<string, unknown>)[field]));
+	/** Collapse daily candles to one bar per UTC month (last close wins),
+	 *  so the 6-month BarChart shows ~6 monthly bars. */
+	function toMonthly(candles: OHLCVCandle[]): { date: string; value: number }[] {
+		const byMonth = new Map<string, number>();
+		for (const c of [...candles].sort((a, b) => a.date.localeCompare(b.date))) {
+			byMonth.set(c.date.slice(0, 7), c.close); // YYYY-MM, last wins
 		}
-		return [...byDay.entries()]
-			.sort(([a], [b]) => a.localeCompare(b))
-			.map(([k, v]) => ({
-				date: new Date(k + 'T00:00:00Z').toLocaleDateString(locale($lang), {
-					month: 'short',
-					day: 'numeric',
-					timeZone: 'UTC'
-				}),
-				value: v
-			}));
+		return [...byMonth.entries()].map(([k, v]) => ({
+			date: new Date(k + '-01T00:00:00Z').toLocaleDateString(locale($lang), {
+				month: 'short',
+				timeZone: 'UTC'
+			}),
+			value: v
+		}));
 	}
-	const selectedDaily = $derived(toDaily(selected7d, 'price'));
-	const gainerDaily = $derived(toDaily(gainer7d, 'price'));
-	const indexDaily = $derived(toDaily(avgIndex7d, 'index'));
 
-	function buildAvgIndex(
+	/** Monthly average index: rebase each symbol to 100 at its first candle,
+	 *  then average across symbols per month. */
+	function buildMonthlyIndex(
 		syms: string[],
-		data: Record<string, PriceHistory[]> | undefined
-	): { date: Date; index: number }[] {
+		data: Record<string, OHLCVCandle[]> | undefined
+	): { date: string; value: number }[] {
 		if (!data) return [];
-		const dayMap = new Map<string, number[]>();
+		const monthMap = new Map<string, number[]>();
 		for (const s of syms) {
 			const series = data[s];
 			if (!series || series.length < 2) continue;
-			const first = series[0].price || 1;
-			for (const p of series) {
-				const day = new Date(p.recorded_at);
-				day.setHours(0, 0, 0, 0);
-				const key = day.toISOString();
-				const rel = (p.price / first) * 100;
-				const bucket = dayMap.get(key) ?? [];
-				bucket.push(rel);
-				dayMap.set(key, bucket);
+			const sorted = [...series].sort((a, b) => a.date.localeCompare(b.date));
+			const first = sorted[0].close || 1;
+			const perMonth = new Map<string, number>();
+			for (const c of sorted) perMonth.set(c.date.slice(0, 7), (c.close / first) * 100);
+			for (const [k, v] of perMonth) {
+				const bucket = monthMap.get(k) ?? [];
+				bucket.push(v);
+				monthMap.set(k, bucket);
 			}
 		}
-		return [...dayMap.entries()]
+		return [...monthMap.entries()]
+			.sort(([a], [b]) => a.localeCompare(b))
 			.map(([k, vals]) => ({
-				date: new Date(k),
-				index: vals.reduce((a, b) => a + b, 0) / vals.length
-			}))
-			.sort((a, b) => a.date.getTime() - b.date.getTime());
+				date: new Date(k + '-01T00:00:00Z').toLocaleDateString(locale($lang), {
+					month: 'short',
+					timeZone: 'UTC'
+				}),
+				value: vals.reduce((a, b) => a + b, 0) / vals.length
+			}));
+	}
+
+	const selectedMonthly = $derived(toMonthly(sel6m.data ?? []));
+	const gainerMonthly = $derived(toMonthly(gainer6m.data ?? []));
+	const indexMonthly = $derived(buildMonthlyIndex(symbols, index6m.data));
+	const selectedMonthlyFlat = $derived(
+		selectedMonthly.length >= 2 && selectedMonthly.every((p) => p.value === selectedMonthly[0].value)
+	);
+	const gainerMonthlyFlat = $derived(
+		gainerMonthly.length >= 2 && gainerMonthly.every((p) => p.value === gainerMonthly[0].value)
+	);
+	const indexMonthlyFlat = $derived(
+		indexMonthly.length >= 2 && indexMonthly.every((p) => p.value === indexMonthly[0].value)
+	);
+	// 6-month trend (first vs last monthly bar) for the card footers.
+	function trend(rows: { value: number }[]): number | null {
+		if (rows.length < 2 || !rows[0].value) return null;
+		return (rows[rows.length - 1].value / rows[0].value - 1) * 100;
+	}
+	const selectedTrend = $derived(trend(selectedMonthly));
+	const gainerTrend = $derived(trend(gainerMonthly));
+	const indexTrend = $derived(trend(indexMonthly));
+	function fmtTrend(n: number | null): string {
+		return n === null ? '—' : `${n >= 0 ? '+' : ''}${n.toFixed(1)}% over 6 months`;
 	}
 
 	$effect(() => {
@@ -276,89 +322,109 @@
 			</div>
 
 			<div class="grid gap-4 lg:grid-cols-2">
-				<Card>
-					<CardHeader>
-						<CardTitle class="flex items-center gap-2">
-							{selectedSymbol ?? '—'}
-							<span class="text-sm font-normal text-muted-foreground">7-day</span>
-						</CardTitle>
-						<CardDescription>Gradient area · click any row to feature it</CardDescription>
-					</CardHeader>
-					<CardContent>
-					{#if selected7d.length < 2 || selected7dFlat}
-						<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
-							Not enough price history yet for {selectedSymbol ?? 'this symbol'}.
-						</div>
-					{:else}
-						<BarChart
-							data={selectedDaily}
-							index="date"
-							categories={['value']}
-							valueFormatter={(n) => fmtPrice(n)}
-						/>
+			<Card>
+				<CardHeader>
+					<CardTitle class="flex items-center gap-2">
+						{selectedSymbol ?? '—'}
+						<span class="text-sm font-normal text-muted-foreground">6 months</span>
+					</CardTitle>
+					<CardDescription>Monthly close · click any row to feature it</CardDescription>
+				</CardHeader>
+				<CardContent>
+				{#if selectedMonthly.length < 2 || selectedMonthlyFlat}
+					<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
+						Not enough price history yet for {selectedSymbol ?? 'this symbol'}.
+					</div>
+				{:else}
+					<BarChart
+						data={selectedMonthly}
+						index="date"
+						categories={['value']}
+						valueFormatter={(n) => fmtPrice(n)}
+					/>
+					{/if}
+				</CardContent>
+				<CardFooter>
+					<div class="flex items-center gap-2 text-sm leading-none font-medium">
+						{#if (selectedTrend ?? 0) >= 0}
+							<TrendingUp class="size-4 text-chart-1" />
+						{:else}
+							<TrendingDown class="size-4 text-chart-5" />
 						{/if}
-					</CardContent>
-					<CardFooter>
-						<div class="flex items-center gap-2 text-sm leading-none font-medium">
-							{#if (quotes.data?.[selectedSymbol ?? '']?.changePercent ?? 0) >= 0}
-								<TrendingUp class="size-4 text-chart-1" />
-							{:else}
-								<TrendingDown class="size-4 text-chart-5" />
-							{/if}
-							{fmtPct(quotes.data?.[selectedSymbol ?? '']?.changePercent)} today
-						</div>
-					</CardFooter>
-				</Card>
+						{fmtTrend(selectedTrend)}
+					</div>
+				</CardFooter>
+			</Card>
 
-				<Card>
-					<CardHeader>
-						<CardTitle>Watchlist Index</CardTitle>
-						<CardDescription>Axes · average performance (rebased to 100), 7-day</CardDescription>
-					</CardHeader>
-					<CardContent>
-					{#if avgIndex7d.length < 2 || avgIndex7dFlat}
-						<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
-							Not enough price history yet.
-						</div>
-					{:else}
-						<BarChart
-							data={indexDaily}
-							index="date"
-							categories={['value']}
-							colors={['var(--chart-2)']}
-							valueFormatter={(n) => n.toFixed(2)}
-						/>
+			<Card>
+				<CardHeader>
+					<CardTitle>Watchlist Index</CardTitle>
+					<CardDescription>Average performance (rebased to 100) · 6 months</CardDescription>
+				</CardHeader>
+				<CardContent>
+				{#if indexMonthly.length < 2 || indexMonthlyFlat}
+					<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
+						Not enough price history yet.
+					</div>
+				{:else}
+					<BarChart
+						data={indexMonthly}
+						index="date"
+						categories={['value']}
+						colors={['var(--chart-2)']}
+						valueFormatter={(n) => n.toFixed(2)}
+					/>
+					{/if}
+				</CardContent>
+				<CardFooter>
+					<div class="flex items-center gap-2 text-sm leading-none font-medium">
+						{#if (indexTrend ?? 0) >= 0}
+							<TrendingUp class="size-4 text-chart-2" />
+						{:else}
+							<TrendingDown class="size-4 text-chart-5" />
 						{/if}
-					</CardContent>
-				</Card>
+						{fmtTrend(indexTrend)}
+					</div>
+				</CardFooter>
+			</Card>
 			</div>
 
-			{#if topGainer}
-				<Card>
-					<CardHeader>
-						<CardTitle class="flex items-center gap-2">
-							<Star class="size-4" />
-							{topGainer}
-							<span class="text-sm font-normal text-muted-foreground">leading the watchlist · 7-day</span>
-						</CardTitle>
-						<CardDescription>Icons · legend + tooltip</CardDescription>
-					</CardHeader>
-					<CardContent>
-					{#if gainer7d.length < 2 || gainer7dFlat}
-						<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
-							Not enough price history yet for {topGainer}.
-						</div>
-					{:else}
-						<BarChart
-							data={gainerDaily}
-							index="date"
-							categories={['value']}
-							valueFormatter={(n) => fmtPrice(n)}
-						/>
+		{#if topGainer}
+			<Card>
+				<CardHeader>
+					<CardTitle class="flex items-center gap-2">
+						<Star class="size-4" />
+						{topGainer}
+						<span class="text-sm font-normal text-muted-foreground">leading the watchlist · 6 months</span>
+					</CardTitle>
+					<CardDescription>Monthly close · 6 months</CardDescription>
+				</CardHeader>
+				<CardContent>
+				{#if gainerMonthly.length < 2 || gainerMonthlyFlat}
+					<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
+						Not enough price history yet for {topGainer}.
+					</div>
+				{:else}
+					<BarChart
+						data={gainerMonthly}
+						index="date"
+						categories={['value']}
+						valueFormatter={(n) => fmtPrice(n)}
+					/>
+					{/if}
+				</CardContent>
+				<CardFooter>
+					<div class="flex items-center gap-2 text-sm leading-none font-medium">
+						{#if (gainerTrend ?? 0) >= 0}
+							<TrendingUp class="size-4 text-chart-1" />
+						{:else}
+							<TrendingDown class="size-4 text-chart-5" />
 						{/if}
-					</CardContent>
-				</Card>
-			{/if}
+						{fmtTrend(gainerTrend)}
+					</div>
+				</CardFooter>
+			</Card>
+		{/if}
 		{/if}
 
 		<Card>
