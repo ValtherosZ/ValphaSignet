@@ -10,7 +10,7 @@
 	import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Input } from '$lib/components/ui/input';
 	import { Skeleton } from '$lib/components/ui/skeleton';
-	import AreaChart from '$lib/components/AreaChart.svelte';
+	import BarChart from '$lib/components/BarChart.svelte';
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import type { PriceHistory } from '$lib/db/types';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
@@ -93,6 +93,30 @@
 	const avgIndex7dFlat = $derived(
 		avgIndex7d.length >= 2 && avgIndex7d.every((p) => p.index === avgIndex7d[0].index)
 	);
+
+	/** Aggregate intraday points to one bar per UTC day (last value wins),
+	 *  so the 7-day BarChart shows ~7 clean daily bars instead of ~128 thin
+	 *  intraday ones. Returns [{ date: label, value }]. */
+	function toDaily(series: { date: Date }[], field: 'price' | 'index'): { date: string; value: number }[] {
+		const byDay = new Map<string, number>();
+		for (const p of series) {
+			const k = p.date.toISOString().slice(0, 10);
+			byDay.set(k, Number((p as Record<string, unknown>)[field]));
+		}
+		return [...byDay.entries()]
+			.sort(([a], [b]) => a.localeCompare(b))
+			.map(([k, v]) => ({
+				date: new Date(k + 'T00:00:00Z').toLocaleDateString(locale($lang), {
+					month: 'short',
+					day: 'numeric',
+					timeZone: 'UTC'
+				}),
+				value: v
+			}));
+	}
+	const selectedDaily = $derived(toDaily(selected7d, 'price'));
+	const gainerDaily = $derived(toDaily(gainer7d, 'price'));
+	const indexDaily = $derived(toDaily(avgIndex7d, 'index'));
 
 	function buildAvgIndex(
 		syms: string[],
@@ -266,11 +290,11 @@
 							Not enough price history yet for {selectedSymbol ?? 'this symbol'}.
 						</div>
 					{:else}
-						<AreaChart
-							data={selected7d}
+						<BarChart
+							data={selectedDaily}
 							index="date"
-							categories={['price']}
-							valueFormatter={fmtPrice}
+							categories={['value']}
+							valueFormatter={(n) => fmtPrice(n)}
 						/>
 						{/if}
 					</CardContent>
@@ -297,10 +321,10 @@
 							Not enough price history yet.
 						</div>
 					{:else}
-						<AreaChart
-							data={avgIndex7d}
+						<BarChart
+							data={indexDaily}
 							index="date"
-							categories={['index']}
+							categories={['value']}
 							colors={['var(--chart-2)']}
 							valueFormatter={(n) => n.toFixed(2)}
 						/>
@@ -325,11 +349,11 @@
 							Not enough price history yet for {topGainer}.
 						</div>
 					{:else}
-						<AreaChart
-							data={gainer7d}
+						<BarChart
+							data={gainerDaily}
 							index="date"
-							categories={['price']}
-							valueFormatter={fmtPrice}
+							categories={['value']}
+							valueFormatter={(n) => fmtPrice(n)}
 						/>
 						{/if}
 					</CardContent>
