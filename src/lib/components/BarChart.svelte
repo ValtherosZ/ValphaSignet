@@ -265,18 +265,6 @@
 						</linearGradient>
 					{/each}
 				</defs>
-				{#if hoverDi !== null}
-					<rect
-						// eslint-disable-next-line @typescript-eslint/no-explicit-any
-						x={(xScale as any)(String(clean[hoverDi][index]))}
-						y="0"
-						// eslint-disable-next-line @typescript-eslint/no-explicit-any
-						width={(xScale as any).bandwidth()}
-						height={innerH}
-						fill="var(--muted)"
-						opacity="0.45"
-					/>
-				{/if}
 
 				{#each bars as b (b.key)}
 					<rect
@@ -284,9 +272,9 @@
 						// eslint-disable-next-line @typescript-eslint/no-explicit-any
 						y={entered ? b.y : (yScale as any)(yBaseline)}
 						width={b.w}
-						height={entered ? b.h : 0}
-						rx="2"
-						fill="url(#bar-grad-{uid}-{b.ci})"
+					height={entered ? b.h : 0}
+					rx={Math.min(b.w / 2, 6)}
+					fill="url(#bar-grad-{uid}-{b.ci})"
 						style="transition: y 0.7s cubic-bezier(0.22, 1, 0.36, 1) {barDelay(b.di, b.ci)}s, height 0.7s cubic-bezier(0.22, 1, 0.36, 1) {barDelay(b.di, b.ci)}s;"
 					/>
 				{/each}
@@ -308,7 +296,7 @@
 				{#each categories as c, i (c)}
 					<div class="flex items-center justify-between gap-3">
 						<span class="flex items-center gap-1.5 text-muted-foreground">
-							<span class="size-2 rounded-[2px]" style="background:{seriesColors[i]}"></span>
+							<span class="inline-block h-3 w-0 border-l-2 border-dashed" style="border-color:{seriesColors[i]}"></span>
 							{c}
 						</span>
 						<span class="font-mono font-medium tabular-nums">
