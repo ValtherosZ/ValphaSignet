@@ -153,6 +153,24 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		for (const symbol of tags) void this.maybeUnsubscribe(symbol);
 	}
 
+	// --- Alarm: upstream connect watchdog ---------------------------------
+
+	async alarm(): Promise<void> {
+		// Fires ~10s after an upstream socket is created. If it never reached
+		// 'open' (half-open TCP under a network partition), force-close + null
+		// it so ensureUpstream() retries on the next entry point. No-op once
+		// the socket is healthy (upstreamReady=true).
+		if (this.upstream && !this.upstreamReady) {
+			try {
+				this.upstream.close();
+			} catch {
+				// already gone
+			}
+			this.upstream = null;
+			this.upstreamReady = false;
+		}
+	}
+
 	// --- Subscription bookkeeping -------------------------------------------
 
 	private async subscribe(symbol: string): Promise<void> {
@@ -184,6 +202,11 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		const ws: WebSocket = new WebSocket(UPSTREAM_URL(token));
 		this.upstream = ws;
 		this.upstreamReady = false;
+		// Connect watchdog: if 'open' doesn't fire within 10s (half-open TCP
+		// under a network partition), the alarm tears this socket down so the
+		// next entry point's ensureUpstream() can retry. Once 'open' fires,
+		// upstreamReady=true and the alarm becomes a no-op.
+		this.ctx.storage.setAlarm(Date.now() + 10_000).catch(() => {});
 
 		ws.addEventListener('open', () => {
 			this.upstreamReady = true;
