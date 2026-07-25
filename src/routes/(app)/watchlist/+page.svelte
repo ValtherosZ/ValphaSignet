@@ -10,10 +10,7 @@
 	import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Input } from '$lib/components/ui/input';
 	import { Skeleton } from '$lib/components/ui/skeleton';
-	import * as Chart from '$lib/components/ui/chart';
-	import { Area, AreaChart, LinearGradient } from 'layerchart';
-	import { scaleUtc } from 'd3-scale';
-	import { curveNatural } from 'd3-shape';
+	import AreaChart from '$lib/components/AreaChart.svelte';
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import type { PriceHistory } from '$lib/db/types';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
@@ -26,8 +23,6 @@
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import Star from '@lucide/svelte/icons/star';
 	import { lang, locale } from '$lib/i18n';
-
-	const timeScale = scaleUtc();
 
 	const auth = useAuth();
 	const watchlist = useWatchlist();
@@ -141,14 +136,6 @@
 	function fmtPct(v?: number): string {
 		return v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 	}
-	function fmtMonth(v: unknown): string {
-		return v instanceof Date ? v.toLocaleDateString(locale($lang), { month: 'short', day: 'numeric' }) : String(v);
-	}
-	function fmtFull(v: unknown): string {
-		return v instanceof Date
-			? v.toLocaleDateString(locale($lang), { month: 'long', day: 'numeric' })
-			: String(v);
-	}
 	function rangePct(q?: Quote): number {
 		if (!q || !q.high || !q.low || q.high === q.low) return 50;
 		return Math.max(0, Math.min(100, ((q.price - q.low) / (q.high - q.low)) * 100));
@@ -172,12 +159,6 @@
 	function saveNote(symbol: string) {
 		mutations.setNote(symbol, noteDrafts[symbol] ?? '');
 	}
-
-	const gradientConfig = { price: { label: 'Price', color: 'var(--chart-1)' } } satisfies Chart.ChartConfig;
-	const axesConfig = { index: { label: 'Index', color: 'var(--chart-2)' } } satisfies Chart.ChartConfig;
-	const iconsConfig = {
-		price: { label: 'Price', color: 'var(--chart-1)', icon: TrendingUp }
-	} satisfies Chart.ChartConfig;
 </script>
 
 <div class="space-y-6">
@@ -284,43 +265,13 @@
 						<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
 							Not enough price history yet for {selectedSymbol ?? 'this symbol'}.
 						</div>
-						{:else}
-							<Chart.Container config={gradientConfig} class="aspect-auto h-[250px] w-full">
-								<AreaChart
-									data={selected7d}
-									x="date"
-									xScale={timeScale}
-									yPadding={[0, 25]}
-									series={[{ key: 'price', label: 'Price', color: 'var(--color-price)' }]}
-									seriesLayout="stack"
-									props={{ xAxis: { format: fmtMonth }, yAxis: { format: () => '' } }}
-								>
-									{#snippet tooltip()}
-										<Chart.Tooltip indicator="dot" labelFormatter={fmtFull} />
-									{/snippet}
-									{#snippet marks({ context })}
-										{#each context.series.visibleSeries as s (s.key)}
-											{@const color = s.color ?? ''}
-											<LinearGradient
-												stops={[color, `color-mix(in lch, ${color} 10%, transparent)`]}
-												vertical
-											>
-												{#snippet children({ gradient })}
-													<Area
-														seriesKey={s.key}
-														curve={curveNatural}
-														fillOpacity={0.4}
-														line={{ class: 'stroke-1' }}
-														motion="tween"
-														{...s.props}
-														fill={gradient}
-													/>
-												{/snippet}
-											</LinearGradient>
-										{/each}
-									{/snippet}
-								</AreaChart>
-							</Chart.Container>
+					{:else}
+						<AreaChart
+							data={selected7d}
+							index="date"
+							categories={['price']}
+							valueFormatter={fmtPrice}
+						/>
 						{/if}
 					</CardContent>
 					<CardFooter>
@@ -345,29 +296,14 @@
 						<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
 							Not enough price history yet.
 						</div>
-						{:else}
-							<Chart.Container config={axesConfig} class="aspect-auto h-[250px] w-full">
-								<AreaChart
-									data={avgIndex7d}
-									x="date"
-									xScale={timeScale}
-									series={[{ key: 'index', label: 'Index', color: 'var(--color-index)' }]}
-									seriesLayout="stack"
-									props={{
-										area: {
-											curve: curveNatural,
-											fillOpacity: 0.4,
-											line: { class: 'stroke-1' },
-											motion: 'tween'
-										},
-										xAxis: { format: fmtMonth }
-									}}
-								>
-									{#snippet tooltip()}
-										<Chart.Tooltip indicator="dot" labelFormatter={fmtFull} />
-									{/snippet}
-								</AreaChart>
-							</Chart.Container>
+					{:else}
+						<AreaChart
+							data={avgIndex7d}
+							index="date"
+							categories={['index']}
+							colors={['var(--chart-2)']}
+							valueFormatter={(n) => n.toFixed(2)}
+						/>
 						{/if}
 					</CardContent>
 				</Card>
@@ -388,31 +324,13 @@
 						<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
 							Not enough price history yet for {topGainer}.
 						</div>
-						{:else}
-							<Chart.Container config={iconsConfig} class="aspect-auto h-[250px] w-full">
-								<AreaChart
-									legend
-									data={gainer7d}
-									x="date"
-									xScale={timeScale}
-									series={[{ key: 'price', label: topGainer, color: 'var(--color-price)' }]}
-									seriesLayout="stack"
-									props={{
-										area: {
-											curve: curveNatural,
-											fillOpacity: 0.4,
-											line: { class: 'stroke-1' },
-											motion: 'tween'
-										},
-										xAxis: { format: fmtMonth },
-										yAxis: { format: () => '' }
-									}}
-								>
-									{#snippet tooltip()}
-										<Chart.Tooltip labelFormatter={fmtFull} />
-									{/snippet}
-								</AreaChart>
-							</Chart.Container>
+					{:else}
+						<AreaChart
+							data={gainer7d}
+							index="date"
+							categories={['price']}
+							valueFormatter={fmtPrice}
+						/>
 						{/if}
 					</CardContent>
 				</Card>
