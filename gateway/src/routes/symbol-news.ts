@@ -13,6 +13,9 @@ const FINNHUB_BASE = 'https://finnhub.io/api/v1';
 
 export async function handleSymbolNews(env: Env, symbol: string): Promise<Response> {
 	const sym = symbol.toUpperCase();
+	if (!/^[A-Z0-9.-]{1,10}$/.test(sym)) {
+		return Response.json([]);
+	}
 	const cutoff = new Date(Date.now() - NEWS_TTL_SECS * 1000).toISOString();
 
 	const cached = await env.DB

@@ -22,7 +22,7 @@ interface TvRow {
 
 export async function handleLogoid(env: Env, symbolRaw: string): Promise<Response> {
 	const symbol = symbolRaw.toUpperCase().trim();
-	if (!symbol) {
+	if (!/^[A-Z0-9.-]{1,10}$/.test(symbol)) {
 		return Response.json({ url: null, logoid: null });
 	}
 
