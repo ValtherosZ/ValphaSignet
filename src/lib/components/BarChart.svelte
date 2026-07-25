@@ -47,6 +47,7 @@
 		typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 	const PAD = { top: 10, right: 6, bottom: 24, left: 6 };
+	const uid = Math.random().toString(36).slice(2, 9);
 	let width = $state(600);
 	const innerW = $derived(Math.max(0, width - PAD.left - PAD.right));
 	const innerH = $derived(Math.max(0, height - PAD.top - PAD.bottom));
@@ -61,7 +62,7 @@
 		const s = scaleBand<string>();
 		s.domain(clean.map((d) => String(d[index])));
 		s.range([0, innerW]);
-		s.padding(0.3);
+		s.padding(0.45);
 		return s;
 	});
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -120,8 +121,13 @@
 			const bandX = xs(String(d[index]));
 			categories.forEach((c, ci) => {
 				const v = Number(d[c]);
-				const barW = xGroup ? xGroup.bandwidth() : xs.bandwidth();
-				const barX = bandX + (xGroup ? xGroup(String(c)) : 0);
+				// Cap bar width so charts with few bars don't render chunky
+				// blocks; recenter within the slot so the hover band still aligns.
+				const MAX_BAR_W = 40;
+				const slotW = xGroup ? xGroup.bandwidth() : xs.bandwidth();
+				const barW = Math.min(slotW, MAX_BAR_W);
+				const baseX = bandX + (xGroup ? xGroup(String(c)) : 0);
+				const barX = baseX + (slotW - barW) / 2;
 				const yv = ys(v);
 				const yb = ys(yBaseline);
 				out.push({
@@ -250,6 +256,15 @@
 			aria-label="Bar chart"
 		>
 			<g transform="translate({PAD.left},{PAD.top})">
+				<defs>
+					{#each categories as c, i (c)}
+						{@const color = seriesColors[i]}
+						<linearGradient id="bar-grad-{uid}-{i}" x1="0" y1="0" x2="0" y2="1">
+							<stop offset="0%" stop-color={color} stop-opacity="1" />
+							<stop offset="100%" stop-color={color} stop-opacity="0.75" />
+						</linearGradient>
+					{/each}
+				</defs>
 				{#if hoverDi !== null}
 					<rect
 						// eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -271,7 +286,7 @@
 						width={b.w}
 						height={entered ? b.h : 0}
 						rx="2"
-						fill={b.color}
+						fill="url(#bar-grad-{uid}-{b.ci})"
 						style="transition: y 0.7s cubic-bezier(0.22, 1, 0.36, 1) {barDelay(b.di, b.ci)}s, height 0.7s cubic-bezier(0.22, 1, 0.36, 1) {barDelay(b.di, b.ci)}s;"
 					/>
 				{/each}
