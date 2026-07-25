@@ -400,3 +400,24 @@ html {
 		background: rgba(255, 255, 255, 0.85);
 	}
 }
+
+/* ===== Chart reveal: clip-path wipe for area/line charts =====
+   Promoted from LandingHeroPreview's scoped <style> for reuse across
+   analytics charts. Left→right wipe on first paint. */
+.chart-reveal .lc-root-container {
+	animation: chart-clip 1.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation-delay: 0.15s;
+}
+@keyframes chart-clip {
+	from {
+		clip-path: inset(0 100% 0 0);
+	}
+	to {
+		clip-path: inset(0 0 0 0);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.chart-reveal .lc-root-container {
+		animation: none;
+	}
+}
