@@ -2,6 +2,7 @@
 	import RecommendationsRadial from '$lib/charts/RecommendationsRadial.svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import HoldingsTable from '$lib/components/HoldingsTable.svelte';
+	import BarList from '$lib/components/BarList.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
 	import NewsList from '$lib/components/NewsList.svelte';
@@ -52,6 +53,24 @@
 	const currency = (n: number) =>
 		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
 	const signedPercent = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
+
+	// Top-positions BarList summary (sits above the full holdings table).
+	// Coloured by unrealized P&L sign so the ranking doubles as a gain/loss
+	// readout; the table below retains all columns + CSV export + live prices.
+	const GAIN = 'oklch(0.70 0.14 162)';
+	const LOSS = 'oklch(0.66 0.17 27)';
+	const topHoldings = $derived(
+		[...portfolio.holdings]
+			.sort((a, b) => b.value - a.value)
+			.slice(0, 8)
+			.map((h) => ({ name: h.symbol, value: h.value, color: h.unrealizedPnl >= 0 ? GAIN : LOSS }))
+	);
+	function compactCurrency(n: number): string {
+		const abs = Math.abs(n);
+		if (abs >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+		if (abs >= 1_000) return `$${(n / 1_000).toFixed(1)}k`;
+		return `$${n.toFixed(0)}`;
+	}
 
 	function exportHoldingsCsv(): void {
 		const cols: CsvColumn<Holding>[] = [
@@ -159,13 +178,19 @@
 				</div>
 			</CardHeader>
 			<CardContent>
-				{#if portfolio.holdings.length === 0}
-					<p class="py-6 text-center text-sm text-muted-foreground">
-						No positions yet. Add one from the Wallet page.
+			{#if portfolio.holdings.length === 0}
+				<p class="py-6 text-center text-sm text-muted-foreground">
+					No positions yet. Add one from the Wallet page.
+				</p>
+			{:else}
+				<div class="mb-6">
+					<p class="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+						Top holdings by value
 					</p>
-				{:else}
-					<HoldingsTable holdings={portfolio.holdings} getLivePrice={(sym) => portfolio.quotes.data?.[sym]?.price} quotesLoaded={portfolio.quotesLoaded} />
-				{/if}
+					<BarList data={topHoldings} valueFormatter={compactCurrency} />
+				</div>
+				<HoldingsTable holdings={portfolio.holdings} getLivePrice={(sym) => portfolio.quotes.data?.[sym]?.price} quotesLoaded={portfolio.quotesLoaded} />
+			{/if}
 			</CardContent>
 		</Card>
 	{/if}
