@@ -141,16 +141,33 @@
 	});
 
 	// --- entrance animation: clip wipe + line draw, staggered per series ---
-	let entered = $state(prefersReduced);
+	// `entered` defaults to true (chart fully visible). The reveal action sets
+	// it false only for the brief entrance, then flips it back true on inView
+	// — with a hard 1s fallback so the chart can NEVER get stuck clipped if
+	// inView/IntersectionObserver misfires (the previous "stays blank" failure).
+	let entered = $state(true);
 	function reveal(node: HTMLElement): { destroy: () => void } {
 		if (prefersReduced) {
 			entered = true;
 			return { destroy() {} };
 		}
-		const stop = inView(node, () => {
+		// Start the entrance (chart hidden → will wipe in).
+		entered = false;
+		let fired = false;
+		const mark = () => {
+			if (fired) return;
+			fired = true;
 			entered = true;
-		});
-		return { destroy() { stop?.(); } };
+		};
+		const stop = inView(node, mark);
+		// Hard fallback: guarantee visibility even if inView never fires.
+		const fallback = setTimeout(mark, 1000);
+		return {
+			destroy() {
+				stop?.();
+				clearTimeout(fallback);
+			}
+		};
 	}
 
 	// --- hover: nearest-index crosshair + HTML tooltip ---
@@ -210,6 +227,9 @@
 			width = node.clientWidth || 600;
 		};
 		update();
+		// Re-check next frame in case the card hadn't settled to its final
+		// width at mount (a 0 reading here would blank the chart).
+		requestAnimationFrame(update);
 		const ro = new ResizeObserver(update);
 		ro.observe(node);
 		return { destroy: () => ro.disconnect() };
