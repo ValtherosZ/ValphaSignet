@@ -65,7 +65,7 @@
 			<div
 				data-hero-badge
 				class="mb-6 inline-flex items-center gap-2 rounded-full border border-[var(--ls-border)] bg-[var(--ls-card)] px-4 py-1.5 text-sm text-[var(--ls-text-secondary)]"
-				style="opacity: 0;"
+				style="opacity: {reduce ? 1 : 0};"
 			>
 				<Sparkles size={14} class="text-[var(--ls-accent)]" />
 				AI-powered portfolio tracking with real-time alerts
@@ -74,18 +74,18 @@
 			<h1
 				class="font-display text-4xl font-bold leading-[1.05] tracking-tight text-[var(--ls-text)] min-[400px]:text-5xl sm:text-6xl"
 			>
-				<span data-hero-word class="inline-block" style="opacity: 0;">Track</span>
-				<span data-hero-word class="inline-block" style="opacity: 0;">every</span>
-				<span data-hero-word class="inline-block" style="opacity: 0;">stock</span>
+				<span data-hero-word class="inline-block" style="opacity: {reduce ? 1 : 0};">Track</span>
+				<span data-hero-word class="inline-block" style="opacity: {reduce ? 1 : 0};">every</span>
+				<span data-hero-word class="inline-block" style="opacity: {reduce ? 1 : 0};">stock</span>
 				<br />
-				<span data-hero-word class="inline-block" style="opacity: 0;">you</span>
-				<span data-hero-word class="inline-block" style="opacity: 0;"><AnimatedGradientText class="font-display text-4xl font-bold leading-[1.05] tracking-tight min-[400px]:text-5xl sm:text-6xl">own.</AnimatedGradientText></span>
+				<span data-hero-word class="inline-block" style="opacity: {reduce ? 1 : 0};">you</span>
+				<span data-hero-word class="inline-block" style="opacity: {reduce ? 1 : 0};"><AnimatedGradientText class="font-display text-4xl font-bold leading-[1.05] tracking-tight min-[400px]:text-5xl sm:text-6xl">own.</AnimatedGradientText></span>
 			</h1>
 
 			<p
 				data-hero-subtitle
 				class="mx-auto mt-7 max-w-xl text-lg text-[var(--ls-text-secondary)] md:text-xl lg:mx-0"
-				style="opacity: 0;"
+				style="opacity: {reduce ? 1 : 0};"
 			>
 				ValphaSignet unifies live quotes, AI market insights, and instant alerts —
 				so you always know exactly what your portfolio is doing and why.
@@ -94,7 +94,7 @@
 			<div
 				data-hero-cta
 				class="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row lg:justify-start"
-				style="opacity: 0;"
+				style="opacity: {reduce ? 1 : 0};"
 			>
 				<Show when="signed-out">
 					<SignUpButton class="ls-btn ls-btn-primary">

@@ -45,6 +45,14 @@ const cors: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 const clerkHandler = withClerkHandler();
 
 const withClerkTiming: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
+	// Dev-only: secrets (incl. PUBLIC_CLERK_PUBLISHABLE_KEY) are intentionally
+	// empty in the local .env, which makes the Clerk handler throw and 500 every
+	// route. Skip it in that case so the marketing/landing page can still render
+	// for local visual testing. Production has the key set, so this never runs.
+	if (import.meta.env.DEV && !import.meta.env.PUBLIC_CLERK_PUBLISHABLE_KEY) {
+		return resolve(event);
+	}
+
 	// Timing logs were added to isolate Clerk-auth vs load-fn vs cold-start
 	// latency. Now that the cause is diagnosed, keep them in dev only so they
 	// don't fire on every production SSR request.
