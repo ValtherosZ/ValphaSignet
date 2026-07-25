@@ -44,7 +44,10 @@ export async function withBudget<T>(
 				stub.fetch('https://budget/acquire', { method: 'POST' }),
 				sleep(acquireTimeoutMs).then(() => null)
 			]);
-			if (!acq || acq.status === 429) {
+			// Treat ANY non-200 (429 throttle, 5xx overload, 404 path drift) as
+			// "not acquired" and back off. Previously only 429 was checked, so a
+			// 500/404 from the DO silently bypassed the token bucket.
+			if (!acq || acq.status !== 200) {
 				const retry = Number(acq?.headers.get('Retry-After') ?? '1') * 1000;
 				await sleep(retry + Math.random() * 200);
 				continue;
@@ -88,10 +91,14 @@ function parseFinnhubQuote(symbol: string, d: Partial<FinnhubQuote>): CachedQuot
 	};
 }
 
+/** Timeout for an in-flight upstream Finnhub HTTP call. A stalled subrequest
+ * would otherwise pin its budget token for the full ~30s Workers limit. */
+const UPSTREAM_FETCH_TIMEOUT_MS = 4_000;
+
 /** Raw Finnhub quote fetch (NO budget gate) — used by the batch path. */
 async function fetchQuoteRaw(env: Env, symbol: string): Promise<CachedQuote | null> {
 	const url = `${FINNHUB_BASE}/quote?symbol=${encodeURIComponent(symbol)}&token=${env.FINNHUB_API_KEY}`;
-	const res = await fetch(url, { cf: { cacheTtl: 0 } });
+	const res = await fetch(url, { cf: { cacheTtl: 0 }, signal: AbortSignal.timeout(UPSTREAM_FETCH_TIMEOUT_MS) });
 	if (!res.ok) return null;
 	return parseFinnhubQuote(symbol, (await res.json()) as Partial<FinnhubQuote>);
 }
@@ -179,7 +186,7 @@ export async function fetchCandles(
 		const url =
 			`${FINNHUB_BASE}/stock/candle?symbol=${encodeURIComponent(symbol)}&resolution=${resolution}` +
 			`&from=${from}&to=${to}&token=${env.FINNHUB_API_KEY}`;
-		const res = await fetch(url, { cf: { cacheTtl: 0 } });
+		const res = await fetch(url, { cf: { cacheTtl: 0 }, signal: AbortSignal.timeout(UPSTREAM_FETCH_TIMEOUT_MS) });
 		if (!res.ok) return null;
 		const d = (await res.json()) as FinnhubCandle & { s?: string };
 		if (d.s === 'no_data' || !d.c?.length) return null;

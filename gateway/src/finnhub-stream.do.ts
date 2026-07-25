@@ -139,8 +139,14 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		this.cleanupSocket(ws);
 	}
 
-	/** Decrement every symbol this socket cared about. */
+	/** Decrement every symbol this socket cared about. Idempotent — a browser
+	 * may deliver both `close` and `error` for the same socket; without this
+	 * guard the second call would double-decrement refcounts and could drive
+	 * them negative, silently dropping other clients' subscriptions. */
 	private cleanupSocket(ws: WebSocket): void {
+		const w = ws as unknown as { _cleaned?: boolean };
+		if (w._cleaned) return;
+		w._cleaned = true;
 		const tags = new Set<string>([...(this.ctx.getTags(ws) ?? [])]);
 		const extra = (ws as unknown as { _subs?: Set<string> })._subs;
 		if (extra) for (const s of extra) tags.add(s);

@@ -40,7 +40,8 @@ export async function handleNews(env: Env, search: URLSearchParams): Promise<Res
 
 	const items = await withBudget(env, async () => {
 		const res = await fetch(
-			`${FINNHUB_BASE}/news?category=${encodeURIComponent(category)}&token=${env.FINNHUB_API_KEY}`
+			`${FINNHUB_BASE}/news?category=${encodeURIComponent(category)}&token=${env.FINNHUB_API_KEY}`,
+			{ signal: AbortSignal.timeout(8_000) }
 		);
 		if (!res.ok) return null;
 		const raw = await res.json();

@@ -71,7 +71,10 @@ async function getJwks(env: Env, force = false): Promise<JwkSet | null> {
 		if (cached && Array.isArray(cached.keys)) return cached;
 	}
 	try {
-		const res = await fetch(env.CLERK_JWKS_URL, { cf: { cacheTtl: JWKS_TTL_SECS } });
+		const res = await fetch(env.CLERK_JWKS_URL, {
+			cf: { cacheTtl: JWKS_TTL_SECS },
+			signal: AbortSignal.timeout(5_000)
+		});
 		if (!res.ok) return null;
 		const set = (await res.json()) as JwkSet;
 		await cachePut(JWKS_CACHE_KEY, set, JWKS_TTL_SECS);
