@@ -83,7 +83,7 @@ export function drawdownSparkline(series: DatedValue[]): number[] {
  * Returns one value per trade (excluding the leading 0/0 baseline). The
  * sparkline shows whether the user's hit-rate is trending up or down.
  */
-export function cumulativeWinRate(trades: ClosedTrade[]): number[] {
+export function cumulativeWinRate(trades: { closed_at: string; pnl: number }[]): number[] {
 	const sorted = [...trades].sort(
 		(a, b) => new Date(a.closed_at).getTime() - new Date(b.closed_at).getTime()
 	);
@@ -103,7 +103,7 @@ export function cumulativeWinRate(trades: ClosedTrade[]): number[] {
  * and clamp the visible range to [0, 5] so one early outsized winner can't
  * squash the rest of the curve to a flat line.
  */
-export function cumulativeProfitFactor(trades: ClosedTrade[]): number[] {
+export function cumulativeProfitFactor(trades: { closed_at: string; pnl: number }[]): number[] {
 	const sorted = [...trades].sort(
 		(a, b) => new Date(a.closed_at).getTime() - new Date(b.closed_at).getTime()
 	);

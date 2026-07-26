@@ -3,10 +3,11 @@
 	import * as Chart from '$lib/components/ui/chart';
 	import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
-	import { Skeleton } from '$lib/components/ui/skeleton';
+	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
-	import { useBalanceEntries } from '$lib/queries/balance-entries';
+	import { useEquityCurve } from '$lib/queries/equity';
 	import { buildEquitySeries, type EquityPoint } from '$lib/charts/equity-series';
+	import { motionReveal } from '$lib/actions/motion-reveal';
 	import { scaleUtc } from 'd3-scale';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
@@ -74,10 +75,10 @@
 	let activeChart = $state<SeriesKey>('deposits');
 
 	const portfolio = usePortfolio();
-	const entries = useBalanceEntries();
+	const equity = useEquityCurve();
 
-	const closedTrades = $derived(portfolio.data?.closedTrades ?? []);
-	const dailySeries = $derived(buildEquitySeries(entries.data ?? [], closedTrades));
+	const closedTrades = $derived(equity.data?.trades ?? []);
+	const dailySeries = $derived(buildEquitySeries(equity.data?.entries ?? [], closedTrades));
 	const daily = $derived(
 		bucketDaily(dailySeries).filter(
 			(d) => Number.isFinite(d.deposits) && Number.isFinite(d.realizedPnl)
@@ -98,8 +99,8 @@
 		return cur - prev;
 	});
 
-	const loading = $derived(portfolio.isPending || entries.isPending);
-	const errored = $derived(!!portfolio.error || !!entries.error);
+	const loading = $derived(equity.isPending);
+	const errored = $derived(!!equity.error);
 	const hasData = $derived(daily.length >= 2);
 	const activeIsFlat = $derived(
 		daily.length >= 2 && daily.every((d) => d[activeChart] === daily[0][activeChart])
@@ -152,7 +153,7 @@
 	</CardHeader>
 	<CardContent class="px-2 sm:p-6">
 		{#if loading}
-			<Skeleton class="aspect-auto h-[250px] w-full" />
+			<ShimmerPreload label="Loading growth" hero heroClass="aspect-auto h-[250px] w-full" />
 		{:else if errored}
 			<div class="flex h-[250px] items-center justify-center text-sm text-muted-foreground">
 				Couldn't load account history.
@@ -173,26 +174,28 @@
 				<Button href="/wallet" size="sm">Go to Wallet</Button>
 			</div>
 		{:else}
-			<Chart.Container config={chartConfig} class="aspect-auto h-[250px] w-full">
-				<BarChart
-					data={daily}
-					x="date"
-					xScale={timeScale}
-					series={[
-						{
-							key: activeChart,
-							label: chartConfig[activeChart].label,
-							color: 'var(--color-' + activeChart + ')'
-						}
-					]}
-					bandPadding={0.2}
-					props={{ xAxis: { format: fmtMonth } }}
-				>
-					{#snippet tooltip()}
-						<Chart.Tooltip labelFormatter={fmtFull} />
-					{/snippet}
-				</BarChart>
-			</Chart.Container>
+			<div use:motionReveal>
+				<Chart.Container config={chartConfig} class="aspect-auto h-[250px] w-full">
+					<BarChart
+						data={daily}
+						x="date"
+						xScale={timeScale}
+						series={[
+							{
+								key: activeChart,
+								label: chartConfig[activeChart].label,
+								color: 'var(--color-' + activeChart + ')'
+							}
+						]}
+						bandPadding={0.2}
+						props={{ xAxis: { format: fmtMonth } }}
+					>
+						{#snippet tooltip()}
+							<Chart.Tooltip labelFormatter={fmtFull} />
+						{/snippet}
+					</BarChart>
+				</Chart.Container>
+			</div>
 
 			<div class="mt-4 flex flex-wrap items-center gap-4">
 				{#each KEYS as key (key)}

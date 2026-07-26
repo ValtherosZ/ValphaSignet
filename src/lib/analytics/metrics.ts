@@ -155,7 +155,7 @@ export function computeReturns(points: EquityPoint[]): {
 }
 
 /** Aggregate closed trades into win-rate, profit factor, expectancy, etc. */
-export function computeTradeStats(trades: ClosedTrade[]): TradeStats {
+export function computeTradeStats(trades: readonly { pnl: number }[]): TradeStats {
 	const stats: TradeStats = {
 		totalTrades: trades.length,
 		wins: 0,
@@ -221,7 +221,7 @@ export function computeBenchmarkRelative(
  */
 export function computePerformance(
 	equityPoints: EquityPoint[],
-	trades: ClosedTrade[],
+	trades: readonly { pnl: number }[],
 	benchmarkReturn: number | null
 ): PerformanceMetrics {
 	const values = equityPoints.map((p) => p.deposits + p.realizedPnl);

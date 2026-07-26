@@ -32,8 +32,8 @@ function startOfDay(d: Date): number {
  * double-counting realized gains already captured by `ClosedTrade.pnl`.
  */
 export function buildEquitySeries(
-	entries: BalanceEntry[],
-	trades: ClosedTrade[]
+	entries: Pick<BalanceEntry, 'date' | 'type' | 'amount'>[],
+	trades: Pick<ClosedTrade, 'closed_at' | 'pnl'>[]
 ): EquityPoint[] {
 	const deltas: Delta[] = [];
 

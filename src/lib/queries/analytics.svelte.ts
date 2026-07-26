@@ -1,8 +1,7 @@
 import { createAuthQuery } from '$lib/queries/create-auth-query';
 import { createQuery } from '@tanstack/svelte-query';
 import { queryKeys } from '$lib/queries/keys';
-import { usePortfolio } from '$lib/queries/portfolio.svelte';
-import { useBalanceEntries } from '$lib/queries/balance-entries';
+import { useEquityCurve, type EquityTrade } from '$lib/queries/equity';
 import { buildEquitySeries, type EquityPoint } from '$lib/charts/equity-series';
 import {
 	DEFAULT_BENCHMARK,
@@ -44,7 +43,7 @@ export interface AnalyticsState {
 	/** Full (unsliced) equity series — page slices by range. */
 	equitySeries: EquityPoint[];
 	/** Closed trades backing the trade-stats table. */
-	closedTrades: Parameters<typeof buildEquitySeries>[1];
+	closedTrades: EquityTrade[];
 	/** Rebased benchmark series aligned to equity dates, or null if unavailable. */
 	benchmarkSeries: DatedValue[] | null;
 	/** Performance over the *full* series; range-scoped recomputation lives in the page. */
@@ -61,12 +60,11 @@ export interface AnalyticsState {
  * page's own `$derived`.
  */
 export function useAnalytics(benchmarkSymbol: string = DEFAULT_BENCHMARK): AnalyticsState {
-	const portfolio = usePortfolio();
-	const entries = useBalanceEntries();
+	const equity = useEquityCurve();
 	const benchmark = useBenchmark(benchmarkSymbol);
 
-	const closedTrades = $derived(portfolio.data?.closedTrades ?? []);
-	const equitySeries = $derived(toEquityPoints(entries.data ?? [], closedTrades));
+	const closedTrades = $derived(equity.data?.trades ?? []);
+	const equitySeries = $derived(toEquityPoints(equity.data?.entries ?? [], closedTrades));
 
 	const benchmarkSeries = $derived.by<DatedValue[] | null>(() => {
 		if (!benchmark.data || benchmark.data.length < 2 || equitySeries.length === 0) return null;
@@ -78,8 +76,8 @@ export function useAnalytics(benchmarkSymbol: string = DEFAULT_BENCHMARK): Analy
 
 	const metrics = $derived(computePerformance(equitySeries, closedTrades, benchmarkReturn));
 
-	const isLoading = $derived(portfolio.isPending || entries.isPending);
-	const error = $derived(portfolio.error?.message ?? entries.error?.message ?? null);
+	const isLoading = $derived(equity.isPending);
+	const error = $derived(equity.error?.message ?? null);
 
 	return {
 		get equitySeries() {

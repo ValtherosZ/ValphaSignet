@@ -7,6 +7,8 @@ export const queryKeys = {
     wallet: () => [...queryKeys.portfolio.all, "wallet"] as const,
     closedTrades: () => [...queryKeys.portfolio.all, "closed-trades"] as const,
     balanceEntries: () => [...queryKeys.portfolio.all, "balance-entries"] as const,
+    /** Minimal-column full history (closed_at/pnl/symbol + date/type/amount) for the equity curve. */
+    equity: () => [...queryKeys.portfolio.all, "equity"] as const,
   },
   quotes: {
     all: ["quotes"] as const,
