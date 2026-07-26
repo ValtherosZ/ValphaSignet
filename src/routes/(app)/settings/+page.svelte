@@ -8,6 +8,11 @@
 	import { t } from '$lib/i18n';
 	import Globe from '@lucide/svelte/icons/globe';
 	import LogOut from '@lucide/svelte/icons/log-out';
+	import { useHydrate } from '@tanstack/svelte-query';
+	import { untrack } from 'svelte';
+
+	let { data } = $props();
+	untrack(() => useHydrate(data.queryClientState));
 </script>
 
 <div class="space-y-6">

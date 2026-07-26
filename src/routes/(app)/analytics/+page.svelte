@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { useHydrate } from '@tanstack/svelte-query';
+	import { untrack } from 'svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -30,6 +32,8 @@
 	import { lang, locale } from '$lib/i18n';
 	import { exportPdfTable, type PdfColumn } from '$lib/export/pdf';
 
+	let { data } = $props();
+	untrack(() => useHydrate(data.queryClientState));
 	const auth = useAuth();
 	const a = useAnalytics();
 	const watchlist = useWatchlist();

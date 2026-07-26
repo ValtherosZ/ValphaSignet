@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { createQuery } from '@tanstack/svelte-query';
+	import { createQuery, useHydrate } from '@tanstack/svelte-query';
+	import { untrack } from 'svelte';
 	import { startOfMonth, endOfMonth, startOfWeek, endOfWeek, format, addMonths } from 'date-fns';
 	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -50,6 +51,8 @@
 	let selectedDay = $state<string | null>(null);
 	let sheetOpen = $state(false);
 	let ecoImpactFilter = $state<string>('all');
+	let { data } = $props();
+	untrack(() => useHydrate(data.queryClientState));
 	const portfolio = usePortfolio();
 
 	const ecoQuery = createQuery(() => economicCalendarQueryOptions(

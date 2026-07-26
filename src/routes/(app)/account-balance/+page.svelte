@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { useHydrate } from '@tanstack/svelte-query';
+	import { untrack } from 'svelte';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
@@ -19,6 +21,8 @@
 	import type { BalanceEntry } from '$lib/db/types';
 	import { lang, locale } from '$lib/i18n';
 
+	let { data } = $props();
+	untrack(() => useHydrate(data.queryClientState));
 	const auth = useAuth();
 	const portfolio = usePortfolio();
 	const balanceEntries = useBalanceEntries();

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { useHydrate } from '@tanstack/svelte-query';
+	import { untrack } from 'svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useAlertRules, useAlertRuleMutations } from '$lib/queries/alert-rules.svelte';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
@@ -22,6 +24,8 @@
 	import { lang, locale, t } from '$lib/i18n';
 
 	const FREE_LIMIT = 3;
+	let { data } = $props();
+	untrack(() => useHydrate(data.queryClientState));
 	const auth = useAuth();
 	const rules = useAlertRules();
 	const mutations = useAlertRuleMutations();
