@@ -64,8 +64,10 @@
 		const trades = tradesQuery.data;
 		if (!trades) return out;
 		for (const p of trades.positions) {
+			const time = p.created_at?.slice(0, 10);
+			if (!time) continue;
 			out.push({
-				time: p.created_at.slice(0, 10),
+				time,
 				price: p.average_cost,
 				direction: 'up',
 				label: 'Buy',
@@ -73,8 +75,10 @@
 			});
 		}
 		for (const c of trades.closedTrades) {
+			const time = c.closed_at?.slice(0, 10);
+			if (!time) continue;
 			out.push({
-				time: c.closed_at.slice(0, 10),
+				time,
 				price: c.exit_price,
 				direction: 'down',
 				label: 'Sell',
