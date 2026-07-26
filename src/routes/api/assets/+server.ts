@@ -159,9 +159,18 @@ export const POST: RequestHandler = async (event) => {
 			}
 			const activeAssets = await getActiveAssets(userId);
 			const closed = await getClosedTrades(50, userId);
+			const { getBalanceEntries } = await import('@/lib/db/account-balances');
+			const entries = await getBalanceEntries(1000, userId);
 			const totalInvested = activeAssets.reduce((sum, a) => sum + a.average_cost * a.quantity, 0);
-			const realizedPnl = closed.reduce((sum, t) => sum + t.pnl, 0);
-			const correctCash = Math.max(0, -totalInvested + realizedPnl);
+			const realizedPnl = closed.reduce((sum, t) => sum + (t.pnl ?? 0), 0);
+			// Net contributions (deposits − withdrawals). Other entry types
+			// (trade_pnl/manual/adjustment) are excluded — their effect is already
+			// captured by realizedPnl or the wallet update, so counting them would
+			// double-count. Mirrors buildEquitySeries in equity-series.ts.
+			const netDeposits = entries
+				.filter((e) => e.type === 'deposit' || e.type === 'withdrawal')
+				.reduce((sum, e) => sum + (e.type === 'deposit' ? (e.amount ?? 0) : -(e.amount ?? 0)), 0);
+			const correctCash = Math.max(0, netDeposits - totalInvested + realizedPnl);
 			const { supabaseAdmin } = await import('@/lib/db/supabase-client');
 			await (supabaseAdmin as any).from('wallet_settings').update({ cash_balance: correctCash }).eq('id', wallet!.id).eq('user_id', userId);
 			return Response.json({ previous: wallet!.cash_balance, corrected: correctCash });

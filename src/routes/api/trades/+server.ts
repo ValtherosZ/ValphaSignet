@@ -17,7 +17,7 @@ export const GET: RequestHandler = async (event) => {
 	const [positionsRes, closedTradesRes] = await Promise.all([
 		supabaseAdmin
 			.from('assets')
-			.select('id,symbol,name,quantity,average_cost,strategy_id,stop_loss,take_profit')
+			.select('id,symbol,name,quantity,average_cost,strategy_id,stop_loss,take_profit,created_at')
 			.eq('user_id', userId)
 			.eq('symbol', symbol)
 			.eq('is_active', true)
