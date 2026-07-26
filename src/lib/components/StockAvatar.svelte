@@ -40,10 +40,10 @@
 	} = $props();
 
 	const dimensions = {
-		xs: { box: 'size-5 text-[9px]', radius: 'rounded' },
-		sm: { box: 'size-6 text-[10px]', radius: 'rounded-md' },
-		md: { box: 'size-8 text-xs', radius: 'rounded-lg' },
-		lg: { box: 'size-10 text-sm', radius: 'rounded-xl' }
+		xs: { box: 'size-5 text-[9px]', radius: 'rounded-full' },
+		sm: { box: 'size-6 text-[10px]', radius: 'rounded-full' },
+		md: { box: 'size-8 text-xs', radius: 'rounded-full' },
+		lg: { box: 'size-10 text-sm', radius: 'rounded-full' }
 	};
 
 	const d = $derived(dimensions[size]);

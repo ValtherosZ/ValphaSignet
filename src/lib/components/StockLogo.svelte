@@ -34,7 +34,7 @@
 	<img
 		src={logoUrl}
 		alt={symbol}
-		class="shrink-0 object-contain {className}"
+		class="shrink-0 object-contain rounded-full {className}"
 		style={
 			size === 'xs'
 				? 'width:20px;height:20px'
