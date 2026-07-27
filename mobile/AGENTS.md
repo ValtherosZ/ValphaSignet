@@ -11,13 +11,13 @@ Read docs below in advance to help you understand the library or frameworks this
 
 ## Commands
 
-- `npm run dev` - Start the dev server
+- `pnpm run dev` - Start the dev server
 
-- `npm run build` - Build the app for production
+- `pnpm run build` - Build the app for production
 
-- `npm run preview` - Preview the production build locally
+- `pnpm run preview` - Preview the production build locally
 
-- `npm exec rspeedy inspect` - Inspect the Rspeedy config and Rspack config of the project.
+- `pnpm exec rspeedy inspect` - Inspect the Rspeedy config and Rspack config of the project.
 
 ## Related Docs
 
@@ -29,5 +29,5 @@ Read docs below in advance to help you understand the library or frameworks this
 
 ### Biome
 
-- Run `pnpm run lint` to lint your code
+- Run `pnpm run check` to lint your code (runs `biome check --write`)
 - Run `pnpm run format` to format your code

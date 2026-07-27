@@ -3,17 +3,22 @@
 ## Brand
 - **Product:** Stock trading dashboard for retail investors
 - **Voice:** Calm, direct, no hype. Say what it does.
-- **Anti-references:** Purple gradients. Glassmorphism. "Boost your productivity." Generic SaaS. Blur orbs. AI-generated decorative elements.
+- **Anti-references:** Purple gradients. "Boost your productivity." Generic SaaS. AI-generated decorative elements.
+- **In use (landing):** glassmorphism (`.glass-card`), subtle radial-gradient glows behind hero/CTA/security sections, and animated gradient text. Kept restrained — no heavy blur orbs or decorative loops on data UI.
 
 ## Colors
-- **Primary:** Emerald (green) — `emerald-500` (#10b981) to `emerald-700`
-- **Accent:** Amber (gold) — `amber-400` to `amber-600`
-- **Backgrounds:** White (`white`), off-white (`gray-50`), dark (`gray-900`)
-- **Text:** `gray-900` (primary), `gray-500` (secondary), `gray-400` (tertiary)
-- **Positive:** `emerald-500` | **Negative:** `red-500`
+Two surfaces, each with its own token set: `dashboard-theme` (app) and `landing-theme` (marketing). Both share a teal + amber palette; all tokens are oklch.
+
+- **Primary:** Teal — `#14b8a6` (`oklch(0.69 0.12 184)`, teal-400). Token: `--primary` (dashboard) / `--ls-accent` (landing).
+- **Accent:** Amber (gold) — `#FFAA00` (`oklch(0.80 0.16 75)`). Token: `--accent` (dashboard) / `--ls-accent-2` (landing).
+- **Backgrounds:** Warm light only — `#faf9f7` (landing `--ls-bg`), `oklch(0.97 0.004 75)` (dashboard `--background`). No dark theme.
+- **Text:** `#1a1a1a` (landing primary), `rgba(0,0,0,0.65)` (secondary), `rgba(0,0,0,0.4)` (muted).
+- **Positive:** teal `#14b8a6` (`--ls-up`) | **Negative:** red `#ef4444` (`--ls-down`).
 
 ## Typography
-- **Font:** System font stack (via shadcn/ui / Tailwind default)
+- **Fonts:** two pairs, one per surface.
+  - Dashboard: **Geist** (`--font-sans`) + **Geist Mono** (`--font-mono`, used for tabular financial figures via `.num`).
+  - Landing: **Space Grotesk** (`.font-display`, `--ls-font-display`) for headings + **Outfit** (`--ls-font-body`) for body.
 - **Headings:** `font-bold`, tracking-tight
   - H1: `text-3xl md:text-4xl lg:text-5xl`
   - H2: `text-2xl md:text-3xl`
@@ -28,8 +33,8 @@
 - **Grid gap:** `gap-12 md:gap-16`
 
 ## Components
-- **Buttons:** `rounded-lg`, emerald primary, outline secondary
-- **Cards:** `rounded-xl`, `border border-gray-200`, `shadow-sm` max
+- **Buttons:** dashboard — `rounded-lg`, teal primary, outline secondary. Landing — `.ls-btn` pill (`.ls-btn-primary` uses the teal gradient, `.ls-btn-secondary` outline).
+- **Cards:** dashboard — `rounded-xl`, `border border-gray-200`, `shadow-sm` max. Landing — `.glass-card` (`backdrop-filter: blur(20px)`, `--ls-card`), with a `translateY(-10px)` hover lift. (Glassmorphism is intentionally scoped to the landing only.)
 - **Table:** No card wrapper, clean rows with `border-b border-gray-100`
 
 ## Motion

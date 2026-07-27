@@ -5,7 +5,11 @@
 - **Gateway**: Cloudflare Worker (`valphasignet-gateway`) — Hono + D1 + DOs + KV + Workers AI.
 - **Auth**: Clerk (RS256 JWT, custom domain `clerk.valphasignet.xyz`).
 - **DB**: Supabase (PostgreSQL, region `ap-southeast-1`) — server-side only (`supabaseAdmin` service-role).
-- **Providers**: Finnhub (quotes, 60/min free tier), Yahoo (crypto + history), TradingView (screener), OpenRouter (AI insights).
+- **Providers**: Finnhub (quotes, 60/min free tier), Yahoo (crypto + history), TradingView (screener), OpenRouter (AI insights), FMP (company profiles → sector/industry, cached 1d via `/api/fmp/profile`).
+
+## Subprojects
+- `mobile/` — ReactLynx (Lynx + Rspeedy) app. Currently an **unbuilt scaffold** (`src/` is empty). See `mobile/README.md`.
+- `engine/` — **Decommissioned** Rust + Axum crate, superseded by the Worker gateway. Kept for reference only; not built or deployed. See `engine/README.md`.
 
 ## Commands
 ```bash
@@ -56,5 +60,5 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
 - **`vercel.json` `rewrites` is INCOMPATIBLE** with `"framework":"sveltekit"` — corrupts the route manifest → 500 on all routes. Use a SvelteKit route or the absolute Worker URL instead.
 - **Cloudflare cron `* * * * *`** stalls periodically (platform throttle). The demand-warm on the fetch path (`index.ts`) self-heals it.
 - **`.env.vercel`** is a stale `vercel env pull` snapshot — secret values appear empty but may be set in the live env. Verify via the deployed build, not the file.
-- **Clerk session JWTs** have a 60s lifetime → frequent `tokens`/`touch` requests. Increase to 5min in the Clerk dashboard to reduce frequency.
+- **Clerk session JWTs** have a 60s lifetime, but the proxy-token system (`src/lib/server/app-token.ts`) mints a 15-min app token that cuts refreshes ~18×, so this is largely mitigated. You can still raise the JWT lifetime to 5min in the Clerk dashboard for further reduction.
 - **svelte-check is slow** (~2-5 min) — always run with a long timeout.
