@@ -15,7 +15,7 @@
 
 <script lang="ts">
 	import { scaleLinear, scaleUtc, scalePoint } from 'd3-scale';
-	import { area, line, curveNatural, curveLinear, curveMonotoneX } from 'd3-shape';
+	import { area, line, curveNatural, curveLinear, curveMonotoneX, curveCatmullRom } from 'd3-shape';
 	import { inView } from 'motion';
 	import { cn } from '$lib/utils.js';
 
@@ -41,7 +41,7 @@
 		onValueChange?: (d: Datum | null) => void;
 		className?: string;
 		height?: number;
-		curve?: 'natural' | 'linear' | 'monotone';
+		curve?: 'natural' | 'linear' | 'monotone' | 'catmull-rom';
 		startEndOnly?: boolean;
 	} = $props();
 
@@ -110,7 +110,13 @@
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const yBaseline = $derived(yScale ? (yScale as any).domain()[0] : 0);
 	const curveFn = $derived(
-		curve === 'linear' ? curveLinear : curve === 'monotone' ? curveMonotoneX : curveNatural
+		curve === 'linear'
+			? curveLinear
+			: curve === 'monotone'
+				? curveMonotoneX
+				: curve === 'catmull-rom'
+					? curveCatmullRom
+					: curveNatural
 	);
 
 	const series = $derived.by(() => {

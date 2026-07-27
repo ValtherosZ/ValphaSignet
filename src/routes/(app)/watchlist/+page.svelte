@@ -21,7 +21,6 @@
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
-	import { lang, locale } from '$lib/i18n';
 
 	const auth = useAuth();
 	const watchlist = useWatchlist();
@@ -105,69 +104,80 @@
 		return arr;
 	});
 
-	/** Collapse daily candles to one bar per UTC month (last close wins),
-	 *  so the 6-month AreaChart shows ~6 monthly points. */
-	function toMonthly(candles: OHLCVCandle[]): { date: string; value: number }[] {
-		const byMonth = new Map<string, number>();
-		for (const c of [...candles].sort((a, b) => a.date.localeCompare(b.date))) {
-			byMonth.set(c.date.slice(0, 7), c.close); // YYYY-MM, last wins
-		}
-		return [...byMonth.entries()].map(([k, v]) => ({
-			date: new Date(k + '-01T00:00:00Z').toLocaleDateString(locale($lang), {
-				month: 'short',
-				timeZone: 'UTC'
-			}),
-			value: v
-		}));
+	/** Monday-00:00-UTC start of the week containing `d` (buckets daily candles
+	 *  into weekly points). */
+	function startOfWeekUtc(d: Date): Date {
+		const day = d.getUTCDay(); // 0=Sun..6=Sat
+		const diff = day === 0 ? -6 : 1 - day; // shift back to Monday
+		const s = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+		s.setUTCDate(s.getUTCDate() + diff);
+		return s;
 	}
 
-	/** Monthly average index: rebase each symbol to 100 at its first candle,
-	 *  then average across symbols per month. */
-	function buildMonthlyIndex(
+	/** Collapse daily candles to one point per ISO week (last close in the week
+	 *  wins), returning Date-keyed points so the AreaChart uses a true time
+	 *  (scaleUtc) axis. ~26 weekly points over 6M give the curve enough anchors
+	 *  to look smooth without the noise of raw daily prints. */
+	function toWeekly(candles: OHLCVCandle[]): { date: Date; value: number }[] {
+		const byWeek = new Map<number, number>();
+		for (const c of [...candles].sort((a, b) => a.date.localeCompare(b.date))) {
+			const d = new Date(c.date);
+			if (Number.isNaN(d.getTime()) || !Number.isFinite(c.close)) continue;
+			byWeek.set(startOfWeekUtc(d).getTime(), c.close); // last wins
+		}
+		return [...byWeek.entries()]
+			.sort(([a], [b]) => a - b)
+			.map(([ms, v]) => ({ date: new Date(ms), value: v }));
+	}
+
+	/** Weekly average index: rebase each symbol to 100 at its first candle, then
+	 *  average across symbols per week. Date-keyed for a time-proportional axis. */
+	function buildWeeklyIndex(
 		syms: string[],
 		data: Record<string, OHLCVCandle[]> | undefined
-	): { date: string; value: number }[] {
+	): { date: Date; value: number }[] {
 		if (!data) return [];
-		const monthMap = new Map<string, number[]>();
+		const weekMap = new Map<number, number[]>();
 		for (const s of syms) {
 			const series = data[s];
 			if (!series || series.length < 2) continue;
 			const sorted = [...series].sort((a, b) => a.date.localeCompare(b.date));
 			const first = sorted[0].close || 1;
-			const perMonth = new Map<string, number>();
-			for (const c of sorted) perMonth.set(c.date.slice(0, 7), (c.close / first) * 100);
-			for (const [k, v] of perMonth) {
-				const bucket = monthMap.get(k) ?? [];
+			const perWeek = new Map<number, number>();
+			for (const c of sorted) {
+				const d = new Date(c.date);
+				if (Number.isNaN(d.getTime())) continue;
+				perWeek.set(startOfWeekUtc(d).getTime(), (c.close / first) * 100);
+			}
+			for (const [k, v] of perWeek) {
+				const bucket = weekMap.get(k) ?? [];
 				bucket.push(v);
-				monthMap.set(k, bucket);
+				weekMap.set(k, bucket);
 			}
 		}
-		return [...monthMap.entries()]
-			.sort(([a], [b]) => a.localeCompare(b))
-			.map(([k, vals]) => ({
-				date: new Date(k + '-01T00:00:00Z').toLocaleDateString(locale($lang), {
-					month: 'short',
-					timeZone: 'UTC'
-				}),
+		return [...weekMap.entries()]
+			.sort(([a], [b]) => a - b)
+			.map(([ms, vals]) => ({
+				date: new Date(ms),
 				value: vals.reduce((a, b) => a + b, 0) / vals.length
 			}));
 	}
 
-	const selectedMonthly = $derived(toMonthly(sel6m.data ?? []));
-	const indexMonthly = $derived(buildMonthlyIndex(symbols, index6m.data));
-	const selectedMonthlyFlat = $derived(
-		selectedMonthly.length >= 2 && selectedMonthly.every((p) => p.value === selectedMonthly[0].value)
+	const selectedWeekly = $derived(toWeekly(sel6m.data ?? []));
+	const indexWeekly = $derived(buildWeeklyIndex(symbols, index6m.data));
+	const selectedWeeklyFlat = $derived(
+		selectedWeekly.length >= 2 && selectedWeekly.every((p) => p.value === selectedWeekly[0].value)
 	);
-	const indexMonthlyFlat = $derived(
-		indexMonthly.length >= 2 && indexMonthly.every((p) => p.value === indexMonthly[0].value)
+	const indexWeeklyFlat = $derived(
+		indexWeekly.length >= 2 && indexWeekly.every((p) => p.value === indexWeekly[0].value)
 	);
-	// 6-month trend (first vs last monthly bar) for the card footers.
+	// 6-month trend (first vs last weekly point) for the card footers.
 	function trend(rows: { value: number }[]): number | null {
 		if (rows.length < 2 || !rows[0].value) return null;
 		return (rows[rows.length - 1].value / rows[0].value - 1) * 100;
 	}
-	const selectedTrend = $derived(trend(selectedMonthly));
-	const indexTrend = $derived(trend(indexMonthly));
+	const selectedTrend = $derived(trend(selectedWeekly));
+	const indexTrend = $derived(trend(indexWeekly));
 	function fmtTrend(n: number | null): string {
 		return n === null ? '—' : `${n >= 0 ? '+' : ''}${n.toFixed(1)}% over 6 months`;
 	}
@@ -310,18 +320,20 @@
 				</CardTitle>
 			</CardHeader>
 			<CardContent>
-			{#if selectedMonthly.length < 2 || selectedMonthlyFlat}
-				<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
-					Not enough price history yet for {selectedSymbol ?? 'this symbol'}.
-				</div>
-			{:else}
-				<AreaChart
-					data={selectedMonthly}
-					index="date"
-					categories={['value']}
-					valueFormatter={(n) => fmtPrice(n)}
-				/>
-				{/if}
+		{#if selectedWeekly.length < 2 || selectedWeeklyFlat}
+			<div class="flex h-[200px] items-center justify-center text-center text-sm text-muted-foreground">
+				Not enough price history yet for {selectedSymbol ?? 'this symbol'}.
+			</div>
+		{:else}
+			<AreaChart
+				data={selectedWeekly}
+				index="date"
+				categories={['value']}
+				curve="catmull-rom"
+				height={200}
+				valueFormatter={(n) => fmtPrice(n)}
+			/>
+			{/if}
 				</CardContent>
 				<CardFooter>
 					<div class="flex items-center gap-2 text-sm leading-none font-medium">
@@ -341,19 +353,21 @@
 				<CardDescription>Average of your watchlist · 6M</CardDescription>
 			</CardHeader>
 			<CardContent>
-			{#if indexMonthly.length < 2 || indexMonthlyFlat}
-				<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
-					Not enough price history yet.
-				</div>
-			{:else}
-				<AreaChart
-					data={indexMonthly}
-					index="date"
-					categories={['value']}
-					colors={['var(--chart-2)']}
-					valueFormatter={(n) => n.toFixed(2)}
-				/>
-				{/if}
+		{#if indexWeekly.length < 2 || indexWeeklyFlat}
+			<div class="flex h-[200px] items-center justify-center text-center text-sm text-muted-foreground">
+				Not enough price history yet.
+			</div>
+		{:else}
+			<AreaChart
+				data={indexWeekly}
+				index="date"
+				categories={['value']}
+				colors={['var(--chart-2)']}
+				curve="catmull-rom"
+				height={200}
+				valueFormatter={(n) => n.toFixed(2)}
+			/>
+			{/if}
 				</CardContent>
 				<CardFooter>
 					<div class="flex items-center gap-2 text-sm leading-none font-medium">
