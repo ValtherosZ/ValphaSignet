@@ -92,6 +92,20 @@ const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 	const ctx = await resolveAuth(c.req.header('authorization'), c.env);
 	if (!ctx) return c.text('Unauthorized', 401);
 	c.set('auth', ctx);
+
+	// Per-client rate limit on user-facing reads. Trusted internal callers
+	// (BFF/cron, `kind: 'internal'`) are exempt — they're cron-scheduled and
+	// Finnhub-budget-constrained, and share Vercel's egress IP (keying by IP
+	// would false-throttle them). Authenticated users are limited per userId
+	// (`u:<sub>`) — accurate, no NAT/egress-IP collisions. 200 req/min ceiling
+	// is ~4-10x normal UI load (quotes poll ~6/min, notifications 1/min).
+	if (ctx.kind === 'clerk') {
+		const { success } = await c.env.RATE_LIMITER.limit({ key: `u:${ctx.sub}` });
+		if (!success) {
+			return c.text('Too Many Requests', 429, { 'Retry-After': '60' });
+		}
+	}
+
 	await next();
 });
 

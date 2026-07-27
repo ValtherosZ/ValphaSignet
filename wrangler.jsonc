@@ -28,6 +28,17 @@
 		}
 	],
 
+	// Per-user rate limiter (Workers Rate Limiting API). 200 req/min per Clerk
+	// user guards the read endpoints against bursts; internal BFF/cron callers
+	// are exempt in `requireAuth` (cron-scheduled + Finnhub-budget-constrained).
+	"ratelimits": [
+		{
+			"name": "RATE_LIMITER",
+			"namespace_id": "1001",
+			"simple": { "limit": 200, "period": 60 }
+		}
+	],
+
 	"durable_objects": {
 		"bindings": [
 			{

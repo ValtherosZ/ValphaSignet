@@ -16,6 +16,8 @@ export interface Env {
 	FINNHUB_BUDGET: DurableObjectNamespace;
 	/** Real-time trade fan-out — bridges Finnhub's WS to browser clients (single-shard DO). */
 	FINNHUB_STREAM: DurableObjectNamespace;
+	/** Per-user rate limiter (Workers Rate Limiting API) — guards read endpoints against bursts. */
+	RATE_LIMITER: RateLimit;
 	/** Finnhub API token — server-side only (never shipped to the browser). */
 	FINNHUB_API_KEY: string;
 	/** Shared secret for BFF / cron callers (mirrors the Rust engine). */
