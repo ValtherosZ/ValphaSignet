@@ -8,12 +8,9 @@
 	import { useEquityCurve } from '$lib/queries/equity';
 	import { buildEquitySeries, type EquityPoint } from '$lib/charts/equity-series';
 	import { motionReveal } from '$lib/actions/motion-reveal';
-	import { scaleUtc } from 'd3-scale';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
 	import { lang, locale } from '$lib/i18n';
-
-	const timeScale = scaleUtc();
 
 	type SeriesKey = 'deposits' | 'realizedPnl';
 
@@ -176,11 +173,10 @@
 		{:else}
 			<div use:motionReveal>
 				<Chart.Container config={chartConfig} class="aspect-auto h-[250px] w-full">
-					<BarChart
-						data={daily}
-						x="date"
-						xScale={timeScale}
-						series={[
+				<BarChart
+					data={daily}
+					x="date"
+					series={[
 							{
 								key: activeChart,
 								label: chartConfig[activeChart].label,

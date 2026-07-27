@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { useHydrate } from '@tanstack/svelte-query';
-	import { untrack, onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -36,17 +36,6 @@
 	untrack(() => useHydrate(data.queryClientState));
 	const auth = useAuth();
 	const a = useAnalytics();
-	// Dimension-dependent charts (ChartAnalyticsEquity/Drawdown) can't compute
-	// axis geometry during SSR — no container dims until ResizeObserver fires
-	// client-side — which bakes `<rect y/height=NaN>` into the SSR HTML now that
-	// the equity prefetch (7051033) makes `a.isLoading` false on the server.
-	// Gate on `mounted`: Skeleton during SSR + hydration (matches → no mismatch),
-	// then paint instantly with the already-hydrated data after onMount.
-	let mounted = $state(false);
-	onMount(() => {
-		mounted = true;
-	});
-	const chartLoading = $derived(a.isLoading || !mounted);
 	const watchlist = useWatchlist();
 	// "Stocks you track": watchlist symbols if any, else fall back to the
 	// symbols you've actually traded. Guarantees the movers bar chart always
@@ -288,12 +277,12 @@
 			equity={equityChartSlice}
 			benchmark={benchmarkSlice}
 		portfolioReturnPct={scoped.totalReturnPct}
-		loading={chartLoading}
+		loading={a.isLoading}
 		/>
 
 		<!-- Row: Drawdown | Watchlist Movers -->
 		<div class="grid gap-4 lg:grid-cols-2">
-			<ChartAnalyticsDrawdown series={scoped.maxDrawdown.series} loading={chartLoading} />
+			<ChartAnalyticsDrawdown series={scoped.maxDrawdown.series} loading={a.isLoading} />
 			<ChartWatchlistBars
 				symbols={watchSymbols}
 				quotes={watchQuotes.data ?? {}}
