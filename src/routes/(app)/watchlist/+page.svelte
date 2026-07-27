@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { createQuery } from '@tanstack/svelte-query';
+	import { createQuery, useHydrate } from '@tanstack/svelte-query';
+	import { untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useQuotes, type Quote } from '$lib/queries/portfolio.svelte';
@@ -26,6 +27,9 @@
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import Star from '@lucide/svelte/icons/star';
 	import { lang, locale } from '$lib/i18n';
+
+	let { data } = $props();
+	untrack(() => useHydrate(data.queryClientState));
 
 	const timeScale = scaleUtc();
 

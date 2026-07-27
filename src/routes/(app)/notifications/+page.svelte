@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { useQueryClient } from '@tanstack/svelte-query';
+	import { useQueryClient, useHydrate } from '@tanstack/svelte-query';
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
@@ -19,6 +20,9 @@
 
 	const auth = useAuth();
 	const qc = useQueryClient();
+
+	let { data } = $props();
+	untrack(() => useHydrate(data.queryClientState));
 
 	let view = $state<'unread' | 'all'>('unread');
 
