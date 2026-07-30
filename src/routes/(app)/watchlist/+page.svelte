@@ -14,9 +14,9 @@
 	import * as Chart from '$lib/components/ui/chart';
 	import { Area, AreaChart, LinearGradient } from 'layerchart';
 	import { scaleUtc } from 'd3-scale';
-	import { curveNatural } from 'd3-shape';
+	import { curveCatmullRom } from 'd3-shape';
 	import { motionReveal } from '$lib/actions/motion-reveal';
-	import type { PriceHistory } from '$lib/db/types';
+	import type { OHLCVCandle } from '$lib/queries/history';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import StockLogo from '$lib/components/StockLogo.svelte';
@@ -25,7 +25,6 @@
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
-	import Star from '@lucide/svelte/icons/star';
 	import { lang, locale } from '$lib/i18n';
 
 	let { data } = $props();
@@ -42,7 +41,6 @@
 
 	const quotes = useQuotes(() => symbols);
 	const spark24h = createQuery(() => sparklinesQueryOptions(symbols, 24));
-	const spark7d = createQuery(() => sparklinesQueryOptions(symbols, 168));
 
 	type SortKey = 'manual' | 'symbol' | 'price' | 'changePercent';
 	let sortKey = $state<SortKey>('manual');
@@ -82,54 +80,76 @@
 		return arr;
 	});
 
-	const selected7d = $derived(
-		selectedSymbol
-			? (spark7d.data?.[selectedSymbol] ?? []).map((p) => ({ date: new Date(p.recorded_at), price: p.price }))
-			: []
+	// 6-month daily history (Yahoo, NaN-filtered at /api/yf/history) for the
+	// area charts. Selected symbol is single-symbol; the index batches all.
+	const selSym = $derived(selectedSymbol ?? '');
+	const sel6m = createQuery(() => ({
+		queryKey: ['history', selSym, '6mo', '1d'] as const,
+		queryFn: async (): Promise<OHLCVCandle[]> => {
+			if (!selSym) return [];
+			const res = await fetch(`/api/yf/history?symbol=${encodeURIComponent(selSym)}&range=6mo&interval=1d`);
+			if (!res.ok) return [];
+			const json: unknown = await res.json();
+			return Array.isArray(json) ? (json as OHLCVCandle[]) : [];
+		},
+		enabled: !!selSym,
+		staleTime: 5 * 60_000,
+		retry: 1
+	}));
+	const index6m = createQuery(() => ({
+		queryKey: ['history', '6mo-index', [...symbols].sort()] as const,
+		queryFn: async (): Promise<Record<string, OHLCVCandle[]>> => {
+			const entries = await Promise.all(
+				symbols.map(async (s): Promise<[string, OHLCVCandle[]]> => {
+					const res = await fetch(`/api/yf/history?symbol=${encodeURIComponent(s)}&range=6mo&interval=1d`);
+					if (!res.ok) return [s, []];
+					const json: unknown = await res.json();
+					return [s, Array.isArray(json) ? (json as OHLCVCandle[]) : []];
+				})
+			);
+			return Object.fromEntries(entries);
+		},
+		enabled: symbols.length > 0,
+		staleTime: 5 * 60_000,
+		retry: 1
+	}));
+
+	const selected6m = $derived(
+		(sel6m.data ?? []).map((c) => ({ date: new Date(c.date), price: c.close }))
 	);
-	const selected7dFlat = $derived(
-		selected7d.length >= 2 && selected7d.every((p) => p.price === selected7d[0].price)
-	);
-	const gainer7d = $derived(
-		topGainer
-			? (spark7d.data?.[topGainer] ?? []).map((p) => ({ date: new Date(p.recorded_at), price: p.price }))
-			: []
-	);
-	const gainer7dFlat = $derived(
-		gainer7d.length >= 2 && gainer7d.every((p) => p.price === gainer7d[0].price)
-	);
-	const avgIndex7d = $derived(buildAvgIndex(symbols, spark7d.data));
-	const avgIndex7dFlat = $derived(
-		avgIndex7d.length >= 2 && avgIndex7d.every((p) => p.index === avgIndex7d[0].index)
+	const selected6mFlat = $derived(
+		selected6m.length >= 2 && selected6m.every((p) => p.price === selected6m[0].price)
 	);
 
-	function buildAvgIndex(
-		syms: string[],
-		data: Record<string, PriceHistory[]> | undefined
-	): { date: Date; index: number }[] {
+	/** Daily average index: rebase each symbol to 100 at its first candle, then
+	 *  average across symbols per day. */
+	function buildDailyIndex(data: Record<string, OHLCVCandle[]> | undefined): { date: Date; index: number }[] {
 		if (!data) return [];
 		const dayMap = new Map<string, number[]>();
-		for (const s of syms) {
+		for (const s of symbols) {
 			const series = data[s];
 			if (!series || series.length < 2) continue;
-			const first = series[0].price || 1;
-			for (const p of series) {
-				const day = new Date(p.recorded_at);
-				day.setHours(0, 0, 0, 0);
-				const key = day.toISOString();
-				const rel = (p.price / first) * 100;
-				const bucket = dayMap.get(key) ?? [];
+			const sorted = [...series].sort((a, b) => a.date.localeCompare(b.date));
+			const first = sorted[0].close || 1;
+			for (const c of sorted) {
+				const day = c.date.slice(0, 10);
+				const rel = (c.close / first) * 100;
+				const bucket = dayMap.get(day) ?? [];
 				bucket.push(rel);
-				dayMap.set(key, bucket);
+				dayMap.set(day, bucket);
 			}
 		}
 		return [...dayMap.entries()]
+			.sort(([a], [b]) => a.localeCompare(b))
 			.map(([k, vals]) => ({
-				date: new Date(k),
+				date: new Date(k + 'T00:00:00Z'),
 				index: vals.reduce((a, b) => a + b, 0) / vals.length
-			}))
-			.sort((a, b) => a.date.getTime() - b.date.getTime());
+			}));
 	}
+	const indexSeries = $derived(buildDailyIndex(index6m.data));
+	const indexSeriesFlat = $derived(
+		indexSeries.length >= 2 && indexSeries.every((p) => p.index === indexSeries[0].index)
+	);
 
 	$effect(() => {
 		const next: Record<string, string> = {};
@@ -179,9 +199,6 @@
 
 	const gradientConfig = { price: { label: 'Price', color: 'var(--chart-1)' } } satisfies Chart.ChartConfig;
 	const axesConfig = { index: { label: 'Index', color: 'var(--chart-2)' } } satisfies Chart.ChartConfig;
-	const iconsConfig = {
-		price: { label: 'Price', color: 'var(--chart-1)', icon: TrendingUp }
-	} satisfies Chart.ChartConfig;
 </script>
 
 <div class="space-y-6">
@@ -277,21 +294,20 @@
 			<div class="grid gap-4 lg:grid-cols-2">
 				<Card>
 					<CardHeader>
-						<CardTitle class="flex items-center gap-2">
-							{selectedSymbol ?? '—'}
-							<span class="text-sm font-normal text-muted-foreground">7-day</span>
-						</CardTitle>
-						<CardDescription>Gradient area · click any row to feature it</CardDescription>
-					</CardHeader>
-					<CardContent>
-					{#if selected7d.length < 2 || selected7dFlat}
-						<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
-							Not enough price history yet for {selectedSymbol ?? 'this symbol'}.
-						</div>
-						{:else}
-							<Chart.Container config={gradientConfig} class="aspect-auto h-[250px] w-full">
-								<AreaChart
-									data={selected7d}
+					<CardTitle class="flex items-center gap-2">
+						{selectedSymbol ?? '—'}
+						<span class="text-sm font-normal text-muted-foreground">6M</span>
+					</CardTitle>
+				</CardHeader>
+				<CardContent>
+				{#if selected6m.length < 2 || selected6mFlat}
+					<div class="flex h-[200px] items-center justify-center text-center text-sm text-muted-foreground">
+						Not enough price history yet for {selectedSymbol ?? 'this symbol'}.
+					</div>
+					{:else}
+						<Chart.Container config={gradientConfig} class="aspect-auto h-[200px] w-full">
+							<AreaChart
+								data={selected6m}
 									x="date"
 									xScale={timeScale}
 									yPadding={[0, 25]}
@@ -312,7 +328,7 @@
 												{#snippet children({ gradient })}
 													<Area
 														seriesKey={s.key}
-														curve={curveNatural}
+														curve={curveCatmullRom}
 														fillOpacity={0.4}
 														line={{ class: 'stroke-1' }}
 														motion="tween"
@@ -341,25 +357,25 @@
 
 				<Card>
 					<CardHeader>
-						<CardTitle>Watchlist Index</CardTitle>
-						<CardDescription>Axes · average performance (rebased to 100), 7-day</CardDescription>
+						<CardTitle>Watchlist average</CardTitle>
+						<CardDescription>Average of your watchlist · 6M</CardDescription>
 					</CardHeader>
 					<CardContent>
-					{#if avgIndex7d.length < 2 || avgIndex7dFlat}
-						<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
+					{#if indexSeries.length < 2 || indexSeriesFlat}
+						<div class="flex h-[200px] items-center justify-center text-center text-sm text-muted-foreground">
 							Not enough price history yet.
 						</div>
 						{:else}
-							<Chart.Container config={axesConfig} class="aspect-auto h-[250px] w-full">
+							<Chart.Container config={axesConfig} class="aspect-auto h-[200px] w-full">
 								<AreaChart
-									data={avgIndex7d}
+									data={indexSeries}
 									x="date"
 									xScale={timeScale}
 									series={[{ key: 'index', label: 'Index', color: 'var(--color-index)' }]}
 									seriesLayout="stack"
 									props={{
 										area: {
-											curve: curveNatural,
+											curve: curveCatmullRom,
 											fillOpacity: 0.4,
 											line: { class: 'stroke-1' },
 											motion: 'tween'
@@ -376,51 +392,6 @@
 					</CardContent>
 				</Card>
 			</div>
-
-			{#if topGainer}
-				<Card>
-					<CardHeader>
-						<CardTitle class="flex items-center gap-2">
-							<Star class="size-4" />
-							{topGainer}
-							<span class="text-sm font-normal text-muted-foreground">leading the watchlist · 7-day</span>
-						</CardTitle>
-						<CardDescription>Icons · legend + tooltip</CardDescription>
-					</CardHeader>
-					<CardContent>
-					{#if gainer7d.length < 2 || gainer7dFlat}
-						<div class="flex h-[250px] items-center justify-center text-center text-sm text-muted-foreground">
-							Not enough price history yet for {topGainer}.
-						</div>
-						{:else}
-							<Chart.Container config={iconsConfig} class="aspect-auto h-[250px] w-full">
-								<AreaChart
-									legend
-									data={gainer7d}
-									x="date"
-									xScale={timeScale}
-									series={[{ key: 'price', label: topGainer, color: 'var(--color-price)' }]}
-									seriesLayout="stack"
-									props={{
-										area: {
-											curve: curveNatural,
-											fillOpacity: 0.4,
-											line: { class: 'stroke-1' },
-											motion: 'tween'
-										},
-										xAxis: { format: fmtMonth },
-										yAxis: { format: () => '' }
-									}}
-								>
-									{#snippet tooltip()}
-										<Chart.Tooltip labelFormatter={fmtFull} />
-									{/snippet}
-								</AreaChart>
-							</Chart.Container>
-						{/if}
-					</CardContent>
-				</Card>
-			{/if}
 		{/if}
 
 		<Card>
