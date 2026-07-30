@@ -80,8 +80,9 @@
 		return arr;
 	});
 
-	// 6-month daily history (Yahoo, NaN-filtered at /api/yf/history) for the
-	// area charts. Selected symbol is single-symbol; the index batches all.
+	// 6-month daily history (Yahoo, NaN-filtered at /api/yf/history), aggregated
+	// to weekly points below for smoother area-chart waves. Selected symbol is
+	// single-symbol; the index batches all.
 	const selSym = $derived(selectedSymbol ?? '');
 	const sel6m = createQuery(() => ({
 		queryKey: ['history', selSym, '6mo', '1d'] as const,
@@ -114,39 +115,66 @@
 		retry: 1
 	}));
 
-	const selected6m = $derived(
-		(sel6m.data ?? []).map((c) => ({ date: new Date(c.date), price: c.close }))
-	);
-	const selected6mFlat = $derived(
-		selected6m.length >= 2 && selected6m.every((p) => p.price === selected6m[0].price)
-	);
+	/** Monday-00:00-UTC start of the week containing `d` (ISO-week bucket key). */
+	function startOfWeekUtc(d: Date): Date {
+		const day = d.getUTCDay(); // 0=Sun..6=Sat
+		const diff = day === 0 ? -6 : 1 - day; // shift back to Monday
+		const s = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+		s.setUTCDate(s.getUTCDate() + diff);
+		return s;
+	}
 
-	/** Daily average index: rebase each symbol to 100 at its first candle, then
-	 *  average across symbols per day. */
-	function buildDailyIndex(data: Record<string, OHLCVCandle[]> | undefined): { date: Date; index: number }[] {
+	/** Collapse daily candles to one point per ISO week (last close in the week
+	 *  wins), returning Date-keyed points so the AreaChart uses a true time
+	 *  (scaleUtc) axis. ~26 weekly points over 6M read as a smooth wave without
+	 *  the noise of raw daily prints. */
+	function toWeekly(candles: OHLCVCandle[]): { date: Date; price: number }[] {
+		const byWeek = new Map<number, number>();
+		for (const c of [...candles].sort((a, b) => a.date.localeCompare(b.date))) {
+			const d = new Date(c.date);
+			if (Number.isNaN(d.getTime()) || !Number.isFinite(c.close)) continue;
+			byWeek.set(startOfWeekUtc(d).getTime(), c.close); // last wins
+		}
+		return [...byWeek.entries()]
+			.sort(([a], [b]) => a - b)
+			.map(([ms, v]) => ({ date: new Date(ms), price: v }));
+	}
+
+	/** Weekly average index: rebase each symbol to 100 at its first candle, then
+	 *  average across symbols per week. Date-keyed for a time-proportional axis. */
+	function buildWeeklyIndex(data: Record<string, OHLCVCandle[]> | undefined): { date: Date; index: number }[] {
 		if (!data) return [];
-		const dayMap = new Map<string, number[]>();
+		const weekMap = new Map<number, number[]>();
 		for (const s of symbols) {
 			const series = data[s];
 			if (!series || series.length < 2) continue;
 			const sorted = [...series].sort((a, b) => a.date.localeCompare(b.date));
 			const first = sorted[0].close || 1;
+			const perWeek = new Map<number, number>();
 			for (const c of sorted) {
-				const day = c.date.slice(0, 10);
-				const rel = (c.close / first) * 100;
-				const bucket = dayMap.get(day) ?? [];
-				bucket.push(rel);
-				dayMap.set(day, bucket);
+				const d = new Date(c.date);
+				if (Number.isNaN(d.getTime())) continue;
+				perWeek.set(startOfWeekUtc(d).getTime(), (c.close / first) * 100);
+			}
+			for (const [k, v] of perWeek) {
+				const bucket = weekMap.get(k) ?? [];
+				bucket.push(v);
+				weekMap.set(k, bucket);
 			}
 		}
-		return [...dayMap.entries()]
-			.sort(([a], [b]) => a.localeCompare(b))
-			.map(([k, vals]) => ({
-				date: new Date(k + 'T00:00:00Z'),
+		return [...weekMap.entries()]
+			.sort(([a], [b]) => a - b)
+			.map(([ms, vals]) => ({
+				date: new Date(ms),
 				index: vals.reduce((a, b) => a + b, 0) / vals.length
 			}));
 	}
-	const indexSeries = $derived(buildDailyIndex(index6m.data));
+
+	const selected6m = $derived(toWeekly(sel6m.data ?? []));
+	const selected6mFlat = $derived(
+		selected6m.length >= 2 && selected6m.every((p) => p.price === selected6m[0].price)
+	);
+	const indexSeries = $derived(buildWeeklyIndex(index6m.data));
 	const indexSeriesFlat = $derived(
 		indexSeries.length >= 2 && indexSeries.every((p) => p.index === indexSeries[0].index)
 	);
