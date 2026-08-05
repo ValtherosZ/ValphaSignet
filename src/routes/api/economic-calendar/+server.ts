@@ -4,6 +4,18 @@ import { workerUrl } from '@/lib/server/worker';
 const CACHE_OK = { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' };
 const FF_URL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
 
+/** Dedup by title+date — prevents Svelte each_key_duplicate when the same
+ *  event appears twice (Worker+FF overlap or syndicated rows). First wins. */
+function dedupEco<T extends { title: string; date: string }>(events: T[]): T[] {
+	const seen = new Set<string>();
+	return events.filter((e) => {
+		const k = `${e.title}|${e.date}`;
+		if (seen.has(k)) return false;
+		seen.add(k);
+		return true;
+	});
+}
+
 export const GET: RequestHandler = async ({ url }) => {
 	const impact = url.searchParams.get('impact');
 	const currency = url.searchParams.get('currency')?.toUpperCase();
@@ -23,7 +35,7 @@ export const GET: RequestHandler = async ({ url }) => {
 			if (res.ok) {
 				const data = await res.json();
 				if (Array.isArray(data) && data.length > 0) {
-					return Response.json(data, { headers: CACHE_OK });
+					return Response.json(dedupEco(data), { headers: CACHE_OK });
 				}
 			}
 		} catch {}
@@ -45,7 +57,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		}));
 		if (impact) events = events.filter((e) => e.impact === impact);
 		if (currency) events = events.filter((e) => e.currency === currency);
-		return Response.json(events, { headers: CACHE_OK });
+		return Response.json(dedupEco(events), { headers: CACHE_OK });
 	} catch {
 		return Response.json([], { headers: CACHE_OK });
 	}

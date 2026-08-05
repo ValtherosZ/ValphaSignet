@@ -26,11 +26,18 @@ function normalize(raw: unknown): EarningsCalendarItem[] {
 		raw && typeof raw === 'object' && Array.isArray((raw as { earningsCalendar?: unknown }).earningsCalendar)
 			? ((raw as { earningsCalendar: FinnhubEarningsItem[] }).earningsCalendar)
 			: [];
+	// Dedup by symbol+date — Finnhub returns duplicate rows for the same
+	// symbol/date (different estimates), which would crash Svelte
+	// each_key_duplicate when {#each} keys collapse to symbol within a day.
+	const seen = new Set<string>();
 	const out: EarningsCalendarItem[] = [];
 	for (const it of arr) {
 		const symbol = typeof it.symbol === 'string' ? it.symbol : '';
 		const date = typeof it.date === 'string' ? it.date : '';
 		if (!symbol || !date) continue;
+		const dedupKey = `${symbol}|${date}`;
+		if (seen.has(dedupKey)) continue;
+		seen.add(dedupKey);
 		const hour = typeof it.hour === 'string' ? it.hour : '';
 		const eps = typeof it.eps === 'number' && Number.isFinite(it.eps) ? it.eps : null;
 		out.push({
