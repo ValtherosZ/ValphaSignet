@@ -80,29 +80,16 @@
 		return arr;
 	});
 
-	// 6-month daily history (Yahoo, NaN-filtered at /api/yf/history), aggregated
-	// to weekly points below for smoother area-chart waves. Selected symbol is
-	// single-symbol; the index batches all.
+	// 1-year daily history (Yahoo, NaN-filtered at /api/yf/history), aggregated
+	// to weekly points below for smoother area-chart waves. Same 1y range as the
+	// warm cron + stock page, so the gateway L2 cache is shared across pages.
 	const selSym = $derived(selectedSymbol ?? '');
-	const sel6m = createQuery(() => ({
-		queryKey: ['history', selSym, '6mo', '1d'] as const,
-		queryFn: async (): Promise<OHLCVCandle[]> => {
-			if (!selSym) return [];
-			const res = await fetch(`/api/yf/history?symbol=${encodeURIComponent(selSym)}&range=6mo&interval=1d`);
-			if (!res.ok) return [];
-			const json: unknown = await res.json();
-			return Array.isArray(json) ? (json as OHLCVCandle[]) : [];
-		},
-		enabled: !!selSym,
-		staleTime: 5 * 60_000,
-		retry: 1
-	}));
 	const index6m = createQuery(() => ({
-		queryKey: ['history', '6mo-index', [...symbols].sort()] as const,
+		queryKey: ['history', '1y-index', [...symbols].sort()] as const,
 		queryFn: async (): Promise<Record<string, OHLCVCandle[]>> => {
 			const entries = await Promise.all(
 				symbols.map(async (s): Promise<[string, OHLCVCandle[]]> => {
-					const res = await fetch(`/api/yf/history?symbol=${encodeURIComponent(s)}&range=6mo&interval=1d`);
+					const res = await fetch(`/api/yf/history?symbol=${encodeURIComponent(s)}&range=1y&interval=1d`);
 					if (!res.ok) return [s, []];
 					const json: unknown = await res.json();
 					return [s, Array.isArray(json) ? (json as OHLCVCandle[]) : []];
@@ -126,7 +113,7 @@
 
 	/** Collapse daily candles to one point per ISO week (last close in the week
 	 *  wins), returning Date-keyed points so the AreaChart uses a true time
-	 *  (scaleUtc) axis. ~26 weekly points over 6M read as a smooth wave without
+	 *  (scaleUtc) axis. ~52 weekly points over 1Y read as a smooth wave without
 	 *  the noise of raw daily prints. */
 	function toWeekly(candles: OHLCVCandle[]): { date: Date; price: number }[] {
 		const byWeek = new Map<number, number>();
@@ -170,7 +157,7 @@
 			}));
 	}
 
-	const selected6m = $derived(toWeekly(sel6m.data ?? []));
+	const selected6m = $derived(toWeekly(index6m.data?.[selSym] ?? []));
 	const selected6mFlat = $derived(
 		selected6m.length >= 2 && selected6m.every((p) => p.price === selected6m[0].price)
 	);
@@ -324,7 +311,7 @@
 					<CardHeader>
 					<CardTitle class="flex items-center gap-2">
 						{selectedSymbol ?? '—'}
-						<span class="text-sm font-normal text-muted-foreground">6M</span>
+						<span class="text-sm font-normal text-muted-foreground">1Y</span>
 					</CardTitle>
 				</CardHeader>
 				<CardContent>
@@ -386,7 +373,7 @@
 				<Card>
 					<CardHeader>
 						<CardTitle>Watchlist average</CardTitle>
-						<CardDescription>Average of your watchlist · 6M</CardDescription>
+						<CardDescription>Average of your watchlist · 1Y</CardDescription>
 					</CardHeader>
 					<CardContent>
 					{#if indexSeries.length < 2 || indexSeriesFlat}
