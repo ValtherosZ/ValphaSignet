@@ -4,7 +4,9 @@ import {
 	computeMaxDrawdown,
 	computeCagr,
 	computeReturns,
-	computeTradeStats
+	computeTradeStats,
+	computeSharpe,
+	computePeriodReturns
 } from './metrics.ts';
 import { groupBySymbol, bestAndWorst, divergingRadius } from './by-symbol.ts';
 import type { ClosedTrade } from '$lib/db/types';
@@ -167,4 +169,35 @@ test('divergingRadius: 0.5 at breakeven, 1.0 at max profit, 0.0 at max loss', ()
 	assert.equal(divergingRadius(-50, maxAbs), 0.25);
 	// degenerate: maxAbs <= 0 -> breakeven ring
 	assert.equal(divergingRadius(5, 0), 0.5);
+});
+
+// --- NaN hardening (prevents "NaN%" / misleading "∞" leaking into KPIs) -----
+
+test('computePeriodReturns skips non-finite and zero-base values', () => {
+	// NaN/Infinity in the equity series must not poison dailyReturns, and a
+	// zero base (prev === 0) is skipped to avoid divide-by-zero.
+	const r = computePeriodReturns([NaN, 100, 110, Infinity, 0, 121]);
+	// Only the clean 100->110 transition survives:
+	//   NaN->100 skip, 100->110 push (0.1), 110->Infinity skip,
+	//   Infinity->0 skip, 0->121 skip (zero base).
+	assert.equal(r.length, 1);
+	assert.ok(Math.abs(r[0] - 0.1) < 1e-9);
+});
+
+test('computeSharpe returns null (not NaN) for NaN-poisoned returns', () => {
+	// Before the fix, NaN stddev slipped past `sd === 0` and returned NaN,
+	// which the UI rendered as a misleading "∞".
+	assert.equal(computeSharpe([NaN, NaN, NaN]), null);
+	assert.equal(computeSharpe([Infinity, Infinity]), null);
+	// A real series still computes a finite ratio.
+	const sane = computeSharpe([0.01, -0.005, 0.02, 0.0, -0.01, 0.015]);
+	assert.equal(typeof sane, 'number');
+	assert.ok(Number.isFinite(sane as number));
+});
+
+test('computeCagr returns null for non-finite start/end (not NaN)', () => {
+	const overYear = 400 * 86_400_000;
+	assert.equal(computeCagr(NaN, 200, overYear), null);
+	assert.equal(computeCagr(100, NaN, overYear), null);
+	assert.equal(computeCagr(Infinity, 200, overYear), null);
 });

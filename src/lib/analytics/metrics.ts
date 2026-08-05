@@ -25,8 +25,12 @@ export function computePeriodReturns(values: number[]): number[] {
 	const out: number[] = [];
 	for (let i = 1; i < values.length; i++) {
 		const prev = values[i - 1];
-		if (prev === 0) continue;
-		out.push((values[i] - prev) / prev);
+		const curr = values[i];
+		// Skip non-finite or zero base — a NaN/Infinity equity value would
+		// otherwise poison dailyReturns (and thus Sharpe/volatility) since
+		// (curr - NaN)/NaN = NaN, and NaN === 0 is false (bypasses the guard).
+		if (!Number.isFinite(prev) || !Number.isFinite(curr) || prev === 0) continue;
+		out.push((curr - prev) / prev);
 	}
 	return out;
 }
@@ -100,13 +104,16 @@ export function computeSharpe(dailyReturns: number[]): number | null {
 	if (dailyReturns.length < 2) return null;
 	const sd = stdDev(dailyReturns);
 	if (sd === 0) return null;
-	return (mean(dailyReturns) / sd) * Math.sqrt(TRADING_DAYS);
+	const result = (mean(dailyReturns) / sd) * Math.sqrt(TRADING_DAYS);
+	// Guard NaN: a NaN stddev slips past `sd === 0` (NaN === 0 is false).
+	return Number.isFinite(result) ? result : null;
 }
 
 /** Annualized volatility = std-dev of daily returns * sqrt(252). */
 export function computeVolatility(dailyReturns: number[]): number | null {
 	if (dailyReturns.length < 2) return null;
-	return stdDev(dailyReturns) * Math.sqrt(TRADING_DAYS);
+	const result = stdDev(dailyReturns) * Math.sqrt(TRADING_DAYS);
+	return Number.isFinite(result) ? result : null;
 }
 
 /**
@@ -121,9 +128,18 @@ export function computeVolatility(dailyReturns: number[]): number | null {
  */
 export function computeCagr(startValue: number, endValue: number, spanMs: number): number | null {
 	const YEAR_MS = DAY_MS * 365.25;
-	if (spanMs < YEAR_MS || startValue <= 0) return null;
+	// `startValue <= 0` alone misses NaN (NaN <= 0 is false), so guard finite
+	// explicitly — a NaN start/end would otherwise yield NaN (not null).
+	if (
+		spanMs < YEAR_MS ||
+		!Number.isFinite(startValue) ||
+		!Number.isFinite(endValue) ||
+		startValue <= 0
+	)
+		return null;
 	const years = spanMs / YEAR_MS;
-	return Math.pow(endValue / startValue, 1 / years) - 1;
+	const result = Math.pow(endValue / startValue, 1 / years) - 1;
+	return Number.isFinite(result) ? result : null;
 }
 
 /**
