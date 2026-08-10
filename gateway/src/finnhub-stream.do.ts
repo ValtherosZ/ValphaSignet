@@ -80,20 +80,22 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 
 	async fetch(req: Request): Promise<Response> {
 		const url = new URL(req.url);
-		const symbol = url.searchParams.get('symbol')?.toUpperCase();
-		if (req.headers.get('Upgrade') !== 'websocket' || !symbol) {
-			return new Response('Expected a WebSocket upgrade with ?symbol=', { status: 400 });
+		const raw = url.searchParams.get('symbols') ?? url.searchParams.get('symbol') ?? '';
+		const symbols = [...new Set(raw.split(',').map((s) => s.trim().toUpperCase()).filter((s) => s.length > 0))];
+		if (req.headers.get('Upgrade') !== 'websocket' || symbols.length === 0) {
+			return new Response('Expected a WebSocket upgrade with ?symbols=', { status: 400 });
 		}
 
 		this.rebuildSubs();
 		this.ensureUpstream();
-		await this.subscribe(symbol);
+		for (const symbol of symbols) await this.subscribe(symbol);
 
 		const pair = new WebSocketPair();
 		const client = pair[0];
 		const server = pair[1];
-		// Tag the server socket so we can broadcast trades for this symbol.
-		this.ctx.acceptWebSocket(server, [symbol]);
+		// Tag the server socket with EVERY symbol so broadcast lookups by tag
+		// reach this client and the ref-counts rebuild correctly after eviction.
+		this.ctx.acceptWebSocket(server, symbols);
 
 		server.send(
 			JSON.stringify({ type: 'status', status: this.upstreamReady ? 'open' : 'connecting' })

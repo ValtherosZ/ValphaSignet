@@ -149,12 +149,20 @@
 		<Card>
 			<CardHeader>
 				<div class="flex items-center justify-between">
-					<div>
+				<div>
+					<div class="flex items-center gap-2">
 						<CardTitle>Holdings</CardTitle>
-						<CardDescription>
-							{portfolio.holdings.length} position{portfolio.holdings.length === 1 ? '' : 's'}
-						</CardDescription>
+						{#if portfolio.liveStatus === 'open'}
+							<span class="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-500">
+								<span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500"></span>
+								Live
+							</span>
+						{/if}
 					</div>
+					<CardDescription>
+						{portfolio.holdings.length} position{portfolio.holdings.length === 1 ? '' : 's'}
+					</CardDescription>
+				</div>
 					<ExportButton label="Export CSV" disabled={portfolio.holdings.length === 0} onclick={exportHoldingsCsv} />
 				</div>
 			</CardHeader>
@@ -164,7 +172,7 @@
 						No positions yet. Add one from the Wallet page.
 					</p>
 				{:else}
-					<HoldingsTable holdings={portfolio.holdings} getLivePrice={(sym) => portfolio.quotes.data?.[sym]?.price} quotesLoaded={portfolio.quotesLoaded} />
+					<HoldingsTable holdings={portfolio.holdings} getLivePrice={(sym) => portfolio.livePrices[sym] ?? portfolio.quotes.data?.[sym]?.price} quotesLoaded={portfolio.quotesLoaded} />
 				{/if}
 			</CardContent>
 		</Card>
