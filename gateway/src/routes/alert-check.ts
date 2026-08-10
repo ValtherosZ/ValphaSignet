@@ -175,27 +175,31 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		const priceLabel = `$${quote.price.toFixed(2)}`;
 
 		// Create in-app notification — sent immediately with fast (Llama) insight.
+		// Only when the user selected the in-app channel (email/LINE-only rules
+		// must not spam the bell).
 		const title = `${rule.symbol} ${rule.metric === 'price' ? 'Price' : '% Change'} Alert`;
 		const message = `${rule.symbol} ${rule.metric.replace('_', ' ')} is now ${currentValue.toFixed(2)} (${condition}). ${fastInsight}`;
 
-		try {
-			await createNotification(env, {
-				user_id: rule.user_id,
-				alert_rule_id: rule.id,
-				symbol: rule.symbol,
-				title,
-				message,
-				metric: rule.metric,
-				current_value: currentValue,
-				threshold_value: rule.threshold,
-				is_read: false,
-				type: 'price_alert',
-				severity: isBigMove ? 'warning' : 'info',
-				action_url: `/stock/${encodeURIComponent(rule.symbol)}`
-			});
-		} catch (e) {
-			console.error(`[alert-check] notification insert failed for rule ${rule.id}:`, e);
-			errors++;
+		if (rule.channels.includes('in_app')) {
+			try {
+				await createNotification(env, {
+					user_id: rule.user_id,
+					alert_rule_id: rule.id,
+					symbol: rule.symbol,
+					title,
+					message,
+					metric: rule.metric,
+					current_value: currentValue,
+					threshold_value: rule.threshold,
+					is_read: false,
+					type: 'price_alert',
+					severity: isBigMove ? 'warning' : 'info',
+					action_url: `/stock/${encodeURIComponent(rule.symbol)}`
+				});
+			} catch (e) {
+				console.error(`[alert-check] notification insert failed for rule ${rule.id}:`, e);
+				errors++;
+			}
 		}
 
 		// Send email — only if the user opted into email globally AND the rule

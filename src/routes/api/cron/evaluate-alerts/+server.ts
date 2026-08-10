@@ -117,7 +117,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 	// email so delivery can be verified without waiting for a real trigger.
 	const testEmailTo = url.searchParams.get('testEmailTo');
 	if (testEmailTo) {
-		const { sendAlertEmail, isEmailConfigured } = await import('@/lib/email');
+	const { sendAlertEmail, isEmailConfigured } = await import('@/lib/email');
 		if (!isEmailConfigured()) {
 			return Response.json({ ok: false, error: 'RESEND_API_KEY not set' }, { status: 503 });
 		}
@@ -140,7 +140,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		updateEvaluatedValue,
 	} = await import('@/lib/db/alert-rules');
 	const { getUserEmail } = await import('@/lib/server/clerk-user');
-	const { sendAlertEmail, isEmailConfigured } = await import('@/lib/email');
+	const { sendAlertEmail, isEmailConfigured, wasEmailedToday, logEmailSent } = await import('@/lib/email');
 	const { getEmailOptedInUserIds, getLineLinkedUserMap } = await import('@/lib/db/notification-preferences');
 
 	// Resolve each user's email at most once per run.
@@ -206,32 +206,38 @@ export const GET: RequestHandler = async ({ request, url }) => {
 			// Atomically claim the rule (atomic cooldown — prevents duplicates).
 			const claimed = await tryClaimRule(rule.id, rule.cooldown_minutes, rule.trigger_count, rule.user_id).catch(() => false);
 			if (!claimed) continue;
+			// Count the trigger regardless of which channels fire (in-app/email/LINE).
+			triggeredCount++;
 
 			const metricLabel = rule.metric === 'price' ? 'price' : rule.metric;
 			const title = `${rule.symbol} ${rule.metric === 'price' ? 'Price' : rule.metric} Alert`;
 			const message = `${rule.symbol} ${metricLabel} is now ${currentValue.toFixed(2)} (${operatorLabel(rule.operator)} ${rule.threshold}).`;
 
 			try {
-				await createNotification(
-					{
-						alert_rule_id: rule.id,
-						symbol: rule.symbol,
-						title,
-						message,
-						metric: rule.metric,
-						current_value: currentValue,
-						threshold_value: rule.threshold,
-						type: 'price_alert',
-						severity: 'warning',
-						action_url: `/stock/${rule.symbol}`,
-					},
-					rule.user_id,
-				);
-				triggeredCount++;
+				// In-app notification — only when the user selected the in-app channel.
+				if (rule.channels.includes('in_app')) {
+					await createNotification(
+						{
+							alert_rule_id: rule.id,
+							symbol: rule.symbol,
+							title,
+							message,
+							metric: rule.metric,
+							current_value: currentValue,
+							threshold_value: rule.threshold,
+							type: 'price_alert',
+							severity: 'warning',
+							action_url: `/stock/${rule.symbol}`,
+						},
+						rule.user_id,
+					);
+				}
 
-				// Email — only if user opted into email globally AND rule selected email.
+				// Email — only if user opted into email globally AND rule selected email,
+				// AND not already emailed for this rule today (once-per-day dedup, mirrors
+				// the Worker's alert-check path so fundamentals rules don't spam).
 				if (rule.channels.includes('email') && emailOptedIn.has(rule.user_id)) {
-					if (isEmailConfigured()) {
+					if (isEmailConfigured() && !(await wasEmailedToday(rule.user_id, rule.id))) {
 						const to = await emailFor(rule.user_id);
 						if (to) {
 							const r = await sendAlertEmail({
@@ -246,7 +252,10 @@ export const GET: RequestHandler = async ({ request, url }) => {
 								price: quote?.price ?? fund?.price,
 								changePercent: quote?.changePercent ?? fund?.changePercent,
 							});
-							if (r.ok) emailsSent++;
+							if (r.ok) {
+								emailsSent++;
+								await logEmailSent(rule.user_id, rule.id, rule.symbol, quote?.price ?? fund?.price ?? null);
+							}
 						}
 					}
 				} else {
