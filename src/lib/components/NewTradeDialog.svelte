@@ -45,6 +45,21 @@
 	const affordable = $derived(total > 0 && total <= cash);
 	const canSubmit = $derived(!!symbol && !!quantity && !!avgCost && total > 0 && affordable && !submitting);
 
+	// Header display: prefer the polled quote (full day data), then the on-pick
+	// fetch, then the live WS trade price. Stops the header saying "Loading…"
+	// once ANY price source resolves (parity with the avg-cost effect below).
+	const displayPrice = $derived<number | undefined>(
+		quote?.price ?? ownQuote?.price ?? live.lastPrice ?? undefined
+	);
+	const displayChangePct = $derived<number | undefined>(
+		quote?.changePercent ?? ownQuote?.changePercent ?? undefined
+	);
+	// Only the live stream has a price (no polled/own quote yet) → show a live
+	// dot instead of a stale change% badge.
+	const priceIsLiveOnly = $derived(
+		displayPrice !== undefined && quote === undefined && ownQuote === null && live.lastPrice !== null
+	);
+
 	$effect(() => {
 		if (avgCostTouched) return;
 		const next = live.lastPrice ?? ownQuote?.price ?? quote?.price;
@@ -202,15 +217,21 @@
 							<div class="truncate text-xs text-muted-foreground">{name}</div>
 						</div>
 					<div class="text-right">
-						{#if quote}
-							<div class="tabular-nums leading-none">{fmtPrice(quote.price)}</div>
-							<span
-								class="mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium {(quote.changePercent ?? 0) >= 0
-									? 'bg-chart-1/15 text-chart-1'
-									: 'bg-chart-5/15 text-chart-5'}"
-							>
-								{fmtPct(quote.changePercent)}
-							</span>
+						{#if displayPrice !== undefined}
+							<div class="tabular-nums leading-none">{fmtPrice(displayPrice)}</div>
+							{#if displayChangePct !== undefined}
+								<span
+									class="mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium {displayChangePct >= 0
+										? 'bg-chart-1/15 text-chart-1'
+										: 'bg-chart-5/15 text-chart-5'}"
+								>
+									{fmtPct(displayChangePct)}
+								</span>
+							{:else if priceIsLiveOnly}
+								<span class="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-500">
+									<span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500"></span>live
+								</span>
+							{/if}
 						{:else if quotes.isError}
 							<div class="tabular-nums leading-none text-muted-foreground">—</div>
 						{:else}
