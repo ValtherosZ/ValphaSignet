@@ -5,6 +5,7 @@ import { quoteRefetchMs } from '$lib/market-hours';
 import { POLL } from '$lib/config/polling';
 import { useAuth } from '$lib/auth/clerk.svelte';
 import { fetchEngineQuotes } from '$lib/engine-fetch';
+import { useLiveQuotes } from '$lib/live/use-live-quotes.svelte';
 import type { Asset, ClosedTrade, Strategy } from '$lib/db/types';
 
 // ---- Wire types matching the SvelteKit BFF responses -----------------------
@@ -72,6 +73,10 @@ export interface PortfolioWithQuotes {
 	isDemo: boolean;
 	/** True once any real quote data is available (embedded or live). */
 	quotesLoaded: boolean;
+	/** Live WS trade prices per symbol (only while the US market is open). */
+	livePrices: Readonly<Record<string, number>>;
+	/** Live stream connection state ('open' means the stream is active). */
+	liveStatus: 'idle' | 'connecting' | 'open' | 'closed';
 	refetch: () => Promise<void>;
 }
 
@@ -263,6 +268,11 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 		actualSymbols.length > 0 ? actualSymbols : getCachedSymbols()
 	);
 
+	// Live WS trade stream (US market hours only). Trades update `price`
+	// tick-by-tick; `change`/`changePercent` are recomputed below from the
+	// last polled `previousClose`. Last-known prices are kept after the close.
+	const live = useLiveQuotes(() => actualSymbols);
+
 	const positions = $derived(portfolio.data?.positions ?? []);
 	// Merge embedded quotes (from BFF, best-effort) with live Worker quotes.
 	// Live quotes override embedded — they're fresher.
@@ -274,10 +284,21 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	const holdings = $derived.by<Holding[]>(() => {
 		return positions.map((pos) => {
 			const quote = quoteMap[pos.symbol];
-			const price = quote?.price ?? pos.average_cost;
+			const livePrice = live.prices[pos.symbol];
+			// Prefer the live trade price; fall back to polled quote, then cost.
+			const hasLive = typeof livePrice === 'number';
+			const price = hasLive ? livePrice : (quote?.price ?? pos.average_cost);
 			const costBasis = pos.average_cost * pos.quantity;
 			const value = price * pos.quantity;
 			const unrealizedPnl = value - costBasis;
+			// When we have a live trade, recompute today's change vs the last
+			// polled previous close so the P&L tracks the live mark. Otherwise
+			// use the polled quote's day change.
+			const prevClose = quote?.previousClose;
+			const change = hasLive && prevClose ? price - prevClose : (quote?.change ?? 0);
+			const changePercent = hasLive && prevClose
+				? (change / prevClose) * 100
+				: (quote?.changePercent ?? 0);
 			// Positions opened TODAY show P&L from the entry price (not the
 			// full day's move — you didn't hold since market open). Positions
 			// from prior days show the full day's change.
@@ -288,11 +309,11 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 				name: pos.name ?? pos.symbol,
 				shares: pos.quantity,
 				price,
-				change: quote?.change ?? 0,
-				changePercent: quote?.changePercent ?? 0,
+				change,
+				changePercent,
 				todayPnl: isOpenedToday
 					? (price - pos.average_cost) * pos.quantity
-					: (quote?.change ?? 0) * pos.quantity,
+					: change * pos.quantity,
 				value,
 				costBasis,
 				unrealizedPnl,
@@ -355,6 +376,8 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 		get quotesError() { return quotesError; },
 		get isDemo() { return isDemo; },
 		get quotesLoaded() { return quotesLoaded; },
+		get livePrices() { return live.prices; },
+		get liveStatus() { return live.status; },
 		refetch
 	};
 }
