@@ -22,6 +22,57 @@ export function isEmailConfigured(): boolean {
   return !!RESEND_API_KEY
 }
 
+/**
+ * Once-per-day email dedup for alert rules. Mirrors the Worker's
+ * `gateway/src/lib/email-push.ts:wasEmailedToday` — checks the `email_logs`
+ * table for an existing send to this user+rule today. Prevents fundamentals
+ * rules (rsi/pe/…) from emailing on every cooldown re-trigger.
+ *
+ * Returns false on any error so a transient DB failure never blocks a send.
+ */
+export async function wasEmailedToday(userId: string, ruleId: string): Promise<boolean> {
+  const todayStart = new Date().toISOString().split("T")[0]
+  try {
+    const { supabaseAdmin } = await import("@/lib/db/supabase-client")
+    // Cast through any: supabase-js v2.105 infers `never` for tables without
+    // full Row index signatures (same reason db/* files use @ts-nocheck).
+    const { count, error } = await (supabaseAdmin.from("email_logs") as any)
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("alert_rule_id", ruleId)
+      .gte("sent_at", todayStart)
+    if (error) return false
+    return (count ?? 0) > 0
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Record a sent alert email so `wasEmailedToday` can dedup the rest of today.
+ * Mirrors the Worker's `logEmailSent`. Best-effort: never throws.
+ */
+export async function logEmailSent(
+  userId: string,
+  ruleId: string,
+  symbol: string,
+  price: number | null,
+): Promise<void> {
+  try {
+    const { supabaseAdmin } = await import("@/lib/db/supabase-client")
+    await (supabaseAdmin.from("email_logs") as any).insert({
+      user_id: userId,
+      alert_rule_id: ruleId,
+      symbol,
+      triggered_price: price,
+      status: "sent",
+      error: null,
+    })
+  } catch (e) {
+    console.error("[email] logEmailSent failed:", e)
+  }
+}
+
 export interface AlertEmail {
   to: string
   symbol: string

@@ -20,13 +20,28 @@ import type { Env } from '../env';
 
 /**
  * Models tried in order. Primary is Nemotron (best quality for financial
- * news); fallback is Llama 3.1 8B (stable, broadly available free model) so a
- * primary deprecation doesn't blank out every AI insight.
+ * news); fallback is gpt-oss-20b (OpenAI, different provider = outage hedge,
+ * fast 3.6B-active MoE) so a primary deprecation or NVIDIA-route failure
+ * doesn't blank out every AI insight. The previous Llama 3.1 8B :free
+ * fallback was removed from OpenRouter (404s).
  */
 const OPENROUTER_MODELS = [
 	'nvidia/nemotron-nano-9b-v2:free',
-	'meta-llama/llama-3.1-8b-instruct:free'
+	'openai/gpt-oss-20b:free'
 ];
+
+/**
+ * Substrings that identify reasoning models on OpenRouter. These spend tokens
+ * on chain-of-thought before the answer and need a separate `reasoning` budget
+ * (see `callOpenRouter`) — otherwise a small `max_tokens` gets consumed by the
+ * reasoning and the final `content` comes back empty. Both models in the chain
+ * (Nemotron + gpt-oss) are reasoning models, so this matches both.
+ */
+const REASONING_MODEL_HINTS = ['nemotron', 'gpt-oss', 'deepseek-r1', 'qwq'];
+function isReasoningModel(model: string): boolean {
+	const m = model.toLowerCase();
+	return REASONING_MODEL_HINTS.some((h) => m.includes(h));
+}
 
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 
@@ -38,6 +53,10 @@ export interface OpenRouterOpts {
 	timeoutMs?: number;
 	/** `X-Title` identifies the caller in OpenRouter dashboards/logs. */
 	xTitle: string;
+	/** Reasoning depth for reasoning models (default 'low'). Ignored for non-reasoning. */
+	reasoningEffort?: 'low' | 'medium' | 'high';
+	/** Hard cap on reasoning tokens for reasoning models (default 800). */
+	reasoningMaxTokens?: number;
 }
 
 /**
@@ -47,15 +66,33 @@ export interface OpenRouterOpts {
  */
 export async function callOpenRouter(env: Env, opts: OpenRouterOpts): Promise<any | null> {
 	if (!env.OPENROUTER_API_KEY) return null;
-	const maxTokens = opts.maxTokens ?? 300;
+	const maxTokens = opts.maxTokens ?? 600;
 	const temperature = opts.temperature ?? 0.2;
 	const timeoutMs = opts.timeoutMs ?? 10_000;
+	const reasoningEffort = opts.reasoningEffort ?? 'low';
+	const reasoningMaxTokens = opts.reasoningMaxTokens ?? 800;
 
 	for (const model of OPENROUTER_MODELS) {
 		try {
 			let data: any;
 			let attempt = 0;
 			for (;;) {
+				// Build the request body. Reasoning models get a separate
+				// `reasoning` budget so chain-of-thought can't consume the
+				// answer's `max_tokens` (which previously left `content`
+				// empty). Non-reasoning models (Llama 3.1 8B) ignore it.
+				const body: Record<string, unknown> = {
+					model,
+					messages: [
+						{ role: 'system', content: opts.systemPrompt },
+						{ role: 'user', content: opts.userPrompt }
+					],
+					max_tokens: maxTokens,
+					temperature
+				};
+				if (isReasoningModel(model)) {
+					body.reasoning = { effort: reasoningEffort, max_tokens: reasoningMaxTokens };
+				}
 				const res = await fetch(OPENROUTER_ENDPOINT, {
 					method: 'POST',
 					headers: {
@@ -64,15 +101,7 @@ export async function callOpenRouter(env: Env, opts: OpenRouterOpts): Promise<an
 						'HTTP-Referer': 'https://valphasignet.xyz',
 						'X-Title': opts.xTitle
 					},
-					body: JSON.stringify({
-						model,
-						messages: [
-							{ role: 'system', content: opts.systemPrompt },
-							{ role: 'user', content: opts.userPrompt }
-						],
-						max_tokens: maxTokens,
-						temperature
-					}),
+					body: JSON.stringify(body),
 					signal: AbortSignal.timeout(timeoutMs)
 				});
 				if (res.ok) {
@@ -118,7 +147,9 @@ export function extractReasoningText(data: any): string | null {
 		const reasoning: string | undefined = data?.choices?.[0]?.message?.reasoning?.trim();
 		if (reasoning) {
 			const lines = reasoning.split('\n').map((l) => l.trim()).filter((l) => l.length > 20);
-			text = lines[lines.length - 1];
+			// Prefer the last meaningful line; if every line is short (<=20 chars),
+			// fall back to the raw reasoning rather than dropping the insight.
+			text = lines.length > 0 ? lines[lines.length - 1] : reasoning;
 		}
 	}
 	if (!text) return null;
