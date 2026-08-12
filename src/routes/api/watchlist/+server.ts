@@ -26,7 +26,25 @@ export const GET: RequestHandler = async (event) => {
 export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
+	if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 	const body = addSchema.parse(await event.request.json());
+
+	// Tier-aware watchlist limit: free=3, premium=10, investor=unlimited.
+	const { getWatchlist } = await import('@/lib/db/watchlist');
+	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
+	const { WATCHLIST_LIMITS, tierLimit } = await import('@/lib/server/subscription');
+	const status = await getSubscriptionStatus(userId);
+	const wlLimit = tierLimit(status, WATCHLIST_LIMITS);
+	if (wlLimit !== Infinity) {
+		const existing = await getWatchlist(userId);
+		if (existing.length >= wlLimit) {
+			return Response.json(
+				{ error: `Your plan allows up to ${wlLimit} watchlist items. Upgrade for more.` },
+				{ status: 403 },
+			);
+		}
+	}
+
 	const { addToWatchlist } = await import('@/lib/db/watchlist');
 	const row = await addToWatchlist(body, userId);
 	return Response.json(row);

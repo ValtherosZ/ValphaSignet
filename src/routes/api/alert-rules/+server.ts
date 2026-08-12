@@ -23,7 +23,6 @@ export const GET: RequestHandler = async (event) => {
 	return Response.json(rules);
 };
 
-const FREE_TIER_RULE_LIMIT = 3;
 
 export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
@@ -32,15 +31,17 @@ export const POST: RequestHandler = async (event) => {
 	const raw = await event.request.json();
 	const body = createRuleSchema.parse(raw);
 
-	// Free-tier limit: max 3 rules. Premium = unlimited.
+	// Tier-aware limit: free=3, premium=5, investor=unlimited.
 	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
 	const { getAllAlertRules } = await import('@/lib/db/alert-rules');
+	const { ALERT_RULE_LIMITS, tierLimit } = await import('@/lib/server/subscription');
 	const status = await getSubscriptionStatus(userId);
-	if (status === 'free') {
+	const ruleLimit = tierLimit(status, ALERT_RULE_LIMITS);
+	if (ruleLimit !== Infinity) {
 		const existing = await getAllAlertRules(userId);
-		if (existing.length >= FREE_TIER_RULE_LIMIT) {
+		if (existing.length >= ruleLimit) {
 			return Response.json(
-				{ error: `Free plan limited to ${FREE_TIER_RULE_LIMIT} alert rules. Upgrade to Premium for unlimited.` },
+				{ error: `Your plan allows up to ${ruleLimit} alert rules. Upgrade for more.` },
 				{ status: 403 },
 			);
 		}

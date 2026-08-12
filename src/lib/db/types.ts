@@ -155,12 +155,16 @@ export interface BalanceEntry {
   created_at: string
 }
 
-export type SubscriptionStatus = "free" | "premium"
+export type SubscriptionStatus = "free" | "premium" | "investor"
 
 export interface UserProfile {
   user_id: string
   email: string | null
   subscription_status: SubscriptionStatus
+  /** Stripe customer id (stable across subscriptions); null for free/never-paid. */
+  stripe_customer_id: string | null
+  /** Active Stripe subscription id; null when no active subscription. */
+  stripe_subscription_id: string | null
   created_at: string
   updated_at: string
 }
