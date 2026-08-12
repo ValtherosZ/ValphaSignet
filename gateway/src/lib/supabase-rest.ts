@@ -286,3 +286,12 @@ export async function getPremiumUserIds(env: Env): Promise<Set<string>> {
 	});
 	return new Set((res ?? []).map((r) => r.user_id));
 }
+
+/** Fetch a single user's subscription_status (defaults to 'free'). */
+export async function getUserSubscriptionStatus(env: Env, userId: string): Promise<string> {
+	const res = await rest<{ subscription_status: string }[]>(env, 'GET', 'user_profiles', undefined, {
+		user_id: `eq.${userId}`,
+		select: 'subscription_status'
+	});
+	return res?.[0]?.subscription_status ?? 'free';
+}

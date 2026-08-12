@@ -262,10 +262,14 @@ export const GET: RequestHandler = async ({ request, url }) => {
 					emailsSkippedChannel++;
 				}
 
-				// LINE push — simple text message for fundamental alerts.
+				// LINE push — simple text message for fundamental alerts (premium+ only).
 				if (rule.channels.includes('line') && LINE_TOKEN) {
 					const lineUserId = lineUsers.get(rule.user_id);
 					if (lineUserId) {
+						// Tier gate: LINE delivery requires premium or above.
+						const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
+						const userTier = await getSubscriptionStatus(rule.user_id).catch(() => 'free');
+						if (userTier === 'free') continue;
 						try {
 							const res = await fetch('https://api.line.me/v2/bot/message/push', {
 								method: 'POST',

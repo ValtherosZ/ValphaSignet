@@ -9,6 +9,7 @@
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import { useAlertRuleMutations, type NewAlertRuleInput } from '$lib/queries/alert-rules.svelte';
 	import { useNotificationPreferences } from '$lib/queries/notification-preferences.svelte';
+	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import type { AlertMetric, AlertOperator, AlertChannel } from '$lib/db/types';
 
 	let { disabled = false }: { disabled?: boolean } = $props();
@@ -39,6 +40,13 @@
 		{ value: 'dividend_yield', label: 'Dividend Yield', hint: 'Annual yield (%)' }
 	];
 
+	const subscription = useSubscription();
+	const isInvestor = $derived(subscription.data?.status === 'investor');
+	// RSI/PE are Investor-tier fundamentals alerts — hide for lower tiers.
+	const availableMetrics = $derived(
+		METRICS.filter((m) => isInvestor || (m.value !== 'rsi' && m.value !== 'pe_ratio'))
+	);
+
 	const OPERATORS: { value: AlertOperator; label: string }[] = [
 		{ value: 'gt', label: 'rises above' },
 		{ value: 'lt', label: 'falls below' },
@@ -55,7 +63,7 @@
 		{ value: 'line', label: 'LINE' }
 	];
 
-	const metricHint = $derived(METRICS.find((m) => m.value === metric)?.hint ?? '');
+	const metricHint = $derived(availableMetrics.find((m) => m.value === metric)?.hint ?? '');
 	const isCrossing = $derived(operator === 'crosses_above' || operator === 'crosses_below');
 
 	const canSubmit = $derived(
@@ -152,9 +160,9 @@
 				<Label>Condition</Label>
 				<div class="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
 					<Select.Root type="single" bind:value={metric}>
-						<Select.Trigger class="w-full">{METRICS.find((m) => m.value === metric)?.label}</Select.Trigger>
+						<Select.Trigger class="w-full">{availableMetrics.find((m) => m.value === metric)?.label}</Select.Trigger>
 						<Select.Content>
-							{#each METRICS as m (m.value)}
+							{#each availableMetrics as m (m.value)}
 								<Select.Item value={m.value} label={m.label}>{m.label}</Select.Item>
 							{/each}
 						</Select.Content>
@@ -237,7 +245,7 @@
 					<span class="text-muted-foreground"> {OPERATORS.find((o) => o.value === operator)?.label} </span>
 					<span class="font-semibold tabular-nums">{threshold}</span>
 					<div class="mt-1 flex flex-wrap gap-1">
-						<Badge variant="secondary" class="text-[10px]">{METRICS.find((m) => m.value === metric)?.label}</Badge>
+						<Badge variant="secondary" class="text-[10px]">{availableMetrics.find((m) => m.value === metric)?.label}</Badge>
 						{#each [...channels] as c (c)}
 							<Badge variant="outline" class="text-[10px]">{CHANNELS.find((x) => x.value === c)?.label}</Badge>
 						{/each}

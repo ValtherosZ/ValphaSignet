@@ -19,7 +19,7 @@
  * based metrics (rsi, pe_ratio, …). Cooldown prevents double in-app.
  */
 import type { CachedQuote, Env, NewsItem } from '../env';
-import { getActiveAlertRules, getLineLinkedUsers, getEmailOptedInUsers, getAlertRuleSymbols, createNotification, updateRule, tryClaimRule } from '../lib/supabase-rest';
+import { getActiveAlertRules, getLineLinkedUsers, getEmailOptedInUsers, getAlertRuleSymbols, createNotification, updateRule, tryClaimRule, getUserSubscriptionStatus } from '../lib/supabase-rest';
 import { sendLineAlert } from '../lib/line-push';
 import { getUserEmail, sendAlertEmail, wasEmailedToday, logEmailSent } from '../lib/email-push';
 import { isMarketOpen, isCryptoSymbol } from '../market-hours';
@@ -234,6 +234,11 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		// because LINE is the last step and we can afford to wait.
 		const lineUserId = lineUsers.get(rule.user_id);
 		if (lineUserId && rule.channels.includes('line')) {
+			// Tier gate: LINE delivery is premium+ — skip for free users (they
+			// still get in-app + email via the blocks above).
+			const userTier = await getUserSubscriptionStatus(env, rule.user_id).catch(() => 'free');
+			if (userTier === 'free') continue;
+
 			let lineInsight = fastInsight;
 			let lineSources = sources;
 			let lineNewsCount = newsCount;
