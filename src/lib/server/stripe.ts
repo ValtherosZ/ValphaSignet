@@ -19,7 +19,6 @@ export function getStripe(): Stripe {
 		if (!key) throw new Error("STRIPE_SECRET_KEY not configured")
 		// appInfo helps identify the integration in the Stripe dashboard.
 		client = new Stripe(key, {
-			apiVersion: "2024-06-20" as Stripe.LatestApiVersion,
 			appInfo: { name: "ValphaSignet", version: "1.0.0" },
 		})
 	}
