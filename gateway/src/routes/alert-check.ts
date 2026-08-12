@@ -22,7 +22,7 @@ import type { CachedQuote, Env, NewsItem } from '../env';
 import { getActiveAlertRules, getLineLinkedUsers, getEmailOptedInUsers, getAlertRuleSymbols, createNotification, updateRule, tryClaimRule } from '../lib/supabase-rest';
 import { sendLineAlert } from '../lib/line-push';
 import { getUserEmail, sendAlertEmail, wasEmailedToday, logEmailSent } from '../lib/email-push';
-import { isMarketOpen } from '../market-hours';
+import { isMarketOpen, isCryptoSymbol } from '../market-hours';
 import { withBudget } from '../providers/finnhub';
 import { getLlamaInsight } from '../lib/llama-ai';
 import { getCachedInsight, cacheInsight, stockCacheKey } from '../lib/ai-cache';
@@ -68,14 +68,10 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		return Response.json(result);
 	}
 
-	// Skip when market is closed (cron passes force=false; HTTP test passes force=true).
-	if (!force && !isMarketOpen()) {
-		const result: AlertCheckResult = {
-			ok: true, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, emailsSent: 0, aiAnalyzed: 0, errors: 0,
-			ms: Date.now() - start, skipped: true, reason: 'market closed'
-		};
-		return Response.json(result);
-	}
+	// Crypto alert rules evaluate 24/7 (Yahoo quotes are warmed continuously);
+	// stock rules evaluate only during US market hours to spare the Finnhub
+	// budget and avoid stale-quote alerts. The partition is applied below after
+	// the rule fetch. (force=true from the HTTP test path bypasses the gate.)
 
 	// --- Fetch rules + LINE users + email opt-ins in parallel ---
 	const [allRules, lineUsers, emailUsers] = await Promise.all([
@@ -85,13 +81,21 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	]);
 
 	// Filter to metrics the Worker can evaluate (price, change_percent).
-	const rules = allRules.filter((r) => WORKER_METRICS.has(r.metric));
+	const workerRules = allRules.filter((r) => WORKER_METRICS.has(r.metric));
+	const marketOpen = force || isMarketOpen();
+	// Crypto rules (BTC-USD, …) evaluate 24/7; stock rules only during US
+	// market hours. When closed, we drop stock rules entirely so a closed
+	// market doesn't keep re-firing stale-price alerts.
+	const rules = marketOpen
+		? workerRules
+		: workerRules.filter((r) => isCryptoSymbol(r.symbol));
 	if (rules.length === 0) {
 		const result: AlertCheckResult = {
 			ok: true, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, emailsSent: 0, aiAnalyzed: 0, errors: 0,
-			ms: Date.now() - start
+			ms: Date.now() - start,
+			...(marketOpen ? {} : { skipped: true, reason: 'market closed (no crypto rules)' })
 		};
-		console.log('[alert-check] no price/change_percent rules to evaluate');
+		console.log(`[alert-check] no ${marketOpen ? '' : 'crypto '}price/change_percent rules to evaluate`);
 		return Response.json(result);
 	}
 

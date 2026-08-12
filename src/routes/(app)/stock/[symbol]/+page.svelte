@@ -18,6 +18,7 @@
 	import '$lib/vanilla/tick-table';
 	import type { TickTableElement } from '$lib/vanilla/tick-table';
 	import StockLogo from '$lib/components/StockLogo.svelte';
+	import { isCryptoSymbol } from '$lib/config/crypto';
 
 	let tickTable = $state<TickTableElement | null>(null);
 	const stockHotkeys = {
@@ -42,6 +43,7 @@
 
 	let { data } = $props();
 	const symbol = $derived(page.params.symbol ?? '');
+	const isCrypto = $derived(isCryptoSymbol(symbol));
 	const candleQuery = createQuery(() => ({
 		...historyQueryOptions(symbol, range),
 		initialData: range === '1y' && data.initialHistory?.length ? data.initialHistory : undefined,
@@ -98,7 +100,7 @@
 			<StockLogo {symbol} size="lg" />
 			<div>
 				<h1 class="text-2xl font-semibold">{symbol}</h1>
-				<p class="text-sm text-muted-foreground">Stock Detail</p>
+				<p class="text-sm text-muted-foreground">{isCrypto ? 'Crypto Detail' : 'Stock Detail'}</p>
 			</div>
 		</div>
 		<div class="flex flex-wrap gap-2">
@@ -167,7 +169,9 @@
 	<Tabs value="news" class="w-full">
 		<TabsList>
 			<TabsTrigger value="news">News</TabsTrigger>
-			<TabsTrigger value="filings">SEC Filings</TabsTrigger>
+			{#if !isCrypto}
+				<TabsTrigger value="filings">SEC Filings</TabsTrigger>
+			{/if}
 		</TabsList>
 		<TabsContent value="news">
 			<Card>
@@ -180,6 +184,7 @@
 				</CardContent>
 			</Card>
 		</TabsContent>
+		{#if !isCrypto}
 		<TabsContent value="filings">
 			<Card>
 				<CardHeader>
@@ -201,5 +206,6 @@
 				</CardContent>
 			</Card>
 		</TabsContent>
+		{/if}
 	</Tabs>
 </div>
