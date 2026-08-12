@@ -95,7 +95,19 @@ async function syncSubscription(sub: Stripe.Subscription): Promise<void> {
 		.select('user_id')
 		.eq('stripe_customer_id', customerId)
 		.maybeSingle();
-	if (!row?.user_id) return;
+	if (!row?.user_id) {
+			// Fallback: use subscription metadata userId (set at checkout via
+			// subscription_data.metadata) — needed when checkout.session.completed
+			// event isn't subscribed (only invoice.paid fires).
+			const metaUserId = sub.metadata?.userId;
+			if (!metaUserId) return;
+			await setUser(metaUserId, {
+				stripe_customer_id: customerId,
+				stripe_subscription_id: sub.id,
+				subscription_status: tier,
+			});
+			return;
+		}
 
 	await setUser(row.user_id, {
 		subscription_status: tier,
