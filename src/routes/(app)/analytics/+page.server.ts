@@ -1,8 +1,10 @@
 import type { PageServerLoad } from './$types';
+import { redirect } from '@sveltejs/kit';
 import { dehydrate } from '@tanstack/svelte-query';
 import { makeQueryClient } from '$lib/queries/query-client';
 import { queryKeys } from '$lib/queries/keys';
 import { DEFAULT_BENCHMARK } from '$lib/analytics/benchmark';
+import { getSubscriptionStatus } from '$lib/db/user-profiles';
 
 /** Cap SSR prefetch so a slow backend never blocks first byte. */
 const TIMEOUT = 2500;
@@ -17,6 +19,11 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
 	const queryClient = makeQueryClient();
 	const userId = locals.auth?.()?.userId;
 	if (userId) {
+		// Analytics is an Investor-tier feature — redirect non-investors to pricing.
+		const tier = await getSubscriptionStatus(userId).catch(() => 'free');
+		if (tier !== 'investor') {
+			throw redirect(303, '/pricing?locked=analytics');
+		}
 		try {
 			await Promise.all([
 				queryClient.prefetchQuery({
