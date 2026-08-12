@@ -8,7 +8,7 @@
 
 	let {
 		onselect,
-		placeholder = 'Search stocks…',
+		placeholder = 'Search stocks & crypto…',
 		limit = 20
 	}: {
 		onselect: (result: ScreenerResult) => void;
@@ -44,12 +44,12 @@
 			(c) => c.symbol.replace('-USD', '').includes(base) || c.name.toUpperCase().includes(q)
 		).map((c) => cryptoToScreenerResult(c.symbol, c.name));
 
-		// Free-text: offer <BASE>-USD for any plausible coin base the user typed,
-		// unless already covered by a catalog match or a stock result.
+		// Free-text: offer <BASE>-USD only when no stock matched the term —
+		// otherwise typing a stock like "NVDA" would offer a bogus NVDA-USD.
 		const existing = new Set([...results.map((r) => r.symbol), ...matches.map((m) => m.symbol)]);
 		const freeText: ScreenerResult[] = [];
-		if (/^[A-Z0-9]{2,10}$/.test(base) && !existing.has(`${base}-USD`)) {
-			freeText.push(cryptoToScreenerResult(`${base}-USD`, `${base} (crypto via Yahoo)`));
+		if (/^[A-Z0-9]{2,10}$/.test(base) && results.length === 0 && !existing.has(`${base}-USD`)) {
+			freeText.push(cryptoToScreenerResult(`${base}-USD`, base));
 		}
 		return [...matches, ...freeText];
 	});
@@ -137,7 +137,7 @@
 								? 'bg-accent text-accent-foreground ring-1 ring-ring/30'
 								: 'hover:bg-accent'}"
 						>
-							<span class="w-20 shrink-0 font-semibold">{r.symbol}</span>
+							<span class="shrink-0 pr-1 font-semibold">{r.symbol}</span>
 							<span class="flex-1 truncate text-sm text-foreground/80">{r.name}</span>
 							{#if r.__crypto}
 								<span class="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600">crypto</span>
