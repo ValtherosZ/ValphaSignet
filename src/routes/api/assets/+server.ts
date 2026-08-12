@@ -261,6 +261,25 @@ export const POST: RequestHandler = async (event) => {
 		}
 	}
 
+	// Tier-aware position limit: free=5, premium=10, investor=unlimited.
+	{
+		const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
+		const { POSITION_LIMITS, tierLimit } = await import('@/lib/server/subscription');
+		const status = await getSubscriptionStatus(userId);
+		const posLimit = tierLimit(status, POSITION_LIMITS);
+		if (posLimit !== Infinity) {
+			const existing = await getActiveAssets(userId).catch(() => []);
+			// Merging an existing position doesn't add a new slot — only block NEW symbols.
+			const isNew = !(existing as any[]).some((p) => p.symbol === body.symbol?.toUpperCase());
+			if (isNew && existing.length >= posLimit) {
+				return Response.json(
+					{ error: `Your plan allows up to ${posLimit} positions. Upgrade for more.` },
+					{ status: 403 },
+				);
+			}
+		}
+	}
+
 	try {
 		// Try the atomic RPC (open_or_merge_position). Falls back to the
 		// multi-step path if the function doesn't exist (migration 012 not applied).

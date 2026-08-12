@@ -22,6 +22,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import Newspaper from '@lucide/svelte/icons/newspaper';
 	import Settings from '@lucide/svelte/icons/settings';
+	import Crown from '@lucide/svelte/icons/crown';
 	import Menu from '@lucide/svelte/icons/menu';
 	import Search from '@lucide/svelte/icons/search';
 	import X from '@lucide/svelte/icons/x';
@@ -72,7 +73,8 @@
 		{ titleKey: 'nav.calculator', to: '/calculator', icon: Calculator, section: 'tools' },
 		{ titleKey: 'nav.news', to: '/news', icon: Newspaper, section: 'tools' },
 		{ titleKey: 'nav.notifications', to: '/notifications', icon: BellRing, section: 'tools' },
-		{ titleKey: 'nav.settings', to: '/settings', icon: Settings, section: 'system' }
+		{ titleKey: 'nav.settings', to: '/settings', icon: Settings, section: 'system' },
+		{ titleKey: 'nav.pricing', to: '/pricing', icon: Crown, section: 'system' }
 	];
 
 	const sections: NavSection[] = [
@@ -186,6 +188,12 @@
 			</Button>
 		<div class="flex-1"></div>
 		<NotificationsDropdown />
+		<a href="/pricing" data-sveltekit-preload-data="hover">
+			<Button size="sm" class="gap-1.5">
+				<Crown class="h-4 w-4" />
+				<span class="hidden sm:inline">Upgrade</span>
+			</Button>
+		</a>
 		<NewTradeDialog />
 		</header>
 
