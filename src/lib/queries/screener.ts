@@ -23,6 +23,8 @@ export interface ScreenerResult {
 	weekPerf: number | null;
 	high52: number | null;
 	low52: number | null;
+	/** Set on synthesized crypto rows (not returned by the stock screener). */
+	__crypto?: boolean;
 }
 
 interface ScreenerSearchResponse {

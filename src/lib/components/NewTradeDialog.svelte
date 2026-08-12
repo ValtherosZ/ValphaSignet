@@ -14,6 +14,7 @@
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useLiveTrades } from '$lib/live/use-live-trades.svelte';
 	import { fetchEngineQuotes } from '$lib/engine-fetch';
+	import { isCryptoSymbol, formatPrice } from '$lib/config/crypto';
 	import type { Asset } from '$lib/db/types';
 	import { sparklinesQueryOptions } from '$lib/queries/sparklines';
 	import { motionReveal } from '$lib/actions/motion-reveal';
@@ -40,6 +41,9 @@
 	const cash = $derived(portfolio.data?.cash ?? 0);
 	const quote: Quote | undefined = $derived(symbol ? quotes.data?.[symbol] : undefined);
 	const spark = $derived((sparkQuery.data?.[symbol ?? ''] ?? []).map((p) => p.price));
+	// Crypto symbols (BTC-USD, …) are saved with asset_type 'crypto' so the
+	// gateway routes quotes/history to Yahoo instead of Finnhub.
+	const assetType = $derived(isCryptoSymbol(symbol) ? 'crypto' : 'stock');
 
 	const total = $derived((Number(quantity) || 0) * (Number(avgCost) || 0));
 	const affordable = $derived(total > 0 && total <= cash);
@@ -137,7 +141,7 @@
 						name: name || symbol.toUpperCase(),
 						quantity: qty,
 						average_cost: cost,
-						asset_type: 'stock',
+						asset_type: assetType,
 						strategy_id: null,
 						stop_loss: null,
 						take_profit: null,
@@ -158,7 +162,7 @@
 					symbol: symbol.toUpperCase(),
 					quantity: qty,
 					average_cost: cost,
-					asset_type: 'stock',
+					asset_type: assetType,
 					name
 				})
 			});
@@ -218,7 +222,7 @@
 						</div>
 					<div class="text-right">
 						{#if displayPrice !== undefined}
-							<div class="tabular-nums leading-none">{fmtPrice(displayPrice)}</div>
+							<div class="tabular-nums leading-none">{formatPrice(displayPrice, symbol)}</div>
 							{#if displayChangePct !== undefined}
 								<span
 									class="mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium {displayChangePct >= 0

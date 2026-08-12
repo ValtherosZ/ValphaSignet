@@ -2,6 +2,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import Search from '@lucide/svelte/icons/search';
 	import { screenerSearchQueryOptions, type ScreenerResult } from '$lib/queries/screener';
+	import { CRYPTO_CATALOG, cryptoToScreenerResult } from '$lib/config/crypto';
 	import { Input } from '$lib/components/ui/input';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 
@@ -32,6 +33,30 @@
 	const query = createQuery(() => screenerSearchQueryOptions(debounced, limit));
 	const results = $derived(query.data ?? []);
 
+	// Crypto typeahead: catalog matches for the term + a free-text fallback that
+	// accepts ANY *-USD Yahoo symbol. Merged below the stock screener results so
+	// users discover crypto alongside stocks and can add any Yahoo coin.
+	const cryptoRows = $derived.by<ScreenerResult[]>(() => {
+		const q = debounced.trim().toUpperCase();
+		if (q.length < 2) return [];
+		const base = q.replace(/-USD$/, '');
+		const matches = CRYPTO_CATALOG.filter(
+			(c) => c.symbol.replace('-USD', '').includes(base) || c.name.toUpperCase().includes(q)
+		).map((c) => cryptoToScreenerResult(c.symbol, c.name));
+
+		// Free-text: offer <BASE>-USD for any plausible coin base the user typed,
+		// unless already covered by a catalog match or a stock result.
+		const existing = new Set([...results.map((r) => r.symbol), ...matches.map((m) => m.symbol)]);
+		const freeText: ScreenerResult[] = [];
+		if (/^[A-Z0-9]{2,10}$/.test(base) && !existing.has(`${base}-USD`)) {
+			freeText.push(cryptoToScreenerResult(`${base}-USD`, `${base} (crypto via Yahoo)`));
+		}
+		return [...matches, ...freeText];
+	});
+
+	// Display list = stock screener results + crypto rows.
+	const merged = $derived([...results, ...cryptoRows]);
+
 	function fmtPrice(v?: number): string {
 		return v == null
 			? '\u2014'
@@ -52,12 +77,12 @@
 	function onKeydown(e: KeyboardEvent): void {
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
-			if (results.length) activeIndex = (activeIndex + 1) % results.length;
+			if (merged.length) activeIndex = (activeIndex + 1) % merged.length;
 		} else if (e.key === 'ArrowUp') {
 			e.preventDefault();
-			if (results.length) activeIndex = (activeIndex - 1 + results.length) % results.length;
+			if (merged.length) activeIndex = (activeIndex - 1 + merged.length) % merged.length;
 		} else if (e.key === 'Enter') {
-			const r = results[activeIndex];
+			const r = merged[activeIndex];
 			if (r) {
 				e.preventDefault();
 				choose(r);
@@ -95,13 +120,13 @@
 				Search failed.
 				<button type="button" class="underline" onclick={() => query.refetch()}>Retry</button>
 			</div>
-		{:else if results.length === 0}
+		{:else if merged.length === 0}
 			<div class="flex min-h-[160px] items-center justify-center p-4 text-center text-xs text-muted-foreground">
 				No matches for &ldquo;{debounced}&rdquo;.
 			</div>
 		{:else}
 			<ul class="m-0 list-none p-1">
-				{#each results as r, i (r.symbol)}
+				{#each merged as r, i (r.symbol)}
 					<li>
 						<button
 							type="button"
@@ -112,17 +137,21 @@
 								? 'bg-accent text-accent-foreground ring-1 ring-ring/30'
 								: 'hover:bg-accent'}"
 						>
-							<span class="w-16 shrink-0 font-semibold">{r.symbol}</span>
+							<span class="w-20 shrink-0 font-semibold">{r.symbol}</span>
 							<span class="flex-1 truncate text-sm text-foreground/80">{r.name}</span>
-							<span class="shrink-0 text-sm tabular-nums text-foreground">{fmtPrice(r.price)}</span>
-							<span
-								class="w-16 shrink-0 text-right text-sm font-medium tabular-nums {(r.changePercent ??
-								0) >= 0
-									? 'text-chart-1'
-									: 'text-chart-5'}"
-							>
-								{fmtPct(r.changePercent)}
-							</span>
+							{#if r.__crypto}
+								<span class="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600">crypto</span>
+							{:else}
+								<span class="shrink-0 text-sm tabular-nums text-foreground">{fmtPrice(r.price)}</span>
+								<span
+									class="w-16 shrink-0 text-right text-sm font-medium tabular-nums {(r.changePercent ??
+									0) >= 0
+										? 'text-chart-1'
+										: 'text-chart-5'}"
+								>
+									{fmtPct(r.changePercent)}
+								</span>
+							{/if}
 						</button>
 					</li>
 				{/each}

@@ -15,6 +15,7 @@
 	import { queryKeys } from '$lib/queries/keys';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import type { Holding, PortfolioResponse } from '$lib/queries/portfolio.svelte';
+	import { formatPrice } from '$lib/config/crypto';
 	import { lang, locale } from '$lib/i18n';
 
 	let {
@@ -326,7 +327,7 @@
 						</a>
 						</td>
 						<td class="px-3 py-2 text-right tabular-nums">{h.shares}</td>
-					<td class="px-3 py-2 text-right tabular-nums">{currency(h.price)}</td>
+					<td class="px-3 py-2 text-right tabular-nums">{formatPrice(h.price, h.symbol)}</td>
 					<td
 						class="px-3 py-2 text-right tabular-nums {quotesLoaded && h.todayPnl >= 0
 							? 'text-chart-1'

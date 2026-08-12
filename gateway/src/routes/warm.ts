@@ -11,7 +11,7 @@
  * records a `warm_runs` telemetry row.
  */
 import type { CachedQuote, Env, WarmResult } from '../env';
-import { isMarketOpen, TTL_OPEN_SECS } from '../market-hours';
+import { isMarketOpen, isCryptoSymbol, TTL_OPEN_SECS } from '../market-hours';
 import { readFreshQuotes, upsertQuotes, recordWarmRun } from '../db';
 import { cachePut, quoteKey } from '../cache';
 import { quoteTtlSeconds } from '../market-hours';
@@ -38,6 +38,10 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 	let failed = 0;
 	const toUpsert: CachedQuote[] = [];
 
+	// Held symbols are fetched ALWAYS (not just when the stock market is open)
+	// so the crypto warm below can include user-held *-USD coins (24/7 market).
+	const held = await getHeldSymbols(env);
+
 	// ----- Stock warm (gated on US market hours to spare Finnhub budget) -----
 	if (marketOpen) {
 		const ttl = quoteTtlSeconds();
@@ -46,15 +50,12 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 		// with active price/change_percent alert rules, so every user hits L2
 		// (D1) instead of triggering L3 Finnhub refreshes for non-warmed
 		// tickers. Falls back to the hardcoded set on failure.
-		const [held, alertSyms] = await Promise.all([
-			getHeldSymbols(env),
-			getAlertRuleSymbols(env)
-		]);
-		const symbols = [...new Set([...held, ...alertSyms])].slice(0, 80);
-		const warmList = symbols.length > 0 ? symbols : FALLBACK_SYMBOLS;
+		const alertSyms = await getAlertRuleSymbols(env);
+		const stockSymbols = [...new Set([...held.filter((s) => !isCryptoSymbol(s)), ...alertSyms])].slice(0, 80);
+		const warmList = stockSymbols.length > 0 ? stockSymbols : FALLBACK_SYMBOLS;
 		const fresh = await readFreshQuotes(env.DB, warmList, cutoff).catch(() => []);
 		const freshSyms = new Set(fresh.map((q) => q.symbol));
-		const missing = symbols.filter((s) => !freshSyms.has(s));
+		const missing = stockSymbols.filter((s) => !freshSyms.has(s));
 
 		freshCount += fresh.length;
 		if (missing.length > 0) {
@@ -68,11 +69,15 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 
 	// ----- Crypto warm (always runs — 24/7 market, Yahoo Finance, no budget DO) -----
 	{
+		// Held *-USD coins are warmed alongside the hardcoded set so free-text
+		// picks (e.g. LINK-USD) get cached like the stocks path after a user
+		// adds them, instead of every read hitting Yahoo live.
+		const cryptoSymbols = [...new Set([...CRYPTO_WARM_SYMBOLS, ...held.filter(isCryptoSymbol)])];
 		const cryptoTtl = TTL_OPEN_SECS;
 		const cryptoCutoff = new Date(Date.now() - cryptoTtl * 1000).toISOString();
-		const cryptoFresh = await readFreshQuotes(env.DB, CRYPTO_WARM_SYMBOLS, cryptoCutoff).catch(() => []);
+		const cryptoFresh = await readFreshQuotes(env.DB, cryptoSymbols, cryptoCutoff).catch(() => []);
 		const cryptoFreshSyms = new Set(cryptoFresh.map((q) => q.symbol));
-		const cryptoMissing = CRYPTO_WARM_SYMBOLS.filter((s) => !cryptoFreshSyms.has(s));
+		const cryptoMissing = cryptoSymbols.filter((s) => !cryptoFreshSyms.has(s));
 
 		freshCount += cryptoFresh.length;
 		if (cryptoMissing.length > 0) {
