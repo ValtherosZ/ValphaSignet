@@ -67,7 +67,7 @@
 		},
 	];
 
-	const contactEmail = 'support@valphasignet.xyz';
+	const contactEmail = 'napath8899@gmail.com';
 	const contactLine = 'https://line.me/ti/p/~napath8899';
 
 	async function upgrade(plan: string, cadence: string): Promise<void> {
