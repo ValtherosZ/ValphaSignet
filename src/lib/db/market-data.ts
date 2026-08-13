@@ -37,6 +37,14 @@ export async function insertFundamental(row: Omit<FundamentalData, "id" | "recor
   if (error) throw error
 }
 
+/** Drop rows that would poison a d3 scale (null/NaN price or unparseable
+ *  timestamp). Defensive — the recorded data is normally clean, but a single
+ *  bad row makes scaleUtc()/linear() emit NaN/Infinity and blank the chart. */
+function isValidPriceRow(row: PriceHistory): boolean {
+  if (row.price == null || !Number.isFinite(row.price)) return false;
+  return Number.isFinite(Date.parse(row.recorded_at));
+}
+
 export async function getSparkline(symbol: string, hours = 24): Promise<PriceHistory[]> {
   const since = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString()
   const { data, error } = await supabaseAdmin
@@ -46,7 +54,7 @@ export async function getSparkline(symbol: string, hours = 24): Promise<PriceHis
     .gte("recorded_at", since)
     .order("recorded_at", { ascending: true })
   if (error) throw error
-  return data || []
+  return (data || []).filter(isValidPriceRow)
 }
 
 export async function getMultiSparklines(symbols: string[], hours = 24): Promise<Map<string, PriceHistory[]>> {
@@ -60,7 +68,7 @@ export async function getMultiSparklines(symbols: string[], hours = 24): Promise
     .order("recorded_at", { ascending: true })
   if (error) return map
 
-  for (const row of data || []) {
+  for (const row of (data || []).filter(isValidPriceRow)) {
     if (!map.has(row.symbol)) map.set(row.symbol, [])
     map.get(row.symbol)!.push(row)
   }
