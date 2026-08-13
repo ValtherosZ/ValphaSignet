@@ -1,9 +1,24 @@
 # ValphaSignet Engine
 
-Internal **Rust + Axum** microservice for heavy financial compute and
-market-data access. Deployed as a **Vercel Serverless Function** (Lambda) —
-the crate is built as a library and wired into the serverless entry in
-`api/engine.rs` at the repo root.
+> ## ⚠️ DECOMMISSIONED
+>
+> This Rust crate is **no longer built or deployed**. It was superseded by the
+> TypeScript **Cloudflare Worker gateway** (`gateway/`), which now owns all
+> market-data fan-out (quotes, candles, news, warm) with L1/L2/L3 tiered
+> reads, Clerk JWT auth, and the Finnhub budget gate.
+>
+> The Vercel wiring has been removed:
+> - `api/engine.rs` no longer exists (the root `api/` holds only `ssr.js`).
+> - The `vercel.json` `/engine` rewrite is gone (and is incompatible with
+>   `"framework": "sveltekit"` anyway — see the top-level `AGENTS.md` gotchas).
+> - `@vercel/rust` was dropped from the dependencies.
+>
+> The crate is kept for historical reference only. **Do not add routes here —
+> implement them in `gateway/`.**
+
+Historically, this was an internal **Rust + Axum** microservice for heavy
+financial compute and market-data access, built as a library crate that was
+once wired into a Vercel Serverless Function. That wiring is gone (see above).
 
 > The engine moved off a long-running self-hosted box onto Vercel
 > Serverless. As a result the old `main.rs` binary, axum-server TLS, and the
@@ -24,10 +39,10 @@ Cron Triggers.
 Rollout state:
 - ✅ Worker deployed (`valphasignet-gateway`); D1 + DO + cron live.
 - ✅ Client (`src/lib/engine-fetch.ts`) targets `${VITE_WORKER_URL}/quotes/batch`
-  when set, else this engine's `/engine/quotes/batch`.
-- ⏳ **This engine remains the live fallback** (`/engine` rewrite + BFF
-  `/api/quotes`) until the Worker is confirmed serving real traffic, after
-  which both are deleted (Phase 3b). Rollback: unset `VITE_WORKER_URL`.
+  when set — this is the production path (`VITE_WORKER_URL` is set in prod).
+- ❌ **This engine is no longer the fallback.** The `/engine` rewrite and BFF
+  `/api/quotes` engine path were removed once the Worker was confirmed serving
+  real traffic. The engine crate is decommissioned (see banner at top).
 
 See `wrangler.jsonc` and `gateway/` for the gateway.
 
@@ -38,11 +53,14 @@ See `wrangler.jsonc` and `gateway/` for the gateway.
 2. The SvelteKit BFF is the **only** caller of `/quotes`, `/candles`,
    `/admin`, and `/cron` routes (bearer-token gated).
 
-## Routing on Vercel
+## Routing on Vercel (historical)
 
-`vercel.json` rewrites `/engine/(.*) -> /api/engine`. The serverless entry
-nests the engine router under `/engine`, so the live surface is e.g.
-`/engine/quotes/batch`, while route definitions stay prefix-free.
+Historically, `vercel.json` rewrote `/engine/(.*) -> /api/engine`, and the
+serverless entry nested the engine router under `/engine` so the live surface
+was e.g. `/engine/quotes/batch`. **That rewrite no longer exists** — it was
+removed when the engine was decommissioned (and `vercel.json` `rewrites` is
+incompatible with `"framework": "sveltekit"`; see the top-level `AGENTS.md`
+gotchas). This section is retained for reference only.
 
 ## Run
 

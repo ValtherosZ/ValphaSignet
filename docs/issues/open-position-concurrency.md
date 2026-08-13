@@ -1,5 +1,12 @@
 # Issue: Concurrent "open position" fails under load (cash-balance optimistic-lock bottleneck)
 
+> **Status (2026-07):** The **close** path is **FIXED** via the `close_position`
+> Postgres RPC (migration 012). The **open** path is **STILL OPEN** —
+> `addOrMergeAsset` + `updateCashBalance` remain two non-atomic writes and the
+> CAS retry loop still has 3 retries with no backoff (verified in
+> `src/lib/db/assets.ts`). The note about `/api/assets` returning 500 below
+> needs re-verification against the live endpoint.
+
 **Type:** bug / scalability
 **Severity:** medium–high (silent failures as usage grows)
 **Area:** `src/lib/db/assets.ts` (`updateCashBalance`), open-position path
