@@ -83,6 +83,44 @@ export async function handleEconomicCheck(env: Env): Promise<{
 	const premiumIds = await getPremiumUserIds(env);
 	const todayStart = new Date().toISOString().split('T')[0];
 
+	// --- Bulk pre-computes to collapse the N+1 (events × users) loop -----
+	// Previously each (event,user) pair did its own dedup SELECT + free-tier
+	// COUNT, which was hundreds of D1 round-trips per 4h tick.
+	const allUserIds = [...allUsers.keys()];
+	const allEventKeys = upcoming.map((e) => `${e.date.slice(0, 10)}:${e.title}`);
+
+	// (a) Which (event_key, user_id) pairs were already alerted in prior ticks.
+	const sentPairs = new Set<string>();
+	if (allEventKeys.length > 0 && allUserIds.length > 0) {
+		const ekPlace = allEventKeys.map(() => '?').join(',');
+		const uidPlace = allUserIds.map(() => '?').join(',');
+		const dedupRes = await env.DB.prepare(
+			`SELECT event_key, user_id FROM economic_alerts_sent
+			 WHERE event_key IN (${ekPlace}) AND user_id IN (${uidPlace})`
+		)
+			.bind(...allEventKeys, ...allUserIds)
+			.all<{ event_key: string; user_id: string }>()
+			.catch(() => null);
+		for (const r of dedupRes?.results ?? []) sentPairs.add(`${r.event_key}|${r.user_id}`);
+	}
+
+	// (b) Free-tier per-user sent-today counts (premium users are unlimited).
+	// Mutated in-loop as we send, so several events for one user in a single
+	// tick still respect the FREE_TIER_DAILY_LIMIT.
+	const todayCounts = new Map<string, number>();
+	const freeUserIds = allUserIds.filter((uid) => !premiumIds.has(uid));
+	if (freeUserIds.length > 0) {
+		const uidPlace = freeUserIds.map(() => '?').join(',');
+		const cntRes = await env.DB.prepare(
+			`SELECT user_id, COUNT(*) as cnt FROM economic_alerts_sent
+			 WHERE sent_at >= ? AND user_id IN (${uidPlace}) GROUP BY user_id`
+		)
+			.bind(todayStart, ...freeUserIds)
+			.all<{ user_id: string; cnt: number }>()
+			.catch(() => null);
+		for (const r of cntRes?.results ?? []) todayCounts.set(r.user_id, r.cnt);
+	}
+
 	let alerted = 0;
 	let skippedFree = 0;
 
@@ -90,28 +128,14 @@ export async function handleEconomicCheck(env: Env): Promise<{
 		const eventKey = `${event.date.slice(0, 10)}:${event.title}`;
 
 		for (const [userId, prefs] of allUsers) {
-			// Dedup check — any channel (prevents re-alerting on next 4h tick)
-			const alreadySent = await env.DB
-				.prepare(
-					'SELECT 1 FROM economic_alerts_sent WHERE event_key = ? AND user_id = ?'
-				)
-				.bind(eventKey, userId)
-				.first()
-				.catch(() => null);
+			// Dedup check (bulk-precomputed above; prevents re-alerting on the
+			// next 4h tick).
+			if (sentPairs.has(`${eventKey}|${userId}`)) continue;
 
-			if (alreadySent) continue;
-
-			// Free tier limit: max 3 economic alerts per day
+			// Free tier limit: max 3 economic alerts per day (count precomputed
+			// in bulk; incremented in-loop as we send).
 			if (!premiumIds.has(userId)) {
-				const countRes = await env.DB
-					.prepare(
-						'SELECT COUNT(*) as cnt FROM economic_alerts_sent WHERE user_id = ? AND sent_at >= ?'
-					)
-					.bind(userId, todayStart)
-					.first<{ cnt: number }>()
-					.catch(() => null);
-
-				if ((countRes?.cnt ?? 0) >= FREE_TIER_DAILY_LIMIT) {
+				if ((todayCounts.get(userId) ?? 0) >= FREE_TIER_DAILY_LIMIT) {
 					skippedFree++;
 					continue;
 				}
@@ -172,6 +196,9 @@ export async function handleEconomicCheck(env: Env): Promise<{
 				.bind(eventKey, userId, 'all', new Date().toISOString())
 				.run()
 				.catch(() => {});
+			// Keep the in-memory free-tier counter in sync with the insert so a
+			// second event for this user in the same tick still counts.
+			if (!premiumIds.has(userId)) todayCounts.set(userId, (todayCounts.get(userId) ?? 0) + 1);
 
 			// Send email — only if user opted into email globally.
 			if (prefs.emailEnabled && !(await wasEmailedToday(env, userId, null))) {

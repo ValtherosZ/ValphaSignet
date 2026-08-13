@@ -71,7 +71,10 @@ async function getJwks(env: Env, force = false): Promise<JwkSet | null> {
 		if (cached && Array.isArray(cached.keys)) return cached;
 	}
 	try {
-		const res = await fetch(env.CLERK_JWKS_URL, { cf: { cacheTtl: JWKS_TTL_SECS } });
+		const res = await fetch(env.CLERK_JWKS_URL, {
+			cf: { cacheTtl: JWKS_TTL_SECS },
+			signal: AbortSignal.timeout(5_000)
+		});
 		if (!res.ok) return null;
 		const set = (await res.json()) as JwkSet;
 		await cachePut(JWKS_CACHE_KEY, set, JWKS_TTL_SECS);
@@ -140,6 +143,23 @@ export async function verifyClerkJwt(token: string, env: Env): Promise<ClerkClai
 	}
 }
 
+/** Constant-time string compare — avoids timing leaks when checking the
+ * long-lived INTERNAL_API_SECRET on every authed call. Compares over the
+ * longer length so a size mismatch still does uniform work. */
+function timingSafeEqual(a: string, b: string): boolean {
+	const enc = new TextEncoder();
+	const ba = enc.encode(a);
+	const bb = enc.encode(b);
+	const n = Math.max(ba.length, bb.length);
+	let diff = ba.length ^ bb.length;
+	for (let i = 0; i < n; i++) {
+		const x = i < ba.length ? ba[i] : 0;
+		const y = i < bb.length ? bb[i] : 0;
+		diff |= x ^ y;
+	}
+	return diff === 0;
+}
+
 /**
  * Resolve an `Authorization` header to an auth context: internal secret OR a
  * verified Clerk JWT. `null` means the caller is unauthenticated (401).
@@ -154,7 +174,7 @@ export async function resolveAuth(
 	const token = m[1].trim();
 
 	// 1. Internal secret (BFF / cron callers)
-	if (env.INTERNAL_API_SECRET && token === env.INTERNAL_API_SECRET) {
+	if (env.INTERNAL_API_SECRET && timingSafeEqual(token, env.INTERNAL_API_SECRET)) {
 		return { kind: 'internal' };
 	}
 

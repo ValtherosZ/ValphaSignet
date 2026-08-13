@@ -39,6 +39,7 @@ async function tvScan(body: Record<string, unknown>): Promise<TvRow[]> {
 				Referer: 'https://www.tradingview.com/',
 			},
 			body: JSON.stringify(body),
+			signal: AbortSignal.timeout(8_000),
 		});
 		if (!res.ok) return [];
 		const json: unknown = await res.json();

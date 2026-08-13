@@ -109,6 +109,11 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	let emailsSent = 0;
 	let aiAnalyzed = 0;
 	let errors = 0;
+	// Non-blocking D1 writes (last_evaluated_value + trigger_count) collected
+	// here and flushed once at the end so they don't serialize the per-rule
+	// loop. handleAlertCheck runs under the scheduled() ctx.waitUntil, so the
+	// awaited flush is guaranteed to complete before the tick ends.
+	const deferred: Promise<unknown>[] = [];
 
 	for (const rule of rules) {
 		const sym = rule.symbol.toUpperCase();
@@ -126,8 +131,9 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		const lastEvaluated = rule.last_evaluated_value;
 		const isTriggered = evaluateCondition(rule.operator, currentValue, rule.threshold, lastEvaluated);
 
-		// Persist last_evaluated_value every run (crossing detection).
-		await updateRule(env, rule.id, { last_evaluated_value: currentValue }).catch(() => {});
+		// Persist last_evaluated_value every run (crossing detection) —
+		// non-blocking; flushed at the end of the loop.
+		deferred.push(updateRule(env, rule.id, { last_evaluated_value: currentValue }).catch(() => {}));
 
 		if (!isTriggered) continue;
 
@@ -278,13 +284,20 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 			if (sent) linePushed++;
 		}
 
-		// Update trigger count (last_triggered_at already set by tryClaimRule).
-		await updateRule(env, rule.id, {
-			trigger_count: rule.trigger_count + 1
-		}).catch(() => {});
+		// Update trigger count (last_triggered_at already set by tryClaimRule) —
+		// non-blocking; flushed at the end of the loop.
+		deferred.push(
+			updateRule(env, rule.id, {
+				trigger_count: rule.trigger_count + 1
+			}).catch(() => {})
+		);
 
 		triggeredCount++;
 	}
+
+	// Flush deferred D1 writes (last_evaluated_value + trigger_count). Errors
+	// are already swallowed per-write.
+	await Promise.all(deferred);
 
 	const ms = Date.now() - start;
 	const result: AlertCheckResult = {

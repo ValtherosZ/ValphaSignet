@@ -77,7 +77,10 @@ function corsHeaders(env: Env, requestOrigin?: string): Record<string, string> {
 		o === 'https://valphasignet.vercel.app' ||
 		/^https:\/\/valphasignet-[a-z0-9]+-.*\.vercel\.app$/i.test(o) ||
 		/^http:\/\/localhost:\d+$/.test(o);
-	const allow = requestOrigin && isAllowed(requestOrigin) ? requestOrigin : env.SITE_ORIGIN || '*';
+	// Never fall back to '*' — combined with Allow-Credentials below, that
+	// would be a credentialled CORS hole. Unknown origins get the literal
+	// SITE_ORIGIN (which won't match their request → browser blocks them).
+	const allow = requestOrigin && isAllowed(requestOrigin) ? requestOrigin : env.SITE_ORIGIN ?? '';
 	return {
 		'Access-Control-Allow-Origin': allow,
 		'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',

@@ -12,7 +12,9 @@ const TTL_SECS = 86400;
 
 export async function handleEarningsInsight(env: Env, search: URLSearchParams): Promise<Response> {
 	const symbol = (search.get('symbol') || '').toUpperCase().trim();
-	if (!symbol) {
+	if (!/^[A-Z0-9.-]{1,10}$/.test(symbol)) {
+		// Reject empty / overlong / non-ticker input before it reaches the LLM
+		// (prompt-injection + cost-amplification guard).
 		return Response.json({ insight: null, symbol: '' });
 	}
 

@@ -141,12 +141,36 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		this.cleanupSocket(ws);
 	}
 
-	/** Decrement every symbol this socket cared about. */
+	/** Decrement every symbol this socket cared about. Idempotent — a browser
+	 * may deliver both `close` and `error` for the same socket; without this
+	 * guard the second call would double-decrement refcounts and could drive
+	 * them negative, silently dropping other clients' subscriptions. */
 	private cleanupSocket(ws: WebSocket): void {
+		const w = ws as unknown as { _cleaned?: boolean };
+		if (w._cleaned) return;
+		w._cleaned = true;
 		const tags = new Set<string>([...(this.ctx.getTags(ws) ?? [])]);
 		const extra = (ws as unknown as { _subs?: Set<string> })._subs;
 		if (extra) for (const s of extra) tags.add(s);
 		for (const symbol of tags) void this.maybeUnsubscribe(symbol);
+	}
+
+	// --- Alarm: upstream connect watchdog ---------------------------------
+
+	async alarm(): Promise<void> {
+		// Fires ~10s after an upstream socket is created. If it never reached
+		// 'open' (half-open TCP under a network partition), force-close + null
+		// it so ensureUpstream() retries on the next entry point. No-op once
+		// the socket is healthy (upstreamReady=true).
+		if (this.upstream && !this.upstreamReady) {
+			try {
+				this.upstream.close();
+			} catch {
+				// already gone
+			}
+			this.upstream = null;
+			this.upstreamReady = false;
+		}
 	}
 
 	// --- Subscription bookkeeping -------------------------------------------
@@ -180,6 +204,11 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		const ws: WebSocket = new WebSocket(UPSTREAM_URL(token));
 		this.upstream = ws;
 		this.upstreamReady = false;
+		// Connect watchdog: if 'open' doesn't fire within 10s (half-open TCP
+		// under a network partition), the alarm tears this socket down so the
+		// next entry point's ensureUpstream() can retry. Once 'open' fires,
+		// upstreamReady=true and the alarm becomes a no-op.
+		this.ctx.storage.setAlarm(Date.now() + 10_000).catch(() => {});
 
 		ws.addEventListener('open', () => {
 			this.upstreamReady = true;

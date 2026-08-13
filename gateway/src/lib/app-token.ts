@@ -50,8 +50,20 @@ async function hmacSign(secret: string, data: string): Promise<string> {
 }
 
 async function hmacVerify(secret: string, data: string, signature: string): Promise<boolean> {
-	const expected = await hmacSign(secret, data);
-	return expected === signature;
+	// Constant-time verification via WebCrypto — avoids the timing leak of a
+	// plain `===` string compare on an auth signature.
+	try {
+		const key = await crypto.subtle.importKey(
+			'raw',
+			new TextEncoder().encode(secret),
+			{ name: 'HMAC', hash: 'SHA-256' },
+			false,
+			['verify']
+		);
+		return crypto.subtle.verify('HMAC', key, base64urlDecode(signature), new TextEncoder().encode(data));
+	} catch {
+		return false;
+	}
 }
 
 /** Issue a 15-min app token for the given userId. */

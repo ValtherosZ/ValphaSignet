@@ -11,6 +11,7 @@
  * passes Set-Cookie headers back so the browser's __client cookie stays fresh.
  */
 import type { Env } from '../env';
+import { cacheGet, cachePut } from '../cache';
 
 /** Derive the Clerk FAPI origin from the JWKS URL. */
 function clerkFapiBase(env: Env): string {
@@ -52,36 +53,37 @@ export async function handleClerkProxy(env: Env, url: URL, request: Request): Pr
 	const targetUrl = `${fapiBase}${path}${url.search}`;
 	const method = request.method;
 
-	// --- Determine cache key + TTL (GET only) ---------------------------
-	let cacheKey: string | null = null;
-	let cacheTtl = 0;
+	// --- Determine cache layer + key (GET only) -------------------------
+	// /v1/environment → KV (1h, global) — well above KV's 60s min TTL.
+	// /v1/client      → Workers Cache API (5s) — KV's min TTL is 60s, which
+	//                   would serve a logged-out client blob for ~60s.
+	let kvKey: string | null = null;
+	let l1Key: string | null = null;
 
 	if (method === 'GET') {
 		if (path === '/v1/environment') {
-			cacheKey = 'clerk:env';
-			cacheTtl = ENV_TTL;
+			kvKey = 'clerk:env';
 		} else if (path === '/v1/client') {
 			const clientCookie = getClientCookie(request.headers.get('cookie'));
 			if (clientCookie) {
 				const hash = await hashClientCookie(clientCookie);
-				cacheKey = `clerk:client:${hash}`;
-				cacheTtl = CLIENT_TTL;
+				l1Key = `clerk/client:${hash}`;
 			}
 		}
 	}
 
-	// --- KV cache read --------------------------------------------------
-	if (cacheKey) {
-		const cached = await env.CLERK_CACHE.get(cacheKey, 'json').catch(() => null) as CacheEntry | null;
-		if (cached) {
-			return new Response(cached.body, {
-				status: cached.status,
-				headers: {
-					'content-type': cached.contentType,
-					'x-clerk-cache': 'HIT'
-				}
-			});
-		}
+	// --- Cache read (KV for env, Cache API for client) ------------------
+	const cacheHit = (entry: CacheEntry): Response =>
+		new Response(entry.body, {
+			status: entry.status,
+			headers: { 'content-type': entry.contentType, 'x-clerk-cache': 'HIT' }
+		});
+	if (l1Key) {
+		const cached = await cacheGet<CacheEntry>(l1Key);
+		if (cached) return cacheHit(cached);
+	} else if (kvKey) {
+		const cached = await env.CLERK_CACHE.get(kvKey, 'json').catch(() => null) as CacheEntry | null;
+		if (cached) return cacheHit(cached);
 	}
 
 	// --- Proxy to Clerk FAPI --------------------------------------------
@@ -133,14 +135,18 @@ export async function handleClerkProxy(env: Env, url: URL, request: Request): Pr
 
 	const body = await upstream.text();
 
-	// --- KV cache write (GET only, 2xx responses) -----------------------
-	if (cacheKey && upstream.status >= 200 && upstream.status < 300) {
+	// --- Cache write (GET only, 2xx responses) --------------------------
+	if (upstream.status >= 200 && upstream.status < 300 && (kvKey || l1Key)) {
 		const entry: CacheEntry = {
 			body,
 			status: upstream.status,
 			contentType: upstream.headers.get('content-type') ?? 'application/json'
 		};
-		await env.CLERK_CACHE.put(cacheKey, JSON.stringify(entry), { expirationTtl: cacheTtl }).catch(() => {});
+		if (l1Key) {
+			await cachePut(l1Key, entry, CLIENT_TTL).catch(() => {});
+		} else if (kvKey) {
+			await env.CLERK_CACHE.put(kvKey, JSON.stringify(entry), { expirationTtl: ENV_TTL }).catch(() => {});
+		}
 	}
 
 	return new Response(body, { status: upstream.status, headers: respHeaders });
