@@ -8,6 +8,8 @@
 	import X from '@lucide/svelte/icons/x';
 	import Crown from '@lucide/svelte/icons/crown';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
+	import MessageCircle from '@lucide/svelte/icons/message-circle';
+	import Mail from '@lucide/svelte/icons/mail';
 	import { lang } from '$lib/i18n';
 
 	const subscription = useSubscription();
@@ -66,6 +68,7 @@
 	];
 
 	const contactEmail = 'support@valphasignet.xyz';
+	const contactLine = 'https://line.me/ti/p/~napath8899';
 
 	async function upgrade(plan: string, cadence: string): Promise<void> {
 		const res = await fetch('/api/stripe/checkout', {
@@ -179,13 +182,21 @@
 							<a href="/dashboard" class="block">
 								<Button class="w-full" variant="outline">Get Started</Button>
 							</a>
-						{:else if tier.name === 'Investor'}
-							<a href={`mailto:${contactEmail}?subject=Investor Plan Inquiry`} class="block">
-								<Button class="w-full" variant="outline">
-									<Crown class="mr-1.5 size-4" />
-									Contact Us
+					{:else if tier.name === 'Investor'}
+						<div class="flex flex-col gap-2">
+							<a href={contactLine} target="_blank" rel="noopener">
+								<Button class="w-full gap-1.5">
+									<MessageCircle class="size-4" />
+									DM on LINE
 								</Button>
 							</a>
+							<a href={`mailto:${contactEmail}?subject=Investor Plan`} class="block">
+								<Button class="w-full gap-1.5" variant="outline">
+									<Mail class="size-4" />
+									Email Us
+								</Button>
+							</a>
+						</div>
 						{:else}
 							<Button
 								class="w-full"
