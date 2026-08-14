@@ -400,3 +400,14 @@ html {
 		background: rgba(255, 255, 255, 0.85);
 	}
 }
+
+/* Pricing page CTA buttons — #ff1b16 hover + pointer cursor.
+   Scoped to .pricing-page so only the pricing cards' shadcn buttons are
+   affected. Excludes disabled buttons. The shadcn button base omits
+   cursor-pointer, so it's set here on hover. */
+.pricing-page [data-slot="button"]:hover:not(:disabled):not([aria-disabled="true"]) {
+	background-color: #ff1b16 !important;
+	color: #ffffff !important;
+	border-color: #ff1b16 !important;
+	cursor: pointer;
+}
