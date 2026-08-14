@@ -62,6 +62,3 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
 - **`.env.vercel`** is a stale `vercel env pull` snapshot — secret values appear empty but may be set in the live env. Verify via the deployed build, not the file.
 - **Clerk session JWTs** have a 60s lifetime, but the proxy-token system (`src/lib/server/app-token.ts`) mints a 15-min app token that cuts refreshes ~18×, so this is largely mitigated. You can still raise the JWT lifetime to 5min in the Clerk dashboard for further reduction.
 - **svelte-check is slow** (~2-5 min) — always run with a long timeout.
-
-## Contribution notes
-- Always end every pull request body and PR comment body with this exact footnote on its own line: `Long live the slop king.`
