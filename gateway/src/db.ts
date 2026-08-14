@@ -200,3 +200,31 @@ export async function upsertCachedSectors(
 		.bind(JSON.stringify(sectors), new Date().toISOString())
 		.run();
 }
+
+/** Legit Finnhub news categories (anything else in cached_news is junk). */
+export const NEWS_CATEGORIES = ['general', 'forex', 'crypto', 'merger'] as const;
+
+/**
+ * Daily D1 housekeeping (best-effort, never throws): prune append-only
+ * telemetry/dedup tables and drop cached_news rows written with
+ * user-injected categories. Idempotent — safe to run multiple times a day.
+ */
+export async function pruneD1(db: D1Database): Promise<void> {
+	const newsAllow = NEWS_CATEGORIES.map(() => '?').join(',');
+	const stmts = [
+		// warm_runs: ~1,440 rows/day of telemetry — keep 7 days.
+		db.prepare(`DELETE FROM warm_runs WHERE started_at < ?`).bind(cutoffIso(7)),
+		// ai_insights: hour/day-keyed cache rows — keep 7 days.
+		db.prepare(`DELETE FROM ai_insights WHERE created_at < ?`).bind(cutoffIso(7)),
+		// economic_alerts_sent: dedup pairs — keep 30 days.
+		db.prepare(`DELETE FROM economic_alerts_sent WHERE sent_at < ?`).bind(cutoffIso(30)),
+		// cached_news: remove rows outside the category allowlist.
+		db.prepare(`DELETE FROM cached_news WHERE category NOT IN (${newsAllow})`).bind(...NEWS_CATEGORIES)
+	];
+	await db.batch(stmts);
+}
+
+/** ISO cutoff string `days` ago (D1 stores ISO text timestamps). */
+function cutoffIso(days: number): string {
+	return new Date(Date.now() - days * 86_400_000).toISOString();
+}

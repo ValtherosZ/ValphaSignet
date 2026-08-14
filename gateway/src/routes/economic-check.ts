@@ -165,12 +165,14 @@ export async function handleEconomicCheck(env: Env): Promise<{
 				if (lineInsight) await cacheInsight(env, eKey, 'nemotron', lineInsight, undefined, 0);
 			}
 
-			// Send LINE push — only if user has LINE linked.
-			const lineUserId = lineUsers.get(userId);
-			if (lineUserId) {
-				const sent = await sendEconomicLineAlert(env, lineUserId, event, lineInsight ?? fastInsight);
-				if (sent) alerted++;
-			}
+		// Send LINE push — only if user has LINE linked. Tier gate mirrors
+		// alert-check: LINE delivery is premium+ — free users still get
+		// in-app + email via the blocks below.
+		const lineUserId = lineUsers.get(userId);
+		if (lineUserId && premiumIds.has(userId)) {
+			const sent = await sendEconomicLineAlert(env, lineUserId, event, lineInsight ?? fastInsight);
+			if (sent) alerted++;
+		}
 
 			// Create in-app notification — always (all users).
 			await createNotification(env, {
