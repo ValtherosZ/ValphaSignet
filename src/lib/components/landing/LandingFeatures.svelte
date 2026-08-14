@@ -18,7 +18,7 @@
 			icon: BrainCircuit,
 			grad: 'grad-3',
 			title: 'AI Insights',
-			body: 'Llama 3.3 70B explains why your stock moved — in plain English.',
+			body: 'AI explains why your stock moved — in plain English.',
 			span: ''
 		},
 		{

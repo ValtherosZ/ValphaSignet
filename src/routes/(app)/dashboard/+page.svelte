@@ -17,10 +17,16 @@
 	import { lang, locale } from '$lib/i18n';
 	import ExportButton from '$lib/components/ExportButton.svelte';
 	import { toCsv, downloadCsv, type CsvColumn } from '$lib/export/csv';
+	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import { untrack } from 'svelte';
 
 	const auth = useAuth();
 	const portfolio = usePortfolioWithQuotes();
+	const subscription = useSubscription();
+	// Export CSV is a premium+ feature (client-side gate; server data is user-scoped).
+	const canExport = $derived(
+		subscription.data?.status === 'premium' || subscription.data?.status === 'investor'
+	);
 	let { data } = $props();
 	untrack(() => useHydrate(data.queryClientState));
 	const newsQuery = createQuery(() => marketNewsQueryOptions(6));
@@ -163,7 +169,9 @@
 						{portfolio.holdings.length} position{portfolio.holdings.length === 1 ? '' : 's'}
 					</CardDescription>
 				</div>
+					{#if canExport}
 					<ExportButton label="Export CSV" disabled={portfolio.holdings.length === 0} onclick={exportHoldingsCsv} />
+				{/if}
 				</div>
 			</CardHeader>
 			<CardContent>

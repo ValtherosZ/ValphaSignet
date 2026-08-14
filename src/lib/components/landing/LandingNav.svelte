@@ -27,6 +27,9 @@
 			<a href="#showcase" class="text-sm text-[var(--ls-text-secondary)] transition-colors hover:text-[var(--ls-text)]">
 				Showcase
 			</a>
+			<a href="#alerts" class="text-sm text-[var(--ls-text-secondary)] transition-colors hover:text-[var(--ls-text)]">
+				Alerts
+			</a>
 			<a href="/dashboard" class="text-sm text-[var(--ls-text-secondary)] transition-colors hover:text-[var(--ls-text)]">
 				Dashboard
 			</a>
