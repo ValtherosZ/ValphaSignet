@@ -20,7 +20,7 @@ export interface Env {
 	RATE_LIMITER: RateLimit;
 	/** Finnhub API token — server-side only (never shipped to the browser). */
 	FINNHUB_API_KEY: string;
-	/** Shared secret for BFF / cron callers (mirrors the Rust engine). */
+	/** Shared secret for BFF / cron callers. */
 	INTERNAL_API_SECRET: string;
 	/** Clerk JWKS URL, e.g. `https://<clerk-domain>/.well-known/jwks.json`. */
 	CLERK_JWKS_URL: string;
@@ -52,7 +52,7 @@ export interface Env {
 	STRIPE_PRICE_INVESTOR_YEARLY?: string;
 }
 
-/** `cached_quotes` row (snake_case, matches D1 schema + engine wire shape). */
+/** `cached_quotes` row (snake_case, matches the D1 schema and client wire shape). */
 export interface CachedQuote {
 	symbol: string;
 	price: number;
@@ -65,7 +65,7 @@ export interface CachedQuote {
 	updated_at: string;
 }
 
-/** `GET /quotes/batch` response — identical shape to the Rust engine. */
+/** `GET /quotes/batch` response shared with the browser quote client. */
 export interface QuoteBatchResponse {
 	fresh: CachedQuote[];
 	stale: CachedQuote[];

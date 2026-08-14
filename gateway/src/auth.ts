@@ -1,5 +1,5 @@
 /**
- * Auth — mirrors the Rust engine's dual mode (`engine/src/clerk.rs`):
+ * Auth accepts two bearer modes:
  *   1. `Authorization: Bearer <INTERNAL_API_SECRET>` → internal caller (BFF / cron)
  *   2. `Authorization: Bearer <clerk-jwt>`           → a Clerk-authenticated user
  *
@@ -86,8 +86,8 @@ async function getJwks(env: Env, force = false): Promise<JwkSet | null> {
 
 /**
  * Verify a Clerk session JWT. On an unknown `kid` the JWKS is refreshed once
- * (Clerk may have rotated) and the lookup retried before giving up. Mirrors
- * `ClerkAuth::verify` in the engine.
+ * (Clerk may have rotated) and the lookup retried before giving up. Uses the
+ * same local verification path as the request middleware.
  */
 export async function verifyClerkJwt(token: string, env: Env): Promise<ClerkClaims | null> {
 	const parsed = parseJwt(token);

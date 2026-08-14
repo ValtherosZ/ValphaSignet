@@ -12,7 +12,7 @@
  */
 import type { Quote, QuotesResponse } from './queries/portfolio.svelte';
 
-/** Engine `CachedQuote` wire shape (snake_case, as serialized by Rust/serde). */
+/** Gateway quote wire shape (legacy type name retained for compatibility). */
 export interface EngineQuoteWire {
 	symbol: string;
 	price: number;
@@ -25,7 +25,7 @@ export interface EngineQuoteWire {
 	updated_at?: string;
 }
 
-/** Engine `GET /quotes/batch` response. */
+/** Gateway `GET /quotes/batch` response. */
 export interface EngineBatchResponse {
 	fresh: EngineQuoteWire[];
 	stale: EngineQuoteWire[];
@@ -47,7 +47,7 @@ function wireToQuote(q: EngineQuoteWire, stale: boolean): Quote {
 }
 
 /**
- * Convert the engine's batch response into the camelCase `symbol -> Quote` map
+ * Convert the gateway's batch response into the camelCase `symbol -> Quote` map
  * the UI consumes (matching the shape the BFF `/api/quotes` returns). Fresh
  * entries win over stale for the same symbol; stale entries are flagged with
  * `_stale: true` so callers can render a "last-known" indicator.
@@ -80,7 +80,7 @@ export async function fetchEngineQuotes(
 	return engineBatchToQuotes((await res.json()) as EngineBatchResponse);
 }
 
-/** Engine `GET /sectors` response (sector performance aggregates). */
+/** Gateway `GET /sectors` response (sector performance aggregates). */
 export type EngineSectorsResponse = Array<{
 	sector: string;
 	avgChangePercent: number;

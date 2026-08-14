@@ -3,9 +3,8 @@
  * intentionally dropped). All calls go through the global budget DO so the
  * warm cron and user serving share one Finnhub quota.
  *
- * Wire shape mirrors the BFF's direct fetch (`src/lib/server/warm.ts`) and the
- * engine's `quote_batch`. Quotes: `GET /quote?symbol=`. Candles: always-fresh
- * `GET /stock/candle` (no cache — matches `engine/src/routes/candles.rs`).
+ * Wire shape mirrors the BFF's direct fetch (`src/lib/server/warm.ts`).
+ * Quotes: `GET /quote?symbol=`. Candles: always-fresh `GET /stock/candle`.
  */
 import type { CachedQuote, Env } from '../env';
 

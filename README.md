@@ -49,11 +49,7 @@ gateway/      # Cloudflare Worker edge gateway (Hono + D1 + DO + KV)
 supabase/     # Postgres migrations (001 → 015)
 mobile/       # ReactLynx (Lynx + Rspeedy) app — scaffold, pre-development
 marketing/    # Standalone Astro marketing site — static Vercel project
-engine/       # Decommissioned Rust + Axum crate — see engine/README.md
 ```
-
-> `engine/` is **decommissioned**, superseded by the Worker gateway. It is kept
-> for reference only and is no longer built or deployed.
 
 ## Deploy
 
@@ -64,4 +60,5 @@ engine/       # Decommissioned Rust + Axum crate — see engine/README.md
 ## Further reading
 
 - **[AGENTS.md](./AGENTS.md)** — full build & deploy guide, gateway/app architecture, env vars, gotchas.
+- **[docs/system-map.md](./docs/system-map.md)** — canonical runtime, route, ownership, and deployment map.
 - **[DESIGN.md](./DESIGN.md)** — design system (colors, typography, components, motion).

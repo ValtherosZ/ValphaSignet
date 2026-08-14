@@ -2,8 +2,8 @@
  * ValphaSignet edge gateway — Cloudflare Worker (TypeScript / Hono).
  *
  * Market-data fan-out for the app: quotes, candles, news, and the pre-open
- * warm. Replaces the Vercel Rust Lambda + BFF `/api/quotes` cascade for the
- * hot read paths. Auth is dual-mode (mirrors the engine): a Clerk RS256 JWT
+ * warm. Serves the hot read paths outside the SvelteKit request lifecycle.
+ * Auth is dual-mode: a Clerk RS256 JWT
  * for browser-direct calls, or `INTERNAL_API_SECRET` for BFF / cron callers.
  *
  * Bindings (see root `wrangler.jsonc`): D1 `DB`, DO `FINNHUB_BUDGET`, and the

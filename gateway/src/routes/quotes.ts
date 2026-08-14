@@ -1,15 +1,13 @@
 /**
  * `GET /quotes/batch?symbols=AAPL,MSFT,...` — read-through batch quote fetch.
  *
- * Port of the Rust engine's cascade (`engine/src/routes/quotes.rs`) onto
- * edge-native L1/L2:
+ * Edge-native L1/L2/L3 cascade:
  *   - **L1** Workers Cache API (per-symbol, regional)
  *   - **L2** D1 `cached_quotes` (fresh-by-TTL, then stale within grace window)
  *   - **L3** Finnhub (DO-gated) for anything with no cached value at all
  *
- * Fetched rows are written back through L1 + L2. Response shape matches the
- * engine's `QuoteBatchResponse` so the existing client (`engine-fetch.ts`)
- * consumes it unchanged.
+ * Fetched rows are written back through L1 + L2. The response shape stays
+ * stable for the existing browser quote client.
  *
  * Latency notes:
  *   - L2 is a SINGLE D1 query (fresh + stale partitioned in JS).
