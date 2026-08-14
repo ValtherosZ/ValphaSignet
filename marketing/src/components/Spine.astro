@@ -1,0 +1,136 @@
+---
+import Control from './spine/Control.astro';
+import Deliver from './spine/Deliver.astro';
+import Detect from './spine/Detect.astro';
+import Explain from './spine/Explain.astro';
+import Review from './spine/Review.astro';
+import Watch from './spine/Watch.astro';
+
+const chapters = [
+	{ index: '01', label: 'Watch', href: '#watch' },
+	{ index: '02', label: 'Detect', href: '#detect' },
+	{ index: '03', label: 'Explain', href: '#explain' },
+	{ index: '04', label: 'Deliver', href: '#deliver' },
+	{ index: '05', label: 'Review', href: '#review' },
+	{ index: '06', label: 'Control', href: '#control' },
+];
+
+/*
+ * One continuous ruled frame carries the whole product story. Cells auto-flow
+ * into the three content columns beside a rail that spans every row, and each
+ * chapter deliberately takes a different shape so the frame reads as one
+ * system rather than one repeated block:
+ *
+ *   row  1   01 text (2)        | net worth (1)
+ *   row  2   positions mock (3)
+ *   row  3   02 text (1)        | alert rules (2)
+ *   row  4   03 text (3)
+ *   row  5   briefing mock (2)  | wording note (1)
+ *   row  6   04 text (1)        | LINE scene (2)
+ *   row  7   LINE (1) | Email (1) | In-app (1)
+ *   row  8   05 text (1)        | equity chart (2)
+ *   row  9   three measures
+ *   row 10   three measures
+ *   row 11   trade ledger (3)
+ *   row 12   06 text (1) | does (1) | never (1)
+ *   row 13   disclosure (3)
+ *
+ * Every chapter is written text-first, so DOM order is also the mobile reading
+ * order and no `order` overrides are needed anywhere.
+ */
+---
+
+<section>
+	<div class="mx-auto max-w-[86rem] px-5 sm:px-8">
+		<div class="max-w-[46rem] py-20 lg:py-32">
+			<h2
+				class="text-[2rem] font-semibold leading-[1.1] text-ink sm:text-[2.5rem]"
+			>
+				What happens between a price moving and you deciding to act.
+			</h2>
+			<p class="mt-5 text-[1.0625rem] leading-relaxed text-ink-2">
+				Four steps run whether you are looking or not — watch, detect, explain,
+				deliver. Two more decide whether the result is worth trusting: what the
+				record shows afterwards, and what the service is never allowed to touch.
+			</p>
+		</div>
+	</div>
+
+	<div class="mx-auto max-w-[86rem] px-5 pb-20 sm:px-8 lg:pb-32">
+		<div
+			class="ruled grid grid-cols-1 lg:grid-cols-[14rem_repeat(3,minmax(0,1fr))]"
+		>
+			<!-- Persistent rail: the index stays beside every chapter, start to end. -->
+			<div class="lg:row-span-13">
+				<div class="p-5 sm:px-7 sm:py-6 lg:sticky lg:top-[4.5rem]">
+					<ul>
+						{
+							chapters.map((chapter) => (
+								<li>
+									<a
+										href={chapter.href}
+										class="rail-link"
+										data-rail={chapter.href.slice(1)}
+									>
+										<span class="rail-index num text-[0.6875rem] text-ink-3">
+											{chapter.index}
+										</span>
+										<span class="text-[0.9375rem]">{chapter.label}</span>
+									</a>
+								</li>
+							))
+						}
+					</ul>
+					<p
+						class="mt-5 border-t border-hairline pt-4 text-[0.75rem] leading-relaxed text-ink-3"
+					>
+						Sample portfolio: 7 positions across US stocks, ETFs and crypto. All
+						figures on this page are illustrative.
+					</p>
+				</div>
+			</div>
+
+			<Watch />
+			<Detect />
+			<Explain />
+			<Deliver />
+			<Review />
+			<Control />
+		</div>
+	</div>
+</section>
+
+<script>
+	/* Rail scroll-spy: marks the chapter whose heading last crossed the top
+	   third of the viewport. Progressive enhancement — the links work without it. */
+	const rail = document.querySelectorAll<HTMLAnchorElement>('[data-rail]');
+	const targets = Array.from(rail)
+		.map((link) => document.getElementById(link.dataset.rail!))
+		.filter((el): el is HTMLElement => Boolean(el));
+
+	if (rail.length && targets.length) {
+		const setCurrent = (id: string) => {
+			rail.forEach((link) => {
+				link.setAttribute(
+					'aria-current',
+					link.dataset.rail === id ? 'true' : 'false',
+				);
+			});
+		};
+
+		const observer = new IntersectionObserver(
+			(entries) => {
+				const visible = entries
+					.filter((entry) => entry.isIntersecting)
+					.sort(
+						(a, b) => a.boundingClientRect.top - b.boundingClientRect.top,
+					)[0];
+				if (visible) setCurrent(visible.target.id);
+			},
+			{ rootMargin: '-15% 0px -70% 0px' },
+		);
+
+		targets.forEach((target) => observer.observe(target));
+		setCurrent(targets[0].id);
+	}
+</script>

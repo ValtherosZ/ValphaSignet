@@ -1,0 +1,251 @@
+---
+import Icon from './Icon.astro';
+
+const dashboardUrl =
+	import.meta.env.PUBLIC_DASHBOARD_URL ||
+	'https://www.valphasignet.xyz/dashboard';
+const lineUrl =
+	import.meta.env.PUBLIC_CONTACT_LINE_URL ||
+	'https://line.me/R/ti/p/@valphasignet';
+
+const plans = [
+	{
+		name: 'Free',
+		monthly: '$0',
+		yearly: '$0',
+		monthlyNote: 'Forever',
+		yearlyNote: 'Forever',
+		blurb: 'Get started tracking your portfolio.',
+		cta: 'Start free',
+		href: dashboardUrl,
+		primary: false,
+		popular: false,
+	},
+	{
+		name: 'Premium',
+		monthly: '$10',
+		yearly: '$8.30',
+		monthlyNote: 'Per month',
+		yearlyNote: '$99.60 billed yearly',
+		blurb: 'For active traders who want more.',
+		cta: 'Upgrade to Premium',
+		href: dashboardUrl,
+		primary: true,
+		popular: true,
+	},
+	{
+		name: 'Investor',
+		monthly: '$20',
+		yearly: '$16.60',
+		monthlyNote: 'Per month',
+		yearlyNote: '$199.20 billed yearly',
+		blurb: 'Unlock everything. Activated manually.',
+		cta: 'Talk to us on LINE',
+		href: lineUrl,
+		primary: false,
+		popular: false,
+	},
+];
+
+type Cell = string | boolean;
+
+const rows: { label: string; values: [Cell, Cell, Cell] }[] = [
+	{ label: 'Positions tracked', values: ['5', '10', 'Unlimited'] },
+	{ label: 'Watchlist items', values: ['3', '10', 'Unlimited'] },
+	{ label: 'Alert rules', values: ['3', '5', 'Unlimited'] },
+	{ label: 'Daily briefing', values: ['Top 3 movers', 'Full', 'Full'] },
+	{ label: 'In-app alerts', values: [true, true, true] },
+	{ label: 'Email alerts', values: [true, true, true] },
+	{ label: 'LINE alerts', values: [false, true, true] },
+	{ label: 'AI insights', values: [false, true, true] },
+	{ label: 'Export CSV & PDF', values: [false, true, true] },
+	{ label: 'Advanced analytics', values: [false, false, true] },
+	{ label: 'Fundamentals alerts (RSI, P/E)', values: [false, false, true] },
+	{ label: 'Priority support', values: [false, false, true] },
+];
+---
+
+<section id="pricing" class="scroll-mt-16">
+	<div class="mx-auto max-w-[86rem] px-5 sm:px-8">
+		<div class="py-20 lg:py-32">
+			<div
+				class="flex flex-wrap items-end justify-between gap-x-10 gap-y-6 pb-10"
+			>
+				<h2
+					class="max-w-[36rem] text-[2rem] font-semibold leading-[1.1] text-ink sm:text-[2.5rem]"
+				>
+					Start on five positions. Pay when you outgrow them.
+				</h2>
+
+				<div
+					class="flex items-center gap-1 rounded-[3px] border border-line p-1"
+					role="group"
+					aria-label="Billing period"
+				>
+					<button
+						type="button"
+						data-billing="monthly"
+						aria-pressed="true"
+						class="rounded-[2px] px-3 py-1.5 text-[0.8125rem] transition-colors aria-pressed:bg-ink aria-pressed:text-surface"
+					>
+						Monthly
+					</button>
+					<button
+						type="button"
+						data-billing="yearly"
+						aria-pressed="false"
+						class="rounded-[2px] px-3 py-1.5 text-[0.8125rem] transition-colors aria-pressed:bg-ink aria-pressed:text-surface"
+					>
+						Yearly
+						<span
+							class="num text-[0.6875rem]"
+							style="color: var(--ls-emphasis-strong)">−17%</span
+						>
+					</button>
+				</div>
+			</div>
+
+			<div class="plan-compare">
+				<div class="ruled plan-table">
+					<table class="w-full table-fixed border-collapse text-left">
+						<caption class="sr-only">
+							ValphaSignet plan comparison. Prices in USD.
+						</caption>
+						<thead>
+							<tr>
+								<th
+									scope="col"
+									class="w-[44%] border-b border-r border-hairline p-4 align-top sm:w-[31%] sm:p-6"
+								>
+									<span class="sr-only">Capability</span>
+								</th>
+								{
+									plans.map((plan, i) => (
+										<th
+											scope="col"
+											data-plan={String(i)}
+											class="border-b border-r border-hairline p-4 align-top sm:p-6"
+										>
+											<span class="flex flex-wrap items-center gap-2">
+												<span class="font-display text-[1.0625rem] font-semibold text-ink">
+													{plan.name}
+												</span>
+												{plan.popular && (
+													<span
+														class="num rounded-[2px] px-1.5 py-0.5 text-[0.5625rem] uppercase tracking-widest"
+														style="background: color-mix(in srgb, var(--ls-emphasis) 16%, transparent); color: var(--ls-emphasis-strong)"
+													>
+														Popular
+													</span>
+												)}
+											</span>
+
+											<span class="figure mt-3 block text-[1.75rem] leading-none text-ink">
+												<span
+													data-price
+													data-monthly={plan.monthly}
+													data-yearly={plan.yearly}
+												>
+													{plan.monthly}
+												</span>
+											</span>
+											<span
+												class="mt-1.5 block text-[0.75rem] font-normal text-ink-3"
+												data-price-note
+												data-monthly={plan.monthlyNote}
+												data-yearly={plan.yearlyNote}
+											>
+												{plan.monthlyNote}
+											</span>
+
+											<span class="mt-3 block text-[0.8125rem] font-normal leading-relaxed text-ink-2">
+												{plan.blurb}
+											</span>
+
+											<a
+												href={plan.href}
+												class={`btn btn-sm btn-wrap mt-4 w-full ${plan.primary ? 'btn-primary' : 'btn-quiet'}`}
+												rel={plan.href === lineUrl ? 'noopener' : undefined}
+												target={plan.href === lineUrl ? '_blank' : undefined}
+											>
+												{plan.cta}
+												{plan.href === lineUrl && (
+													<Icon name="arrow-up-right" size={13} />
+												)}
+											</a>
+										</th>
+									))
+								}
+							</tr>
+						</thead>
+
+						<tbody>
+							{
+								rows.map((row) => (
+									<tr>
+										<th
+											scope="row"
+											class="border-b border-r border-hairline p-4 text-[0.8125rem] font-normal text-ink-2 sm:px-6 sm:py-3"
+										>
+											{row.label}
+										</th>
+										{row.values.map((value, i) => (
+											<td
+												data-plan={String(i)}
+												data-label={plans[i].name}
+												class="border-b border-r border-hairline p-4 sm:px-6 sm:py-3"
+											>
+												{typeof value === 'string' ? (
+													<span class="num text-[0.8125rem] text-ink">
+														{value}
+													</span>
+												) : value ? (
+													<Icon name="check" size={14} class="text-action" />
+												) : (
+													<Icon name="minus" size={14} class="text-ink-3" />
+												)}
+											</td>
+										))}
+									</tr>
+								))
+							}
+						</tbody>
+					</table>
+				</div>
+			</div>
+
+			<p class="mt-5 max-w-[46rem] text-[0.8125rem] leading-relaxed text-ink-3">
+				Prices in USD. No card is required to start on Free, yearly billing
+				saves 17%, and a subscription can be cancelled from Settings. Investor
+				is activated manually — message us on LINE or by email and we will set
+				it up.
+			</p>
+		</div>
+	</div>
+</section>
+
+<script>
+	/* Billing toggle. The monthly figures are rendered server-side, so the
+	   table is complete and correct before this runs. */
+	const buttons =
+		document.querySelectorAll<HTMLButtonElement>('[data-billing]');
+	const fields = document.querySelectorAll<HTMLElement>(
+		'[data-price], [data-price-note]',
+	);
+
+	buttons.forEach((button) => {
+		button.addEventListener('click', () => {
+			const period = button.dataset.billing === 'yearly' ? 'yearly' : 'monthly';
+			buttons.forEach((other) =>
+				other.setAttribute(
+					'aria-pressed',
+					String(other.dataset.billing === period),
+				),
+			);
+			fields.forEach((field) => {
+				const next = field.dataset[period];
+				if (next) field.textContent = next;
+			});
+		});
+	});
+</script>

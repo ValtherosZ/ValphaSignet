@@ -1,0 +1,64 @@
+---
+import Wordmark from './Wordmark.astro';
+
+const dashboardUrl =
+	import.meta.env.PUBLIC_DASHBOARD_URL ||
+	'https://www.valphasignet.xyz/dashboard';
+
+const links = [
+	{ href: '#watch', label: 'How it works' },
+	{ href: '#deliver', label: 'Delivery' },
+	{ href: '#review', label: 'Analytics' },
+	{ href: '#pricing', label: 'Pricing' },
+];
+---
+
+<header class="nav-shell sticky top-0 z-50" data-nav>
+	<div class="mx-auto max-w-[86rem] px-5 sm:px-8">
+		<nav
+			aria-label="Primary"
+			class="flex h-16 items-center justify-between gap-4"
+		>
+			<a href="#top" class="rounded-sm" aria-label="ValphaSignet — top of page">
+				<Wordmark />
+			</a>
+
+			<ul class="hidden items-center gap-7 md:flex">
+				{
+					links.map((link) => (
+						<li>
+							<a
+								href={link.href}
+								class="rounded-sm text-[0.8125rem] text-ink-2 transition-colors hover:text-ink"
+							>
+								{link.label}
+							</a>
+						</li>
+					))
+				}
+			</ul>
+
+			<div class="flex items-center gap-3">
+				<a
+					href={dashboardUrl}
+					class="hidden rounded-sm text-[0.8125rem] text-ink-2 transition-colors hover:text-ink sm:inline"
+				>
+					Sign in
+				</a>
+				<a href={dashboardUrl} class="btn btn-primary btn-sm">Start free</a>
+			</div>
+		</nav>
+	</div>
+</header>
+
+<script>
+	/* Glass fades in only once the page has moved; bare over the hero. */
+	const nav = document.querySelector<HTMLElement>('[data-nav]');
+	if (nav) {
+		const sync = () => {
+			nav.dataset.scrolled = String(window.scrollY > 8);
+		};
+		sync();
+		window.addEventListener('scroll', sync, { passive: true });
+	}
+</script>

@@ -6,6 +6,8 @@ dist
 .output
 build
 target
+# The root SvelteKit project is separate from the marketing Vercel project.
+marketing
 .git
 *.md
 pwa-assets.config.ts

@@ -1,0 +1,45 @@
+---
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import '@fontsource-variable/outfit';
+import '@fontsource-variable/space-grotesk';
+import '../styles/global.css';
+
+interface Props {
+	title?: string;
+	description?: string;
+}
+
+const {
+	title = 'ValphaSignet — Proactive portfolio intelligence',
+	description = 'Monitor your portfolio, understand meaningful market moves, and receive the right context wherever you are.',
+} = Astro.props;
+
+const siteUrl =
+	import.meta.env.PUBLIC_SITE_URL || 'https://www.valphasignet.xyz';
+const canonicalUrl = new URL(Astro.url.pathname, siteUrl);
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="generator" content={Astro.generator} />
+		<meta name="description" content={description} />
+		<meta name="theme-color" content="#0d0d0d" />
+		<link rel="canonical" href={canonicalUrl} />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<title>{title}</title>
+	</head>
+	<body class="landing-theme theme-dark antialiased">
+		<a
+			href="#main-content"
+			class="fixed left-4 top-4 z-[100] -translate-y-24 rounded-md bg-foreground px-4 py-2 text-background transition-transform focus:translate-y-0"
+		>
+			Skip to content
+		</a>
+		<slot />
+	</body>
+</html>
