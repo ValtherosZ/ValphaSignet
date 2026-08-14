@@ -19,6 +19,8 @@
 	import { sparklinesQueryOptions } from '$lib/queries/sparklines';
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import { toast } from 'svelte-sonner';
+	import { useSubscription } from '$lib/queries/subscription.svelte';
+	import { isLimitError, limitToast } from '$lib/limit-utils';
 
 	let open = $state(false);
 
@@ -34,9 +36,19 @@
 
 	const auth = useAuth();
 	const portfolio = usePortfolio();
+	const subscription = useSubscription();
 	const quotes = useQuotes(() => (symbol ? [symbol] : []));
 	const live = useLiveTrades(() => symbol);
 	const sparkQuery = createQuery(() => sparklinesQueryOptions(symbol ? [symbol] : [], 24));
+
+	// Tier gate: the server blocks NEW symbols past the position limit
+	// (merging an existing position is always allowed). null = unlimited.
+	const heldSymbols = $derived(
+		new Set((portfolio.data?.positions ?? []).map((p) => p.symbol?.toUpperCase()).filter(Boolean))
+	);
+	const posLimit = $derived(subscription.data?.limits?.positions ?? 5);
+	const isNewSymbol = $derived(!!symbol && !heldSymbols.has(symbol.toUpperCase()));
+	const atPosLimit = $derived(posLimit !== null && isNewSymbol && heldSymbols.size >= posLimit);
 
 	const cash = $derived(portfolio.data?.cash ?? 0);
 	const quote: Quote | undefined = $derived(symbol ? quotes.data?.[symbol] : undefined);
@@ -47,7 +59,7 @@
 
 	const total = $derived((Number(quantity) || 0) * (Number(avgCost) || 0));
 	const affordable = $derived(total > 0 && total <= cash);
-	const canSubmit = $derived(!!symbol && !!quantity && !!avgCost && total > 0 && affordable && !submitting);
+	const canSubmit = $derived(!!symbol && !!quantity && !!avgCost && total > 0 && affordable && !submitting && !atPosLimit);
 
 	// Header display: prefer the polled quote (full day data), then the on-pick
 	// fetch, then the live WS trade price. Stops the header saying "Loading…"
@@ -184,7 +196,8 @@
 			if (portfolioKey && prev) qc.setQueryData(portfolioKey, prev);
 			const msg = err instanceof Error ? err.message : 'Failed to open position.';
 			error = msg;
-			toast.error(msg);
+			if (isLimitError(msg)) limitToast(msg);
+			else toast.error(msg);
 		} finally {
 			submitting = false;
 		}
@@ -274,9 +287,16 @@
 				</p>
 			{/if}
 
-			{#if error}
-				<p class="text-xs text-destructive">{error}</p>
-			{/if}
+		{#if atPosLimit}
+			<p class="text-xs text-muted-foreground">
+				Your plan allows up to {posLimit} positions. Merge an existing symbol or
+				<a href="/pricing" class="underline">upgrade for more</a>.
+			</p>
+		{/if}
+
+		{#if error}
+			<p class="text-xs text-destructive">{error}</p>
+		{/if}
 
 			<div class="flex justify-end gap-2 pt-1">
 				<Button type="button" variant="outline" onclick={() => (open = false)} disabled={submitting}>

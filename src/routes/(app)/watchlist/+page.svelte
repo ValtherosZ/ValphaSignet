@@ -5,6 +5,9 @@
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useQuotes, type Quote } from '$lib/queries/portfolio.svelte';
 	import { useWatchlist, useWatchlistMutations } from '$lib/queries/watchlist.svelte';
+	import { useSubscription } from '$lib/queries/subscription.svelte';
+	import UpgradePrompt from '$lib/components/UpgradePrompt.svelte';
+	import { limitToast, isLimitError } from '$lib/limit-utils';
 	import { sparklinesQueryOptions } from '$lib/queries/sparklines';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
@@ -35,9 +38,25 @@
 	const auth = useAuth();
 	const watchlist = useWatchlist();
 	const mutations = useWatchlistMutations();
+	const subscription = useSubscription();
 
 	const items = $derived(watchlist.data ?? []);
 	const symbols = $derived(items.map((r) => r.symbol));
+
+	// Tier gate: null limit = unlimited (investor).
+	const watchLimit = $derived(subscription.data?.limits?.watchlist ?? 3);
+	const atWatchLimit = $derived(watchLimit !== null && items.length >= watchLimit);
+
+	function addToWatchlist(symbol: string, name?: string | null): void {
+		if (atWatchLimit) {
+			limitToast(`Your plan allows up to ${watchLimit} watchlist items. Upgrade for more.`);
+			return;
+		}
+		mutations.add(symbol, name).catch((e) => {
+			const msg = e instanceof Error ? e.message : 'Failed to add to watchlist';
+			if (isLimitError(msg)) limitToast(msg);
+		});
+	}
 
 	const quotes = useQuotes(() => symbols);
 	const spark24h = createQuery(() => sparklinesQueryOptions(symbols, 24));
@@ -227,12 +246,16 @@
 		{#if auth.isSignedIn}
 			<div class="w-full max-w-md">
 				<SymbolSearch
-					onselect={(r) => mutations.add(r.symbol, r.name)}
+					onselect={(r) => addToWatchlist(r.symbol, r.name)}
 					placeholder="Search symbol to track (e.g. AAPL, Tesla)…"
 				/>
 			</div>
 		{/if}
 	</div>
+
+	{#if atWatchLimit}
+		<UpgradePrompt message={`Your plan allows up to ${watchLimit} watchlist items. Remove one or upgrade for more.`} />
+	{/if}
 
 	{#if !auth.isLoaded}
 		<Skeleton class="h-24 w-full" />
