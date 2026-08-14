@@ -5,6 +5,7 @@
 	import { useAlertRules, useAlertRuleMutations } from '$lib/queries/alert-rules.svelte';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import NewAlertRuleDialog from '$lib/components/NewAlertRuleDialog.svelte';
+	import UpgradePrompt from '$lib/components/UpgradePrompt.svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
@@ -20,10 +21,8 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
-	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import { lang, locale, t } from '$lib/i18n';
 
-	const FREE_LIMIT = 3;
 	let { data } = $props();
 	untrack(() => useHydrate(data.queryClientState));
 	const auth = useAuth();
@@ -44,8 +43,10 @@
 	const pausedCount = $derived(allRules.length - activeCount);
 	const triggeredCount = $derived(allRules.reduce((s, r) => s + (r.trigger_count ?? 0), 0));
 
-	const isFree = $derived(subscription.data?.status === 'free');
-	const atLimit = $derived(isFree && allRules.length >= FREE_LIMIT);
+	// Limits from /api/subscription (null = unlimited) — works for premium's
+	// 5-rule cap too, not just the free 3.
+	const ruleLimit = $derived(subscription.data?.limits?.alertRules ?? 3);
+	const atLimit = $derived(ruleLimit !== null && allRules.length >= ruleLimit);
 
 	const METRIC_LABEL: Record<AlertMetric, string> = {
 		price: 'Price',
@@ -125,11 +126,11 @@
 		</div>
 		{#if auth.isSignedIn}
 			<div class="flex items-center gap-3">
-				{#if isFree}
-					<span class="text-xs font-medium text-muted-foreground tabular-nums">
-						{allRules.length}/{FREE_LIMIT} rules
-					</span>
-				{/if}
+			{#if ruleLimit !== null}
+				<span class="text-xs font-medium text-muted-foreground tabular-nums">
+					{allRules.length}/{ruleLimit} rules
+				</span>
+			{/if}
 				<NewAlertRuleDialog disabled={atLimit} />
 			</div>
 		{/if}
@@ -168,20 +169,10 @@
 		</div>
 
 		{#if atLimit}
-			<Card class="border-primary/30 bg-primary/5">
-				<CardContent class="flex items-center gap-3 py-4">
-					<div class="flex size-9 items-center justify-center rounded-lg bg-primary/10">
-						<Sparkles class="size-5 text-primary" />
-					</div>
-					<div class="flex-1">
-						<p class="text-sm font-medium">Free plan limit reached</p>
-						<p class="text-xs text-muted-foreground">Delete a rule or upgrade to Premium for unlimited alerts.</p>
-					</div>
-					<Button size="sm" onclick={() => window.location.href = '/settings'}>
-						Upgrade
-					</Button>
-				</CardContent>
-			</Card>
+			<UpgradePrompt
+				title="Plan limit reached"
+				message={`Your plan allows up to ${ruleLimit} alert rules. Delete a rule or upgrade for more.`}
+			/>
 		{/if}
 
 		<!-- Filter toggle -->
