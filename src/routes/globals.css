@@ -346,19 +346,6 @@ html {
 	background: rgba(20, 184, 166, 0.1);
 }
 
-/* Scroll indicator line */
-@keyframes ls-scroll-pulse {
-	0%, 100% { opacity: 0.3; transform: scaleY(1); }
-	50% { opacity: 1; transform: scaleY(1.2); }
-}
-.landing-theme .scroll-line {
-	width: 1px;
-	height: 60px;
-	background: linear-gradient(to bottom, var(--ls-accent), transparent);
-	transform-origin: top;
-	animation: ls-scroll-pulse 2s ease-in-out infinite;
-}
-
 /* Reveal-on-scroll */
 .landing-theme .reveal {
 	opacity: 0;
@@ -388,7 +375,6 @@ html {
 
 @media (prefers-reduced-motion: reduce) {
 	.landing-theme .text-gradient { animation: none; }
-	.landing-theme .scroll-line { animation: none; }
 	.landing-theme .reveal { opacity: 1; transform: none; transition: none; }
 	.landing-theme .hero-in { animation: none; opacity: 1; }
 }
