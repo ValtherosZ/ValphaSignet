@@ -3,8 +3,7 @@
  *
  * The BFF (cron, `/api/warm/trigger`) calls the gateway server-to-server with
  * the `INTERNAL_API_SECRET` bearer — the gateway verifies it (see
- * `gateway/src/auth.ts`). Mirrors the role of the old `engine.ts` (which it
- * replaces once the Vercel Rust Lambda is removed).
+ * `gateway/src/auth.ts`).
  *
  * The gateway URL comes from `WORKER_URL` (server-only) falling back to
  * `VITE_WORKER_URL` (which Vercel also exposes to `process.env` at runtime).

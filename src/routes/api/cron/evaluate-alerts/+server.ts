@@ -197,8 +197,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 				lastEvaluated,
 			);
 
-			// Persist the value every run so crossing detection survives restarts
-			// (fixes the client engine bug where last_evaluated_value was never written).
+			// Persist the value every run so crossing detection survives restarts.
 			await updateEvaluatedValue(rule.id, currentValue, rule.user_id).catch(() => {});
 
 			if (!triggered) continue;

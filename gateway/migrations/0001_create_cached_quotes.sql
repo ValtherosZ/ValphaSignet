@@ -1,5 +1,4 @@
--- cached_quotes: L2 persistent quote cache (D1 / SQLite flavour).
--- Replaces engine/migrations/20240101000000_cached_quotes.sql (Postgres).
+-- cached_quotes: L2 persistent quote cache for the Worker (D1 / SQLite).
 -- Applies via: wrangler d1 migrations apply valphasignet --remote (and --local).
 CREATE TABLE IF NOT EXISTS cached_quotes (
     symbol         TEXT PRIMARY KEY,

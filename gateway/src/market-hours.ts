@@ -7,7 +7,7 @@
  * open cadence and serves the prior close from cache).
  */
 
-/** Market-aware freshness TTL (seconds). Matches engine `cache.rs` policy. */
+/** Market-aware freshness TTL (seconds) shared by the gateway cache policy. */
 export const TTL_OPEN_SECS = 30;
 export const TTL_CLOSED_SECS = 6 * 60 * 60;
 

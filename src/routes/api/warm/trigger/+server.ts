@@ -9,7 +9,6 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	// Force-refresh the edge gateway's D1 quote cache (ignores market hours).
-	// Replaces the old `warmQuotes()` proxy to the Rust engine's /admin/refresh.
 	const result = await workerRefresh();
 	if (!result) {
 		return Response.json({ ok: false, error: 'gateway unavailable' }, { status: 502 });

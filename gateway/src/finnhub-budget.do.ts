@@ -6,7 +6,7 @@
  * DO is the single source of truth: every Finnhub call `acquire`s here and
  * `release`s when done.
  *
- * Two controls (mirrors engine `sources/finnhub.rs` + BFF `warm.ts` budgets):
+ * Two controls coordinate the Worker and BFF warm budgets:
  *   - **Concurrency cap** (`MAX_CONCURRENT`): a *blocking* semaphore. Calls
  *     beyond the cap queue and resume as in-flight calls `release`. Drained
  *     on every release — no timer required (releases always happen).

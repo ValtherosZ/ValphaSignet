@@ -9,7 +9,9 @@
 
 ## Subprojects
 - `mobile/` — ReactLynx (Lynx + Rspeedy) app. Currently an **unbuilt scaffold** (`src/` is empty). See `mobile/README.md`.
-- `engine/` — **Decommissioned** Rust + Axum crate, superseded by the Worker gateway. Kept for reference only; not built or deployed. See `engine/README.md`.
+
+See [docs/system-map.md](docs/system-map.md) for the current runtime, route,
+ownership, and deployment map.
 
 ## Commands
 ```bash
@@ -41,7 +43,7 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
 
 ## App architecture (`src/`)
 - **Queries**: TanStack Svelte Query. `createAuthQuery` prefixes keys with `['auth', userId]`. SSR prefetch via `useHydrate(data.queryClientState)`.
-- **Quotes**: browser → Worker directly (`fetchEngineQuotes` via `VITE_WORKER_URL`, JWT bearer). Circuit breaker (3 failures → 2-min pause).
+- **Quotes**: browser → Worker directly (the legacy-named `fetchEngineQuotes` helper via `VITE_WORKER_URL`, JWT bearer). Circuit breaker (3 failures → 2-min pause).
 - **Portfolio**: SSR-prefetched in `dashboard/+page.server.ts` (`/api/assets` embeds quotes). `usePortfolioWithQuotes` merges embedded + live quotes.
 - **Charts**: lightweight-charts v5 (candlestick via `chartAction`), layerchart/shadcn (line/bar/radial), custom SVG sparklines. `toUnix` handles both date-only + ISO.
 - **Tick table**: vanilla custom element `<vsl-tick-table>` (virtualized, client-sortable).

@@ -1,6 +1,6 @@
 /**
  * `GET /candles/:symbol?resolution=1d&from=...&to=...` — always-fresh OHLCV
- * from Finnhub, budget-gated, no caching (mirrors `engine/src/routes/candles.rs`).
+ * from Finnhub, budget-gated, and uncached.
  *
  * Note: Finnhub's free tier restricts historical candles on some plans; a
  * `null`/error response is surfaced as 502 so the client falls back.

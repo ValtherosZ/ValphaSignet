@@ -124,7 +124,7 @@ export function usePortfolio(): CreateQueryResult<PortfolioResponse> {
 		queryFn: () => {
 			// `userId` is in scope so the fetcher can be user-scoped, but the
 			// BFF reads auth from Clerk's cookie directly. The explicit arg is
-			// useful for logging or future engine proxy calls.
+			// useful for logging or future server-side gateway calls.
 			void userId;
 			return fetchPortfolio();
 		},
@@ -190,8 +190,9 @@ let nextGetterId = 0;
  * → one Worker request.
  *
  * **Edge gateway:** quotes are fetched directly from the Cloudflare Worker at
- * `${VITE_WORKER_URL}/quotes/batch` with a Clerk session JWT bearer (see
- * `engine-fetch.ts`). The Worker owns the Cache API → D1 → Finnhub cascade.
+ * `${VITE_WORKER_URL}/quotes/batch` with a Clerk session JWT bearer (see the
+ * legacy-named `engine-fetch.ts` helper). The Worker owns the Cache API → D1 →
+ * Finnhub cascade.
  * Disabled until signed in; TanStack `retry` handles transient failures.
  *
  * **Circuit breaker:** after 3 consecutive failures, polling pauses for 2 min
