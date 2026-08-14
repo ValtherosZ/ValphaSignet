@@ -119,9 +119,4 @@
 			</BorderBeam>
 		</div>
 	</div>
-
-	<div class="absolute bottom-8 left-1/2 flex -translate-x-1/2 flex-col items-center gap-3">
-		<span class="text-xs uppercase tracking-[0.3em] text-[var(--ls-text-muted)]">Scroll</span>
-		<div class="scroll-line"></div>
-	</div>
 </section>
