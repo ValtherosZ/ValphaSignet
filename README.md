@@ -48,6 +48,7 @@ src/          # SvelteKit app (routes, lib, components)
 gateway/      # Cloudflare Worker edge gateway (Hono + D1 + DO + KV)
 supabase/     # Postgres migrations (001 → 015)
 mobile/       # ReactLynx (Lynx + Rspeedy) app — scaffold, pre-development
+marketing/    # Standalone Astro marketing site — static Cloudflare assets
 engine/       # Decommissioned Rust + Axum crate — see engine/README.md
 ```
 

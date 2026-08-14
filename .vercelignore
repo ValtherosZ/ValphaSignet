@@ -6,6 +6,7 @@ dist
 .output
 build
 target
+marketing
 .git
 *.md
 pwa-assets.config.ts

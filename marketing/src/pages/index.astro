@@ -1,0 +1,20 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import CloseCta from '../components/CloseCta.astro';
+import Footer from '../components/Footer.astro';
+import Hero from '../components/Hero.astro';
+import Nav from '../components/Nav.astro';
+import Pricing from '../components/Pricing.astro';
+import Spine from '../components/Spine.astro';
+---
+
+<BaseLayout>
+	<Nav />
+	<main id="main-content">
+		<Hero />
+		<Spine />
+		<Pricing />
+		<CloseCta />
+	</main>
+	<Footer />
+</BaseLayout>

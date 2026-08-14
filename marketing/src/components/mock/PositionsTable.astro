@@ -1,0 +1,167 @@
+---
+import { positions, totals } from '../../data/portfolio';
+import Sparkline from './Sparkline.astro';
+
+interface Props {
+	limit?: number;
+	showTotals?: boolean;
+	/** `dense` drops the secondary columns for narrow containers. */
+	columns?: 'full' | 'dense';
+	class?: string;
+}
+
+const {
+	limit = positions.length,
+	showTotals = true,
+	columns = 'full',
+	class: className = '',
+} = Astro.props;
+const rows = positions.slice(0, limit);
+const full = columns === 'full';
+
+const money = (n: number, digits = 2) =>
+	n.toLocaleString('en-US', {
+		minimumFractionDigits: digits,
+		maximumFractionDigits: digits,
+	});
+---
+
+<div class={`mock overflow-hidden ${className}`}>
+	<div class="mock-head">
+		<div class="flex items-center gap-2">
+			<span class="label text-ink-2">Positions</span>
+			<span class="num text-[0.6875rem] text-ink-3">
+				{positions.length} held
+			</span>
+		</div>
+		<span class="label">Illustrative</span>
+	</div>
+
+	<table class="w-full border-collapse text-left">
+		<thead>
+			<tr class="border-b border-hairline">
+				<th scope="col" class="label px-2 py-2 sm:px-3 font-normal">Symbol</th>
+				{
+					full && (
+						<th
+							scope="col"
+							class="label hidden px-2 py-2 sm:px-3 text-right font-normal sm:table-cell"
+						>
+							Qty
+						</th>
+					)
+				}
+				{
+					full && (
+						<th
+							scope="col"
+							class="label hidden px-2 py-2 sm:px-3 text-right font-normal lg:table-cell"
+						>
+							Cost
+						</th>
+					)
+				}
+				<th scope="col" class="label px-2 py-2 sm:px-3 text-right font-normal"
+					>Last</th
+				>
+				<th scope="col" class="label px-2 py-2 sm:px-3 text-right font-normal"
+					>Day</th
+				>
+				{
+					full && (
+						<th
+							scope="col"
+							class="label hidden px-2 py-2 sm:px-3 text-right font-normal md:table-cell"
+						>
+							7d
+						</th>
+					)
+				}
+				<th scope="col" class="label px-2 py-2 sm:px-3 text-right font-normal">
+					Open P&L
+				</th>
+			</tr>
+		</thead>
+		<tbody>
+			{
+				rows.map((p) => (
+					<tr class="border-b border-hairline last:border-0">
+						<td class="px-2 py-2.5 sm:px-3">
+							<span class="num block text-[0.8125rem] font-medium text-ink">
+								{p.symbol}
+							</span>
+							<span class="block max-w-[7.5rem] truncate text-[0.6875rem] text-ink-3 sm:max-w-[11rem]">
+								{p.name}
+							</span>
+						</td>
+						{full && (
+							<td class="num hidden px-2 py-2.5 sm:px-3 text-right text-[0.8125rem] text-ink-2 sm:table-cell">
+								{p.qty}
+							</td>
+						)}
+						{full && (
+							<td class="num hidden px-2 py-2.5 sm:px-3 text-right text-[0.8125rem] text-ink-2 lg:table-cell">
+								{money(p.costBasis, p.costBasis > 1000 ? 0 : 2)}
+							</td>
+						)}
+						<td class="num px-2 py-2.5 sm:px-3 text-right text-[0.8125rem] text-ink">
+							{money(p.last, p.last > 1000 ? 0 : 2)}
+						</td>
+						<td
+							class="num px-2 py-2.5 sm:px-3 text-right text-[0.8125rem]"
+							style={`color: var(${p.dayPct >= 0 ? '--ls-status-positive' : '--ls-status-negative'})`}
+						>
+							{p.dayPct >= 0 ? '+' : '−'}
+							{Math.abs(p.dayPct).toFixed(2)}%
+						</td>
+						{full && (
+							<td class="hidden px-2 py-2.5 sm:px-3 md:table-cell">
+								<Sparkline
+									values={p.spark}
+									tone={p.dayPct >= 0 ? 'positive' : 'negative'}
+									width={64}
+									height={18}
+									class="ml-auto block"
+								/>
+							</td>
+						)}
+						<td
+							class="num px-2 py-2.5 sm:px-3 text-right text-[0.8125rem]"
+							style={`color: var(${p.openPnl >= 0 ? '--ls-status-positive' : '--ls-status-negative'})`}
+						>
+							{p.openPnl >= 0 ? '+' : '−'}
+							{money(Math.abs(p.openPnl), 0)}
+						</td>
+					</tr>
+				))
+			}
+		</tbody>
+		{
+			showTotals && (
+				<tfoot>
+					<tr class="border-t border-line bg-surface-2/50">
+						<td class="label px-2 py-2.5 sm:px-3 text-ink-2">Total</td>
+						{full && <td class="hidden sm:table-cell" />}
+						{full && <td class="hidden lg:table-cell" />}
+						<td class="num px-2 py-2.5 sm:px-3 text-right text-[0.8125rem] font-medium text-ink">
+							{money(totals.value, 0)}
+						</td>
+						<td
+							class="num px-2 py-2.5 sm:px-3 text-right text-[0.8125rem]"
+							style="color: var(--ls-status-positive)"
+						>
+							+{totals.dayPct.toFixed(2)}%
+						</td>
+						{full && <td class="hidden md:table-cell" />}
+						<td
+							class="num px-2 py-2.5 sm:px-3 text-right text-[0.8125rem] font-medium"
+							style="color: var(--ls-status-positive)"
+						>
+							+{money(totals.openPnl, 0)}
+						</td>
+					</tr>
+				</tfoot>
+			)
+		}
+	</table>
+</div>

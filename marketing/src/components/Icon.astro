@@ -1,0 +1,60 @@
+---
+import arrowRight from 'lucide-static/icons/arrow-right.svg?raw';
+import arrowUpRight from 'lucide-static/icons/arrow-up-right.svg?raw';
+import bellRing from 'lucide-static/icons/bell-ring.svg?raw';
+import check from 'lucide-static/icons/check.svg?raw';
+import chevronDown from 'lucide-static/icons/chevron-down.svg?raw';
+import fileText from 'lucide-static/icons/file-text.svg?raw';
+import lockKeyhole from 'lucide-static/icons/lock-keyhole.svg?raw';
+import mail from 'lucide-static/icons/mail.svg?raw';
+import messageSquare from 'lucide-static/icons/message-square.svg?raw';
+import minus from 'lucide-static/icons/minus.svg?raw';
+import radio from 'lucide-static/icons/radio.svg?raw';
+import scrollText from 'lucide-static/icons/scroll-text.svg?raw';
+import smartphone from 'lucide-static/icons/smartphone.svg?raw';
+import sparkles from 'lucide-static/icons/sparkles.svg?raw';
+import target from 'lucide-static/icons/target.svg?raw';
+import trendingUp from 'lucide-static/icons/trending-up.svg?raw';
+import x from 'lucide-static/icons/x.svg?raw';
+
+const icons: Record<string, string> = {
+	'arrow-right': arrowRight,
+	'arrow-up-right': arrowUpRight,
+	'bell-ring': bellRing,
+	check,
+	'chevron-down': chevronDown,
+	'file-text': fileText,
+	'lock-keyhole': lockKeyhole,
+	mail,
+	'message-square': messageSquare,
+	minus,
+	radio,
+	'scroll-text': scrollText,
+	smartphone,
+	sparkles,
+	target,
+	'trending-up': trendingUp,
+	x,
+};
+
+interface Props {
+	name: string;
+	size?: number;
+	stroke?: number;
+	class?: string;
+}
+
+const { name, size = 16, stroke = 1.75, class: className = '' } = Astro.props;
+const raw = icons[name];
+if (!raw) throw new Error(`Icon "${name}" is not registered in Icon.astro`);
+
+const svg = raw
+	.replace('<svg', `<svg aria-hidden="true" focusable="false"`)
+	.replace(/width="24"/, `width="${size}"`)
+	.replace(/height="24"/, `height="${size}"`)
+	.replace(/stroke-width="2"/, `stroke-width="${stroke}"`);
+---
+
+<span class={`inline-flex shrink-0 items-center justify-center ${className}`}
+	><Fragment set:html={svg} /></span
+>
