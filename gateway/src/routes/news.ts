@@ -6,7 +6,7 @@
  * The cached row is a single JSON blob keyed by category (warmed by cron).
  */
 import type { Env, NewsItem } from '../env';
-import { readCachedNews, upsertCachedNews } from '../db';
+import { readCachedNews, upsertCachedNews, NEWS_CATEGORIES } from '../db';
 import { withBudget } from '../providers/finnhub';
 
 const NEWS_TTL_SECS = 5 * 60;
@@ -26,6 +26,11 @@ function mapFinnhub(raw: unknown[]): NewsItem[] {
 
 export async function handleNews(env: Env, search: URLSearchParams): Promise<Response> {
 	const category = search.get('category') || 'general';
+	// Allowlist: category is a D1 cache KEY, so an arbitrary value would let
+	// any authed user create unbounded cached_news rows.
+	if (!(NEWS_CATEGORIES as readonly string[]).includes(category)) {
+		return Response.json({ error: 'invalid category' }, { status: 400 });
+	}
 	const limit = Math.min(parseInt(search.get('limit') || '15') || 15, 30);
 
 	const cutoff = new Date(Date.now() - NEWS_TTL_SECS * 1000).toISOString();

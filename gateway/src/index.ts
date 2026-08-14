@@ -34,6 +34,7 @@ import { handleEarningsInsight } from './routes/earnings-insight';
 import { handleAuthToken } from './routes/auth-token';
 import { handleTestLine } from './routes/test-line';
 import { recordPricesToSupabase } from './lib/price-history';
+import { pruneD1 } from './db';
 
 // Re-export so wrangler can resolve the DO classes from the entry module.
 export { FinnhubBudgetDO } from './finnhub-budget.do';
@@ -117,7 +118,12 @@ const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 app.get('/healthz', (c) => c.text('ok'));
 
 // --- app token exchange (Clerk JWT → 15-min app token) ---
+// Rate-limited per client IP: every call does an RSA verify + potential JWKS
+// refresh, so an unthrottled endpoint is a cheap CPU-DoS vector.
 app.post('/auth/token', async (c) => {
+	const ip = c.req.header('cf-connecting-ip') || 'unknown';
+	const { success } = await c.env.RATE_LIMITER.limit({ key: `ip:${ip}` });
+	if (!success) return c.text('Too Many Requests', 429, { 'Retry-After': '60' });
 	const auth = c.req.header('authorization');
 	return handleAuthToken(c.env, auth);
 });
@@ -223,17 +229,18 @@ export default {
 			ctx.waitUntil(
 				handleWarm(env).then(() => handleAlertCheck(env))
 			);
-			// Keep the Vercel serverless functions warm (prevents 8-10s cold
-			// starts on Hobby plan). Each API route is a separate function, so
-			// ping the slow routes individually. Fire-and-forget.
-			ctx.waitUntil(
-				Promise.all([
-					fetch('https://www.valphasignet.xyz/api/health').catch(() => {}),
-					fetch('https://www.valphasignet.xyz/api/market-news?limit=5').catch(() => {}),
-					fetch('https://www.valphasignet.xyz/api/screener?q=aapl&limit=5').catch(() => {}),
-					fetch('https://www.valphasignet.xyz/api/finnhub/recommendations?symbol=AAPL').catch(() => {}),
-				])
-			);
+		// Keep the Vercel serverless functions warm (prevents 8-10s cold
+		// starts on Hobby plan). Each API route is a separate function, so
+		// ping the slow routes individually. Fire-and-forget, bounded to 8s
+		// so a stalled connection can't hang the waitUntil promise.
+		ctx.waitUntil(
+			Promise.all(
+				['/api/health', '/api/market-news?limit=5', '/api/screener?q=aapl&limit=5', '/api/finnhub/recommendations?symbol=AAPL'].map(
+					(path) =>
+						fetch(`https://www.valphasignet.xyz${path}`, { signal: AbortSignal.timeout(8_000) }).catch(() => {})
+				)
+			)
+		);
 			// Record prices to Supabase every 5 minutes during market hours
 			// so sparkline charts have live data.
 			if (new Date().getUTCMinutes() % 5 === 0) {
@@ -243,11 +250,17 @@ export default {
 			if (new Date().getUTCHours() % 4 === 0 && new Date().getUTCMinutes() < 5) {
 				ctx.waitUntil(handleEconomicCheck(env));
 			}
-			// Warm 1y history cache for tracked symbols every 15 minutes.
-			// Pre-warm Yahoo crumb first so the history fetch doesn't stall.
-			if (new Date().getUTCMinutes() % 15 === 0) {
-				ctx.waitUntil(warmCrumb(env).then(() => warmHistory(env)));
-			}
+		// Warm 1y history cache for tracked symbols every 15 minutes.
+		// Pre-warm Yahoo crumb first so the history fetch doesn't stall.
+		if (new Date().getUTCMinutes() % 15 === 0) {
+			ctx.waitUntil(warmCrumb(env).then(() => warmHistory(env)));
+		}
+		// Daily D1 housekeeping (03:00 UTC window): prune warm_runs /
+		// ai_insights / economic_alerts_sent and stray cached_news rows.
+		// Idempotent — safe if multiple ticks in the 03:00-03:04 window run it.
+		if (new Date().getUTCHours() === 3 && new Date().getUTCMinutes() < 5) {
+			ctx.waitUntil(pruneD1(env.DB).catch((e) => console.error('[prune] failed:', e)));
+		}
 		} else {
 			// Pre-market warm — pre-warm Yahoo crumb FIRST so the first
 			// user request doesn't stall on Yahoo homepage fetch.

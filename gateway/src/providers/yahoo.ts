@@ -15,7 +15,9 @@ const CRUMB_TTL_MS = 6 * 60 * 60 * 1000;
 let crumbCache: { crumb: string; cookie: string; ts: number } | null = null;
 
 async function fetchCrumb(): Promise<{ crumb: string; cookie: string }> {
-	const res = await fetch(`${YF_BASE}/`, { redirect: 'follow' });
+	// Bounded: the Yahoo homepage is a large HTML doc — an unbounded fetch
+	// hangs the caller (warmCrumb / history path) if the connection stalls.
+	const res = await fetch(`${YF_BASE}/`, { redirect: 'follow', signal: AbortSignal.timeout(8_000) });
 	const cookie = (res.headers as any).getSetCookie?.()?.join('; ') || '';
 	const html = await res.text();
 	const crumbMatch = html.match(/"CrumbStore":\{"crumb":"([^"]+)"\}/);
