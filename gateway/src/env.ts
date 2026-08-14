@@ -40,6 +40,16 @@ export interface Env {
 	RESEND_API_KEY: string;
 	/** Clerk secret key — for resolving user email addresses. */
 	CLERK_SECRET_KEY: string;
+	/** Stripe secret key (live) — checkout/portal/webhook REST calls. */
+	STRIPE_SECRET_KEY: string;
+	/** Stripe webhook signing secret for the Worker endpoint. */
+	STRIPE_WEBHOOK_SECRET: string;
+	/** Stripe price ids (non-secret) — premium monthly/yearly (self-serve). */
+	STRIPE_PRICE_PREMIUM_MONTHLY?: string;
+	STRIPE_PRICE_PREMIUM_YEARLY?: string;
+	/** Investor price ids (manual tier — only needed for webhook tier mapping). */
+	STRIPE_PRICE_INVESTOR_MONTHLY?: string;
+	STRIPE_PRICE_INVESTOR_YEARLY?: string;
 }
 
 /** `cached_quotes` row (snake_case, matches D1 schema + engine wire shape). */

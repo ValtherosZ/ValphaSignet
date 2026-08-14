@@ -2,12 +2,54 @@
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Separator } from '$lib/components/ui/separator';
 	import { Button } from '$lib/components/ui/button';
+	import { Badge } from '$lib/components/ui/badge';
 	import LanguageSwitcher from '$lib/components/LanguageSwitcher.svelte';
 	import NotificationPreferences from '$lib/components/NotificationPreferences.svelte';
 	import { SignOutButton } from 'svelte-clerk';
 	import { t } from '$lib/i18n';
+	import { useSubscription } from '$lib/queries/subscription.svelte';
+	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { createPortalSession } from '$lib/stripe-fetch';
+	import { queryKeys } from '$lib/queries/keys';
+	import { useQueryClient } from '@tanstack/svelte-query';
+	import { page } from '$app/state';
+	import { toast } from 'svelte-sonner';
 	import Globe from '@lucide/svelte/icons/globe';
 	import LogOut from '@lucide/svelte/icons/log-out';
+	import CreditCard from '@lucide/svelte/icons/credit-card';
+	import Loader2 from '@lucide/svelte/icons/loader-2';
+
+	const subscription = useSubscription();
+	const auth = useAuth();
+	const qc = useQueryClient();
+
+	const status = $derived(subscription.data?.status ?? 'free');
+	const planLabel = $derived(status.charAt(0).toUpperCase() + status.slice(1));
+	const isPaid = $derived(status === 'premium' || status === 'investor');
+
+	let manageLoading = $state(false);
+
+	// Stripe checkout success lands on /settings?upgraded=1 — celebrate + refresh tier.
+	$effect(() => {
+		if (page.url.searchParams.get('upgraded') === '1') {
+			toast.success($t('page.settings.billing.upgraded'));
+			qc.invalidateQueries({ queryKey: ['auth'] });
+			history.replaceState({}, '', '/settings');
+		}
+	});
+
+	async function manageBilling(): Promise<void> {
+		manageLoading = true;
+		try {
+			const token = await auth.getToken();
+			const url = await createPortalSession(token);
+			if (url) window.location.href = url;
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : 'Failed to open billing portal');
+		} finally {
+			manageLoading = false;
+		}
+	}
 </script>
 
 <div class="space-y-6">
@@ -30,6 +72,36 @@
 		</CardHeader>
 		<CardContent>
 			<LanguageSwitcher />
+		</CardContent>
+	</Card>
+
+	<!-- Billing / subscription -->
+	<Card>
+		<CardHeader>
+			<CardTitle class="flex items-center gap-2">
+				<CreditCard class="size-4" />
+				{$t('page.settings.billing')}
+			</CardTitle>
+			<CardDescription>{$t('page.settings.billing.subtitle')}</CardDescription>
+		</CardHeader>
+		<CardContent class="space-y-3">
+			<div class="flex items-center justify-between">
+				<span class="text-sm text-muted-foreground">{$t('page.settings.billing.plan')}</span>
+				<Badge variant={isPaid ? 'default' : 'secondary'}>{planLabel}</Badge>
+			</div>
+			{#if isPaid}
+				<p class="text-xs text-muted-foreground">{$t('page.settings.billing.manage.hint')}</p>
+				<Button class="w-full" onclick={manageBilling} disabled={manageLoading}>
+					{#if manageLoading}
+						<Loader2 class="size-4 animate-spin" />
+					{/if}
+					{$t('page.settings.billing.manage')}
+				</Button>
+			{:else}
+				<Button variant="outline" class="w-full" href="/pricing" data-sveltekit-preload-data="hover">
+					{$t('page.settings.billing.upgrade')}
+				</Button>
+			{/if}
 		</CardContent>
 	</Card>
 

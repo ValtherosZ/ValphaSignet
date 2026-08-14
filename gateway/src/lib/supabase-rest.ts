@@ -295,3 +295,34 @@ export async function getUserSubscriptionStatus(env: Env, userId: string): Promi
 	});
 	return res?.[0]?.subscription_status ?? 'free';
 }
+
+/** Fetch a user's Stripe customer id (null if they've never subscribed). */
+export async function getUserStripeCustomer(env: Env, userId: string): Promise<string | null> {
+	const res = await rest<{ stripe_customer_id: string | null }[]>(env, 'GET', 'user_profiles', undefined, {
+		user_id: `eq.${userId}`,
+		select: 'stripe_customer_id'
+	});
+	return res?.[0]?.stripe_customer_id ?? null;
+}
+
+/** Resolve a user_id by Stripe customer id (indexed lookup). */
+export async function findUserIdByStripeCustomer(env: Env, customerId: string): Promise<string | null> {
+	const res = await rest<{ user_id: string }[]>(env, 'GET', 'user_profiles', undefined, {
+		stripe_customer_id: `eq.${customerId}`,
+		select: 'user_id'
+	});
+	return res?.[0]?.user_id ?? null;
+}
+
+/** Patch a user_profiles row (Stripe lifecycle sync). */
+export async function updateUserProfile(
+	env: Env,
+	userId: string,
+	patch: Partial<{
+		subscription_status: string;
+		stripe_customer_id: string | null;
+		stripe_subscription_id: string | null;
+	}>
+): Promise<void> {
+	await rest(env, 'PATCH', `user_profiles?user_id=eq.${encodeURIComponent(userId)}`, patch);
+}

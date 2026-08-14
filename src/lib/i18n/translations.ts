@@ -97,6 +97,13 @@ export const messages: Record<Lang, Record<string, string>> = {
 		'page.settings.language.subtitle': 'Select your preferred dashboard language',
 		'page.settings.account': 'Account',
 		'page.settings.account.subtitle': 'Sign out of your session on this device.',
+		'page.settings.billing': 'Billing',
+		'page.settings.billing.subtitle': 'Manage your subscription and payment method.',
+		'page.settings.billing.plan': 'Current plan',
+		'page.settings.billing.manage': 'Manage billing',
+		'page.settings.billing.manage.hint': 'Update your card, switch plans, or cancel anytime.',
+		'page.settings.billing.upgrade': 'Upgrade to Premium',
+		'page.settings.billing.upgraded': 'Subscription updated — welcome aboard!',
 
 		// --- Common actions ---
 		'action.cancel': 'Cancel',
@@ -216,6 +223,13 @@ export const messages: Record<Lang, Record<string, string>> = {
 		'page.settings.language.subtitle': 'เลือกภาษาที่ต้องการใช้สำหรับแดชบอร์ด',
 		'page.settings.account': 'บัญชี',
 		'page.settings.account.subtitle': 'ออกจากระบบในอุปกรณ์นี้',
+		'page.settings.billing': 'การเรียกเก็บเงิน',
+		'page.settings.billing.subtitle': 'จัดการการสมัครสมาชิกและวิธีการชำระเงินของคุณ',
+		'page.settings.billing.plan': 'แพ็กเกจปัจจุบัน',
+		'page.settings.billing.manage': 'จัดการการเรียกเก็บเงิน',
+		'page.settings.billing.manage.hint': 'อัปเดตบัตร เปลี่ยนแพ็กเกจ หรือยกเลิกได้ทุกเมื่อ',
+		'page.settings.billing.upgrade': 'อัปเกรดเป็น Premium',
+		'page.settings.billing.upgraded': 'อัปเดตการสมัครสมาชิกเรียบร้อยแล้ว — ยินดีต้อนรับ!',
 
 		// --- การกระทำทั่วไป ---
 		'action.cancel': 'ยกเลิก',

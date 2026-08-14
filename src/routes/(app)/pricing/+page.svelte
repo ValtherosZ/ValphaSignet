@@ -4,6 +4,8 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import { motionReveal } from '$lib/actions/motion-reveal';
+	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { createCheckoutSession } from '$lib/stripe-fetch';
 	import Check from '@lucide/svelte/icons/check';
 	import X from '@lucide/svelte/icons/x';
 	import Crown from '@lucide/svelte/icons/crown';
@@ -13,6 +15,7 @@
 	import { lang } from '$lib/i18n';
 
 	const subscription = useSubscription();
+	const auth = useAuth();
 	let yearly = $state(false);
 
 	const tiers = [
@@ -71,18 +74,13 @@
 	const contactLine = 'https://line.me/ti/p/~napath8899';
 
 	async function upgrade(plan: string, cadence: string): Promise<void> {
-		const res = await fetch('/api/stripe/checkout', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ plan, cadence }),
-		});
-		if (!res.ok) {
-			const j = (await res.json().catch(() => ({}))) as { error?: string };
-			console.error('[pricing] checkout failed:', j.error);
-			return;
+		try {
+			const token = await auth.getToken();
+			const url = await createCheckoutSession(token, plan, cadence);
+			if (url) window.location.href = url;
+		} catch (e) {
+			console.error('[pricing] checkout failed:', e instanceof Error ? e.message : e);
 		}
-		const data = (await res.json()) as { url?: string };
-		if (data.url) window.location.href = data.url;
 	}
 
 	let checkoutLoading = $state(false);
