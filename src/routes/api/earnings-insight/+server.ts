@@ -1,6 +1,22 @@
 import type { RequestHandler } from '@sveltejs/kit';
 
-export const GET: RequestHandler = async ({ url }) => {
+export const GET: RequestHandler = async (event) => {
+	const { url } = event;
+
+	// Auth + premium tier gate — AI earnings insights are a paid feature.
+	const { getAuthUserId } = await import('@/lib/server/auth');
+	const userId = await getAuthUserId(event);
+	if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
+	const { isAtLeast } = await import('@/lib/server/subscription');
+	const status = await getSubscriptionStatus(userId);
+	if (!isAtLeast(status, 'premium')) {
+		return Response.json(
+			{ error: 'AI earnings insights are available on Premium and Investor plans.' },
+			{ status: 403 },
+		);
+	}
+
 	const symbol = url.searchParams.get('symbol') ?? '';
 	const worker = process.env.WORKER_URL || process.env.VITE_WORKER_URL || '';
 	const secret = process.env.INTERNAL_API_SECRET || '';

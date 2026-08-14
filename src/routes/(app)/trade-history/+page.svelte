@@ -10,8 +10,14 @@
 	import { lang, locale } from '$lib/i18n';
 	import ExportButton from '$lib/components/ExportButton.svelte';
 	import { exportPdfTable, type PdfColumn } from '$lib/export/pdf';
+	import { useSubscription } from '$lib/queries/subscription.svelte';
 
 	const portfolio = usePortfolio();
+	const subscription = useSubscription();
+	// Export PDF is a premium+ feature per the pricing page.
+	const canExport = $derived(
+		subscription.data?.status === 'premium' || subscription.data?.status === 'investor'
+	);
 
 	const trades = $derived(portfolio.data?.closedTrades ?? []);
 
@@ -99,7 +105,9 @@
 <div class="space-y-6">
 	<div class="flex items-center justify-between">
 		<h1 class="text-2xl font-semibold">Trade History</h1>
-		<ExportButton label="Export PDF" disabled={trades.length === 0} onclick={exportPdf} />
+				{#if canExport}
+					<ExportButton label="Export PDF" disabled={trades.length === 0} onclick={exportPdf} />
+				{/if}
 	</div>
 
 	<!-- Summary stats -->

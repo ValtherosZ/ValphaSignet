@@ -6,8 +6,8 @@
 	import Bitcoin from '@lucide/svelte/icons/bitcoin';
 
 	const stats = [
-		{ icon: Zap, label: 'Real-time WebSocket', sub: 'True streaming, not polling' },
-		{ icon: Brain, label: 'AI Insights', sub: 'Llama 3.3 explains the moves' },
+		{ icon: Zap, label: 'Fast live quotes', sub: 'Edge-cached, refreshed in seconds' },
+		{ icon: Brain, label: 'AI Insights', sub: 'AI explains the moves in plain English' },
 		{ icon: MessageCircle, label: 'LINE + Email alerts', sub: 'Instant push notifications' },
 		{ icon: Bitcoin, label: 'Multi-market', sub: 'Stocks, ETFs & crypto' }
 	];

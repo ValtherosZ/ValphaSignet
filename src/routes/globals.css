@@ -330,11 +330,11 @@ html {
 .landing-theme .ls-btn-primary {
 	background: var(--ls-grad-1);
 	color: #fff;
-	box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+	box-shadow: 0 10px 30px rgba(20, 184, 166, 0.4);
 }
 .landing-theme .ls-btn-primary:hover {
 	transform: translateY(-3px);
-	box-shadow: 0 15px 40px rgba(102, 126, 234, 0.5);
+	box-shadow: 0 15px 40px rgba(20, 184, 166, 0.5);
 }
 .landing-theme .ls-btn-secondary {
 	background: transparent;
@@ -343,7 +343,7 @@ html {
 }
 .landing-theme .ls-btn-secondary:hover {
 	border-color: var(--ls-accent);
-	background: rgba(102, 126, 234, 0.1);
+	background: rgba(20, 184, 166, 0.1);
 }
 
 /* Scroll indicator line */
