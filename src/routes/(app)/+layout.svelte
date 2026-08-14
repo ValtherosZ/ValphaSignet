@@ -73,8 +73,7 @@
 		{ titleKey: 'nav.calculator', to: '/calculator', icon: Calculator, section: 'tools' },
 		{ titleKey: 'nav.news', to: '/news', icon: Newspaper, section: 'tools' },
 		{ titleKey: 'nav.notifications', to: '/notifications', icon: BellRing, section: 'tools' },
-		{ titleKey: 'nav.settings', to: '/settings', icon: Settings, section: 'system' },
-		{ titleKey: 'nav.pricing', to: '/pricing', icon: Crown, section: 'system' }
+		{ titleKey: 'nav.settings', to: '/settings', icon: Settings, section: 'system' }
 	];
 
 	const sections: NavSection[] = [

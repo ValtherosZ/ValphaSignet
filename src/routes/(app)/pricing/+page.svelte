@@ -92,7 +92,7 @@
 	<title>Pricing — ValphaSignet</title>
 </svelte:head>
 
-<div class="mx-auto max-w-5xl space-y-8 p-4 md:p-6">
+<div class="pricing-page mx-auto max-w-5xl space-y-8 p-4 md:p-6">
 	<!-- Header -->
 	<div class="text-center">
 		<h1 class="text-3xl font-bold">Pricing</h1>
