@@ -1,6 +1,6 @@
 # ValphaSignet Marketing
 
-Standalone Astro marketing site for ValphaSignet. It is isolated from the main SvelteKit application and deploys as static assets.
+Standalone Astro marketing site for ValphaSignet. It is isolated from the main SvelteKit application and deploys as a static Vercel project.
 
 ## Local development
 
@@ -24,11 +24,16 @@ npm run check
 npm run build
 ```
 
-## Cloudflare deployment
+## Vercel deployment
 
-`wrangler.jsonc` publishes the generated `dist/` directory as static assets. It intentionally defines no custom domain or route.
+Create a second Vercel project from this repository with these settings:
 
-```bash
-npm run build
-npx wrangler deploy
-```
+| Setting          | Value           |
+| ---------------- | --------------- |
+| Root Directory   | `marketing`     |
+| Framework Preset | Astro           |
+| Install Command  | `npm ci`        |
+| Build Command    | `npm run build` |
+| Output Directory | `dist`          |
+
+The checked-in `vercel.json` keeps the framework, build command, and output directory explicit. Connecting this directory as its own Vercel project gives every pull request a marketing preview while leaving the root SvelteKit project and Cloudflare gateway unchanged.

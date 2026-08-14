@@ -48,7 +48,7 @@ src/          # SvelteKit app (routes, lib, components)
 gateway/      # Cloudflare Worker edge gateway (Hono + D1 + DO + KV)
 supabase/     # Postgres migrations (001 → 015)
 mobile/       # ReactLynx (Lynx + Rspeedy) app — scaffold, pre-development
-marketing/    # Standalone Astro marketing site — static Cloudflare assets
+marketing/    # Standalone Astro marketing site — static Vercel project
 engine/       # Decommissioned Rust + Axum crate — see engine/README.md
 ```
 
@@ -58,6 +58,7 @@ engine/       # Decommissioned Rust + Axum crate — see engine/README.md
 ## Deploy
 
 - **App**: Vercel auto-deploys from `main`. Live: [valphasignet.xyz](https://valphasignet.xyz).
+- **Marketing**: Vercel project rooted at `marketing/`; previews are generated from pull requests.
 - **Gateway**: `npx wrangler deploy` (deploys `valphasignet-gateway`).
 
 ## Further reading
