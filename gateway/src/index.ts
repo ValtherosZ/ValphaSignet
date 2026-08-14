@@ -33,6 +33,7 @@ import { handleLogoid } from './routes/logoid';
 import { handleEarningsInsight } from './routes/earnings-insight';
 import { handleAuthToken } from './routes/auth-token';
 import { handleTestLine } from './routes/test-line';
+import { handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
 import { recordPricesToSupabase } from './lib/price-history';
 import { pruneD1 } from './db';
 
@@ -171,6 +172,21 @@ app.get('/watchlist', requireAuth, (c) => {
 	const a = c.get('auth');
 	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
 	return handleWatchlist(c.env, a.sub);
+});
+
+// --- Stripe BFF (checkout / portal / webhook) ---------------------------
+// Webhook first: it's public but Stripe-signature-verified (raw body), so it
+// bypasses requireAuth like /clerk-api and /ws/quotes.
+app.post('/stripe/webhook', (c) => handleStripeWebhook(c.env, c.req.raw));
+app.post('/stripe/checkout', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleStripeCheckout(c.env, a.sub, c.req.raw);
+});
+app.post('/stripe/portal', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleStripePortal(c.env, a.sub);
 });
 
 // --- cron (internal secret via requireAuth) ---

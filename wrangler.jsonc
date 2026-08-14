@@ -84,8 +84,12 @@
 	//   OPENROUTER_API_KEY (AI news analysis)
 	//   RESEND_API_KEY (email alert delivery)
 	//   CLERK_SECRET_KEY (user email lookup for alert emails)
+	//   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET (Stripe BFF)
 	"vars": {
 		"CLERK_AUTHORIZED_PARTY": "https://valphasignet.xyz",
-		"SITE_ORIGIN": "https://valphasignet.xyz"
+		"SITE_ORIGIN": "https://valphasignet.xyz",
+		// Stripe live price ids (non-secret — appear in checkout links anyway).
+		"STRIPE_PRICE_PREMIUM_MONTHLY": "price_1U3bfcEIHuo0EdH4Bcs11auT",
+		"STRIPE_PRICE_PREMIUM_YEARLY": "price_1U4AJ0EIHuo0EdH4KudfbRdS"
 	}
 }
