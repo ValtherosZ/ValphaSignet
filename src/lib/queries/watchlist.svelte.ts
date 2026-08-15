@@ -6,45 +6,66 @@ import type { WatchlistRow } from '$lib/db/types';
 
 // ---- Plain fetchers (no query client) --------------------------------------
 
+const workerUrl = import.meta.env.VITE_WORKER_URL;
+
+function wlUrl(path: string): string {
+	return workerUrl ? `${workerUrl.replace(/\/+$/, '')}${path}` : path;
+}
+
+function wlHeaders(token: string | null): Record<string, string> {
+	return workerUrl && token
+		? { Authorization: `Bearer ${token}`, 'content-type': 'application/json' }
+		: { 'content-type': 'application/json' };
+}
+
 export async function fetchWatchlist(token: string): Promise<WatchlistRow[]> {
-	const workerUrl = import.meta.env.VITE_WORKER_URL;
 	if (!workerUrl) throw new Error('VITE_WORKER_URL not configured');
-	const res = await fetch(`${workerUrl}/watchlist`, {
+	const res = await fetch(wlUrl('/watchlist'), {
 		headers: { Authorization: `Bearer ${token}` }
 	});
 	if (!res.ok) throw new Error('Failed to load watchlist');
 	return res.json();
 }
 
-export async function addWatchlistItem(symbol: string, name?: string | null): Promise<WatchlistRow> {
-	const res = await fetch('/api/watchlist', {
+export async function addWatchlistItem(
+	token: string | null,
+	symbol: string,
+	name?: string | null
+): Promise<WatchlistRow> {
+	const res = await fetch(wlUrl('/watchlist'), {
 		method: 'POST',
-		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ symbol, name: name ?? null }),
+		headers: wlHeaders(token),
+		body: JSON.stringify({ symbol, name: name ?? null })
 	});
-	if (!res.ok) throw new Error('Failed to add to watchlist');
+	if (!res.ok) {
+		const j = (await res.json().catch(() => ({}))) as { error?: string };
+		throw new Error(j.error || 'Failed to add to watchlist');
+	}
 	return res.json();
 }
 
-export async function removeWatchlistItem(symbol: string): Promise<void> {
-	const res = await fetch(`/api/watchlist?symbol=${encodeURIComponent(symbol)}`, { method: 'DELETE' });
+export async function removeWatchlistItem(token: string | null, symbol: string): Promise<void> {
+	const res = await fetch(wlUrl(`/watchlist?symbol=${encodeURIComponent(symbol)}`), {
+		method: 'DELETE',
+		headers: wlHeaders(token)
+	});
 	if (!res.ok) throw new Error('Failed to remove from watchlist');
 }
 
-export async function setWatchlistNote(symbol: string, notes: string): Promise<void> {
-	const res = await fetch('/api/watchlist', {
+export async function setWatchlistNote(token: string | null, symbol: string, notes: string): Promise<void> {
+	const res = await fetch(wlUrl('/watchlist'), {
 		method: 'PATCH',
-		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ symbol, notes }),
+		headers: wlHeaders(token),
+		body: JSON.stringify({ symbol, notes })
 	});
 	if (!res.ok) throw new Error('Failed to update note');
 }
 
-export async function reorderWatchlistItems(symbols: string[]): Promise<void> {
-	const res = await fetch('/api/watchlist', {
+export async function reorderWatchlistItems(token: string | null, symbols: string[]): Promise<void> {
+	const res = await fetch(wlUrl('/watchlist'), {
 		method: 'PATCH',
-		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ symbols }),
+		headers: wlHeaders(token),
+		body: JSON.stringify({ symbols })
 	});
 	if (!res.ok) throw new Error('Failed to reorder watchlist');
 }
@@ -91,7 +112,7 @@ export function useWatchlistMutations() {
 	return {
 		add(symbol: string, name?: string | null) {
 			const sym = symbol.toUpperCase();
-			return run(() => addWatchlistItem(symbol, name), (rows) => [
+			return run(async () => addWatchlistItem(await auth.getToken(), symbol, name), (rows) => [
 				...rows,
 				{
 					id: `tmp-${sym}`,
@@ -106,16 +127,16 @@ export function useWatchlistMutations() {
 		},
 		remove(symbol: string) {
 			const sym = symbol.toUpperCase();
-			return run(() => removeWatchlistItem(symbol), (rows) => rows.filter((r) => r.symbol !== sym));
+			return run(async () => removeWatchlistItem(await auth.getToken(), symbol), (rows) => rows.filter((r) => r.symbol !== sym));
 		},
 		setNote(symbol: string, notes: string) {
 			const sym = symbol.toUpperCase();
-			return run(() => setWatchlistNote(symbol, notes), (rows) =>
+			return run(async () => setWatchlistNote(await auth.getToken(), symbol, notes), (rows) =>
 				rows.map((r) => (r.symbol === sym ? { ...r, notes } : r))
 			);
 		},
 		reorder(symbols: string[]) {
-			return run(() => reorderWatchlistItems(symbols), (rows) => {
+			return run(async () => reorderWatchlistItems(await auth.getToken(), symbols), (rows) => {
 				const order = new Map(symbols.map((s, i) => [s.toUpperCase(), i]));
 				return rows
 					.map((r) => ({ ...r, sort_order: order.get(r.symbol) ?? r.sort_order }))

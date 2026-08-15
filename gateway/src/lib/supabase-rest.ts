@@ -327,6 +327,147 @@ export async function updateUserProfile(
 	await rest(env, 'PATCH', `user_profiles?user_id=eq.${encodeURIComponent(userId)}`, patch);
 }
 
+// ─── Edge-writes: watchlist CRUD (mirrors src/lib/db/watchlist.ts) ──────────
+// (WatchlistRow interface already declared above, next to getWatchlist.)
+
+/** Count a user's watchlist rows (tier-limit check). */
+export async function countWatchlist(env: Env, userId: string): Promise<number> {
+	const res = await rest<{ count: number }[]>(env, 'GET', 'watchlist', undefined, {
+		user_id: `eq.${userId}`,
+		select: 'id'
+	});
+	return res?.length ?? 0;
+}
+
+/** Insert a watchlist item appended at the bottom (sort_order = max + 1). */
+export async function insertWatchlistItem(
+	env: Env,
+	userId: string,
+	item: { symbol: string; name: string | null }
+): Promise<WatchlistRow | null> {
+	const last = await rest<{ sort_order: number }[]>(env, 'GET', 'watchlist', undefined, {
+		user_id: `eq.${userId}`,
+		select: 'sort_order',
+		order: 'sort_order.desc',
+		limit: '1'
+	});
+	const nextOrder = (last?.[0]?.sort_order ?? -1) + 1;
+	const rows = await rest<WatchlistRow[]>(env, 'POST', 'watchlist', {
+		user_id: userId,
+		symbol: item.symbol,
+		name: item.name,
+		notes: null,
+		sort_order: nextOrder
+	});
+	return rows?.[0] ?? null;
+}
+
+/** Remove a watchlist row by symbol. */
+export async function deleteWatchlistItem(env: Env, userId: string, symbol: string): Promise<void> {
+	await rest(env, 'DELETE', `watchlist?user_id=eq.${encodeURIComponent(userId)}&symbol=eq.${encodeURIComponent(symbol)}`);
+}
+
+/** Update a watchlist note by symbol. */
+export async function updateWatchlistNote(env: Env, userId: string, symbol: string, notes: string): Promise<void> {
+	await rest(env, 'PATCH', `watchlist?user_id=eq.${encodeURIComponent(userId)}&symbol=eq.${encodeURIComponent(symbol)}`, { notes });
+}
+
+/** Rewrite sort_order from the given ordered symbol list (index = order). */
+export async function reorderWatchlist(env: Env, userId: string, symbols: string[]): Promise<void> {
+	await Promise.all(
+		symbols.map((sym, i) =>
+			rest(env, 'PATCH', `watchlist?user_id=eq.${encodeURIComponent(userId)}&symbol=eq.${encodeURIComponent(sym)}`, {
+				sort_order: i
+			})
+		)
+	);
+}
+
+// ─── Edge-writes: alert-rule CRUD (mirrors src/lib/db/alert-rules.ts) ───────
+
+/** User-facing rule rows (client cache shape; distinct from the cron AlertRuleRow). */
+export type UserAlertRuleRow = Record<string, unknown>;
+
+/** All of a user's rules, newest-first (mirrors getAllAlertRules). */
+export async function getAllUserAlertRules(env: Env, userId: string): Promise<UserAlertRuleRow[]> {
+	const res = await rest<UserAlertRuleRow[]>(env, 'GET', 'alert_rules', undefined, {
+		user_id: `eq.${userId}`,
+		select:
+			'id,user_id,symbol,metric,operator,threshold,channels,cooldown_minutes,is_active,trigger_count,last_triggered_at,last_evaluated_value,created_at',
+		order: 'created_at.desc'
+	});
+	return res ?? [];
+}
+
+/** Insert a rule (defaults mirror createAlertRule). */
+export async function insertAlertRule(
+	env: Env,
+	userId: string,
+	rule: {
+		symbol: string;
+		metric: string;
+		operator: string;
+		threshold: number;
+		channels: string[];
+		cooldown_minutes: number;
+	}
+): Promise<UserAlertRuleRow | null> {
+	const rows = await rest<UserAlertRuleRow[]>(env, 'POST', 'alert_rules', {
+		user_id: userId,
+		symbol: rule.symbol,
+		metric: rule.metric,
+		operator: rule.operator,
+		threshold: rule.threshold,
+		channels: rule.channels,
+		cooldown_minutes: rule.cooldown_minutes,
+		is_active: true,
+		trigger_count: 0
+	});
+	return rows?.[0] ?? null;
+}
+
+/**
+ * Patch a rule. Mirrors updateAlertRule: resetting last_evaluated_value when
+ * threshold/operator changes (so crossing detection re-seeds). Fields are
+ * whitelisted to the updatable set.
+ */
+export async function updateAlertRuleRow(
+	env: Env,
+	userId: string,
+	id: string,
+	updates: Partial<{
+		is_active: boolean;
+		threshold: number;
+		operator: string;
+		channels: string[];
+		cooldown_minutes: number;
+	}>
+): Promise<UserAlertRuleRow | null> {
+	const patch: Record<string, unknown> = { ...updates };
+	if (updates.threshold !== undefined || updates.operator !== undefined) {
+		patch.last_evaluated_value = null;
+	}
+	const rows = await rest<UserAlertRuleRow[]>(
+		env,
+		'PATCH',
+		`alert_rules?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(userId)}`,
+		patch
+	);
+	return rows?.[0] ?? null;
+}
+
+/** Seed a rule's last_evaluated_value (crossing-rule bootstrap). */
+export async function seedEvaluatedValue(env: Env, userId: string, id: string, value: number): Promise<void> {
+	await rest(env, 'PATCH', `alert_rules?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(userId)}`, {
+		last_evaluated_value: value
+	});
+}
+
+/** Delete a rule by id. */
+export async function deleteAlertRuleRow(env: Env, userId: string, id: string): Promise<void> {
+	await rest(env, 'DELETE', `alert_rules?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(userId)}`);
+}
+
 // ─── Edge-reads: trades / equity (byte-compatible with the BFF routes) ─────
 
 /**

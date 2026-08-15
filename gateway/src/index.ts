@@ -27,7 +27,13 @@ import { handleEconomicCheck } from './routes/economic-check';
 import { handleWsQuotes } from './routes/ws-quotes';
 import { handleClerkProxy } from './routes/clerk-proxy';
 import { handleNotifications } from './routes/notifications';
-import { handleWatchlist } from './routes/watchlist';
+import { handleWatchlist, handleWatchlistAdd, handleWatchlistRemove, handleWatchlistPatch } from './routes/watchlist';
+import {
+	handleAlertRulesList,
+	handleAlertRuleCreate,
+	handleAlertRuleUpdate,
+	handleAlertRuleDelete
+} from './routes/alert-rules';
 import { handleDailyInsight } from './routes/daily-insight';
 import { handleLogoid } from './routes/logoid';
 import { handleEarningsInsight } from './routes/earnings-insight';
@@ -86,7 +92,7 @@ function corsHeaders(env: Env, requestOrigin?: string): Record<string, string> {
 	const allow = requestOrigin && isAllowed(requestOrigin) ? requestOrigin : env.SITE_ORIGIN ?? '';
 	return {
 		'Access-Control-Allow-Origin': allow,
-		'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+		'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
 		'Access-Control-Allow-Headers': 'Authorization, Content-Type',
 		'Access-Control-Allow-Credentials': 'true',
 		'Access-Control-Max-Age': '86400',
@@ -173,6 +179,46 @@ app.get('/watchlist', requireAuth, (c) => {
 	const a = c.get('auth');
 	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
 	return handleWatchlist(c.env, a.sub);
+});
+
+// Watchlist + alert-rule WRITES on the Worker (Phase 2 of the BFF migration):
+// same validation, tier limits, and semantics as the BFF routes they mirror.
+// Clerk-only — the internal secret must not mutate user data.
+app.post('/watchlist', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleWatchlistAdd(c.env, a.sub, c.req.raw);
+});
+app.delete('/watchlist', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleWatchlistRemove(c.env, a.sub, new URL(c.req.url));
+});
+app.patch('/watchlist', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleWatchlistPatch(c.env, a.sub, c.req.raw);
+});
+
+app.get('/alert-rules', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleAlertRulesList(c.env, a.sub);
+});
+app.post('/alert-rules', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleAlertRuleCreate(c.env, a.sub, c.req.raw);
+});
+app.put('/alert-rules', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleAlertRuleUpdate(c.env, a.sub, c.req.raw);
+});
+app.delete('/alert-rules', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleAlertRuleDelete(c.env, a.sub, new URL(c.req.url));
 });
 
 // Hot per-user reads fronted by the Worker (no Vercel cold start) — same

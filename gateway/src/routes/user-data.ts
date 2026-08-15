@@ -13,24 +13,14 @@
  */
 import type { Env } from '../env';
 import { getUserSubscriptionStatus, getSymbolTrades, getEquitySeries } from '../lib/supabase-rest';
-
-/**
- * Tier numeric limits — same matrix as `src/lib/server/subscription.ts`.
- * Investor is unlimited; on the wire Infinity serializes as null, and the
- * client treats null as "no limit".
- */
-const TIER_LIMITS: Record<string, { positions: number | null; watchlist: number | null; alertRules: number | null }> = {
-	free: { positions: 5, watchlist: 3, alertRules: 3 },
-	premium: { positions: 10, watchlist: 10, alertRules: 5 },
-	investor: { positions: null, watchlist: null, alertRules: null }
-};
+import { tierLimits } from '../lib/tiers';
 
 /** `GET /subscription` — current tier + its numeric limits. */
 export async function handleSubscription(env: Env, userId: string): Promise<Response> {
 	const status = await getUserSubscriptionStatus(env, userId).catch(() => 'free');
 	return Response.json({
 		status,
-		limits: TIER_LIMITS[status] ?? TIER_LIMITS.free
+		limits: tierLimits(status)
 	});
 }
 
