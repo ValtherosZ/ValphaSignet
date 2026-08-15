@@ -85,6 +85,22 @@ html {
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Landing semantics exposed as Tailwind utilities. These resolve only
+     inside `.landing-theme`, where the `--ls-*` roles are defined. */
+  --color-hairline: var(--ls-border-subtle);
+  --color-line: var(--ls-border-default);
+  --color-line-strong: var(--ls-border-strong);
+  --color-ink: var(--ls-content-primary);
+  --color-ink-2: var(--ls-content-secondary);
+  --color-ink-3: var(--ls-content-muted);
+  --color-surface: var(--ls-surface-page);
+  --color-surface-2: var(--ls-surface-subtle);
+  --color-surface-card: var(--ls-surface-card);
+  --color-action: var(--ls-action-primary);
+  --color-emphasis: var(--ls-emphasis);
+  --color-positive: var(--ls-status-positive);
+  --color-negative: var(--ls-status-negative);
 }
 
 @layer base {
@@ -363,15 +379,15 @@ html {
 	--ls-font-display: 'Space Grotesk Variable', sans-serif;
 	--ls-font-body: 'Outfit Variable', sans-serif;
 
-	background: radial-gradient(
-		ellipse at center,
-		var(--ls-surface-card-strong) 0%,
-		var(--ls-surface-page) 60%
-	);
+	/* Flat, not a glow: the rules carry the structure, nothing else. `clip`
+	   (not `hidden`) so the wrapper never becomes a scroll container —
+	   `hidden` would compute overflow-y to auto and break every
+	   position:sticky descendant (nav shell, spine rail). */
+	background: var(--ls-surface-page);
 	color: var(--ls-content-primary);
 	font-family: var(--ls-font-body);
 	min-height: 100vh;
-	overflow-x: hidden;
+	overflow-x: clip;
 }
 
 /* ===== Landing theme, dark =====
@@ -430,12 +446,6 @@ html {
    and brand colour restricted to two jobs — teal for action and positive
    state, amber for something that wants attention.
    ========================================================================== */
-
-body.landing-theme {
-	/* Flat, not a glow: the rules carry the structure, nothing else. */
-	background: var(--ls-surface-page);
-	overflow-x: clip;
-}
 
 /* Tabular figures for every price, quantity and percentage. */
 .landing-theme .num {

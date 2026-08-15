@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { Show, SignInButton, SignUpButton } from 'svelte-clerk';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import Logo from '$lib/components/Logo.svelte';
@@ -20,6 +21,10 @@
 	const sync = () => {
 		scrolled = window.scrollY > 8;
 	};
+
+	/* Sync once on mount: browser scroll restoration / back-forward
+	   navigation can land mid-page without ever firing a scroll event. */
+	onMount(sync);
 
 	const links = [
 		{ href: '#watch', label: 'How it works' },
