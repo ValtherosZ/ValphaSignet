@@ -104,6 +104,7 @@ export const messages: Record<Lang, Record<string, string>> = {
 		'page.settings.billing.manage.hint': 'Update your card, switch plans, or cancel anytime.',
 		'page.settings.billing.upgrade': 'Upgrade to Premium',
 		'page.settings.billing.upgraded': 'Subscription updated — welcome aboard!',
+		'page.settings.billing.nostripe': 'No Stripe billing profile exists for this account yet. Contact support if you believe this is a mistake, or subscribe via Pricing to create one.',
 
 		// --- Common actions ---
 		'action.cancel': 'Cancel',
@@ -230,6 +231,7 @@ export const messages: Record<Lang, Record<string, string>> = {
 		'page.settings.billing.manage.hint': 'อัปเดตบัตร เปลี่ยนแพ็กเกจ หรือยกเลิกได้ทุกเมื่อ',
 		'page.settings.billing.upgrade': 'อัปเกรดเป็น Premium',
 		'page.settings.billing.upgraded': 'อัปเดตการสมัครสมาชิกเรียบร้อยแล้ว — ยินดีต้อนรับ!',
+		'page.settings.billing.nostripe': 'ยังไม่มีบัญชีเรียกเก็บเงิน Stripe สำหรับบัญชีนี้ หากคิดว่านี่เป็นข้อผิดพลาดโปรดติดต่อฝ่ายสนับสนุน หรือสมัครผ่านหน้า Pricing เพื่อสร้างบัญชี',
 
 		// --- การกระทำทั่วไป ---
 		'action.cancel': 'ยกเลิก',
