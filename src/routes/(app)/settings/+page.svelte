@@ -3,6 +3,7 @@
 	import { Separator } from '$lib/components/ui/separator';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
+	import { Skeleton } from '$lib/components/ui/skeleton';
 	import LanguageSwitcher from '$lib/components/LanguageSwitcher.svelte';
 	import NotificationPreferences from '$lib/components/NotificationPreferences.svelte';
 	import { SignOutButton } from 'svelte-clerk';
@@ -26,8 +27,12 @@
 	const status = $derived(subscription.data?.status ?? 'free');
 	const planLabel = $derived(status.charAt(0).toUpperCase() + status.slice(1));
 	const isPaid = $derived(status === 'premium' || status === 'investor');
+	// Suppress the default 'free' fallback while the query is in flight —
+	// otherwise the card flashes "Free + Upgrade" before the real tier loads.
+	const tierLoading = $derived(subscription.isPending);
 
 	let manageLoading = $state(false);
+	let noPortal = $state(false);
 
 	// Stripe checkout success lands on /settings?upgraded=1 — celebrate + refresh tier.
 	$effect(() => {
@@ -40,12 +45,20 @@
 
 	async function manageBilling(): Promise<void> {
 		manageLoading = true;
+		noPortal = false;
 		try {
 			const token = await auth.getToken();
 			const url = await createPortalSession(token);
 			if (url) window.location.href = url;
 		} catch (e) {
-			toast.error(e instanceof Error ? e.message : 'Failed to open billing portal');
+			const msg = e instanceof Error ? e.message : 'Failed to open billing portal';
+			// No Stripe customer yet (e.g. tier granted outside Stripe) — show a
+			// friendly inline note instead of a raw error toast.
+			if (/no subscription to manage/i.test(msg)) {
+				noPortal = true;
+			} else {
+				toast.error(msg);
+			}
 		} finally {
 			manageLoading = false;
 		}
@@ -87,9 +100,15 @@
 		<CardContent class="space-y-3">
 			<div class="flex items-center justify-between">
 				<span class="text-sm text-muted-foreground">{$t('page.settings.billing.plan')}</span>
-				<Badge variant={isPaid ? 'default' : 'secondary'}>{planLabel}</Badge>
+				{#if tierLoading}
+					<Skeleton class="h-5 w-16" />
+				{:else}
+					<Badge variant={isPaid ? 'default' : 'secondary'}>{planLabel}</Badge>
+				{/if}
 			</div>
-			{#if isPaid}
+			{#if tierLoading}
+				<Skeleton class="h-9 w-full" />
+			{:else if isPaid}
 				<p class="text-xs text-muted-foreground">{$t('page.settings.billing.manage.hint')}</p>
 				<Button class="w-full" onclick={manageBilling} disabled={manageLoading}>
 					{#if manageLoading}
@@ -97,6 +116,9 @@
 					{/if}
 					{$t('page.settings.billing.manage')}
 				</Button>
+				{#if noPortal}
+					<p class="text-xs text-muted-foreground">{$t('page.settings.billing.nostripe')}</p>
+				{/if}
 			{:else}
 				<Button variant="outline" class="w-full" href="/pricing" data-sveltekit-preload-data="hover">
 					{$t('page.settings.billing.upgrade')}
