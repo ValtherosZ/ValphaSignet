@@ -2,6 +2,8 @@
 	import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
+	import { Skeleton } from '$lib/components/ui/skeleton';
+	import * as Alert from '$lib/components/ui/alert/index.js';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import { useAuth } from '$lib/auth/clerk.svelte';
@@ -12,6 +14,7 @@
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Mail from '@lucide/svelte/icons/mail';
+	import AlertCircle from '@lucide/svelte/icons/alert-circle';
 	import { lang } from '$lib/i18n';
 
 	const subscription = useSubscription();
@@ -74,16 +77,25 @@
 	const contactLine = 'https://line.me/ti/p/~napath8899';
 
 	async function upgrade(plan: string, cadence: string): Promise<void> {
+		checkoutError = null;
 		try {
 			const token = await auth.getToken();
 			const url = await createCheckoutSession(token, plan, cadence);
 			if (url) window.location.href = url;
+			else checkoutError = 'Checkout could not start. Please try again.';
 		} catch (e) {
 			console.error('[pricing] checkout failed:', e instanceof Error ? e.message : e);
+			checkoutError = e instanceof Error ? e.message : 'Checkout could not start. Please try again.';
 		}
 	}
 
 	let checkoutLoading = $state(false);
+	let checkoutError = $state<string | null>(null);
+
+	// Suppress the default 'free' fallback while the tier is still loading —
+	// otherwise the cards flash "Free = Current" before the real status lands.
+	const tierPending = $derived(subscription.isPending);
+	const currentStatus = $derived(tierPending ? null : (subscription.data?.status ?? 'free'));
 </script>
 
 <svelte:head>
@@ -119,6 +131,15 @@
 		</div>
 	</div>
 
+	<!-- Checkout failure — inline destructive alert (was a silent console.error) -->
+	{#if checkoutError}
+		<Alert.Root variant="destructive">
+			<AlertCircle />
+			<Alert.Title>Unable to start checkout</Alert.Title>
+			<Alert.Description>{checkoutError}</Alert.Description>
+		</Alert.Root>
+	{/if}
+
 	<!-- Tier cards -->
 	<div class="grid gap-6 md:grid-cols-3">
 		{#each tiers as tier, i (tier.name)}
@@ -138,10 +159,12 @@
 						{#if tier.name === 'Investor'}
 							<Crown class="size-4 text-amber-500" />
 						{/if}
-						<CardTitle>{tier.name}</CardTitle>
-						{#if (subscription.data?.status ?? 'free') === tier.name.toLowerCase()}
-							<Badge variant="secondary" class="text-[10px]">Current</Badge>
-						{/if}
+					<CardTitle>{tier.name}</CardTitle>
+					{#if tierPending}
+						<Skeleton class="h-4 w-14" />
+					{:else if currentStatus === tier.name.toLowerCase()}
+						<Badge variant="secondary" class="text-[10px]">Current</Badge>
+					{/if}
 					</div>
 					<CardDescription>{tier.description}</CardDescription>
 					<div class="mt-2">
@@ -170,9 +193,11 @@
 						{/each}
 					</ul>
 
-					<!-- CTA button -->
-					<div class="mt-auto pt-2">
-						{#if (subscription.data?.status ?? 'free') === tier.name.toLowerCase()}
+				<!-- CTA button -->
+				<div class="mt-auto pt-2">
+					{#if tierPending}
+						<Skeleton class="h-9 w-full" />
+					{:else if currentStatus === tier.name.toLowerCase()}
 							<Button class="w-full" variant="outline" disabled>
 								Current Plan
 							</Button>
