@@ -8,6 +8,7 @@
 	import LightweightChart from '$lib/charts/LightweightChart.svelte';
 	import type { ChartMarker } from '$lib/charts/markers-overlay';
 	import { tradesBySymbolQueryOptions } from '$lib/queries/trades';
+import { useAuth } from '$lib/auth/clerk.svelte';
 	import NewsList from '$lib/components/NewsList.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '$lib/components/ui/card';
@@ -44,6 +45,7 @@
 	let { data } = $props();
 	const symbol = $derived(page.params.symbol ?? '');
 	const isCrypto = $derived(isCryptoSymbol(symbol));
+	const auth = useAuth();
 	const candleQuery = createQuery(() => ({
 		...historyQueryOptions(symbol, range),
 		initialData: range === '1y' && data.initialHistory?.length ? data.initialHistory : undefined,
@@ -60,7 +62,7 @@
 
 	// Trade markers: buy (entry) from active positions, sell (exit) from closed trades.
 	// Times are snapped to the daily candle grid (YYYY-MM-DD) so timeToCoordinate resolves.
-	const tradesQuery = createQuery(() => tradesBySymbolQueryOptions(symbol));
+	const tradesQuery = createQuery(() => tradesBySymbolQueryOptions(symbol, auth.getToken));
 	const markers = $derived.by<ChartMarker[]>(() => {
 		const out: ChartMarker[] = [];
 		const trades = tradesQuery.data;
