@@ -109,7 +109,8 @@
 					ctx.fillStyle = b.accent;
 					ctx.globalAlpha = alpha * 0.12;
 				} else {
-					ctx.fillStyle = 'rgba(0,0,0,0.05)';
+					// Dark page: the resting track is a faint warm-white ghost.
+					ctx.fillStyle = 'rgba(250,249,247,0.05)';
 				}
 				rr(b.x, b.y, b.width, b.height, r);
 				ctx.fill();
