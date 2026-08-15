@@ -50,6 +50,7 @@ const withClerkTiming: import('@sveltejs/kit').Handle = async ({ event, resolve 
 	// route. Skip it in that case so the marketing/landing page can still render
 	// for local visual testing. Production has the key set, so this never runs.
 	if (import.meta.env.DEV && !import.meta.env.PUBLIC_CLERK_PUBLISHABLE_KEY) {
+		event.locals.auth = () => ({ userId: null }) as never;
 		return resolve(event);
 	}
 

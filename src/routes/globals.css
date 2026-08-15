@@ -85,6 +85,22 @@ html {
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Landing semantics exposed as Tailwind utilities. These resolve only
+     inside `.landing-theme`, where the `--ls-*` roles are defined. */
+  --color-hairline: var(--ls-border-subtle);
+  --color-line: var(--ls-border-default);
+  --color-line-strong: var(--ls-border-strong);
+  --color-ink: var(--ls-content-primary);
+  --color-ink-2: var(--ls-content-secondary);
+  --color-ink-3: var(--ls-content-muted);
+  --color-surface: var(--ls-surface-page);
+  --color-surface-2: var(--ls-surface-subtle);
+  --color-surface-card: var(--ls-surface-card);
+  --color-action: var(--ls-action-primary);
+  --color-emphasis: var(--ls-emphasis);
+  --color-positive: var(--ls-status-positive);
+  --color-negative: var(--ls-status-negative);
 }
 
 @layer base {
@@ -226,37 +242,188 @@ html {
 	font-feature-settings: "tnum";
 }
 
-/* ===== Landing theme: dark glassmorphism + brand gradients =====
+/* ===== Landing theme: warm light surfaces + brand gradients =====
    Scoped to .landing-theme so it never touches the dashboard. Rebrand of
    the ValtherosZ portfolio into the ValphaSignet trading product
    (tracking focus). Fonts: Space Grotesk (display) + Outfit (body). */
 .landing-theme {
-	--ls-bg: #faf9f7;
-	--ls-text: #1a1a1a;
-	--ls-text-secondary: rgba(0, 0, 0, 0.65);
-	--ls-text-muted: rgba(0, 0, 0, 0.4);
-	--ls-border: rgba(0, 0, 0, 0.08);
-	--ls-card: rgba(255, 255, 255, 0.65);
-	--ls-accent: #14b8a6;
-	--ls-accent-2: #FFAA00;
-	--ls-accent-3: #2dd4bf;
-	--ls-accent-4: #fbbf24;
-	--ls-accent-5: #FFC233;
-	--ls-up: #14b8a6;
-	--ls-down: #ef4444;
-	--ls-grad-1: linear-gradient(135deg, #14b8a6 0%, #0d9488 100%);
-	--ls-grad-2: linear-gradient(135deg, #FFAA00 0%, #CC8800 100%);
-	--ls-grad-3: linear-gradient(135deg, #2dd4bf 0%, #14b8a6 100%);
-	--ls-grad-4: linear-gradient(135deg, #fbbf24 0%, #FFAA00 100%);
-	--ls-grad-text: linear-gradient(135deg, #14b8a6 0%, #0d9488 100%);
+	/* Primitives: never consume these directly in components. */
+	--ls-white: #ffffff;
+	--ls-warm-25: #faf9f7;
+	--ls-ink-900: #1a1a1a;
+	--ls-teal-300: #2dd4bf;
+	--ls-teal-400: #14b8a6;
+	--ls-teal-500: #0d9488;
+	--ls-amber-400: #fbbf24;
+	--ls-amber-bright: #ffc233;
+	--ls-amber-500: #ffaa00;
+	--ls-amber-600: #cc8800;
+	--ls-red-400: #f87171;
+	--ls-red-500: #ef4444;
+	--ls-teal-200: #5eead4;
+
+	/* Brand pair. Dual-brand does not mean dual action-primary. */
+	--ls-brand-primary: var(--ls-teal-400);
+	--ls-brand-primary-hover: var(--ls-teal-500);
+	--ls-brand-secondary: var(--ls-amber-500);
+
+	/* Semantic surfaces: neutral by design. */
+	--ls-surface-page: var(--ls-warm-25);
+	--ls-surface-card: rgb(255 255 255 / 72%);
+	--ls-surface-card-strong: var(--ls-white);
+	--ls-surface-subtle: rgb(26 26 26 / 4%);
+	--ls-surface-hover: rgb(26 26 26 / 6%);
+	/* Translucent surfaces. Written out per theme rather than mixed at runtime:
+	   `color-mix` here gets a build-time fallback that wins and flattens them. */
+	--ls-surface-glass: rgb(250 249 247 / 72%);
+	--ls-surface-chip: rgb(255 255 255 / 86%);
+	--ls-glow-action: rgb(20 184 166 / 17%);
+
+	/* Semantic content. */
+	--ls-content-primary: var(--ls-ink-900);
+	--ls-content-secondary: rgb(26 26 26 / 66%);
+	--ls-content-muted: rgb(26 26 26 / 44%);
+	--ls-content-on-action: var(--ls-white);
+
+	/* Semantic borders. Brand color is reserved for focus, not surface hover. */
+	--ls-border-subtle: rgb(26 26 26 / 8%);
+	--ls-border-default: rgb(26 26 26 / 12%);
+	--ls-border-strong: rgb(26 26 26 / 20%);
+	--ls-border-focus: var(--ls-brand-primary);
+
+	/* Actions, emphasis, and financial status. */
+	--ls-action-primary: var(--ls-brand-primary);
+	--ls-action-primary-hover: var(--ls-brand-primary-hover);
+	--ls-emphasis: var(--ls-brand-secondary);
+	/* Amber that has to carry small text or a chip label, where the identity
+	   amber is too light to read. */
+	--ls-emphasis-strong: var(--ls-amber-600);
+	--ls-status-positive: var(--ls-brand-primary);
+	--ls-status-negative: var(--ls-red-500);
+
+	/* Semantic elevation. */
+	--ls-shadow-card: 0 8px 32px rgb(26 26 26 / 6%);
+	--ls-shadow-card-hover: 0 18px 44px rgb(26 26 26 / 10%);
+	/* Mock-UI elevation: a resting hairline shadow, and the drop-shadow filter
+	   used where a mock is layered over another surface. */
+	--ls-shadow-mock: 0 1px 2px rgb(26 26 26 / 4%);
+	--ls-mock-drop: drop-shadow(0 18px 40px rgb(26 26 26 / 10%));
+	--ls-shadow-action: 0 10px 30px rgb(20 184 166 / 28%);
+	--ls-shadow-action-hover: 0 14px 36px rgb(20 184 166 / 36%);
+
+	/* Purpose-specific gradients. */
+	--ls-gradient-action: linear-gradient(
+		135deg,
+		var(--ls-teal-400) 0%,
+		var(--ls-teal-500) 100%
+	);
+	--ls-gradient-emphasis: linear-gradient(
+		135deg,
+		var(--ls-amber-500) 0%,
+		var(--ls-amber-600) 100%
+	);
+	--ls-gradient-positive: linear-gradient(
+		135deg,
+		var(--ls-teal-300) 0%,
+		var(--ls-teal-400) 100%
+	);
+	--ls-gradient-text: var(--ls-gradient-action);
+	--ls-gradient-ink-action: linear-gradient(
+		135deg,
+		var(--ls-content-primary) 0%,
+		var(--ls-action-primary) 100%
+	);
+
+	/* Tailwind/shadcn semantics scoped to the landing surface. */
+	--background: var(--ls-surface-page);
+	--foreground: var(--ls-content-primary);
+	--card: var(--ls-surface-card-strong);
+	--card-foreground: var(--ls-content-primary);
+	--popover: var(--ls-surface-card-strong);
+	--popover-foreground: var(--ls-content-primary);
+	--primary: var(--ls-action-primary);
+	--primary-foreground: var(--ls-content-on-action);
+	--secondary: var(--ls-surface-subtle);
+	--secondary-foreground: var(--ls-content-primary);
+	--muted: var(--ls-surface-subtle);
+	--muted-foreground: var(--ls-content-secondary);
+	--accent: var(--ls-surface-hover);
+	--accent-foreground: var(--ls-content-primary);
+	--border: var(--ls-border-default);
+	--input: var(--ls-border-default);
+	--ring: var(--ls-border-focus);
+
+	/* Legacy aliases retained while existing product code migrates. */
+	--ls-bg: var(--ls-surface-page);
+	--ls-text: var(--ls-content-primary);
+	--ls-text-secondary: var(--ls-content-secondary);
+	--ls-text-muted: var(--ls-content-muted);
+	--ls-border: var(--ls-border-subtle);
+	--ls-card: var(--ls-surface-card);
+	--ls-accent: var(--ls-action-primary);
+	--ls-accent-2: var(--ls-emphasis);
+	--ls-accent-3: var(--ls-teal-300);
+	--ls-accent-4: var(--ls-amber-400);
+	--ls-accent-5: var(--ls-amber-bright);
+	--ls-up: var(--ls-status-positive);
+	--ls-down: var(--ls-status-negative);
+	--ls-grad-1: var(--ls-gradient-action);
+	--ls-grad-2: var(--ls-gradient-emphasis);
+	--ls-grad-3: var(--ls-gradient-positive);
+	--ls-grad-4: linear-gradient(
+		135deg,
+		var(--ls-amber-400) 0%,
+		var(--ls-amber-500) 100%
+	);
+	--ls-grad-text: var(--ls-gradient-text);
 	--ls-font-display: 'Space Grotesk Variable', sans-serif;
 	--ls-font-body: 'Outfit Variable', sans-serif;
 
-	background: radial-gradient(ellipse at center, #ffffff 0%, #faf9f7 60%);
-	color: var(--ls-text);
+	/* Flat, not a glow: the rules carry the structure, nothing else. `clip`
+	   (not `hidden`) so the wrapper never becomes a scroll container —
+	   `hidden` would compute overflow-y to auto and break every
+	   position:sticky descendant (nav shell, spine rail). */
+	background: var(--ls-surface-page);
+	color: var(--ls-content-primary);
 	font-family: var(--ls-font-body);
 	min-height: 100vh;
-	overflow-x: hidden;
+	overflow-x: clip;
+}
+
+/* ===== Landing theme, dark =====
+   Overrides only the semantic layer, never a component. Roles are preserved
+   rather than literally inverted: teal still means action and gain, amber
+   still means "wants attention". */
+.landing-theme.theme-dark {
+	--ls-surface-page: #0d0d0d;
+	--ls-surface-card: rgb(255 255 255 / 5%);
+	--ls-surface-card-strong: #161616;
+	--ls-surface-subtle: rgb(250 249 247 / 5%);
+	--ls-surface-hover: rgb(250 249 247 / 9%);
+	--ls-surface-glass: rgb(13 13 13 / 72%);
+	--ls-surface-chip: rgb(22 22 22 / 86%);
+	--ls-glow-action: rgb(45 212 191 / 17%);
+
+	--ls-content-primary: var(--ls-warm-25);
+	--ls-content-secondary: rgb(250 249 247 / 68%);
+	--ls-content-muted: rgb(250 249 247 / 46%);
+	/* Teal is bright enough on a dark page that ink reads better on it. */
+	--ls-content-on-action: #06201c;
+
+	--ls-border-subtle: rgb(250 249 247 / 12%);
+	--ls-border-default: rgb(250 249 247 / 18%);
+	--ls-border-strong: rgb(250 249 247 / 30%);
+
+	/* Brand pair, lifted one step so it holds contrast on a dark ground. */
+	--ls-brand-primary: var(--ls-teal-300);
+	--ls-brand-primary-hover: var(--ls-teal-200);
+	--ls-emphasis-strong: var(--ls-amber-bright);
+	--ls-status-negative: var(--ls-red-400);
+
+	--ls-shadow-card: 0 8px 32px rgb(0 0 0 / 45%);
+	--ls-shadow-card-hover: 0 18px 44px rgb(0 0 0 / 60%);
+	--ls-shadow-mock: 0 1px 2px rgb(0 0 0 / 40%);
+	--ls-mock-drop: drop-shadow(0 18px 40px rgb(0 0 0 / 55%));
 }
 
 .landing-theme section,
@@ -272,118 +439,334 @@ html {
 	font-family: var(--ls-font-display);
 }
 
-/* Animated gradient text */
-.landing-theme .text-gradient {
-	background: var(--ls-grad-text);
-	background-size: 200% auto;
-	-webkit-background-clip: text;
-	background-clip: text;
-	-webkit-text-fill-color: transparent;
-	color: transparent;
-	animation: ls-gradient-shift 6s ease infinite;
-}
-.landing-theme .text-gradient-blue {
-	background: linear-gradient(135deg, #1a1a1a 0%, #14b8a6 100%);
-	-webkit-background-clip: text;
-	background-clip: text;
-	-webkit-text-fill-color: transparent;
-	color: transparent;
-}
-@keyframes ls-gradient-shift {
-	0%, 100% { background-position: 0% 50%; }
-	50% { background-position: 100% 50%; }
+/* ==========================================================================
+   Landing surface — "signal spine"
+   A ruled, instrument-panel treatment: hairline rules that are shared between
+   cells rather than gaps between cards, monospace for every figure and label,
+   and brand colour restricted to two jobs — teal for action and positive
+   state, amber for something that wants attention.
+   ========================================================================== */
+
+/* Tabular figures for every price, quantity and percentage. */
+.landing-theme .num {
+	font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+	font-variant-numeric: tabular-nums;
+	font-feature-settings: 'tnum';
+	letter-spacing: -0.01em;
 }
 
-/* Glassmorphism card */
-.landing-theme .glass-card {
-	background: var(--ls-card);
-	backdrop-filter: blur(20px);
-	-webkit-backdrop-filter: blur(20px);
-	border: 1px solid var(--ls-border);
-	border-radius: 20px;
-	box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.06);
-	transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.4s, box-shadow 0.4s;
-}
-.landing-theme .glass-card:hover {
-	transform: translateY(-10px);
-	border-color: var(--ls-accent);
-	box-shadow: 0 20px 40px rgba(20, 184, 166, 0.12);
+/* Display figures. Monospace is right for columns of numbers but gives
+   punctuation a full advance width, which reads badly at display sizes —
+   so large figures use the display face with tabular digits instead. */
+.landing-theme .figure {
+	font-family: var(--ls-font-display);
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.02em;
 }
 
-/* Buttons */
-.landing-theme .ls-btn {
-	position: relative;
+/* Small uppercase machine label used for section indices and column heads. */
+.landing-theme .label {
+	font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+	font-size: 0.6875rem;
+	line-height: 1.2;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--ls-content-muted);
+}
+
+.landing-theme h1,
+.landing-theme h2,
+.landing-theme h3 {
+	font-family: var(--ls-font-display);
+	letter-spacing: -0.025em;
+	text-wrap: balance;
+}
+
+/* --- Controls ----------------------------------------------------------- */
+
+.landing-theme .btn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	gap: 0.5rem;
-	padding: 1rem 2.5rem;
-	border-radius: 9999px;
-	font-weight: 600;
-	font-size: 0.95rem;
+	border-radius: 3px;
+	border: 1px solid transparent;
+	padding: 0.6875rem 1.125rem;
+	font-size: 0.875rem;
+	font-weight: 500;
+	line-height: 1;
 	text-decoration: none;
-	transition: transform 0.3s ease, box-shadow 0.3s ease, background 0.3s ease, border-color 0.3s ease;
-	will-change: transform;
+	white-space: nowrap;
 	cursor: pointer;
-	border: 2px solid transparent;
+	transition:
+		background-color 0.15s ease,
+		border-color 0.15s ease,
+		color 0.15s ease;
 }
-.landing-theme .ls-btn-primary {
-	background: var(--ls-grad-1);
-	color: #fff;
-	box-shadow: 0 10px 30px rgba(20, 184, 166, 0.4);
+/* These component rules outrank Tailwind's single-class `hidden`, so make the
+   utility win explicitly. */
+.landing-theme .btn.hidden {
+	display: none;
 }
-.landing-theme .ls-btn-primary:hover {
-	transform: translateY(-3px);
-	box-shadow: 0 15px 40px rgba(20, 184, 166, 0.5);
+.landing-theme .btn-primary {
+	background: var(--ls-action-primary);
+	color: var(--ls-content-on-action);
 }
-.landing-theme .ls-btn-secondary {
+.landing-theme .btn-primary:hover {
+	background: var(--ls-action-primary-hover);
+}
+.landing-theme .btn-quiet {
+	border-color: var(--ls-border-default);
+	color: var(--ls-content-primary);
 	background: transparent;
-	color: var(--ls-text);
-	border-color: var(--ls-border);
 }
-.landing-theme .ls-btn-secondary:hover {
-	border-color: var(--ls-accent);
-	background: rgba(20, 184, 166, 0.1);
+.landing-theme .btn-quiet:hover {
+	border-color: var(--ls-border-strong);
+	background: var(--ls-surface-hover);
 }
-
-/* Reveal-on-scroll */
-.landing-theme .reveal {
-	opacity: 0;
-	transform: translateY(40px);
-	will-change: transform, opacity;
-	transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1), transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+.landing-theme .btn-sm {
+	padding: 0.5rem 0.75rem;
+	font-size: 0.8125rem;
 }
-.landing-theme .reveal.is-visible {
-	opacity: 1;
-	transform: translateY(0);
+/* Lets a long call to action wrap inside a narrow table column. */
+.landing-theme .btn-wrap {
+	white-space: normal;
+	text-align: center;
 }
 
-/* Hero entrance */
-@keyframes ls-hero-in {
-	from { opacity: 0; transform: translateY(30px); }
-	to { opacity: 1; transform: translateY(0); }
-}
-.landing-theme .hero-in {
-	animation: ls-hero-in 1s cubic-bezier(0.4, 0, 0.2, 1) both;
+.landing-theme a:focus-visible,
+.landing-theme button:focus-visible,
+.landing-theme label:focus-visible,
+.landing-theme [tabindex]:focus-visible {
+	outline: 2px solid var(--ls-border-focus);
+	outline-offset: 2px;
+	border-radius: 2px;
 }
 
-/* Showcase gradient tiles */
-.landing-theme .grad-1 { background: var(--ls-grad-1); }
-.landing-theme .grad-2 { background: var(--ls-grad-2); }
-.landing-theme .grad-3 { background: var(--ls-grad-3); }
-.landing-theme .grad-4 { background: var(--ls-grad-4); }
+/* --- Nav ----------------------------------------------------------------
+   Full-bleed and structural: bare over the hero, glass once you move. */
+.landing-theme .nav-shell {
+	background: transparent;
+	border-bottom: 1px solid transparent;
+	transition:
+		background-color 0.25s ease,
+		border-color 0.25s ease;
+}
+.landing-theme .nav-shell[data-scrolled='true'] {
+	background: var(--ls-surface-glass);
+	-webkit-backdrop-filter: blur(16px) saturate(140%);
+	backdrop-filter: blur(16px) saturate(140%);
+	border-bottom-color: var(--ls-border-subtle);
+}
+
+/* --- Closing band -------------------------------------------------------
+   Spans the full section rather than sitting in a card. The surface lifts off
+   the page and settles back into it, so the band has no hard edge against the
+   sections either side, and teal enters only as light thrown from one corner. */
+.landing-theme .cta-band {
+	background:
+		radial-gradient(
+			78% 116% at 6% 112%,
+			var(--ls-glow-action) 0%,
+			transparent 62%
+		),
+		linear-gradient(
+			180deg,
+			var(--ls-surface-page) 0%,
+			var(--ls-surface-card-strong) 46%,
+			var(--ls-surface-card-strong) 62%,
+			var(--ls-surface-page) 100%
+		);
+}
+
+/* --- Plan comparison ----------------------------------------------------
+   One table serves both layouts. Below `md` it stops being a table: the plan
+   headers stack into summary cards and each capability row lists all three
+   plans by name. Nothing is hidden and nothing needs to be clicked. */
+
+@media (max-width: 767px) {
+	.landing-theme .plan-table table,
+	.landing-theme .plan-table thead,
+	.landing-theme .plan-table tbody,
+	.landing-theme .plan-table tr,
+	.landing-theme .plan-table th,
+	.landing-theme .plan-table td {
+		display: block;
+		width: auto;
+	}
+
+	/* The corner cell only exists to align columns. */
+	.landing-theme .plan-table thead th:first-child {
+		display: none;
+	}
+
+	/* Plan headers become stacked summary cards. */
+	.landing-theme .plan-table thead th[data-plan] {
+		border-right: 0;
+	}
+
+	/* Each capability becomes a labelled group. */
+	.landing-theme .plan-table tbody tr {
+		border-bottom: 1px solid var(--ls-border-subtle);
+		padding: 0.875rem 1rem 1rem;
+	}
+	.landing-theme .plan-table tbody tr:last-child {
+		border-bottom: 0;
+	}
+	.landing-theme .plan-table tbody th,
+	.landing-theme .plan-table tbody td {
+		border: 0;
+		padding: 0;
+	}
+	.landing-theme .plan-table tbody th {
+		margin-bottom: 0.5rem;
+	}
+	.landing-theme .plan-table tbody td {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.3125rem 0;
+	}
+	.landing-theme .plan-table tbody td::before {
+		content: attr(data-label);
+		font-family: var(--font-mono), ui-monospace, monospace;
+		font-size: 0.6875rem;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--ls-content-muted);
+	}
+}
+
+/* --- Ruled grid --------------------------------------------------------- */
+
+/* The frame draws the top and left hairline; each cell draws its own right
+   and bottom, so adjacent cells share a single rule with no gaps. */
+.landing-theme .ruled {
+	border-top: 1px solid var(--ls-border-subtle);
+	border-left: 1px solid var(--ls-border-subtle);
+}
+.landing-theme .ruled > * {
+	border-right: 1px solid var(--ls-border-subtle);
+	border-bottom: 1px solid var(--ls-border-subtle);
+}
+
+/* --- Mock UI framing ---------------------------------------------------- */
+
+/* Mock interfaces are cropped presentation assets: they run past the cell
+   edge and dissolve rather than sitting inside a floating card. */
+.landing-theme .crop-b {
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		#000 0,
+		#000 72%,
+		transparent 100%
+	);
+	mask-image: linear-gradient(to bottom, #000 0, #000 72%, transparent 100%);
+}
+/* Fades left, right and bottom at once, so a graphic can run wider than its
+   column and dissolve on every open edge instead of being cut off. */
+.landing-theme .crop-edges {
+	-webkit-mask-image:
+		linear-gradient(
+			to right,
+			transparent 0,
+			#000 9%,
+			#000 88%,
+			transparent 100%
+		),
+		linear-gradient(to bottom, #000 0, #000 66%, transparent 100%);
+	mask-image:
+		linear-gradient(
+			to right,
+			transparent 0,
+			#000 9%,
+			#000 88%,
+			transparent 100%
+		),
+		linear-gradient(to bottom, #000 0, #000 66%, transparent 100%);
+	-webkit-mask-composite: source-in;
+	mask-composite: intersect;
+}
+
+.landing-theme .crop-t {
+	-webkit-mask-image: linear-gradient(
+		to top,
+		#000 0,
+		#000 40%,
+		transparent 100%
+	);
+	mask-image: linear-gradient(to top, #000 0, #000 40%, transparent 100%);
+}
+.landing-theme .crop-r {
+	-webkit-mask-image: linear-gradient(
+		to right,
+		#000 0,
+		#000 82%,
+		transparent 100%
+	);
+	mask-image: linear-gradient(to right, #000 0, #000 82%, transparent 100%);
+}
+
+.landing-theme .mock {
+	background: var(--ls-surface-card-strong);
+	border: 1px solid var(--ls-border-subtle);
+	border-radius: 4px;
+	box-shadow: var(--ls-shadow-mock);
+}
+/* Floating interface fragment. Deliberately lighter than `.mock`: it reads as
+   something resting on the page, not another panel competing with it. */
+.landing-theme .chip {
+	background: var(--ls-surface-chip);
+	-webkit-backdrop-filter: blur(10px);
+	backdrop-filter: blur(10px);
+	border: 1px solid var(--ls-border-subtle);
+	border-radius: 4px;
+	box-shadow: var(--ls-shadow-card);
+}
+
+.landing-theme .mock-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	border-bottom: 1px solid var(--ls-border-subtle);
+	padding: 0.5rem 0.75rem;
+}
+
+/* --- Section index rail ------------------------------------------------- */
+
+.landing-theme .rail-link {
+	display: flex;
+	align-items: baseline;
+	gap: 0.75rem;
+	padding: 0.5rem 0;
+	color: var(--ls-content-muted);
+	text-decoration: none;
+	transition: color 0.15s ease;
+}
+.landing-theme .rail-link:hover {
+	color: var(--ls-content-secondary);
+}
+.landing-theme .rail-link[aria-current='true'] {
+	color: var(--ls-content-primary);
+}
+.landing-theme .rail-link[aria-current='true'] .rail-index {
+	color: var(--ls-action-primary);
+}
+
+/* Gradient wordmark (Logo.svelte "Signet" span) — works on light and dark. */
+.landing-theme .text-gradient-blue {
+	background: linear-gradient(135deg, var(--ls-teal-300) 0%, var(--ls-teal-400) 100%);
+	-webkit-background-clip: text;
+	background-clip: text;
+	-webkit-text-fill-color: transparent;
+	color: transparent;
+}
 
 @media (prefers-reduced-motion: reduce) {
-	.landing-theme .text-gradient { animation: none; }
-	.landing-theme .reveal { opacity: 1; transform: none; transition: none; }
-	.landing-theme .hero-in { animation: none; opacity: 1; }
-}
-
-@media (max-width: 768px) {
-	.landing-theme .glass-card {
-		backdrop-filter: none;
-		-webkit-backdrop-filter: none;
-		background: rgba(255, 255, 255, 0.85);
+	html {
+		scroll-behavior: auto;
 	}
 }
 
