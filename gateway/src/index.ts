@@ -34,6 +34,7 @@ import { handleEarningsInsight } from './routes/earnings-insight';
 import { handleAuthToken } from './routes/auth-token';
 import { handleTestLine } from './routes/test-line';
 import { handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
+import { handleSubscription, handleTrades, handleEquity } from './routes/user-data';
 import { recordPricesToSupabase } from './lib/price-history';
 import { pruneD1 } from './db';
 
@@ -172,6 +173,25 @@ app.get('/watchlist', requireAuth, (c) => {
 	const a = c.get('auth');
 	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
 	return handleWatchlist(c.env, a.sub);
+});
+
+// Hot per-user reads fronted by the Worker (no Vercel cold start) — same
+// responses as the BFF routes they mirror. Clerk-only: the internal secret
+// must not read arbitrary users' data.
+app.get('/subscription', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleSubscription(c.env, a.sub);
+});
+app.get('/trades', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleTrades(c.env, a.sub, new URL(c.req.url));
+});
+app.get('/equity', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleEquity(c.env, a.sub);
 });
 
 // --- Stripe BFF (checkout / portal / webhook) ---------------------------

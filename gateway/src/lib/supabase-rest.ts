@@ -326,3 +326,62 @@ export async function updateUserProfile(
 ): Promise<void> {
 	await rest(env, 'PATCH', `user_profiles?user_id=eq.${encodeURIComponent(userId)}`, patch);
 }
+
+// ─── Edge-reads: trades / equity (byte-compatible with the BFF routes) ─────
+
+/**
+ * A user's active positions + closed trades for ONE symbol (stock-detail
+ * chart markers). Mirrors `/api/trades` exactly: positions newest-first,
+ * closed trades newest-first capped at 200, same column selects.
+ */
+export async function getSymbolTrades(
+	env: Env,
+	userId: string,
+	symbol: string
+): Promise<{ positions: Record<string, unknown>[]; closedTrades: Record<string, unknown>[] }> {
+	const [positions, closedTrades] = await Promise.all([
+		rest<Record<string, unknown>[]>(env, 'GET', 'assets', undefined, {
+			user_id: `eq.${userId}`,
+			symbol: `eq.${symbol}`,
+			is_active: 'eq.true',
+			select: 'id,symbol,name,quantity,average_cost,strategy_id,stop_loss,take_profit,created_at',
+			order: 'created_at.desc'
+		}),
+		rest<Record<string, unknown>[]>(env, 'GET', 'closed_trades', undefined, {
+			user_id: `eq.${userId}`,
+			symbol: `eq.${symbol}`,
+			select: 'id,symbol,entry_price,exit_price,quantity,pnl,pnl_percent,closed_at,strategy_id',
+			order: 'closed_at.desc',
+			limit: '200'
+		})
+	]);
+	return { positions: positions ?? [], closedTrades: closedTrades ?? [] };
+}
+
+/**
+ * Full equity history: ALL closed trades + balance entries (cap 10k each),
+ * minimal 3-column selects, BOTH ORDERED ASCENDING — `buildEquitySeries`
+ * accumulates forward, so descending order would silently reverse the
+ * equity curve. Explicit `limit` matters: PostgREST silently truncates at
+ * its default max-rows otherwise. Mirrors `/api/equity` exactly.
+ */
+export async function getEquitySeries(
+	env: Env,
+	userId: string
+): Promise<{ trades: Record<string, unknown>[]; entries: Record<string, unknown>[] }> {
+	const [trades, entries] = await Promise.all([
+		rest<Record<string, unknown>[]>(env, 'GET', 'closed_trades', undefined, {
+			user_id: `eq.${userId}`,
+			select: 'closed_at,pnl,symbol',
+			order: 'closed_at.asc',
+			limit: '10000'
+		}),
+		rest<Record<string, unknown>[]>(env, 'GET', 'balance_entries', undefined, {
+			user_id: `eq.${userId}`,
+			select: 'date,type,amount',
+			order: 'date.asc',
+			limit: '10000'
+		})
+	]);
+	return { trades: trades ?? [], entries: entries ?? [] };
+}
