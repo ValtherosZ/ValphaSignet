@@ -26,7 +26,7 @@ export async function handleLogoid(env: Env, symbolRaw: string): Promise<Respons
 		return Response.json({ url: null, logoid: null });
 	}
 
-	// --- D1 cache lookup ---
+	// --- D1 cache lookup (empty logoid = cached miss sentinel) ---
 	const cached = await env.DB
 		.prepare('SELECT logoid FROM symbol_logoids WHERE symbol = ?')
 		.bind(symbol)
@@ -34,6 +34,9 @@ export async function handleLogoid(env: Env, symbolRaw: string): Promise<Respons
 		.catch(() => null);
 
 	if (cached) {
+		// Known-miss sentinel (empty string) — resolve without another
+		// TradingView round-trip.
+		if (!cached.logoid) return Response.json({ url: null, logoid: null });
 		return Response.json({
 			url: `${TV_LOGO_BASE}/${cached.logoid}.svg`,
 			logoid: cached.logoid
@@ -72,17 +75,16 @@ export async function handleLogoid(env: Env, symbolRaw: string): Promise<Respons
 		console.error(`[logoid] scanner failed for ${symbol}:`, e);
 	}
 
-	// --- Cache in D1 (even nulls, to avoid repeated lookups) ---
-	if (logoid) {
-		await env.DB
-			.prepare(
-				`INSERT INTO symbol_logoids (symbol, logoid, exchange) VALUES (?, ?, ?)
-				ON CONFLICT(symbol) DO UPDATE SET logoid = excluded.logoid, exchange = excluded.exchange`
-			)
-			.bind(symbol, logoid, exchange)
-			.run()
-			.catch(() => {});
-	}
+	// --- Cache in D1: hits store the slug, misses store '' (sentinel) so
+	// unknown symbols don't re-hit TradingView on every request. ---
+	await env.DB
+		.prepare(
+			`INSERT INTO symbol_logoids (symbol, logoid, exchange) VALUES (?, ?, ?)
+			ON CONFLICT(symbol) DO UPDATE SET logoid = excluded.logoid, exchange = excluded.exchange`
+		)
+		.bind(symbol, logoid ?? '', exchange)
+		.run()
+		.catch(() => {});
 
 	const url = logoid ? `${TV_LOGO_BASE}/${logoid}.svg` : null;
 	return Response.json({ url, logoid });

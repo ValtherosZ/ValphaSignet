@@ -327,6 +327,19 @@ export async function updateUserProfile(
 	await rest(env, 'PATCH', `user_profiles?user_id=eq.${encodeURIComponent(userId)}`, patch);
 }
 
+/**
+ * Prune old notifications (daily housekeeping): read older than 90 days,
+ * unread older than 30 days (unread stay visible longer, but eventually go
+ * too — the table is append-only otherwise and grows unbounded per user).
+ */
+export async function pruneNotifications(env: Env): Promise<void> {
+	const cutoff = (days: number) =>
+		new Date(Date.now() - days * 86_400_000).toISOString();
+	// PostgREST DELETE with filters — empty body, matching rows removed.
+	await rest(env, 'DELETE', `notifications?is_read=eq.true&created_at=lt.${cutoff(90)}`);
+	await rest(env, 'DELETE', `notifications?is_read=eq.false&created_at=lt.${cutoff(30)}`);
+}
+
 // ─── Edge-reads: trades / equity (byte-compatible with the BFF routes) ─────
 
 /**
