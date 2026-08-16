@@ -25,9 +25,9 @@
 		{
 			name: 'Premium',
 			monthly: '$10',
-			yearly: '$8.30',
+			yearly: '$100',
 			monthlyNote: 'Per month',
-			yearlyNote: '$99.60 billed yearly',
+			yearlyNote: 'Billed yearly — 2 months free',
 			blurb: 'For active traders who want more.',
 			cta: 'Upgrade to Premium',
 			href: '/pricing',
@@ -37,9 +37,9 @@
 		{
 			name: 'Investor',
 			monthly: '$20',
-			yearly: '$16.60',
+			yearly: '$200',
 			monthlyNote: 'Per month',
-			yearlyNote: '$199.20 billed yearly',
+			yearlyNote: 'Billed yearly',
 			blurb: 'Unlock everything. Activated manually.',
 			cta: 'Talk to us on LINE',
 			href: lineUrl,

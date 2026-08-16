@@ -3,6 +3,7 @@
 	import { Show, SignInButton, SignUpButton } from 'svelte-clerk';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import Logo from '$lib/components/Logo.svelte';
+	import ThemeToggle from './ThemeToggle.svelte';
 
 	const auth = useAuth();
 
@@ -56,8 +57,9 @@
 				{/each}
 			</ul>
 
-			<div class="flex items-center gap-3">
-				{#if clerkFailed}
+		<div class="flex items-center gap-3">
+			<ThemeToggle />
+			{#if clerkFailed}
 					<a
 						href="/login"
 						class="hidden rounded-sm text-[0.8125rem] text-ink-2 transition-colors hover:text-ink sm:inline"

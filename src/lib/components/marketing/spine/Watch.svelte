@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { totals } from '$lib/data/portfolio';
 	import PositionsTable from '../mock/PositionsTable.svelte';
+	import WatchlistCard from '../mock/WatchlistCard.svelte';
 	import { motionReveal } from '$lib/actions/motion-reveal';
 
 	const allocation = [
@@ -68,7 +69,10 @@
 	</ul>
 </div>
 
-<!-- Row 2 — the portfolio itself, full span -->
+<!-- Row 2 — the portfolio + watchlist, full span -->
 <div class="p-5 sm:p-7 lg:col-span-3 lg:p-9" use:motionReveal>
-	<PositionsTable />
+	<div class="grid gap-6 lg:grid-cols-[2fr_1fr]">
+		<PositionsTable />
+		<WatchlistCard />
+	</div>
 </div>

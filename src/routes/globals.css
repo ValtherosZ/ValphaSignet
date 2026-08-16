@@ -421,9 +421,50 @@ html {
 	--ls-status-negative: var(--ls-red-400);
 
 	--ls-shadow-card: 0 8px 32px rgb(0 0 0 / 45%);
-	--ls-shadow-card-hover: 0 18px 44px rgb(0 0 0 / 60%);
-	--ls-shadow-mock: 0 1px 2px rgb(0 0 0 / 40%);
-	--ls-mock-drop: drop-shadow(0 18px 40px rgb(0 0 0 / 55%));
+ 	--ls-shadow-card-hover: 0 18px 44px rgb(0 0 0 / 60%);
+ 	--ls-shadow-mock: 0 1px 2px rgb(0 0 0 / 40%);
+ 	--ls-mock-drop: drop-shadow(0 18px 40px rgb(0 0 0 / 55%));
+
+	/* Atmosphere layers (Background.svelte) — theme-tuned intensities. */
+	--ls-atmo-glow: rgb(45 212 191 / 9%);
+	--ls-atmo-vignette: rgb(0 0 0 / 42%);
+	--ls-atmo-grain-opacity: 0.03;
+}
+
+.landing-theme:not(.theme-dark) {
+	--ls-atmo-glow: rgb(13 148 136 / 6%);
+	--ls-atmo-vignette: rgb(26 26 26 / 8%);
+	--ls-atmo-grain-opacity: 0.02;
+}
+
+/* Landing background atmosphere — fixed, non-interactive, zero JS. */
+.bg-atmo {
+	position: fixed;
+	inset: 0;
+	z-index: 0;
+	pointer-events: none;
+}
+.bg-atmo-glow {
+	position: absolute;
+	inset: 0;
+	background: radial-gradient(120% 55% at 50% -12%, var(--ls-atmo-glow) 0%, transparent 62%);
+}
+.bg-atmo-vignette {
+	position: absolute;
+	inset: 0;
+	background: radial-gradient(115% 90% at 50% 42%, transparent 58%, var(--ls-atmo-vignette) 100%);
+}
+.bg-atmo-grain {
+	position: absolute;
+	inset: 0;
+	opacity: var(--ls-atmo-grain-opacity);
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+	background-size: 160px 160px;
+}
+
+/* Landing buttons always read as clickable (native <button> uses default). */
+.landing-theme button:not(:disabled) {
+	cursor: pointer;
 }
 
 .landing-theme section,
