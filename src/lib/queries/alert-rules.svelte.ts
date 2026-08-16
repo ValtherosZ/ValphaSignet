@@ -6,8 +6,20 @@ import type { AlertRule, AlertMetric, AlertOperator, AlertChannel } from '$lib/d
 
 // ---- Plain fetchers ---------------------------------------------------------
 
-export async function fetchAlertRules(): Promise<AlertRule[]> {
-	const res = await fetch('/api/alert-rules');
+const workerUrl = import.meta.env.VITE_WORKER_URL;
+
+function arUrl(path: string): string {
+	return workerUrl ? `${workerUrl.replace(/\/+$/, '')}${path}` : path;
+}
+
+function arHeaders(token: string | null): Record<string, string> {
+	return workerUrl && token
+		? { Authorization: `Bearer ${token}`, 'content-type': 'application/json' }
+		: { 'content-type': 'application/json' };
+}
+
+export async function fetchAlertRules(token: string | null): Promise<AlertRule[]> {
+	const res = await fetch(arUrl('/alert-rules'), { headers: arHeaders(token) });
 	if (!res.ok) throw new Error('Failed to load alert rules');
 	return res.json();
 }
@@ -21,10 +33,10 @@ export interface NewAlertRuleInput {
 	cooldown_minutes?: number;
 }
 
-export async function createAlertRule(input: NewAlertRuleInput): Promise<AlertRule> {
-	const res = await fetch('/api/alert-rules', {
+export async function createAlertRule(token: string | null, input: NewAlertRuleInput): Promise<AlertRule> {
+	const res = await fetch(arUrl('/alert-rules'), {
 		method: 'POST',
-		headers: { 'content-type': 'application/json' },
+		headers: arHeaders(token),
 		body: JSON.stringify(input)
 	});
 	if (!res.ok) {
@@ -35,20 +47,24 @@ export async function createAlertRule(input: NewAlertRuleInput): Promise<AlertRu
 }
 
 export async function updateAlertRule(
+	token: string | null,
 	id: string,
 	updates: Partial<Pick<AlertRule, 'is_active' | 'threshold' | 'operator' | 'channels' | 'cooldown_minutes'>>
 ): Promise<AlertRule> {
-	const res = await fetch('/api/alert-rules', {
+	const res = await fetch(arUrl('/alert-rules'), {
 		method: 'PUT',
-		headers: { 'content-type': 'application/json' },
+		headers: arHeaders(token),
 		body: JSON.stringify({ id, updates })
 	});
 	if (!res.ok) throw new Error('Failed to update rule');
 	return res.json();
 }
 
-export async function deleteAlertRule(id: string): Promise<void> {
-	const res = await fetch(`/api/alert-rules?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+export async function deleteAlertRule(token: string | null, id: string): Promise<void> {
+	const res = await fetch(arUrl(`/alert-rules?id=${encodeURIComponent(id)}`), {
+		method: 'DELETE',
+		headers: arHeaders(token)
+	});
 	if (!res.ok) throw new Error('Failed to delete rule');
 }
 
@@ -56,9 +72,10 @@ export async function deleteAlertRule(id: string): Promise<void> {
 
 /** Auth-scoped query for the signed-in user's alert rules. */
 export function useAlertRules() {
+	const auth = useAuth();
 	return createAuthQuery<AlertRule[]>(() => ({
 		queryKey: queryKeys.alerts.rules(),
-		queryFn: () => fetchAlertRules(),
+		queryFn: async () => fetchAlertRules(await auth.getToken()),
 		staleTime: 60_000,
 		retry: 1
 	}));
@@ -92,7 +109,7 @@ export function useAlertRuleMutations() {
 
 	return {
 		create(input: NewAlertRuleInput) {
-			return run(() => createAlertRule(input), (rows) => [
+			return run(async () => createAlertRule(await auth.getToken(), input), (rows) => [
 				{
 					id: `tmp-${Date.now()}`,
 					user_id: auth.userId ?? '',
@@ -113,12 +130,12 @@ export function useAlertRuleMutations() {
 			]);
 		},
 		toggleActive(id: string, isActive: boolean) {
-			return run(() => updateAlertRule(id, { is_active: isActive }), (rows) =>
+			return run(async () => updateAlertRule(await auth.getToken(), id, { is_active: isActive }), (rows) =>
 				rows.map((r) => (r.id === id ? { ...r, is_active: isActive } : r))
 			);
 		},
 		remove(id: string) {
-			return run(() => deleteAlertRule(id), (rows) => rows.filter((r) => r.id !== id));
+			return run(async () => deleteAlertRule(await auth.getToken(), id), (rows) => rows.filter((r) => r.id !== id));
 		}
 	};
 }
