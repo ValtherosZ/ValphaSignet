@@ -4,6 +4,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import * as Alert from '$lib/components/ui/alert/index.js';
 	import LanguageSwitcher from '$lib/components/LanguageSwitcher.svelte';
 	import NotificationPreferences from '$lib/components/NotificationPreferences.svelte';
 	import { SignOutButton } from 'svelte-clerk';
@@ -18,6 +19,7 @@
 	import Globe from '@lucide/svelte/icons/globe';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import CreditCard from '@lucide/svelte/icons/credit-card';
+	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import Loader2 from '@lucide/svelte/icons/loader-2';
 
 	const subscription = useSubscription();
@@ -33,10 +35,12 @@
 
 	let manageLoading = $state(false);
 	let noPortal = $state(false);
+	let upgraded = $state(false);
 
 	// Stripe checkout success lands on /settings?upgraded=1 — celebrate + refresh tier.
 	$effect(() => {
 		if (page.url.searchParams.get('upgraded') === '1') {
+			upgraded = true;
 			toast.success($t('page.settings.billing.upgraded'));
 			qc.invalidateQueries({ queryKey: ['auth'] });
 			history.replaceState({}, '', '/settings');
@@ -98,6 +102,12 @@
 			<CardDescription>{$t('page.settings.billing.subtitle')}</CardDescription>
 		</CardHeader>
 		<CardContent class="space-y-3">
+			{#if upgraded}
+				<Alert.Root>
+					<CheckCircle2 />
+					<Alert.Title>{$t('page.settings.billing.upgraded')}</Alert.Title>
+				</Alert.Root>
+			{/if}
 			<div class="flex items-center justify-between">
 				<span class="text-sm text-muted-foreground">{$t('page.settings.billing.plan')}</span>
 				{#if tierLoading}
@@ -117,7 +127,11 @@
 					{$t('page.settings.billing.manage')}
 				</Button>
 				{#if noPortal}
-					<p class="text-xs text-muted-foreground">{$t('page.settings.billing.nostripe')}</p>
+					<Alert.Root>
+						<CreditCard />
+						<Alert.Title>{$t('page.settings.billing.nostripe.title')}</Alert.Title>
+						<Alert.Description>{$t('page.settings.billing.nostripe')}</Alert.Description>
+					</Alert.Root>
 				{/if}
 			{:else}
 				<Button variant="outline" class="w-full" href="/pricing" data-sveltekit-preload-data="hover">
