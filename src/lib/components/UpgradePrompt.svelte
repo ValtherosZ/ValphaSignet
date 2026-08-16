@@ -2,9 +2,10 @@
 	/**
 	 * Plan-limit banner — shown when a tier limit is reached (watchlist
 	 * items, positions, alert rules). Pre-emptive: rendered BEFORE the user
-	 * hits the server's 403. Parity with the alerts-page banner, reusable.
+	 * hits the server's 403. Shared across pages; Alert-styled to match the
+	 * app's feedback components.
 	 */
-	import { Card, CardContent } from '$lib/components/ui/card';
+	import * as Alert from '$lib/components/ui/alert/index.js';
 	import { Button } from '$lib/components/ui/button';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 
@@ -15,15 +16,15 @@
 	}: { message: string; title?: string; buttonLabel?: string } = $props();
 </script>
 
-<Card class="border-primary/30 bg-primary/5">
-	<CardContent class="flex items-center gap-3 py-4">
-		<div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-			<Sparkles class="size-5 text-primary" />
-		</div>
-		<div class="min-w-0 flex-1">
-			<p class="text-sm font-medium">{title}</p>
-			<p class="text-xs text-muted-foreground">{message}</p>
-		</div>
-		<Button size="sm" href="/pricing" data-sveltekit-preload-data="hover">{buttonLabel}</Button>
-	</CardContent>
-</Card>
+<div class="flex items-start gap-3">
+	<div class="flex-1">
+		<Alert.Root>
+			<Sparkles />
+			<Alert.Title>{title}</Alert.Title>
+			<Alert.Description>{message}</Alert.Description>
+		</Alert.Root>
+	</div>
+	<Button size="sm" class="mt-1 shrink-0" href="/pricing" data-sveltekit-preload-data="hover">
+		{buttonLabel}
+	</Button>
+</div>

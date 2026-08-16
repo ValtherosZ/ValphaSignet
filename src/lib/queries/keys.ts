@@ -34,10 +34,6 @@ export const queryKeys = {
     all: ["indicators"] as const,
     rsi: (symbol: string, period: number) => [...queryKeys.indicators.all, symbol, period, "rsi"] as const,
   },
-  healthScore: {
-    all: ["health-score"] as const,
-    portfolio: () => [...queryKeys.healthScore.all, "portfolio"] as const,
-  },
   news: {
     all: ["news"] as const,
     market: (limit: number) => [...queryKeys.news.all, "market", limit] as const,

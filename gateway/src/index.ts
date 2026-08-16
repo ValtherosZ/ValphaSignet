@@ -43,6 +43,7 @@ import { handleStripeCheckout, handleStripePortal, handleStripeWebhook } from '.
 import { handleSubscription, handleTrades, handleEquity } from './routes/user-data';
 import { recordPricesToSupabase } from './lib/price-history';
 import { pruneD1 } from './db';
+import { pruneNotifications } from './lib/supabase-rest';
 
 // Re-export so wrangler can resolve the DO classes from the entry module.
 export { FinnhubBudgetDO } from './finnhub-budget.do';
@@ -312,12 +313,12 @@ export default {
 				handleWarm(env).then(() => handleAlertCheck(env))
 			);
 		// Keep the Vercel serverless functions warm (prevents 8-10s cold
-		// starts on Hobby plan). Each API route is a separate function, so
-		// ping the slow routes individually. Fire-and-forget, bounded to 8s
-		// so a stalled connection can't hang the waitUntil promise.
+		// starts on Hobby plan). Two slowest first-hit routes only — screener
+		// and recommendations were trimmed (rarely first-hit; edge-reads moved
+		// hot reads off Vercel anyway). Fire-and-forget, bounded to 8s.
 		ctx.waitUntil(
 			Promise.all(
-				['/api/health', '/api/market-news?limit=5', '/api/screener?q=aapl&limit=5', '/api/finnhub/recommendations?symbol=AAPL'].map(
+				['/api/health', '/api/market-news?limit=5'].map(
 					(path) =>
 						fetch(`https://www.valphasignet.xyz${path}`, { signal: AbortSignal.timeout(8_000) }).catch(() => {})
 				)
@@ -338,10 +339,12 @@ export default {
 			ctx.waitUntil(warmCrumb(env).then(() => warmHistory(env)));
 		}
 		// Daily D1 housekeeping (03:00 UTC window): prune warm_runs /
-		// ai_insights / economic_alerts_sent and stray cached_news rows.
+		// ai_insights / economic_alerts_sent, stray cached_news rows, and
+		// old Supabase notifications (read >90d, unread >30d).
 		// Idempotent — safe if multiple ticks in the 03:00-03:04 window run it.
 		if (new Date().getUTCHours() === 3 && new Date().getUTCMinutes() < 5) {
 			ctx.waitUntil(pruneD1(env.DB).catch((e) => console.error('[prune] failed:', e)));
+			ctx.waitUntil(pruneNotifications(env).catch((e) => console.error('[prune-notif] failed:', e)));
 		}
 		} else {
 			// Pre-market warm — pre-warm Yahoo crumb FIRST so the first
