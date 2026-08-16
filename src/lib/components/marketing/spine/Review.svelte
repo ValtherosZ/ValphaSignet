@@ -23,13 +23,19 @@
 <!-- Row 8 — 1 + 2 -->
 <div id="review" class="scroll-mt-20 p-5 sm:p-7 lg:p-9" use:motionReveal>
 	<p class="label"><span class="text-ink-3">05</span> — Review</p>
-	<h3 class="mt-3 text-[1.5rem] font-semibold leading-tight text-ink">
+	<h3 class="mt-3 flex flex-wrap items-center gap-2.5 text-[1.5rem] font-semibold leading-tight text-ink">
 		A record you can learn something from.
+		<span
+			class="num rounded-[2px] px-1.5 py-0.5 text-[0.625rem] font-medium uppercase tracking-wider"
+			style="background: color-mix(in srgb, var(--ls-action-primary) 14%, transparent); color: var(--ls-action-primary)"
+		>
+			Investor plan
+		</span>
 	</h3>
 	<p class="mt-3.5 text-[0.9375rem] leading-relaxed text-ink-2">
 		Every fill is timestamped and filterable, with running P&L beside it. The performance measures sit
 		on the same screen as the trades that produced them, including the drawdown you would rather not
-		look at.
+		look at. <span class="text-ink-3">Advanced analytics is an Investor-tier feature.</span>
 	</p>
 </div>
 

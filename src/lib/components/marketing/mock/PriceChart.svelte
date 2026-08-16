@@ -49,7 +49,26 @@
      into it at the bottom, so the floating fragments are the only objects. -->
 <figure class={className}>
 	<figcaption class="flex items-baseline justify-between gap-4">
-		<span class="label">NVDA · NVIDIA Corp · Daily</span>
+		<span class="label flex items-center gap-2">
+			<!-- Live pulse: mirrors the in-app live-quote dot. -->
+			<span class="relative flex h-1.5 w-1.5">
+				<span
+					class="absolute inline-flex h-full w-full animate-ping rounded-full"
+					style="background: var(--ls-action-primary); opacity: 0.6"
+				></span>
+				<span
+					class="relative inline-flex h-1.5 w-1.5 rounded-full"
+					style="background: var(--ls-action-primary)"
+				></span>
+			</span>
+			NVDA · NVIDIA Corp · Daily
+			<span
+				class="num rounded-[2px] px-1 py-px text-[0.5625rem] uppercase tracking-widest"
+				style="background: color-mix(in srgb, var(--ls-action-primary) 14%, transparent); color: var(--ls-action-primary)"
+			>
+				Live
+			</span>
+		</span>
 		<span class="label">Illustrative</span>
 	</figcaption>
 

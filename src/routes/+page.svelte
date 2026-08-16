@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import Background from '$lib/components/marketing/Background.svelte';
 	import Nav from '$lib/components/marketing/Nav.svelte';
 	import Hero from '$lib/components/marketing/Hero.svelte';
@@ -7,7 +8,29 @@
 	import CloseCta from '$lib/components/marketing/CloseCta.svelte';
 	import Footer from '$lib/components/marketing/Footer.svelte';
 	import Marquee from '$lib/components/magic/Marquee.svelte';
-	import { tickerItems } from '$lib/data/mock-market';
+	import { positions } from '$lib/data/portfolio';
+	import {
+		landingTheme,
+		initLandingTheme,
+		themeColorFor,
+		type LandingTheme
+	} from '$lib/theme.svelte';
+
+	let { data }: { data: { theme: LandingTheme } } = $props();
+
+	// SSR + first client render use the cookie-resolved data.theme (no
+	// hydration mismatch, no cross-request store leakage). After mount the
+	// store takes over so the toggle can flip the class reactively.
+	let mounted = $state(false);
+	onMount(() => {
+		initLandingTheme(data.theme);
+		mounted = true;
+	});
+	const theme = $derived(mounted ? $landingTheme : data.theme);
+
+	/** Ticker derives from the SAME mock source as every other landing
+	 *  surface (portfolio.ts) — prices agree across the page. */
+	const tickerItems = positions.map((p) => ({ symbol: p.symbol, change: p.dayPct }));
 </script>
 
 <svelte:head>
@@ -16,10 +39,28 @@
 		name="description"
 		content="Track every stock, ETF and coin you own with real-time quotes, AI market explanations, and instant LINE + email alerts. Read-only portfolio tracking — no brokerage login."
 	/>
-	<meta name="theme-color" content="#0d0d0d" />
+	<meta name="theme-color" content={themeColorFor(theme)} />
+
+	<!-- Social cards -->
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content="ValphaSignet" />
+	<meta property="og:title" content="ValphaSignet — Proactive portfolio intelligence" />
+	<meta
+		property="og:description"
+		content="You can't watch the market all day. Something should. Real-time quotes, AI explanations, and instant LINE + email alerts for your portfolio."
+	/>
+	<meta property="og:url" content="https://www.valphasignet.xyz/" />
+	<meta property="og:image" content="https://www.valphasignet.xyz/og-landing.png" />
+	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="twitter:title" content="ValphaSignet — Proactive portfolio intelligence" />
+	<meta
+		name="twitter:description"
+		content="Real-time quotes, AI market explanations, and instant LINE + email alerts. Read-only portfolio tracking."
+	/>
+	<meta name="twitter:image" content="https://www.valphasignet.xyz/og-landing.png" />
 </svelte:head>
 
-<div class="landing-theme theme-dark antialiased">
+<div class="landing-theme theme-{theme} antialiased">
 	<Background />
 	<div class="relative z-10">
 		<Nav />

@@ -68,6 +68,6 @@
 
 	<p class="border-t border-hairline px-3 py-2 text-[0.75rem] text-ink-3">
 		Rules evaluate continuously while a market is open. Only a crossing sends a notification — no
-		repeat while the condition stays true.
+		repeat while the condition stays true. Fundamentals alerts (RSI, P/E) are an Investor feature.
 	</p>
 </div>
