@@ -1,6 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "sveltekit",
+  "headers": [
+    {
+      "source": "/og-landing.png",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800, immutable" }]
+    }
+  ],
   "crons": [
     { "path": "/api/cron/warm-news", "schedule": "26 13 * * 1-5" },
     { "path": "/api/cron/warm-sectors", "schedule": "30 13 * * 1-5" },
