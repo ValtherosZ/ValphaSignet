@@ -136,17 +136,21 @@ export async function fetchQuotes(
 	for (let attempt = 0; attempt <= maxRetries && remaining.length > 0; attempt++) {
 		if (attempt > 0) await sleep(retryDelayMs);
 
+	// Wrapped so a DO transport rejection / non-JSON body degrades to a failed
+	// attempt (continue/retry) instead of rejecting `fetchQuotes` itself —
+	// this function is called inside bare `ctx.waitUntil(handleWarm(...))`
+	// chains, where an unhandled rejection kills the whole warm tick.
+	let granted = 0;
+	try {
 		const acq = await Promise.race([
 			stub.fetch(`https://budget/acquire?n=${remaining.length}`, { method: 'POST' }),
 			sleep(timeout).then(() => null)
 		]);
-		let granted = 0;
-		try {
-			if (acq && acq.ok) {
-				const body = (await acq.json()) as { granted?: number };
-				granted = Math.max(0, Math.min(remaining.length, body.granted ?? 0));
-			}
-			if (granted === 0) continue;
+		if (acq && acq.ok) {
+			const body = (await acq.json().catch(() => null)) as { granted?: number } | null;
+			granted = Math.max(0, Math.min(remaining.length, body?.granted ?? 0));
+		}
+		if (granted === 0) continue;
 
 			const targets = remaining.slice(0, granted);
 			const results = await Promise.allSettled(targets.map((s) => fetchQuoteRaw(env, s)));

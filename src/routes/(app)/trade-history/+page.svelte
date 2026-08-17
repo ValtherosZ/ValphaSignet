@@ -1,12 +1,10 @@
 <script lang="ts">
 	import { Card, CardContent } from '$lib/components/ui/card';
-	import { Input } from '$lib/components/ui/input';
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import ChevronUp from '@lucide/svelte/icons/chevron-up';
-	import ChevronDown from '@lucide/svelte/icons/chevron-down';
-	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
+	import TradesTable from '$lib/components/TradesTable.svelte';
 	import type { ClosedTrade } from '$lib/db/types';
+	import { RANGE_DEFS, rangeStart, rangeLabel } from '$lib/analytics/ranges';
+	import type { RangeKey } from '$lib/analytics/types';
 	import { lang, locale } from '$lib/i18n';
 	import ExportButton from '$lib/components/ExportButton.svelte';
 	import { exportPdfTable, type PdfColumn } from '$lib/export/pdf';
@@ -21,60 +19,36 @@
 
 	const trades = $derived(portfolio.data?.closedTrades ?? []);
 
-	type SortKey = 'symbol' | 'entry_price' | 'exit_price' | 'quantity' | 'pnl' | 'pnl_percent' | 'closed_at';
-	let sortKey = $state<SortKey | null>('closed_at');
-	let sortDir = $state<'asc' | 'desc'>('desc');
-	let query = $state('');
+	// Time-window filter — defaults to the last month so the table opens on a
+	// manageable window; "All" restores the full history.
+	let range = $state<RangeKey>('1m');
+
+	const rangeTrades = $derived.by<ClosedTrade[]>(() => {
+		const start = rangeStart(range);
+		if (start === null) return trades;
+		return trades.filter((t) => {
+			const ts = new Date(t.closed_at).getTime();
+			return !Number.isNaN(ts) && ts >= start;
+		});
+	});
+
+	// Sorted + filtered output from the table (export reads exactly this).
+	let visibleRows = $state<ClosedTrade[]>([]);
 
 	const currency = (n: number) =>
 		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
 	const signedCurrency = (n: number) => `${n >= 0 ? '+' : '−'}${currency(Math.abs(n))}`;
 	const signedPercent = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 
-	const sortedTrades = $derived.by<ClosedTrade[]>(() => {
-		const q = query.trim().toLowerCase();
-		let out = trades;
-		if (q) {
-			out = out.filter((t) => t.symbol.toLowerCase().includes(q));
-		}
-		if (!sortKey) return out;
-		const factor = sortDir === 'asc' ? 1 : -1;
-		return [...out].sort((a, b) => {
-			const av = a[sortKey!];
-			const bv = b[sortKey!];
-			if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * factor;
-			return String(av).localeCompare(String(bv)) * factor;
-		});
-	});
+	// Summary cards describe the selected range, not the full history.
+	const totalPnl = $derived(rangeTrades.reduce((sum, t) => sum + t.pnl, 0));
+	const winCount = $derived(rangeTrades.filter((t) => t.pnl > 0).length);
+	const lossCount = $derived(rangeTrades.filter((t) => t.pnl < 0).length);
+	const winRate = $derived(rangeTrades.length > 0 ? (winCount / rangeTrades.length) * 100 : 0);
 
-	const totalPnl = $derived(trades.reduce((sum, t) => sum + t.pnl, 0));
-	const winCount = $derived(trades.filter((t) => t.pnl > 0).length);
-	const lossCount = $derived(trades.filter((t) => t.pnl < 0).length);
-	const winRate = $derived(trades.length > 0 ? (winCount / trades.length) * 100 : 0);
-
-	function toggleSort(key: SortKey): void {
-		if (sortKey === key) {
-			sortDir = sortDir === 'asc' ? 'desc' : 'asc';
-		} else {
-			sortKey = key;
-			sortDir = 'desc';
-		}
-	}
-
-	function sortIcon(key: SortKey): typeof ChevronsUpDown {
-		if (sortKey !== key) return ChevronsUpDown;
-		return sortDir === 'asc' ? ChevronUp : ChevronDown;
-	}
-
-	const columns: { k: SortKey; label: string; align: 'left' | 'right' }[] = [
-		{ k: 'symbol', label: 'Symbol', align: 'left' },
-		{ k: 'entry_price', label: 'Entry', align: 'right' },
-		{ k: 'exit_price', label: 'Exit', align: 'right' },
-		{ k: 'quantity', label: 'Qty', align: 'right' },
-		{ k: 'pnl', label: 'P&L', align: 'right' },
-		{ k: 'pnl_percent', label: 'P&L %', align: 'right' },
-		{ k: 'closed_at', label: 'Closed', align: 'left' }
-	];
+	const emptyMessage = $derived(
+		range === 'all' ? 'No closed trades yet.' : `No closed trades in ${rangeLabel(range) === 'MTD' ? 'the month to date' : rangeLabel(range) === 'YTD' ? 'the year to date' : `the last ${rangeLabel(range).toLowerCase()}`}.`
+	);
 
 	async function exportPdf(): Promise<void> {
 		const pdfColumns: PdfColumn<ClosedTrade>[] = [
@@ -88,9 +62,9 @@
 		];
 		exportPdfTable({
 			title: 'Trade History',
-			subtitle: `${trades.length} closed trade${trades.length === 1 ? '' : 's'}`,
+			subtitle: `${rangeLabel(range)} · ${visibleRows.length} closed trade${visibleRows.length === 1 ? '' : 's'}`,
 			columns: pdfColumns,
-			rows: sortedTrades,
+			rows: visibleRows,
 			summary: [
 				{ label: 'Total P&L', value: signedCurrency(totalPnl), isPositive: totalPnl >= 0 },
 				{ label: 'Win Rate', value: `${winRate.toFixed(1)}%` },
@@ -103,14 +77,31 @@
 </script>
 
 <div class="space-y-6">
-	<div class="flex items-center justify-between">
+	<div class="flex flex-wrap items-center justify-between gap-3">
 		<h1 class="text-2xl font-semibold">Trade History</h1>
-				{#if canExport}
-					<ExportButton label="Export PDF" disabled={trades.length === 0} onclick={exportPdf} />
-				{/if}
+		<div class="flex items-center gap-3">
+			<!-- Range selector (segmented control, mirrors the Analytics hero) -->
+			<div class="flex max-w-full overflow-x-auto rounded-lg border bg-muted/40 p-1">
+				{#each RANGE_DEFS as r (r.value)}
+					<button
+						type="button"
+						onclick={() => (range = r.value)}
+						class="relative shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition-colors
+							{range === r.value
+							? 'bg-background text-foreground shadow-sm'
+							: 'text-muted-foreground hover:text-foreground'}"
+					>
+						{r.label}
+					</button>
+				{/each}
+			</div>
+			{#if canExport}
+				<ExportButton label="Export PDF" disabled={rangeTrades.length === 0} onclick={exportPdf} />
+			{/if}
+		</div>
 	</div>
 
-	<!-- Summary stats -->
+	<!-- Summary stats (selected range) -->
 	<div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
 		<Card>
 			<CardContent class="pt-5">
@@ -141,69 +132,16 @@
 	</div>
 
 	<!-- Closed trades table -->
-	<div class="flex flex-col gap-3">
-		<div class="relative max-w-xs">
-			<Input type="search" bind:value={query} placeholder="Filter by symbol…" class="pl-3" autocomplete="off" />
-		</div>
-		<Card>
-			<CardContent class="p-0">
-				<div class="overflow-x-auto">
-					<table class="w-full text-sm">
-						<thead>
-							<tr class="border-b text-left">
-								{#each columns as col (col.k)}
-									{@const Icon = sortIcon(col.k)}
-									<th class="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-										<button
-											type="button"
-											class="inline-flex items-center gap-1 hover:text-foreground {col.align === 'right' ? 'flex-row-reverse' : ''}"
-											onclick={() => toggleSort(col.k)}
-										>
-											{col.label}
-											<Icon class="h-3 w-3 {sortKey === col.k ? 'opacity-100' : 'opacity-40'}" />
-										</button>
-									</th>
-								{/each}
-							</tr>
-						</thead>
-						<tbody>
-							{#if portfolio.isPending}
-								{#each Array(4) as _, i (i)}
-									<tr class="border-b">
-										{#each Array(7) as __}
-											<td class="px-3 py-2"><Skeleton class="h-4 w-16" /></td>
-										{/each}
-									</tr>
-								{/each}
-							{:else if sortedTrades.length > 0}
-								{#each sortedTrades as t (t.id)}
-									<tr class="border-b transition-colors hover:bg-accent/50">
-										<td class="px-3 py-2 font-semibold">{t.symbol}</td>
-										<td class="px-3 py-2 text-right tabular-nums">{currency(t.entry_price)}</td>
-										<td class="px-3 py-2 text-right tabular-nums">{currency(t.exit_price)}</td>
-										<td class="px-3 py-2 text-right tabular-nums">{t.quantity}</td>
-										<td class="px-3 py-2 text-right tabular-nums {t.pnl >= 0 ? 'text-chart-1' : 'text-chart-5'}">
-											{signedCurrency(t.pnl)}
-										</td>
-										<td class="px-3 py-2 text-right tabular-nums {t.pnl >= 0 ? 'text-chart-1' : 'text-chart-5'}">
-											{signedPercent(t.pnl_percent)}
-										</td>
-										<td class="px-3 py-2 text-muted-foreground">
-											{new Date(t.closed_at).toLocaleDateString(locale($lang), { month: 'short', day: 'numeric', year: 'numeric' })}
-										</td>
-									</tr>
-								{/each}
-							{:else}
-								<tr>
-									<td colspan="7" class="px-3 py-6 text-center text-sm text-muted-foreground">
-										{query ? `No trades match "${query}".` : 'No closed trades yet.'}
-									</td>
-								</tr>
-							{/if}
-						</tbody>
-					</table>
-				</div>
-			</CardContent>
-		</Card>
-	</div>
+	<Card>
+		<CardContent class="p-0">
+			<div class="p-4">
+				<TradesTable
+					trades={rangeTrades}
+					bind:visibleRows
+					isPending={portfolio.isPending}
+					{emptyMessage}
+				/>
+			</div>
+		</CardContent>
+	</Card>
 </div>

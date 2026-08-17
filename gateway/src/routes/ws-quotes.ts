@@ -42,9 +42,16 @@ if (symbols.length > MAX_WS_SYMBOLS) {
 	}
 
 	// Forward the upgrade to the singleton DO. It owns the upstream + fan-out.
+	// The stub fetch can reject (DO unavailable / overloaded) — catch it so the
+	// client gets an explicit retryable 503 instead of an opaque onError 500.
 	const id = env.FINNHUB_STREAM.idFromName('global');
 	const doUrl = new URL(url);
 	doUrl.pathname = '/ws';
 	doUrl.search = `?symbols=${encodeURIComponent(symbols.join(','))}`;
-	return env.FINNHUB_STREAM.get(id).fetch(new Request(doUrl, req));
+	try {
+		return await env.FINNHUB_STREAM.get(id).fetch(new Request(doUrl, req));
+	} catch (e) {
+		console.error('[ws-quotes] stream DO unreachable:', e instanceof Error ? e.message : e);
+		return Response.json({ error: 'stream unavailable' }, { status: 503, headers: { 'Retry-After': '5' } });
+	}
 }
