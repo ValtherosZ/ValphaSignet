@@ -35,6 +35,16 @@ export class FinnhubBudgetDO extends DurableObject {
 	private tokens = CAPACITY;
 	private lastRefill = Date.now();
 	private waiters: Array<() => void> = [];
+	/**
+	 * Max age of an acquire before its concurrency slot is considered LEAKED
+	 * (caller isolate died between acquire and release) and reclaimed. Callers
+	 * hold tokens for single Finnhub round-trips (~4s timeout), so 60s is ~15x
+	 * headroom — real calls release long before this fires.
+	 */
+	private lastAcquireAt = 0;
+	private static readonly LEASE_MAX_AGE_MS = 60_000;
+	/** How long a queued waiter may block before its request is rejected. */
+	private static readonly WAITER_TIMEOUT_MS = 10_000;
 
 	async fetch(req: Request): Promise<Response> {
 		const url = new URL(req.url);
@@ -76,6 +86,7 @@ export class FinnhubBudgetDO extends DurableObject {
 	}
 
 	private async acquire(): Promise<AcquireResult> {
+		this.sweepLeakedSlots();
 		this.refill();
 		// Rate: no token -> back off (non-blocking).
 		if (this.tokens < 1) {
@@ -85,11 +96,43 @@ export class FinnhubBudgetDO extends DurableObject {
 		if (this.inFlight < MAX_CONCURRENT) {
 			this.tokens -= 1;
 			this.inFlight += 1;
+			this.lastAcquireAt = Date.now();
 			return { granted: true };
 		}
 		// Concurrency full -> block until a release drains and accounts for us.
-		await new Promise<void>((resolve) => this.waiters.push(resolve));
+		// Bounded: a waiter never blocks forever (caller retry/degrade path
+		// handles the rejection), and dead-isolate leaks are reclaimed by
+		// sweepLeakedSlots so the queue keeps draining.
+		await new Promise<void>((resolve, reject) => {
+			const timer = setTimeout(() => {
+				const i = this.waiters.indexOf(wake);
+				if (i !== -1) this.waiters.splice(i, 1);
+				reject(new Error('budget waiter timeout'));
+			}, FinnhubBudgetDO.WAITER_TIMEOUT_MS);
+			const wake = () => {
+				clearTimeout(timer);
+				resolve();
+			};
+			this.waiters.push(wake);
+		});
+		this.lastAcquireAt = Date.now();
 		return { granted: true };
+	}
+
+	/**
+	 * Reclaim concurrency slots from leases older than LEASE_MAX_AGE_MS —
+	 * these can only be caller-isolate deaths (real calls release in ~4s).
+	 * Without this, repeated isolate deaths permanently exhaust
+	 * MAX_CONCURRENT and stall every waiter until DO eviction.
+	 */
+	private sweepLeakedSlots(): void {
+		if (this.inFlight === 0 || Date.now() - this.lastAcquireAt < FinnhubBudgetDO.LEASE_MAX_AGE_MS) {
+			return;
+		}
+		console.warn('[budget-do] reclaiming leaked slots:', this.inFlight);
+		this.inFlight = 0;
+		this.lastAcquireAt = Date.now();
+		this.drain();
 	}
 
 	/**
@@ -99,6 +142,7 @@ export class FinnhubBudgetDO extends DurableObject {
 	 * stays un-served, which the quotes cascade maps to "missing".
 	 */
 	private acquireBatch(n: number): number {
+		this.sweepLeakedSlots();
 		this.refill();
 		const byToken = Math.floor(this.tokens);
 		const byConc = MAX_CONCURRENT - this.inFlight;
@@ -106,12 +150,15 @@ export class FinnhubBudgetDO extends DurableObject {
 		if (grant > 0) {
 			this.tokens -= grant;
 			this.inFlight += grant;
+			this.lastAcquireAt = Date.now();
 		}
 		return grant;
 	}
 
 	private release(n = 1): void {
 		this.inFlight = Math.max(0, this.inFlight - n);
+		// A healthy release proves callers are alive — reset the leak clock.
+		if (this.inFlight === 0) this.lastAcquireAt = Date.now();
 		this.drain();
 	}
 

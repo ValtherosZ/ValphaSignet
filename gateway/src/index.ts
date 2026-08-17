@@ -113,10 +113,16 @@ const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 	// would false-throttle them). Authenticated users are limited per userId
 	// (`u:<sub>`) — accurate, no NAT/egress-IP collisions. 200 req/min ceiling
 	// is ~4-10x normal UI load (quotes poll ~6/min, notifications 1/min).
+	// FAIL-OPEN: if the Rate Limiting binding itself errors (platform blip),
+	// allow the request rather than 500-ing every authed route at once.
 	if (ctx.kind === 'clerk') {
-		const { success } = await c.env.RATE_LIMITER.limit({ key: `u:${ctx.sub}` });
-		if (!success) {
-			return c.text('Too Many Requests', 429, { 'Retry-After': '60' });
+		try {
+			const { success } = await c.env.RATE_LIMITER.limit({ key: `u:${ctx.sub}` });
+			if (!success) {
+				return c.text('Too Many Requests', 429, { 'Retry-After': '60' });
+			}
+		} catch (e) {
+			console.error('[ratelimit] binding failed, failing open:', e instanceof Error ? e.message : e);
 		}
 	}
 
@@ -129,10 +135,15 @@ app.get('/healthz', (c) => c.text('ok'));
 // --- app token exchange (Clerk JWT → 15-min app token) ---
 // Rate-limited per client IP: every call does an RSA verify + potential JWKS
 // refresh, so an unthrottled endpoint is a cheap CPU-DoS vector.
+// FAIL-OPEN on binding errors (same rationale as requireAuth).
 app.post('/auth/token', async (c) => {
 	const ip = c.req.header('cf-connecting-ip') || 'unknown';
-	const { success } = await c.env.RATE_LIMITER.limit({ key: `ip:${ip}` });
-	if (!success) return c.text('Too Many Requests', 429, { 'Retry-After': '60' });
+	try {
+		const { success } = await c.env.RATE_LIMITER.limit({ key: `ip:${ip}` });
+		if (!success) return c.text('Too Many Requests', 429, { 'Retry-After': '60' });
+	} catch (e) {
+		console.error('[ratelimit] binding failed, failing open:', e instanceof Error ? e.message : e);
+	}
 	const auth = c.req.header('authorization');
 	return handleAuthToken(c.env, auth);
 });
@@ -299,18 +310,20 @@ export default {
 		const now = Date.now();
 		if (now - lastDemandWarmAt > DEMAND_WARM_GAP_MS) {
 			lastDemandWarmAt = now;
-			ctx.waitUntil(handleWarm(env));
+			ctx.waitUntil(handleWarm(env).catch((e) => console.error('[demand-warm] failed:', e)));
 		}
 		return app.fetch(req, env, ctx);
 	},
 	async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
 		if (controller.cron === '* * * * *') {
-			// Warm quotes FIRST (fetch from Finnhub → write D1), THEN evaluate
-			// alerts against fresh data. Chained to guarantee ordering — the
-			// alert checker's 90s freshness filter would skip everything if the
-			// warm hadn't completed yet.
+			// Warm quotes and evaluate alerts as SIBLINGS, not a chain — if the
+			// warm rejects, alert-check still runs (its 90s freshness filter
+			// simply skips stale symbols this tick). Previously a warm rejection
+			// skipped alerts AND left an unhandled rejection in waitUntil.
 			ctx.waitUntil(
-				handleWarm(env).then(() => handleAlertCheck(env))
+				Promise.allSettled([handleWarm(env), handleAlertCheck(env)]).then((rs) => {
+					for (const r of rs) if (r.status === 'rejected') console.error('[cron] job failed:', r.reason);
+				})
 			);
 		// Keep the Vercel serverless functions warm (prevents 8-10s cold
 		// starts on Hobby plan). Two slowest first-hit routes only — screener
@@ -349,7 +362,11 @@ export default {
 		} else {
 			// Pre-market warm — pre-warm Yahoo crumb FIRST so the first
 			// user request doesn't stall on Yahoo homepage fetch.
-			ctx.waitUntil(warmCrumb(env).then(() => handleWarm(env)));
+			ctx.waitUntil(
+				warmCrumb(env)
+					.then(() => handleWarm(env))
+					.catch((e) => console.error('[premarket-warm] failed:', e))
+			);
 		}
 	}
 };
