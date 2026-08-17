@@ -9,6 +9,7 @@
 	import ResetDataDialog from '$lib/components/ResetDataDialog.svelte';
 	import AnalyticsHero from '$lib/components/AnalyticsHero.svelte';
 	import AnalyticsKpiStrip from '$lib/components/AnalyticsKpiStrip.svelte';
+	import TradesTable from '$lib/components/TradesTable.svelte';
 	import ChartAnalyticsEquity from '$lib/charts/ChartAnalyticsEquity.svelte';
 	import ChartAnalyticsDrawdown from '$lib/charts/ChartAnalyticsDrawdown.svelte';
 	import ChartWatchlistBars from '$lib/charts/ChartWatchlistBars.svelte';
@@ -271,6 +272,23 @@
 				}
 			]}
 		/>
+
+		<!-- CLOSED TRADES: the fills behind the range's numbers -->
+		<Card>
+			<CardHeader class="pb-2">
+				<CardTitle>Closed Trades</CardTitle>
+				<CardDescription>
+					{rangeLabel} · {scopedTrades.length} closed trade{scopedTrades.length === 1 ? '' : 's'}
+				</CardDescription>
+			</CardHeader>
+			<CardContent class="pt-0">
+				<TradesTable
+					trades={scopedTrades}
+					showSearch={false}
+					emptyMessage="No closed trades in this range."
+				/>
+			</CardContent>
+		</Card>
 
 		<!-- Equity vs benchmark (full-width visual centerpiece) -->
 		<ChartAnalyticsEquity
