@@ -185,9 +185,18 @@
 		indexSeries.length >= 2 && indexSeries.every((p) => p.index === indexSeries[0].index)
 	);
 
+	// Seed note drafts for symbols as they appear, MERGE instead of replace:
+	// a full rebuild would wipe in-progress typing whenever TanStack Query's
+	// refetch returns a changed array (refocus, another tab's mutation).
+	// - new symbol → seed from its saved notes
+	// - existing symbol → keep the user's draft (it syncs on save)
+	// - removed symbol → drop its stale draft
+	// The prior drafts are read via untrack: this effect owns noteDrafts, so
+	// tracking it would re-trigger the effect on its own write (infinite loop).
 	$effect(() => {
+		const drafts = untrack(() => noteDrafts);
 		const next: Record<string, string> = {};
-		for (const it of items) next[it.symbol] = it.notes ?? '';
+		for (const it of items) next[it.symbol] = drafts[it.symbol] ?? it.notes ?? '';
 		noteDrafts = next;
 	});
 
