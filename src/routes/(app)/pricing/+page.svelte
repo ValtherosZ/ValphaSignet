@@ -15,6 +15,8 @@
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Mail from '@lucide/svelte/icons/mail';
 	import AlertCircle from '@lucide/svelte/icons/alert-circle';
+	import Lock from '@lucide/svelte/icons/lock';
+	import { page } from '$app/state';
 	import { lang } from '$lib/i18n';
 
 	const subscription = useSubscription();
@@ -76,6 +78,31 @@
 	const contactEmail = 'napath8899@gmail.com';
 	const contactLine = 'https://line.me/ti/p/~napath8899';
 
+	/**
+	 * Features that gate-redirect here with `?locked=<key>` (e.g. analytics
+	 * +page.server.ts → `/pricing?locked=analytics`). Maps the key to the
+	 * feature label and the tier that unlocks it, so the page can explain
+	 * WHY the user was sent here and point at the plan that fixes it.
+	 */
+	const LOCKED_FEATURES: Record<string, { label: string; tier: 'investor' }> = {
+		analytics: { label: 'Advanced analytics', tier: 'investor' }
+	};
+	const lockedInfo = $derived(LOCKED_FEATURES[page.url.searchParams.get('locked') ?? ''] ?? null);
+	// Investor is manually activated — prefill the email subject with the
+	// locked feature so the operator knows what to switch on.
+	const mailSubject = $derived(
+		lockedInfo ? `Investor Plan — unlock ${lockedInfo.label}` : 'Investor Plan'
+	);
+
+	// When arriving from a gate-redirect, scroll the unlocking tier into view.
+	$effect(() => {
+		if (lockedInfo) {
+			document
+				.getElementById(`tier-${lockedInfo.tier}`)
+				?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		}
+	});
+
 	async function upgrade(plan: string, cadence: string): Promise<void> {
 		checkoutError = null;
 		try {
@@ -131,6 +158,19 @@
 		</div>
 	</div>
 
+	<!-- Gate-redirect context: "you were sent here because X is locked" -->
+	{#if lockedInfo}
+		<Alert.Root>
+			<Lock />
+			<Alert.Title>{lockedInfo.label} is an Investor feature</Alert.Title>
+			<Alert.Description>
+				That page redirected you here because your current plan doesn't include
+				{lockedInfo.label.toLowerCase()}. It's unlocked by the Investor plan — activated
+				manually, so message us on LINE or by email below and we'll switch it on for you.
+			</Alert.Description>
+		</Alert.Root>
+	{/if}
+
 	<!-- Checkout failure — inline destructive alert (was a silent console.error) -->
 	{#if checkoutError}
 		<Alert.Root variant="destructive">
@@ -143,10 +183,11 @@
 	<!-- Tier cards -->
 	<div class="grid gap-6 md:grid-cols-3">
 		{#each tiers as tier, i (tier.name)}
-			<div use:motionReveal={{ delay: i * 100 }}>
-			<Card
-				class="relative flex h-full flex-col {tier.popular ? 'border-primary ring-2 ring-primary/20' : ''}"
-			>
+		<div use:motionReveal={{ delay: i * 100 }}>
+		<Card
+			id="tier-{tier.name.toLowerCase()}"
+			class="relative flex h-full flex-col overflow-visible transition-shadow {tier.popular ? 'border-primary ring-2 ring-primary/20' : ''} {lockedInfo && tier.name.toLowerCase() === lockedInfo.tier ? 'border-amber-500/60 ring-2 ring-amber-500/30 shadow-md shadow-amber-500/10' : ''}"
+		>
 				{#if tier.popular}
 					<Badge class="absolute -top-3 left-1/2 -translate-x-1/2 gap-1">
 						<Sparkles class="size-3" />
@@ -183,8 +224,15 @@
 						{#each tier.features as f (f.label)}
 							<li class="flex items-center gap-2">
 								{#if f.included}
-									<Check class="size-4 shrink-0 text-emerald-500" />
-									<span>{f.label}</span>
+									<!-- The feature the user was gate-redirected for gets a visual
+									     callout so the unlock path is obvious at a glance. -->
+									{#if lockedInfo && f.label === lockedInfo.label}
+										<Check class="size-4 shrink-0 text-amber-500" />
+										<span class="font-medium text-foreground">{f.label}</span>
+									{:else}
+										<Check class="size-4 shrink-0 text-emerald-500" />
+										<span>{f.label}</span>
+									{/if}
 								{:else}
 									<X class="size-4 shrink-0 text-muted-foreground/40" />
 									<span class="text-muted-foreground/60">{f.label}</span>
@@ -213,7 +261,7 @@
 									DM on LINE
 								</Button>
 							</a>
-							<a href={`mailto:${contactEmail}?subject=Investor Plan`} class="block">
+							<a href={`mailto:${contactEmail}?subject=${encodeURIComponent(mailSubject)}`} class="block">
 								<Button class="w-full gap-1.5" variant="outline">
 									<Mail class="size-4" />
 									Email Us
