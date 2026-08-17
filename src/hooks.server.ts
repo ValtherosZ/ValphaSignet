@@ -2,12 +2,14 @@ import { sequence } from '@sveltejs/kit/hooks';
 import { withClerkHandler } from 'svelte-clerk/server';
 
 // Redirect any *.vercel.app deployment URL to the custom domain so users
-// never see the raw Vercel deployment hostname in their address bar. Skips
-// API routes (server-to-server calls must not redirect) and non-GET methods.
+// never see the raw Vercel deployment hostname in your address bar. Skips
+// API routes (server-to-server calls must not redirect), non-GET methods,
+// and PREVIEW deployments (PR previews must render on their own URL).
 const redirectToCustomDomain: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 	const host = event.url.hostname;
 	if (
 		host.endsWith('.vercel.app') &&
+		process.env.VERCEL_ENV !== 'preview' &&
 		event.request.method === 'GET' &&
 		!event.url.pathname.startsWith('/api/') &&
 		!event.url.pathname.startsWith('/_/')
