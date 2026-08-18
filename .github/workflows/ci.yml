@@ -44,5 +44,14 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
-      - name: Validate migrations against database (dry-run push)
-        run: supabase db push --dry-run --db-url "${{ secrets.SUPABASE_DB_URL }}"
+      # Link via the Management API (HTTPS 443) instead of a direct Postgres
+      # connection so the job is immune to the project's database firewall /
+      # network restrictions (GitHub runner IPs are dynamic). Requires a
+      # SUPABASE_ACCESS_TOKEN personal access token:
+      #   https://supabase.com/dashboard/account/tokens
+      - name: Link project
+        run: supabase link --project-ref kzimxqajqjmwrvcohldl
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      - name: Validate migrations (dry-run push)
+        run: supabase db push --dry-run

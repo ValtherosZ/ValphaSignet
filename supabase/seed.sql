@@ -1,0 +1,4 @@
+-- Dev seed data placeholder.
+-- Seeding is disabled in config.toml ([db.seed] enabled = false) — migrations
+-- carry the full schema and there is no local dev dataset. Add rows here only
+-- if you intentionally want `supabase db reset` to populate sample data.
