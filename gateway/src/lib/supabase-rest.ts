@@ -525,7 +525,7 @@ export async function getEquitySeries(
 	const [trades, entries] = await Promise.all([
 		rest<Record<string, unknown>[]>(env, 'GET', 'closed_trades', undefined, {
 			user_id: `eq.${userId}`,
-			select: 'closed_at,pnl,symbol',
+			select: 'closed_at,pnl,symbol,entry_price,exit_price,quantity,pnl_percent',
 			order: 'closed_at.asc',
 			limit: '10000'
 		}),
