@@ -40,7 +40,7 @@ import { handleEarningsInsight } from './routes/earnings-insight';
 import { handleAuthToken } from './routes/auth-token';
 import { handleTestLine } from './routes/test-line';
 import { handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
-import { handleSubscription, handleTrades, handleEquity } from './routes/user-data';
+import { handleSubscription, handleTrades, handleEquity, handleAssets, handleNotificationPreferences } from './routes/user-data';
 import { recordPricesToSupabase } from './lib/price-history';
 import { pruneD1 } from './db';
 import { pruneNotifications } from './lib/supabase-rest';
@@ -250,6 +250,16 @@ app.get('/equity', requireAuth, (c) => {
 	const a = c.get('auth');
 	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
 	return handleEquity(c.env, a.sub);
+});
+app.get('/assets', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleAssets(c.env, a.sub, new URL(c.req.url), c.executionCtx);
+});
+app.get('/notification-preferences', requireAuth, (c) => {
+	const a = c.get('auth');
+	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	return handleNotificationPreferences(c.env, a.sub);
 });
 
 // --- Stripe BFF (checkout / portal / webhook) ---------------------------

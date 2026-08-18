@@ -538,3 +538,108 @@ export async function getEquitySeries(
 	]);
 	return { trades: trades ?? [], entries: entries ?? [] };
 }
+
+// ─── Edge-reads: full portfolio load (mirrors src/lib/db/assets.ts) ─────────
+
+/** Wallet row shape (mirrors the BFF select). */
+export interface WalletSettingsRow {
+	id: string;
+	user_id: string;
+	cash_balance: number;
+	currency: string;
+}
+
+/** Fetch a user's wallet settings (null if they've never had one). */
+export async function getWalletSettings(env: Env, userId: string): Promise<WalletSettingsRow | null> {
+	const res = await rest<WalletSettingsRow[]>(env, 'GET', 'wallet_settings', undefined, {
+		user_id: `eq.${userId}`,
+		select: 'id,user_id,cash_balance,currency'
+	});
+	return res?.[0] ?? null;
+}
+
+/**
+ * Active positions, newest-first (mirrors getActiveAssets). Selects the full
+ * column set the BFF returns so the /assets mirror is byte-for-byte identical.
+ */
+export async function getActiveAssets(env: Env, userId: string): Promise<Record<string, unknown>[]> {
+	const res = await rest<Record<string, unknown>[]>(env, 'GET', 'assets', undefined, {
+		user_id: `eq.${userId}`,
+		is_active: 'eq.true',
+		select:
+			'id,symbol,name,quantity,average_cost,asset_type,strategy_id,stop_loss,take_profit,is_active,created_at,updated_at',
+		order: 'created_at.desc'
+	});
+	return res ?? [];
+}
+
+/**
+ * A user's recent closed trades, newest-first (mirrors getClosedTrades).
+ */
+export async function getClosedTrades(
+	env: Env,
+	userId: string,
+	limit = 50
+): Promise<Record<string, unknown>[]> {
+	const res = await rest<Record<string, unknown>[]>(env, 'GET', 'closed_trades', undefined, {
+		user_id: `eq.${userId}`,
+		select: 'id,symbol,entry_price,exit_price,quantity,pnl,pnl_percent,closed_at,strategy_id,asset_id',
+		order: 'closed_at.desc',
+		limit: String(limit)
+	});
+	return res ?? [];
+}
+
+/** A user's strategies (mirrors getStrategies — no order, as in the BFF). */
+export async function getStrategies(env: Env, userId: string): Promise<Record<string, unknown>[]> {
+	const res = await rest<Record<string, unknown>[]>(env, 'GET', 'strategies', undefined, {
+		user_id: `eq.${userId}`,
+		select: 'id,name,description,color'
+	});
+	return res ?? [];
+}
+
+/**
+ * A user's balance ledger entries, newest-first (mirrors getBalanceEntries).
+ */
+export async function getBalanceEntries(
+	env: Env,
+	userId: string,
+	limit = 100
+): Promise<Record<string, unknown>[]> {
+	const res = await rest<Record<string, unknown>[]>(env, 'GET', 'balance_entries', undefined, {
+		user_id: `eq.${userId}`,
+		select: 'id,date,balance,type,amount,note',
+		order: 'date.desc',
+		limit: String(limit)
+	});
+	return res ?? [];
+}
+
+/**
+ * A user's notification preferences (mirrors getPreferences in
+ * src/lib/db/notification-preferences.ts). The BFF auto-creates the row via
+ * ensurePreferences on a miss; the Worker mirror is read-only so it returns
+ * the default-shaped row instead of INSERTing (writes stay on the BFF).
+ */
+export async function getNotificationPreferences(
+	env: Env,
+	userId: string
+): Promise<Record<string, unknown>> {
+	const res = await rest<Record<string, unknown>[]>(env, 'GET', 'user_notification_preferences', undefined, {
+		user_id: `eq.${userId}`,
+		select:
+			'user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled,pending_link_code,pending_link_expires'
+	});
+	if (res?.[0]) return res[0];
+	return {
+		user_id: userId,
+		line_enabled: false,
+		line_user_id: null,
+		line_linked_at: null,
+		email_enabled: false,
+		email_digest_enabled: false,
+		pending_link_code: null,
+		pending_link_expires: null
+	};
+}
