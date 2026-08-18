@@ -18,11 +18,12 @@
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
-	import type { ClosedTrade } from '$lib/db/types';
+	import type { EquityTrade } from '$lib/queries/equity';
 	import { lang, locale } from '$lib/i18n';
 
 	interface Props {
-		trades: ClosedTrade[];
+		/** Full ClosedTrade rows or the minimal EquityTrade rows (/analytics equity source). */
+		trades: EquityTrade[];
 		/** Show the symbol filter input (default true). */
 		showSearch?: boolean;
 		/** Initial sort (default: closed_at desc — newest first). */
@@ -32,7 +33,7 @@
 		/** Empty-state message. */
 		emptyMessage?: string;
 		/** Sorted + filtered output (for exports). */
-		visibleRows?: ClosedTrade[];
+		visibleRows?: EquityTrade[];
 	}
 
 	let {
@@ -53,7 +54,7 @@
 		filteredRowModel: createFilteredRowModel()
 	});
 
-	const columns: ColumnDef<typeof features, ClosedTrade>[] = [
+	const columns: ColumnDef<typeof features, EquityTrade>[] = [
 		{
 			id: 'symbol',
 			accessorFn: (t) => t.symbol,
@@ -121,10 +122,14 @@
 		visibleRows = table.getRowModel().rows.map((r) => r.original);
 	});
 
-	const currency = (n: number) =>
-		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
-	const signedCurrency = (n: number) => `${n >= 0 ? '+' : '−'}${currency(Math.abs(n))}`;
-	const signedPercent = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
+	const currency = (n: number | undefined) =>
+		typeof n === 'number'
+			? n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
+			: '—';
+	const signedCurrency = (n: number | undefined) =>
+		typeof n === 'number' ? `${n >= 0 ? '+' : '−'}${currency(Math.abs(n))}` : '—';
+	const signedPercent = (n: number | undefined) =>
+		typeof n === 'number' ? `${n >= 0 ? '+' : ''}${n.toFixed(2)}%` : '—';
 	const fmtDate = (iso: string) =>
 		new Date(iso).toLocaleDateString(locale($lang), { month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -187,7 +192,7 @@
 							<Table.Cell class="px-3 py-2 font-semibold">{t.symbol}</Table.Cell>
 							<Table.Cell class="px-3 py-2 text-right tabular-nums">{currency(t.entry_price)}</Table.Cell>
 							<Table.Cell class="px-3 py-2 text-right tabular-nums">{currency(t.exit_price)}</Table.Cell>
-							<Table.Cell class="px-3 py-2 text-right tabular-nums">{t.quantity}</Table.Cell>
+							<Table.Cell class="px-3 py-2 text-right tabular-nums">{t.quantity ?? '—'}</Table.Cell>
 							<Table.Cell class="px-3 py-2 text-right tabular-nums {t.pnl >= 0 ? 'text-chart-1' : 'text-chart-5'}">
 								{signedCurrency(t.pnl)}
 							</Table.Cell>

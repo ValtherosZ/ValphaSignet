@@ -3,8 +3,13 @@ import { useAuth } from '$lib/auth/clerk.svelte';
 import { queryKeys } from '$lib/queries/keys';
 import type { BalanceEntry, ClosedTrade } from '$lib/db/types';
 
-/** Minimal trade shape — only what buildEquitySeries + analytics metrics read. */
-export type EquityTrade = Pick<ClosedTrade, 'closed_at' | 'pnl' | 'symbol'>;
+/**
+ * Minimal trade shape — `closed_at`/`pnl`/`symbol` are always present
+ * (buildEquitySeries + analytics metrics); the table columns are optional so
+ * stale cached 3-column responses can't crash /analytics mid-rollout.
+ */
+export type EquityTrade = Pick<ClosedTrade, 'closed_at' | 'pnl' | 'symbol'> &
+	Partial<Pick<ClosedTrade, 'entry_price' | 'exit_price' | 'quantity' | 'pnl_percent'>>;
 /** Minimal entry shape — only what buildEquitySeries reads (deposit/withdrawal). */
 export type EquityEntry = Pick<BalanceEntry, 'date' | 'type' | 'amount'>;
 

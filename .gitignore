@@ -37,6 +37,8 @@ src/routeTree.gen.ts
 
 # supabase cli cache
 supabase/.temp/
+supabase/.db/
+supabase/*.log
 
 # cloudflare wrangler local state (D1, etc.)
 .wrangler/

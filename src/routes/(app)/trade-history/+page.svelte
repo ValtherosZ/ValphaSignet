@@ -3,6 +3,7 @@
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 	import TradesTable from '$lib/components/TradesTable.svelte';
 	import type { ClosedTrade } from '$lib/db/types';
+	import type { EquityTrade } from '$lib/queries/equity';
 	import { RANGE_DEFS, rangeStart, rangeLabel } from '$lib/analytics/ranges';
 	import type { RangeKey } from '$lib/analytics/types';
 	import { lang, locale } from '$lib/i18n';
@@ -33,12 +34,15 @@
 	});
 
 	// Sorted + filtered output from the table (export reads exactly this).
-	let visibleRows = $state<ClosedTrade[]>([]);
+	let visibleRows = $state<EquityTrade[]>([]);
 
-	const currency = (n: number) =>
-		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
+	const currency = (n: number | undefined) =>
+		typeof n === 'number'
+			? n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
+			: '—';
 	const signedCurrency = (n: number) => `${n >= 0 ? '+' : '−'}${currency(Math.abs(n))}`;
-	const signedPercent = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
+	const signedPercent = (n: number | undefined) =>
+		typeof n === 'number' ? `${n >= 0 ? '+' : ''}${n.toFixed(2)}%` : '—';
 
 	// Summary cards describe the selected range, not the full history.
 	const totalPnl = $derived(rangeTrades.reduce((sum, t) => sum + t.pnl, 0));
@@ -51,11 +55,11 @@
 	);
 
 	async function exportPdf(): Promise<void> {
-		const pdfColumns: PdfColumn<ClosedTrade>[] = [
+		const pdfColumns: PdfColumn<EquityTrade>[] = [
 			{ header: 'Symbol', value: (t) => t.symbol, align: 'left' },
 			{ header: 'Entry', value: (t) => currency(t.entry_price), align: 'right' },
 			{ header: 'Exit', value: (t) => currency(t.exit_price), align: 'right' },
-			{ header: 'Qty', value: (t) => t.quantity, align: 'right' },
+			{ header: 'Qty', value: (t) => (t.quantity == null ? '—' : t.quantity), align: 'right' },
 			{ header: 'P&L', value: (t) => signedCurrency(t.pnl), align: 'right', textColor: (t) => t.pnl >= 0 ? [20, 184, 166] : [239, 68, 68] },
 			{ header: 'P&L %', value: (t) => signedPercent(t.pnl_percent), align: 'right', textColor: (t) => t.pnl >= 0 ? [20, 184, 166] : [239, 68, 68] },
 			{ header: 'Closed', value: (t) => new Date(t.closed_at).toLocaleDateString(locale($lang), { month: 'short', day: 'numeric', year: 'numeric' }), align: 'left' }

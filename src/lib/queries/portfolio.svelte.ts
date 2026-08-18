@@ -88,6 +88,27 @@ async function fetchPortfolio(): Promise<PortfolioResponse> {
 	return res.json() as Promise<PortfolioResponse>;
 }
 
+/**
+ * Worker-first portfolio read (always-warm edge, no Vercel cold start); falls
+ * back to the BFF `/api/assets` when the gateway isn't configured, the caller
+ * isn't signed in, or it errors. Same response shape either way.
+ */
+async function fetchPortfolioWorker(token: string | null): Promise<PortfolioResponse> {
+	const workerUrl = import.meta.env.VITE_WORKER_URL;
+	if (workerUrl && token) {
+		try {
+			const res = await fetch(`${workerUrl.replace(/\/+$/, '')}/assets`, {
+				headers: { Authorization: `Bearer ${token}` },
+				signal: AbortSignal.timeout(10_000)
+			});
+			if (res.ok) return res.json();
+		} catch {
+			/* fall through to BFF */
+		}
+	}
+	return fetchPortfolio();
+}
+
 // ---- Holdings symbol cache (eliminates portfolio→quotes waterfall) --------
 // On repeat visits, the user's holding symbols are read from localStorage
 // immediately so the quotes query can start in parallel with the portfolio
@@ -119,14 +140,16 @@ function cacheSymbols(symbols: string[]): void {
  * via `createAuthQuery`. Stays disabled until Clerk reports a signed-in user.
  */
 export function usePortfolio(): CreateQueryResult<PortfolioResponse> {
+	const auth = useAuth();
 	return createAuthQuery<PortfolioResponse>((userId) => ({
 		queryKey: queryKeys.portfolio.assets(),
-		queryFn: () => {
+		queryFn: async () => {
 			// `userId` is in scope so the fetcher can be user-scoped, but the
 			// BFF reads auth from Clerk's cookie directly. The explicit arg is
 			// useful for logging or future server-side gateway calls.
 			void userId;
-			return fetchPortfolio();
+			const token = await auth.getToken();
+			return fetchPortfolioWorker(token);
 		},
 		staleTime: 120_000,
 		retry: 2

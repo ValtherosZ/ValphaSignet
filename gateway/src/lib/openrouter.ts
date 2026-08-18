@@ -106,6 +106,17 @@ export async function callOpenRouter(env: Env, opts: OpenRouterOpts): Promise<an
 				});
 				if (res.ok) {
 					data = await res.json();
+					// Empty-content guard: a 200 with neither `content` nor
+					// `reasoning` (observed on Nemotron) would silently blank
+					// every AI insight. Treat it as a failed model so the
+					// chain falls through to the next one instead of returning
+					// an unusable completion.
+					if (!extractReasoningText(data)) {
+						console.error(
+							`[openrouter:${model}] 200 with empty content/reasoning — trying next model`
+						);
+						data = undefined;
+					}
 					break;
 				}
 				// Transient throttle/capacity — one retry on the same model.

@@ -6,7 +6,26 @@ import type { UserNotificationPreferences } from '$lib/db/types';
 
 // ---- Plain fetchers ---------------------------------------------------------
 
-export async function fetchNotificationPreferences(): Promise<UserNotificationPreferences> {
+/**
+ * Worker-first GET (always-warm edge read); falls back to the BFF route when
+ * the gateway isn't configured, the caller isn't signed in, or it errors.
+ * Writes (PUT below) intentionally stay on the BFF.
+ */
+export async function fetchNotificationPreferences(
+	token: string | null = null
+): Promise<UserNotificationPreferences> {
+	const workerUrl = import.meta.env.VITE_WORKER_URL;
+	if (workerUrl && token) {
+		try {
+			const res = await fetch(`${workerUrl.replace(/\/+$/, '')}/notification-preferences`, {
+				headers: { Authorization: `Bearer ${token}` },
+				signal: AbortSignal.timeout(10_000)
+			});
+			if (res.ok) return res.json();
+		} catch {
+			/* fall through to BFF */
+		}
+	}
 	const res = await fetch('/api/notification-preferences');
 	if (!res.ok) throw new Error('Failed to load notification preferences');
 	return res.json();
@@ -48,9 +67,10 @@ export async function unlinkLine(): Promise<void> {
 // ---- Hooks ------------------------------------------------------------------
 
 export function useNotificationPreferences() {
+	const auth = useAuth();
 	return createAuthQuery<UserNotificationPreferences>(() => ({
 		queryKey: queryKeys.preferences.notifications(),
-		queryFn: () => fetchNotificationPreferences(),
+		queryFn: async () => fetchNotificationPreferences(await auth.getToken()),
 		staleTime: 60_000,
 	}));
 }

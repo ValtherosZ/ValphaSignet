@@ -14,6 +14,11 @@ let clerkToken: string | null = null;
 let clerkTokenExp = 0;
 let refreshPromise: Promise<string | null> | null = null;
 
+// App-token exchange dedup — without this, every concurrent caller that
+// finds the app token expired fires its own POST /auth/token (the refresh
+// dedup above only guards the Clerk-JWT path).
+let exchangePromise: Promise<string | null> | null = null;
+
 function decodeExp(jwt: string): number {
 	try {
 		const parts = jwt.split('.');
@@ -88,6 +93,7 @@ export function useAuth() {
 				clerkToken = null;
 				clerkTokenExp = 0;
 				refreshPromise = null;
+				exchangePromise = null;
 				return null;
 			}
 
@@ -99,8 +105,14 @@ export function useAuth() {
 			}
 
 			// 2. If we have a valid Clerk JWT, exchange it for a fresh app token
+			//    (deduped — concurrent polls share one exchange)
 			if (clerkToken && clerkTokenExp > now + TOKEN_REFRESH_BUFFER_MS) {
-				return exchangeForAppToken(clerkToken);
+				if (!exchangePromise) {
+					exchangePromise = exchangeForAppToken(clerkToken).finally(() => {
+						exchangePromise = null;
+					});
+				}
+				return exchangePromise;
 			}
 
 			// 3. Need a fresh Clerk JWT — dedup concurrent callers

@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  app:
+    name: App (SvelteKit / Vercel)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Install dependencies
+        run: deno install
+      - name: Typecheck (svelte-check)
+        run: deno task check
+      - name: Build (vite — same compiler Vercel uses)
+        run: deno task build
+      - name: Test (node --test)
+        run: deno task test
+
+  gateway:
+    name: Gateway (Cloudflare Worker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Install dependencies
+        run: deno install
+      - name: Typecheck (tsc --noEmit)
+        run: deno run -A npm:typescript@5/tsc --noEmit -p gateway
+
+  supabase:
+    name: Supabase (migrations)
+    runs-on: ubuntu-latest
+    # Non-blocking until a real SUPABASE_ACCESS_TOKEN (sbp_...) is available.
+    # The current secret (sb_secret_...) is the new service-role key format and
+    # cannot authenticate `supabase link`; App + Gateway still gate the merge.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      # Link via the Management API (HTTPS 443) instead of a direct Postgres
+      # connection so the job is immune to the project's database firewall /
+      # network restrictions (GitHub runner IPs are dynamic). Requires a
+      # SUPABASE_ACCESS_TOKEN personal access token:
+      #   https://supabase.com/dashboard/account/tokens
+      - name: Link project
+        run: supabase link --project-ref kzimxqajqjmwrvcohldl
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      - name: Validate migrations (dry-run push)
+        run: supabase db push --dry-run

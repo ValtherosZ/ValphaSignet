@@ -1,0 +1,51 @@
+# ValphaSignet — Supabase CLI config.
+#
+# NOTE: Supabase is used as a bare Postgres for this project — identity/auth is
+# owned by Clerk, so the PostgREST API, auth, storage, and Realtime are all
+# disabled here. The CLI is used for one thing: validating migrations against
+# the remote project (`supabase db push --dry-run`) in CI.
+#
+# For the full config reference: https://supabase.com/docs/guides/local-development/cli/config
+project_id = "valphasignet"
+
+[api]
+enabled = false
+
+[db]
+# Match the remote project's PostgreSQL major version (`SHOW server_version;`).
+major_version = 15
+
+[db.migrations]
+enabled = true
+
+[db.seed]
+# Seeding is intentionally off — there is no dev dataset; migrations carry all
+# schema. A `seed.sql` placeholder exists for future local dev convenience.
+enabled = false
+
+[db.network_restrictions]
+enabled = false
+
+# Only extensions referenced by migrations. `uuid-ossp` is pulled in by
+# `CREATE EXTENSION` statements inside the migrations themselves; the explicit
+# list keeps `supabase db push --dry-run` from warning about unlisted ones.
+[db.extensions]
+"uuid-ossp" = {}
+
+# All of these belong to the hosted Supabase feature set (Auth/Storage/Realtime/
+# Edge Functions) that this project does not use. Leaving them disabled keeps
+# local `supabase start` minimal if anyone ever runs it.
+[auth]
+enabled = false
+
+[storage]
+enabled = false
+
+[realtime]
+enabled = false
+
+[analytics]
+enabled = false
+
+[edge_runtime]
+enabled = false
