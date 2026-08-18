@@ -1,6 +1,18 @@
 import { debounce, SEARCH_DEBOUNCE_MS } from './pacer.ts';
 import { get } from 'svelte/store';
-import { lang, locale } from '$lib/i18n';
+
+/**
+ * Locale for `fmtDate`. Defaults to the browser locale; the SvelteKit host
+ * calls `setTickLocale()` to mirror the app's selected UI language. Kept out
+ * of `$lib/i18n` so the vanilla custom element stays importable under Node's
+ * plain test runner (which can't resolve SvelteKit's `$lib` alias).
+ */
+let tickLocale = typeof navigator !== 'undefined' ? navigator.language || 'en-US' : 'en-US';
+
+/** Set the date-formatter locale (e.g. `locale($lang)` from `$lib/i18n`). */
+export function setTickLocale(locale: string): void {
+	if (locale) tickLocale = locale;
+}
 
 /** Row shape accepted by <vsl-tick-table> (the OHLCV candle object from /api/yf/history). */
 export interface TickRow {
@@ -70,7 +82,7 @@ function fmtDate(s: string): string {
 	const d = new Date(s + 'T00:00:00');
 	return Number.isNaN(d.getTime())
 		? s
-		: d.toLocaleDateString(locale(get(lang)), { month: 'short', day: '2-digit', year: 'numeric' });
+		: d.toLocaleDateString(tickLocale, { month: 'short', day: '2-digit', year: 'numeric' });
 }
 
 function fmtNum(n: number): string {

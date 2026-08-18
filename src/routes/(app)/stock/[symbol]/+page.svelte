@@ -17,9 +17,13 @@ import { useAuth } from '$lib/auth/clerk.svelte';
 	import * as Select from '$lib/components/ui/select';
 	import { hotkeys } from '$lib/actions/keymap';
 	import '$lib/vanilla/tick-table';
+	import { setTickLocale } from '$lib/vanilla/tick-table';
 	import type { TickTableElement } from '$lib/vanilla/tick-table';
+	import { lang, locale } from '$lib/i18n';
 	import StockLogo from '$lib/components/StockLogo.svelte';
 	import { isCryptoSymbol } from '$lib/config/crypto';
+
+	$effect(() => setTickLocale(locale($lang)));
 
 	let tickTable = $state<TickTableElement | null>(null);
 	const stockHotkeys = {
