@@ -41,7 +41,8 @@
 			? n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
 			: '—';
 	const signedCurrency = (n: number) => `${n >= 0 ? '+' : '−'}${currency(Math.abs(n))}`;
-	const signedPercent = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
+	const signedPercent = (n: number | undefined) =>
+		typeof n === 'number' ? `${n >= 0 ? '+' : ''}${n.toFixed(2)}%` : '—';
 
 	// Summary cards describe the selected range, not the full history.
 	const totalPnl = $derived(rangeTrades.reduce((sum, t) => sum + t.pnl, 0));
