@@ -60,7 +60,7 @@
 			{ header: 'Exit', value: (t) => currency(t.exit_price), align: 'right' },
 			{ header: 'Qty', value: (t) => (t.quantity == null ? '—' : t.quantity), align: 'right' },
 			{ header: 'P&L', value: (t) => signedCurrency(t.pnl), align: 'right', textColor: (t) => t.pnl >= 0 ? [20, 184, 166] : [239, 68, 68] },
-			{ header: 'P&L %', value: (t) => signedPercent(t.pnl_percent), align: 'right', textColor: (t) => t.pnl >= 0 ? [20, 184, 166] : [239, 68, 68] },
+			{ header: 'P&L %', value: (t) => signedPercent(t.pnl_percent ?? 0), align: 'right', textColor: (t) => t.pnl >= 0 ? [20, 184, 166] : [239, 68, 68] },
 			{ header: 'Closed', value: (t) => new Date(t.closed_at).toLocaleDateString(locale($lang), { month: 'short', day: 'numeric', year: 'numeric' }), align: 'left' }
 		];
 		exportPdfTable({
