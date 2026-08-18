@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  app:
+    name: App (SvelteKit / Vercel)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Install dependencies
+        run: deno install
+      - name: Typecheck (svelte-check)
+        run: deno task check
+      - name: Build (vite — same compiler Vercel uses)
+        run: deno task build
+      - name: Test (node --test)
+        run: deno task test
+
+  gateway:
+    name: Gateway (Cloudflare Worker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Install dependencies
+        run: deno install
+      - name: Typecheck (tsc --noEmit)
+        run: deno run -A npm:typescript@5/tsc --noEmit -p gateway
+
+  supabase:
+    name: Supabase (migrations)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Validate migrations against database (dry-run push)
+        run: supabase db push --dry-run --db-url "${{ secrets.SUPABASE_DB_URL }}"
