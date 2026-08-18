@@ -39,6 +39,7 @@ import { handleLogoid } from './routes/logoid';
 import { handleEarningsInsight } from './routes/earnings-insight';
 import { handleAuthToken } from './routes/auth-token';
 import { handleTestLine } from './routes/test-line';
+import { handleTestLineAi } from './routes/test-line-ai';
 import { handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
 import { handleSubscription, handleTrades, handleEquity, handleAssets, handleNotificationPreferences } from './routes/user-data';
 import { recordPricesToSupabase } from './lib/price-history';
@@ -179,6 +180,14 @@ app.get('/logoid/:symbol', requireAuth, (c) => handleLogoid(c.env, c.req.param('
 	// users so you can verify the push pipeline end-to-end. Behind requireAuth
 	// (internal secret OR Clerk JWT) so it can't be triggered anonymously.
 	app.get('/test-line', requireAuth, (c) => handleTestLine(c.env));
+
+	// --- LINE AI-insight test (authed) ---
+	// Exercises the REAL alert-check AI path on demand: D1 quote → Finnhub
+	// news → Nemotron/OpenRouter insight → production LINE Flex bubble.
+	// `symbol=` (default NVDA), optional `userId=` to target one user.
+	app.get('/test-line-ai', requireAuth, (c) =>
+		handleTestLineAi(c.env, new URL(c.req.url).searchParams)
+	);
 
 // User-scoped reads fronted by the Worker (no Vercel cold start). Auth via
 // Clerk JWT → sub is the Supabase user_id. Writes stay on the Vercel BFF.
