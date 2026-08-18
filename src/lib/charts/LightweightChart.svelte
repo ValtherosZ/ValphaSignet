@@ -18,6 +18,7 @@
 		className?: string;
 		valuePrefix?: string;
 		markers?: ChartMarker[];
+		getBuffer?: () => ChartDataPoint[];
 	}
 
 	let {
@@ -30,7 +31,8 @@
 		height = 260,
 		className = '',
 		valuePrefix = '',
-		markers = []
+		markers = [],
+		getBuffer
 	}: Props = $props();
 
 	let containerEl = $state<HTMLDivElement | null>(null);
@@ -110,7 +112,8 @@
 		data,
 		seriesOptions: seriesOptions(),
 		chartOptions: { layout: themeLayout(), grid: themeGrid(), ...themeFrame() },
-		markers
+		markers,
+		getBuffer
 	});
 
 	const resolvedHeight = $derived(typeof height === 'number' ? `${height}px` : height);

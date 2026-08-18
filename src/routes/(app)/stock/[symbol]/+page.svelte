@@ -7,6 +7,7 @@
 	import LivePriceChart from '$lib/charts/LivePriceChart.svelte';
 	import LightweightChart from '$lib/charts/LightweightChart.svelte';
 	import type { ChartMarker } from '$lib/charts/markers-overlay';
+	import { useLiveTrades } from '$lib/live/use-live-trades.svelte';
 	import { tradesBySymbolQueryOptions } from '$lib/queries/trades';
 import { useAuth } from '$lib/auth/clerk.svelte';
 	import NewsList from '$lib/components/NewsList.svelte';
@@ -50,6 +51,7 @@ import { useAuth } from '$lib/auth/clerk.svelte';
 	const symbol = $derived(page.params.symbol ?? '');
 	const isCrypto = $derived(isCryptoSymbol(symbol));
 	const auth = useAuth();
+	const live = useLiveTrades(() => symbol);
 	const candleQuery = createQuery(() => ({
 		...historyQueryOptions(symbol, range),
 		initialData: range === '1y' && data.initialHistory?.length ? data.initialHistory : undefined,
@@ -149,7 +151,7 @@ import { useAuth } from '$lib/auth/clerk.svelte';
 					No data available
 				</div>
 		{:else}
-			<LightweightChart type="candlestick" data={candleData} height={400} valuePrefix="$" markers={markers} />
+			<LightweightChart type="candlestick" data={candleData} height={400} valuePrefix="$" markers={markers} getBuffer={() => live.drainCandle()} />
 		{/if}
 	</CardContent>
 </Card>

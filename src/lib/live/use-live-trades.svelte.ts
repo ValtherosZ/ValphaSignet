@@ -20,17 +20,29 @@ export interface TradePoint {
 	price: number;
 }
 
+export interface LiveCandle {
+	time: number;
+	open: number;
+	high: number;
+	low: number;
+	close: number;
+	volume: number;
+	[key: string]: unknown;
+}
+
 export type LiveStatus = 'idle' | 'connecting' | 'open' | 'closed';
 
 const MAX_POINTS = 200;
 const RECONNECT_MAX_MS = 15_000;
 const FLUSH_MS = 250;
+const DAY_MS = 86_400_000;
 
 export interface LiveTrades {
 	points: TradePoint[];
 	status: LiveStatus;
 	lastPrice: number | null;
 	lastTradeAt: number | null;
+	drainCandle: () => LiveCandle[];
 }
 
 export function useLiveTrades(getSymbol: () => string): LiveTrades {
@@ -40,6 +52,11 @@ export function useLiveTrades(getSymbol: () => string): LiveTrades {
 	let status = $state<LiveStatus>('idle');
 	let lastPrice = $state<number | null>(null);
 	let lastTradeAt = $state<number | null>(null);
+
+	// Non-reactive live candle. Mutated in `onmessage` per trade so the rAF
+	// streaming loop reads it without any Svelte invalidation overhead.
+	let candle: LiveCandle | null = null;
+	let candleDirty = false;
 
 	$effect(() => {
 		const symbol = getSymbol().trim().toUpperCase();
@@ -53,6 +70,8 @@ export function useLiveTrades(getSymbol: () => string): LiveTrades {
 		points = [];
 		lastPrice = null;
 		lastTradeAt = null;
+		candle = null;
+		candleDirty = false;
 		status = 'connecting';
 
 		let socket: WebSocket | null = null;
@@ -94,7 +113,13 @@ export function useLiveTrades(getSymbol: () => string): LiveTrades {
 			};
 
 			ws.onmessage = (ev) => {
-				let msg: { type?: string; status?: LiveStatus; price?: number; time?: number };
+				let msg: {
+					type?: string;
+					status?: LiveStatus;
+					price?: number;
+					time?: number;
+					volume?: number;
+				};
 				try {
 					msg = JSON.parse(typeof ev.data === 'string' ? ev.data : '');
 				} catch {
@@ -109,6 +134,28 @@ export function useLiveTrades(getSymbol: () => string): LiveTrades {
 					lastPrice = msg.price;
 					lastTradeAt = t;
 					buffer.push({ time: t, price: msg.price });
+
+					// Aggregate into the current UTC-day candle (matches the
+					// date-only history axis via toUnix). Mutate in place; the
+					// streaming loop drains it on the next frame.
+					const bucket = Math.floor(t / DAY_MS) * DAY_MS / 1000;
+					const volume = typeof msg.volume === 'number' ? msg.volume : 0;
+					if (candle && candle.time === bucket) {
+						if (msg.price > candle.high) candle.high = msg.price;
+						if (msg.price < candle.low) candle.low = msg.price;
+						candle.close = msg.price;
+						candle.volume += volume;
+					} else {
+						candle = {
+							time: bucket,
+							open: msg.price,
+							high: msg.price,
+							low: msg.price,
+							close: msg.price,
+							volume
+						};
+					}
+					candleDirty = true;
 				}
 			};
 
@@ -166,6 +213,11 @@ export function useLiveTrades(getSymbol: () => string): LiveTrades {
 		},
 		get lastTradeAt() {
 			return lastTradeAt;
+		},
+		drainCandle() {
+			if (!candle || !candleDirty) return [];
+			candleDirty = false;
+			return [candle];
 		}
 	};
 }

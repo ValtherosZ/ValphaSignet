@@ -141,8 +141,11 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 			rafId = 0;
 			const buf = current.getBuffer?.();
 			if (buf && buf.length && series) {
-				const latest = buf[buf.length - 1];
-				series.update({ ...latest, time: toUnix(latest.time) } as never);
+				// Drain in FIFO order. LWC requires non-decreasing time, so
+				// every pending bar must be applied — never just the last one.
+				for (const point of buf) {
+					series.update({ ...point, time: toUnix(point.time) } as never);
+				}
 				buf.length = 0;
 			}
 			if (current.getBuffer) rafId = requestAnimationFrame(tick);
