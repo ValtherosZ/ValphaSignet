@@ -320,7 +320,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 // ─── Helpers ────────────────────────────────────────────────
 
 /** Read D1 cached quotes fresher than the alert window (prevents stale-data alerts). */
-async function readD1Quotes(env: Env, symbols: string[]): Promise<Map<string, CachedQuote>> {
+export async function readD1Quotes(env: Env, symbols: string[]): Promise<Map<string, CachedQuote>> {
 	if (symbols.length === 0) return new Map();
 	const cutoff = new Date(Date.now() - ALERT_FRESHNESS_SECS * 1000).toISOString();
 	const placeholders = symbols.map(() => '?').join(',');
@@ -404,7 +404,7 @@ function buildTemplateInsight(symbol: string, quote: CachedQuote): string {
  * Fetch news relevant to the symbol from the cached general feed,
  * then call Nemotron via OpenRouter for a 1-2 sentence explanation.
  */
-async function getNemotronInsight(
+export async function getNemotronInsight(
 	env: Env,
 	symbol: string,
 	quote: CachedQuote,
@@ -464,7 +464,7 @@ Write the insight (20-30 words):`;
 }
 
 /** Fetch company-specific news from Finnhub (last 3 days, top 5 items, budget-gated). */
-async function fetchCompanyNews(env: Env, symbol: string): Promise<NewsItem[] | null> {
+export async function fetchCompanyNews(env: Env, symbol: string): Promise<NewsItem[] | null> {
 	if (!env.FINNHUB_API_KEY) return null;
 	const today = new Date();
 	const from = new Date(today.getTime() - 3 * 24 * 60 * 60 * 1000);
