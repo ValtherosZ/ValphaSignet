@@ -72,6 +72,14 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
     -d '{"allowed_origins":[<existing origins>, "https://valphasignet-<hash>-<team>.vercel.app"]}'
   ```
   GET the current list first (`GET /v1/instance` → `allowed_origins`) — the PATCH **replaces** the whole array, so include every existing origin plus the new one. Production origins (`valphasignet.xyz`, `www.`) must never be dropped.
+- **Authorized redirect URLs (`/v1/redirect_urls`) are a SEPARATE allowlist** from `allowed_origins` — and `PATCH /v1/instance` **silently ignores** a `redirect_urls` field (returns 204 without applying). If this list is empty, every OAuth callback (LINE/Google) fails with `400 resource_missmatch: Redirect url mismatch`. Manage via the dedicated resource:
+  ```bash
+  curl -s https://api.clerk.com/v1/redirect_urls -H "Authorization: Bearer $CLERK_SECRET_KEY"     # list
+  curl -s -X POST https://api.clerk.com/v1/redirect_urls -H "Authorization: Bearer $CLERK_SECRET_KEY" \
+    -H "Content-Type: application/json" -d '{"url":"https://www.valphasignet.xyz/**"}'             # add
+  ```
+  Current entries: localhost:5173, apex, www, valphasignet.vercel.app (all `/**`). Verify a provider end-to-end with the sign-in probe: POST `/v1/client/sign_ins?strategy=oauth_line` + `redirect_url=.../login` → expect 200 + an `access.line.me` authorize URL.
+- **`sign_in_url` is dashboard-only** (Configure → Paths in Clerk dashboard; not in the Backend API). It currently points at `accounts.valphasignet.xyz` (a dead host — CF challenge). Non-blocking: the app uses `<SignIn/>` on `/login`; only Clerk fallback flows would hit it. Change it in the dashboard when convenient.
 - **CSP is Report-Only (Phase 1, PR #58)** — `cspReportOnly` handle in `src/hooks.server.ts` sets `Content-Security-Policy-Report-Only` on HTML responses. Directives are a verified origin inventory: `clerk.valphasignet.xyz` (clerk-js/UI scripts, FAPI, OneTP iframes, `img.clerk.com` avatars) + the Worker gateway (fetch + WS share `connect-src`). `worker-src` needs `blob:` — clerk-js spawns a blob Worker (seen in real `[csp]` reports). No stripe.js (checkout is redirect-only), no external fonts (fontsource is bundled), all other images proxied through own `/api/*` routes. Violations POST to `/api/csp-report` → `[csp]` lines in `vercel logs` (inspect: `npx vercel logs --environment production | grep csp`). **Phase 2** (when the report stream has been clean for a while): flip the header to enforcing `Content-Security-Policy`, generate a per-request nonce in the handle, pass it to SvelteKit for the inline hydration script, add `nonce-...` to `script-src`, and drop `'unsafe-inline'` from `script-src` (keep it on `style-src` — Clerk injects inline styles). If a new external origin is ever added to the client, it MUST be added to the CSP or it will break in Phase 2.
 
 ## Contribution notes
