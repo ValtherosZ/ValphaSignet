@@ -71,6 +71,7 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
     -d '{"allowed_origins":[<existing origins>, "https://valphasignet-<hash>-<team>.vercel.app"]}'
   ```
   GET the current list first (`GET /v1/instance` → `allowed_origins`) — the PATCH **replaces** the whole array, so include every existing origin plus the new one. Production origins (`valphasignet.xyz`, `www.`) must never be dropped.
+- **CSP is Report-Only (Phase 1, PR #58)** — `cspReportOnly` handle in `src/hooks.server.ts` sets `Content-Security-Policy-Report-Only` on HTML responses. Directives are a verified origin inventory: `clerk.valphasignet.xyz` (clerk-js/UI scripts, FAPI, OneTP iframes, `img.clerk.com` avatars) + the Worker gateway (fetch + WS share `connect-src`). No stripe.js (checkout is redirect-only), no external fonts (fontsource is bundled), all other images proxied through own `/api/*` routes. Violations POST to `/api/csp-report` → `[csp]` lines in `vercel logs` (inspect: `npx vercel logs --environment production | grep csp`). **Phase 2** (when the report stream has been clean for a while): flip the header to enforcing `Content-Security-Policy`, generate a per-request nonce in the handle, pass it to SvelteKit for the inline hydration script, add `nonce-...` to `script-src`, and drop `'unsafe-inline'` from `script-src` (keep it on `style-src` — Clerk injects inline styles). If a new external origin is ever added to the client, it MUST be added to the CSP or it will break in Phase 2.
 
 ## Contribution notes
 - Keep PR bodies and PR comments concise and technical.
