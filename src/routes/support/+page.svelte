@@ -104,7 +104,7 @@
 							<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 								<div class="space-y-1.5">
 									<Label for="inv-name">Name</Label>
-									<Input id="inv-name" name="name" placeholder="Your name" required maxlength="80" value={form?.values?.name ?? ''} />
+									<Input id="inv-name" name="name" placeholder="Your name" required maxlength={80} value={form?.values?.name ?? ''} />
 								</div>
 								<div class="space-y-1.5">
 									<Label for="inv-email">Email</Label>
@@ -115,13 +115,13 @@
 								<Label for="inv-cadence">Plan</Label>
 								<select id="inv-cadence" name="cadence" class="border-input bg-transparent flex h-9 w-full items-center rounded-lg border px-3 text-sm" required>
 									{#each cadences as c}
-										<option value={c.value} selected={form?.values?.cadence === c.value}>{c.label}</option>
+										<option value={c.value} selected={(form?.values as { cadence?: string } | undefined)?.cadence === c.value}>{c.label}</option>
 									{/each}
 								</select>
 							</div>
 							<div class="space-y-1.5">
 								<Label for="inv-message">Message</Label>
-								<Textarea id="inv-message" name="message" placeholder="Anything we should know (optional but helpful)…" maxlength="4000" required value={form?.values?.message ?? ''} />
+								<Textarea id="inv-message" name="message" placeholder="Anything we should know (optional but helpful)…" maxlength={4000} required value={form?.values?.message ?? ''} />
 							</div>
 							<Button type="submit" class="w-full sm:w-auto">Send Investor request</Button>
 						</form>
@@ -153,7 +153,7 @@
 							<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 								<div class="space-y-1.5">
 									<Label for="gen-name">Name</Label>
-									<Input id="gen-name" name="name" placeholder="Your name" required maxlength="80" value={form?.values?.name ?? ''} />
+									<Input id="gen-name" name="name" placeholder="Your name" required maxlength={80} value={form?.values?.name ?? ''} />
 								</div>
 								<div class="space-y-1.5">
 									<Label for="gen-email">Email</Label>
@@ -164,13 +164,13 @@
 								<Label for="gen-topic">Topic</Label>
 								<select id="gen-topic" name="topic" class="border-input bg-transparent flex h-9 w-full items-center rounded-lg border px-3 text-sm" required>
 									{#each topics as t}
-										<option value={t.value} selected={form?.values?.topic === t.value}>{t.label}</option>
+										<option value={t.value} selected={(form?.values as { topic?: string } | undefined)?.topic === t.value}>{t.label}</option>
 									{/each}
 								</select>
 							</div>
 							<div class="space-y-1.5">
 								<Label for="gen-message">Message</Label>
-								<Textarea id="gen-message" name="message" placeholder="Describe the issue or question…" maxlength="4000" required value={form?.values?.message ?? ''} />
+								<Textarea id="gen-message" name="message" placeholder="Describe the issue or question…" maxlength={4000} required value={form?.values?.message ?? ''} />
 							</div>
 							<Button type="submit" class="w-full sm:w-auto">Send message</Button>
 						</form>
