@@ -116,10 +116,15 @@ export async function handleClerkProxy(env: Env, url: URL, request: Request): Pr
 	}
 
 	// --- Build response, forward Set-Cookie -----------------------------
+	// NOTE: multiple Set-Cookie headers must survive as separate headers.
+	// `headers.set('set-cookie', …)` would overwrite each successive value
+	// (last-wins), silently dropping FAPI's `__client` cookie — which broke
+	// sign-in continuations behind this proxy. Collect via getSetCookie()
+	// and append them onto the outgoing Response instead.
 	const respHeaders = new Headers();
 	for (const [k, v] of upstream.headers) {
 		const lk = k.toLowerCase();
-		if (lk === 'transfer-encoding' || lk === 'content-encoding') continue;
+		if (lk === 'transfer-encoding' || lk === 'content-encoding' || lk === 'set-cookie') continue;
 		respHeaders.set(k, v);
 	}
 	respHeaders.set('x-clerk-cache', 'MISS');
@@ -149,5 +154,12 @@ export async function handleClerkProxy(env: Env, url: URL, request: Request): Pr
 		}
 	}
 
-	return new Response(body, { status: upstream.status, headers: respHeaders });
+	const out = new Response(body, { status: upstream.status, headers: respHeaders });
+	// getSetCookie exists in the Workers runtime but not in this
+	// @cloudflare/workers-types revision — access defensively.
+	const getSC = (upstream.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+	for (const sc of getSC?.call(upstream.headers) ?? []) {
+		out.headers.append('set-cookie', sc);
+	}
+	return out;
 }
