@@ -255,8 +255,14 @@
 							</a>
 					{:else if tier.name === 'Investor'}
 						<div class="flex flex-col gap-2">
-							<a href={contactLine} target="_blank" rel="noopener">
+							<a href="/support#investor" class="block">
 								<Button class="w-full gap-1.5">
+									<MessageCircle class="size-4" />
+									Request Investor
+								</Button>
+							</a>
+							<a href={contactLine} target="_blank" rel="noopener">
+								<Button class="w-full gap-1.5" variant="outline">
 									<MessageCircle class="size-4" />
 									DM on LINE
 								</Button>

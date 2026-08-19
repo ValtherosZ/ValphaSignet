@@ -1,10 +1,7 @@
 <script lang="ts">
 	import { motionReveal } from '$lib/actions/motion-reveal';
-	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import Check from '@lucide/svelte/icons/check';
 	import Minus from '@lucide/svelte/icons/minus';
-
-	const lineUrl = 'https://line.me/R/ti/p/@valphasignet';
 
 	type Period = 'monthly' | 'yearly';
 	let period = $state<Period>('monthly');
@@ -41,8 +38,8 @@
 			monthlyNote: 'Per month',
 			yearlyNote: 'Billed yearly — 2 months free',
 			blurb: 'Unlock everything. Activated manually.',
-			cta: 'Talk to us on LINE',
-			href: lineUrl,
+			cta: 'Request Investor',
+			href: '/support#investor',
 			primary: false,
 			popular: false
 		}
@@ -152,13 +149,8 @@
 										<a
 											href={plan.href}
 											class="btn btn-sm btn-wrap mt-4 w-full {plan.primary ? 'btn-primary' : 'btn-quiet'}"
-											rel={plan.href === lineUrl ? 'noopener' : undefined}
-											target={plan.href === lineUrl ? '_blank' : undefined}
 										>
 											{plan.cta}
-											{#if plan.href === lineUrl}
-												<ArrowUpRight size={13} />
-											{/if}
 										</a>
 									</th>
 								{/each}
