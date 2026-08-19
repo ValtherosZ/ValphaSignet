@@ -55,6 +55,12 @@
 				<p class="label">Contact</p>
 				<ul class="mt-3.5 space-y-2">
 					<li>
+						<a href="/support" class="inline-flex items-center gap-1.5 text-[0.875rem] text-ink-2 transition-colors hover:text-ink">
+							<MessageSquare size={13} />
+							Support
+						</a>
+					</li>
+					<li>
 						<a
 							href={lineUrl}
 							target="_blank"

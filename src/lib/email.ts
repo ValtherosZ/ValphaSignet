@@ -366,6 +366,52 @@ export async function sendDigestEmail(d: DigestEmail): Promise<{ ok?: true; skip
   }
 }
 
+// ─── Support / Contact Email ──────────────────────────────────────
+
+export interface SupportEmail {
+  name: string
+  email: string
+  topic: string
+  message: string
+  /** Optional plan cadence for Investor activation requests. */
+  cadence?: string
+}
+
+const SUPPORT_EMAIL = env.SUPPORT_EMAIL || "napath8899@gmail.com"
+
+/**
+ * Send a support / Investor-activation request to the owner's inbox.
+ * `replyTo` is set to the sender's address so replies land with the requester.
+ */
+export async function sendSupportEmail(s: SupportEmail): Promise<{ ok?: true; skipped?: true; error?: unknown }> {
+  const c = getClient()
+  if (!c) return { skipped: true }
+  try {
+    const { error } = await c.emails.send({
+      from: FROM,
+      to: SUPPORT_EMAIL,
+      replyTo: s.email,
+      subject: `[Support] ${s.topic} — ${s.name}`,
+      text: [
+        `Topic: ${s.topic}`,
+        s.cadence ? `Plan: Investor ${s.cadence}` : "",
+        `Name: ${s.name}`,
+        `Email: ${s.email}`,
+        "",
+        s.message,
+      ].filter(Boolean).join("\n"),
+    })
+    if (error) {
+      console.error("[email] support send failed:", error)
+      return { error }
+    }
+    return { ok: true }
+  } catch (e) {
+    console.error("[email] support send threw:", e)
+    return { error: e }
+  }
+}
+
 // ─── Economic Event Email ───────────────────────────────────────────
 
 export interface EconomicEmail {
