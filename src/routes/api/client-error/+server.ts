@@ -1,9 +1,11 @@
 import type { RequestHandler } from '@sveltejs/kit';
 
-// Diagnostics endpoint: the root error boundary (+error.svelte) POSTs its
-// message/stack here so the exact crash source is readable in `vercel logs`
-// (the throw only reproduces in the authed client session, which we can't
-// reach directly).
+// Permanent diagnostics endpoint: the root error boundary (+error.svelte)
+// POSTs its message/stack here so client-side crashes surface in `vercel
+// logs` as [client-error] lines — the throw often only reproduces in an
+// authed browser session we can't reach directly. Hardened in #57:
+// cross-origin 403, >8KB 413, truncated fields. Inspect with:
+//   npx vercel logs --environment production | grep client-error
 
 /** Same-origin only — the boundary fetches a relative URL, so anything else is spam. */
 const MAX_BODY_BYTES = 8_192; // stack traces truncate well below this
