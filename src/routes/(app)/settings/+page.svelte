@@ -149,7 +149,7 @@
 		</CardHeader>
 		<CardContent>
 			<SignOutButton redirectUrl="/">
-				{#snippet children({ signOut })}
+				{#snippet children({ signOut }: { signOut: (e?: MouseEvent) => void | Promise<void> })}
 					<Button variant="destructive" class="w-full" onclick={signOut}>
 						<LogOut class="size-4" />
 						{$t('nav.signOut')}
