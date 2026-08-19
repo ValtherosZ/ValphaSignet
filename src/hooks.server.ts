@@ -92,7 +92,7 @@ const CSP_REPORT_ONLY = [
 	"connect-src 'self' https://clerk.valphasignet.xyz https://valphasignet-gateway.napath8899.workers.dev",
 	"font-src 'self' data:",
 	"frame-src https://clerk.valphasignet.xyz",
-	"worker-src 'self'",
+	"worker-src 'self' blob:",
 	"object-src 'none'",
 	"base-uri 'self'",
 	"form-action 'self'",
