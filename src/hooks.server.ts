@@ -80,18 +80,21 @@ const withClerkTiming: import('@sveltejs/kit').Handle = async ({ event, resolve 
 	return response;
 };
 
-// Content-Security-Policy — Phase 1: Report-Only (see docs in AGENTS.md).
-// Attached to HTML document responses only; violations POST to /api/csp-report
-// and surface in vercel logs as [csp]. Switch to an enforcing header (with
-// per-request nonces instead of 'unsafe-inline') once the report stream is clean.
-const CSP_REPORT_ONLY = [
+// Content-Security-Policy — Phase 2: ENFORCING (see docs in AGENTS.md).
+// Directive sources verified against the codebase + Clerk's official CSP
+// guide (FAPI host, Turnstile challenges.cloudflare.com, *.protect.clerk.com
+// abuse protection; style-src 'unsafe-inline' required by Clerk CSS-in-JS;
+// script-src 'unsafe-inline' required by SvelteKit's inline hydration data
+// script — dropping it needs kit.csp nonce machinery). Violations POST to
+// /api/csp-report and surface in vercel logs as [csp].
+const CSP = [
 	"default-src 'self'",
-	"script-src 'self' 'unsafe-inline' https://clerk.valphasignet.xyz",
+	"script-src 'self' 'unsafe-inline' https://clerk.valphasignet.xyz https://challenges.cloudflare.com https://*.protect.clerk.com",
 	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data: https://img.clerk.com",
-	"connect-src 'self' https://clerk.valphasignet.xyz https://valphasignet-gateway.napath8899.workers.dev",
+	"connect-src 'self' https://clerk.valphasignet.xyz https://valphasignet-gateway.napath8899.workers.dev https://*.protect.clerk.com",
 	"font-src 'self' data:",
-	"frame-src https://clerk.valphasignet.xyz",
+	"frame-src https://clerk.valphasignet.xyz https://challenges.cloudflare.com https://*.protect.clerk.com",
 	"worker-src 'self' blob:",
 	"object-src 'none'",
 	"base-uri 'self'",
@@ -100,13 +103,13 @@ const CSP_REPORT_ONLY = [
 	"report-uri /api/csp-report"
 ].join('; ');
 
-const cspReportOnly: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
+const cspEnforce: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 	const response = await resolve(event);
 	const contentType = response.headers.get('content-type') ?? '';
 	if (contentType.includes('text/html')) {
-		response.headers.set('Content-Security-Policy-Report-Only', CSP_REPORT_ONLY);
+		response.headers.set('Content-Security-Policy', CSP);
 	}
 	return response;
 };
 
-export const handle = sequence(redirectToCustomDomain, cors, cspReportOnly, withClerkTiming);
+export const handle = sequence(redirectToCustomDomain, cors, cspEnforce, withClerkTiming);
