@@ -65,6 +65,11 @@ async function proxy({ request, url, params }: Parameters<RequestHandler>[0]): P
 		body = await request.arrayBuffer();
 	}
 
+	// Force identity: undici doesn't decode every upstream encoding (br), and
+	// we strip content-encoding below — compressed bytes without the header
+	// would reach the browser as garbage (breaks <script> execution).
+	headers.set('accept-encoding', 'identity');
+
 	let upstream: Response;
 	try {
 		upstream = await fetch(target, {
