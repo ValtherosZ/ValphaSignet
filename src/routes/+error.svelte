@@ -10,9 +10,34 @@
 	// deployment is itself broken.
 	const RELOADED_FLAG = 'vs_chunk_reload';
 
+	// sessionStorage access throws in some browsers (Safari private mode,
+	// storage disabled) — and a throw at component init would crash the ERROR
+	// page itself into a render loop. Guard every access; an in-memory flag
+	// still prevents multi-reload within this page's lifetime.
+	let storageOk = true;
+	let reloadedInMemory = false;
+	const readReloaded = (): boolean => {
+		if (!storageOk) return reloadedInMemory;
+		try {
+			return sessionStorage.getItem(RELOADED_FLAG) === '1';
+		} catch {
+			storageOk = false;
+			return reloadedInMemory;
+		}
+	};
+	const markReloaded = (): void => {
+		reloadedInMemory = true;
+		if (!storageOk) return;
+		try {
+			sessionStorage.setItem(RELOADED_FLAG, '1');
+		} catch {
+			storageOk = false;
+		}
+	};
+
 	// True when a previous chunk-failure reload already happened this session
 	// (loop guard — never auto-reload twice).
-	const reloaded = browser && sessionStorage.getItem(RELOADED_FLAG) === '1';
+	const reloaded = browser && readReloaded();
 
 	$effect(() => {
 		if (!browser) return;
@@ -21,8 +46,8 @@
 			message.includes('Failed to fetch dynamically imported module') ||
 			message.includes('Importing a module script failed') ||
 			message.includes('error loading dynamically imported module');
-		if (!isChunkFailure || sessionStorage.getItem(RELOADED_FLAG)) return;
-		sessionStorage.setItem(RELOADED_FLAG, '1');
+		if (!isChunkFailure || readReloaded()) return;
+		markReloaded();
 		location.reload();
 	});
 
