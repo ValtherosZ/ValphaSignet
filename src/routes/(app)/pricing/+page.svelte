@@ -75,7 +75,7 @@
 		},
 	];
 
-	const contactEmail = 'napath8899@gmail.com';
+	const contactEmail = 'valtherosz@gmail.com';
 	const contactLine = 'https://line.me/ti/p/~napath8899';
 
 	/**
