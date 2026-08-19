@@ -13,7 +13,19 @@ export const GET: RequestHandler = async ({ url }) => {
 			headers: { Authorization: `Bearer ${secret}` },
 			signal: AbortSignal.timeout(10_000)
 		});
-		return Response.json(await res.json());
+		if (!res.ok) return Response.json({ url: null, logoid: null });
+		try {
+			const data = (await res.json()) as { url?: string | null; logoid?: string | null };
+			// Guard the shape: upstream error JSON ({error:…}) must never be
+			// forwarded as a 200 with missing url/logoid keys.
+			if (typeof data !== 'object' || data === null || !('logoid' in data)) {
+				return Response.json({ url: null, logoid: null });
+			}
+			return Response.json(data);
+		} catch {
+			// Upstream sent a non-JSON body (e.g. plain-text error) — degrade.
+			return Response.json({ url: null, logoid: null });
+		}
 	} catch {
 		return Response.json({ url: null, logoid: null });
 	}
