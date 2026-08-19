@@ -8,7 +8,7 @@
 	let { form } = $props();
 
 	const lineUrl = 'https://line.me/R/ti/p/@valphasignet';
-	const contactEmail = 'napath8899@gmail.com';
+	const contactEmail = 'valtherosz@gmail.com';
 	const lineOaUrl = (import.meta.env.VITE_LINE_OA_URL as string | undefined) ?? 'https://line.me/R/ti/p/@valphasignet';
 
 	const cadences = [

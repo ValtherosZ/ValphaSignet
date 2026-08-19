@@ -377,7 +377,7 @@ export interface SupportEmail {
   cadence?: string
 }
 
-const SUPPORT_EMAIL = env.SUPPORT_EMAIL || "napath8899@gmail.com"
+const SUPPORT_EMAIL = env.SUPPORT_EMAIL || "valtherosz@gmail.com"
 
 /**
  * Send a support / Investor-activation request to the owner's inbox.
