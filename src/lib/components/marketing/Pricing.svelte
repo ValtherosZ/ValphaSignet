@@ -36,10 +36,10 @@
 		},
 		{
 			name: 'Investor',
-			monthly: '$20',
-			yearly: '$200',
+			monthly: '$50',
+			yearly: '$498',
 			monthlyNote: 'Per month',
-			yearlyNote: 'Billed yearly',
+			yearlyNote: 'Billed yearly — 2 months free',
 			blurb: 'Unlock everything. Activated manually.',
 			cta: 'Talk to us on LINE',
 			href: lineUrl,

@@ -58,7 +58,7 @@
 		},
 		{
 			name: 'Investor',
-			price: { monthly: 20, yearly: 200 },
+			price: { monthly: 50, yearly: 498 },
 			description: 'Unlock everything. Contact us.',
 			features: [
 				{ label: 'Unlimited positions', included: true },
