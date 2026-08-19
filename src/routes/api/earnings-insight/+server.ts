@@ -29,7 +29,19 @@ export const GET: RequestHandler = async (event) => {
 			headers: { Authorization: `Bearer ${secret}` },
 			signal: AbortSignal.timeout(15_000)
 		});
-		return Response.json(await res.json());
+		if (!res.ok) return Response.json({ insight: null, symbol });
+		try {
+			const data = (await res.json()) as { insight?: unknown };
+			// Guard the shape: upstream error JSON ({error:…}) must never be
+			// forwarded as a 200 with a missing insight key.
+			if (typeof data !== 'object' || data === null || !('insight' in data)) {
+				return Response.json({ insight: null, symbol });
+			}
+			return Response.json(data);
+		} catch {
+			// Upstream sent a non-JSON body (e.g. plain-text error) — degrade.
+			return Response.json({ insight: null, symbol });
+		}
 	} catch {
 		return Response.json({ insight: null, symbol });
 	}
