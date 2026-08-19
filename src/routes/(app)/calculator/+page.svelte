@@ -88,7 +88,9 @@
 	const num = (n: number | null | undefined, d = 2) =>
 		n == null || !Number.isFinite(n) ? '—' : n.toLocaleString(locale($lang), { maximumFractionDigits: d });
 </script>
-
+<svelte:head>
+	<title>Position Calculator — ValphaSignet</title>
+</svelte:head>
 <div class="space-y-6">
 	<div>
 		<h1 class="text-2xl font-semibold">Calculator</h1>

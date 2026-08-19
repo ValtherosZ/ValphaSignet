@@ -74,7 +74,9 @@
 		downloadCsv(`valphasignet-holdings-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(portfolio.holdings, cols));
 	}
 </script>
-
+<svelte:head>
+	<title>Dashboard — ValphaSignet</title>
+</svelte:head>
 <div class="space-y-6">
 	<!-- Breaking news banner (high-impact headlines only) -->
 	<BreakingNewsBanner />

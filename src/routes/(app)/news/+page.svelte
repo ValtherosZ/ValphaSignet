@@ -49,7 +49,9 @@
 		symbolInput = '';
 	}
 </script>
-
+<svelte:head>
+	<title>News — ValphaSignet</title>
+</svelte:head>
 <div class="space-y-6">
 	<!-- Header -->
 	<div>

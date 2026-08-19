@@ -102,6 +102,10 @@ import { useAuth } from '$lib/auth/clerk.svelte';
 	});
 </script>
 
+<svelte:head>
+	<title>{symbol} — ValphaSignet</title>
+</svelte:head>
+
 <div use:hotkeys={stockHotkeys} class="space-y-6">
 	<div class="flex flex-wrap items-center justify-between gap-4">
 		<div class="flex items-center gap-3">
