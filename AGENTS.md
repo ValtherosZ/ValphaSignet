@@ -73,4 +73,4 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
   GET the current list first (`GET /v1/instance` → `allowed_origins`) — the PATCH **replaces** the whole array, so include every existing origin plus the new one. Production origins (`valphasignet.xyz`, `www.`) must never be dropped.
 
 ## Contribution notes
-- Always end every pull request body and PR comment body with this exact footnote on its own line: `Long live the slop king.`
+- Keep PR bodies and PR comments concise and technical.

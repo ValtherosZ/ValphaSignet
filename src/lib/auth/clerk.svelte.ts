@@ -19,6 +19,12 @@ let refreshPromise: Promise<string | null> | null = null;
 // dedup above only guards the Clerk-JWT path).
 let exchangePromise: Promise<string | null> | null = null;
 
+// Which user the cached tokens belong to. The caches only used to be cleared
+// when getToken() ran without a session — but while signed out nothing calls
+// getToken(), so user A's still-valid 15-min app token survived sign-out and
+// was handed to user B after an account switch in the same tab.
+let cachedTokenSub: string | null = null;
+
 function decodeExp(jwt: string): number {
 	try {
 		const parts = jwt.split('.');
@@ -87,6 +93,7 @@ export function useAuth() {
 		 */
 		async getToken(): Promise<string | null> {
 			const session = ctx.session;
+			const currentSub = ctx.auth.userId ?? null;
 			if (!session) {
 				cachedAppToken = null;
 				cachedAppTokenExp = 0;
@@ -94,7 +101,19 @@ export function useAuth() {
 				clerkTokenExp = 0;
 				refreshPromise = null;
 				exchangePromise = null;
+				cachedTokenSub = null;
 				return null;
+			}
+
+			// Pin the token caches to the signed-in user: if the user changed
+			// (sign-out → sign-in as another account in the same tab), drop the
+			// previous user's still-valid tokens instead of reusing them.
+			if (cachedTokenSub !== currentSub) {
+				cachedAppToken = null;
+				cachedAppTokenExp = 0;
+				clerkToken = null;
+				clerkTokenExp = 0;
+				cachedTokenSub = currentSub;
 			}
 
 			const now = Date.now();
