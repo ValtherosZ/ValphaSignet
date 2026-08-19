@@ -82,6 +82,8 @@
 	};
 
 	// Svelte-owned controlled slices (sorting + symbol filter).
+	// Deliberate initial capture: the prop seeds local sort state once per mount.
+	// svelte-ignore state_referenced_locally
 	let sorting = $state<SortingState>(initialSorting);
 	let columnFilters = $state<ColumnFiltersState>([]);
 	let query = $state('');

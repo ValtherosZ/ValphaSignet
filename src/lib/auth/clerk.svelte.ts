@@ -88,6 +88,10 @@ export function useAuth() {
 		 * when available (reduces Clerk refreshes 18x). Falls back to the
 		 * raw Clerk JWT if the exchange fails.
 		 *
+		 * NEVER rejects: on any failure it resolves null, which every call
+		 * site already handles (skip fetch / BFF cookie fallback). A Clerk
+		 * refresh rejection must not fail every TanStack query at once.
+		 *
 		 * Deduplicates concurrent calls: when multiple TanStack Query polls
 		 * fire at once, only ONE token refresh goes to Clerk.
 		 */
@@ -155,8 +159,18 @@ export function useAuth() {
 					return null;
 				})
 				.catch((err) => {
-					refreshPromise = null;
-					throw err;
+					// NEVER reject: ~12 queryFns `await auth.getToken()` and all of
+					// them degrade gracefully on null (skip fetch / BFF cookie
+					// fallback), but a rejection fails every query at once and
+					// opens the quotes circuit breaker. A Clerk refresh failure
+					// (network blip, woken tab with a dead session, multi-tab
+					// lock contention) is transient — clear caches, return null.
+					console.warn('[auth] Clerk token refresh failed:', err instanceof Error ? err.message : err);
+					cachedAppToken = null;
+					cachedAppTokenExp = 0;
+					clerkToken = null;
+					clerkTokenExp = 0;
+					return null;
 				})
 				.finally(() => {
 					refreshPromise = null;
