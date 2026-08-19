@@ -135,9 +135,15 @@ export async function verifyClerkJwt(token: string, env: Env): Promise<ClerkClai
 		// `azp` origin pin (authorized party) when configured. Normalize www.
 		// so that https://valphasignet.xyz and https://www.valphasignet.xyz are
 		// treated as equivalent (the production domain redirects to www).
+		// Vercel preview deployments (valphasignet-<hash>-<team>.vercel.app)
+		// are also accepted: Clerk's instance allowed-origins controls which
+		// preview URLs can mint a session at all, and per-userId scoping
+		// confines any minted app token to its owner's data.
 		if (env.CLERK_AUTHORIZED_PARTY) {
 			const norm = (u: string) => u.replace('://www.', '://');
-			if (norm(payload.azp ?? '') !== norm(env.CLERK_AUTHORIZED_PARTY)) return null;
+			const azp = norm(payload.azp ?? '');
+			const isProjectPreview = /^https:\/\/valphasignet-[a-z0-9]+-[a-z0-9-]+\.vercel\.app$/.test(azp);
+			if (azp !== norm(env.CLERK_AUTHORIZED_PARTY) && !isProjectPreview) return null;
 		}
 		return payload;
 	}
