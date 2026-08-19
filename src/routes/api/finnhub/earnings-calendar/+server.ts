@@ -1,5 +1,6 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import type { EarningsCalendarItem } from '$lib/queries/calendar';
+import { env } from '$env/dynamic/private';
 
 const CACHE_TTL = 60 * 60_000;
 // Finnhub's calendar call runs ~2s uncached; edge-cache the JSON so the CDN
@@ -64,7 +65,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		return Response.json(hit.data, { headers: { 'Cache-Control': EDGE_CACHE } });
 	}
 
-	const FINNHUB_KEY = process.env.FINNHUB_API_KEY || 'demo';
+	const FINNHUB_KEY = env.FINNHUB_API_KEY || 'demo';
 	try {
 		const res = await fetch(
 			`https://finnhub.io/api/v1/calendar/earnings?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&token=${FINNHUB_KEY}`

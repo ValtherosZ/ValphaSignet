@@ -1,3 +1,4 @@
+import { env } from '$env/dynamic/private';
 /**
  * Server-side app-token minting — mirrors `gateway/src/lib/app-token.ts`
  * byte-for-byte, so tokens issued here verify in the Worker (`resolveAuth` →
@@ -38,7 +39,7 @@ async function hmacSign(secret: string, data: string): Promise<string> {
  * client query retries from scratch post-hydration).
  */
 export async function issueAppToken(userId: string): Promise<string | null> {
-	const secret = process.env.INTERNAL_API_SECRET;
+	const secret = env.INTERNAL_API_SECRET;
 	if (!secret) return null;
 	const payload = {
 		sub: userId,

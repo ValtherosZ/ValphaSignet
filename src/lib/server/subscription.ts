@@ -7,6 +7,7 @@
  * automatically (see `routes/api/stripe/webhook`).
  */
 import type { SubscriptionStatus } from "$lib/db/types"
+import { env } from '$env/dynamic/private';
 
 export const TIER_RANK: Record<SubscriptionStatus, number> = {
 	free: 0,
@@ -45,8 +46,8 @@ export function isTier(status: SubscriptionStatus | null | undefined, tier: Subs
  */
 export function priceIdToTier(priceId: string): SubscriptionStatus | null {
 	if (!priceId) return null
-	const premium = [process.env.STRIPE_PRICE_PREMIUM_MONTHLY, process.env.STRIPE_PRICE_PREMIUM_YEARLY].filter(Boolean);
-	const investor = [process.env.STRIPE_PRICE_INVESTOR_MONTHLY, process.env.STRIPE_PRICE_INVESTOR_YEARLY].filter(Boolean);
+	const premium = [env.STRIPE_PRICE_PREMIUM_MONTHLY, env.STRIPE_PRICE_PREMIUM_YEARLY].filter(Boolean);
+	const investor = [env.STRIPE_PRICE_INVESTOR_MONTHLY, env.STRIPE_PRICE_INVESTOR_YEARLY].filter(Boolean);
 	if (premium.includes(priceId)) return "premium"
 	if (investor.includes(priceId)) return "investor"
 	return null

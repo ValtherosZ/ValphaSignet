@@ -1,12 +1,13 @@
 import { Resend } from "resend"
+import { env } from '$env/dynamic/private';
 
-const RESEND_API_KEY = process.env.RESEND_API_KEY || ""
+const RESEND_API_KEY = env.RESEND_API_KEY || ""
 // Until you verify a custom domain in Resend, the only allowed sender is
 // onboarding@resend.dev (and it can only deliver to your Resend account email).
-const FROM = process.env.ALERT_EMAIL_FROM || "ValphaSignet Alerts <onboarding@resend.dev>"
+const FROM = env.ALERT_EMAIL_FROM || "ValphaSignet Alerts <onboarding@resend.dev>"
 // Public site origin — used for absolute links and the logo in emails (email
 // clients can't load relative URLs).
-const SITE_URL = (process.env.PUBLIC_SITE_URL || "https://valphasignet.xyz").replace(/\/$/, "")
+const SITE_URL = (env.PUBLIC_SITE_URL || "https://valphasignet.xyz").replace(/\/$/, "")
 
 type Severity = "info" | "warning" | "critical" | "danger"
 

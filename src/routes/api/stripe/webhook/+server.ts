@@ -3,6 +3,7 @@ import type { Stripe } from 'stripe';
 import { getStripe } from '@/lib/server/stripe';
 import { priceIdToTier } from '@/lib/server/subscription';
 import { supabaseAdmin } from '@/lib/db/supabase-client';
+import { env } from '$env/dynamic/private';
 
 // Cast through any once: supabase-js v2 infers `never` for tables without full
 // Row index signatures (same reason db/* files use @ts-nocheck).
@@ -23,7 +24,7 @@ const profiles = (): any => (supabaseAdmin as any).from('user_profiles');
  * stable across subscriptions and indexed.
  */
 export const POST: RequestHandler = async (event) => {
-	const secret = process.env.STRIPE_WEBHOOK_SECRET;
+	const secret = env.STRIPE_WEBHOOK_SECRET;
 	if (!secret) return Response.json({ error: 'webhook secret not configured' }, { status: 500 });
 
 	const rawBody = await event.request.text();

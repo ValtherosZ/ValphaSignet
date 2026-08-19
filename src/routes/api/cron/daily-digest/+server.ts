@@ -2,8 +2,9 @@ import type { RequestHandler } from '@sveltejs/kit';
 import { supabaseAdmin } from '@/lib/db/supabase-client';
 import { getWorkerQuotes, workerBatchToFlat } from '@/lib/server/worker';
 import { createNotification } from '@/lib/db/alert-rules';
+import { env } from '$env/dynamic/private';
 
-const CRON_SECRET = process.env.CRON_SECRET;
+const CRON_SECRET = env.CRON_SECRET;
 
 type DigestMover = { symbol: string; changePercent: number; price?: number };
 
@@ -71,8 +72,8 @@ export const GET: RequestHandler = async ({ request }) => {
 
 	// Fetch AI market briefing from the Worker (once-daily, cached per day).
 	let marketBriefing: string | null = null;
-	const worker = process.env.WORKER_URL || process.env.VITE_WORKER_URL || '';
-	const secret = process.env.INTERNAL_API_SECRET || '';
+	const worker = env.WORKER_URL || env.VITE_WORKER_URL || '';
+	const secret = env.INTERNAL_API_SECRET || '';
 	if (worker && secret) {
 		try {
 			const res = await fetch(`${worker.replace(/\/+$/, '')}/daily-insight`, {

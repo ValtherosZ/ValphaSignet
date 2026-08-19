@@ -2,8 +2,9 @@ import type { RequestHandler } from '@sveltejs/kit';
 import { supabaseAdmin } from '@/lib/db/supabase-client';
 import { getWorkerQuotes, workerBatchToFlat } from '@/lib/server/worker';
 import { createNotification } from '@/lib/db/alert-rules';
+import { env } from '$env/dynamic/private';
 
-const CRON_SECRET = process.env.CRON_SECRET;
+const CRON_SECRET = env.CRON_SECRET;
 const MOVE_THRESHOLD_PCT = 2; // |changePercent| >= 2% triggers a big-move alert
 
 function unauthorized() {
