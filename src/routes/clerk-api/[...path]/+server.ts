@@ -54,7 +54,17 @@ async function proxy({ request, url, params }: Parameters<RequestHandler>[0]): P
 	const headers = new Headers();
 	for (const [k, v] of request.headers) {
 		const lk = k.toLowerCase();
-		if (lk === 'host' || lk === 'cf-connecting-ip' || lk === 'cf-ray' || lk === 'cf-worker') continue;
+		if (
+			lk === 'host' ||
+			lk === 'cf-connecting-ip' ||
+			lk === 'cf-ray' ||
+			lk === 'cf-worker' ||
+			lk.startsWith('x-forwarded-') ||
+			lk === 'x-real-ip' ||
+			lk === 'x-vercel-id' ||
+			lk === 'x-vercel-forwarded-for'
+		)
+			continue;
 		headers.set(k, v);
 	}
 
