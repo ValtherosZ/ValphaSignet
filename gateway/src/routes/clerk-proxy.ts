@@ -155,7 +155,10 @@ export async function handleClerkProxy(env: Env, url: URL, request: Request): Pr
 	}
 
 	const out = new Response(body, { status: upstream.status, headers: respHeaders });
-	for (const sc of upstream.headers.getSetCookie?.() ?? []) {
+	// getSetCookie exists in the Workers runtime but not in this
+	// @cloudflare/workers-types revision — access defensively.
+	const getSC = (upstream.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+	for (const sc of getSC?.call(upstream.headers) ?? []) {
 		out.headers.append('set-cookie', sc);
 	}
 	return out;
