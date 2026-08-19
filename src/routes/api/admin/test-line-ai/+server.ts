@@ -1,4 +1,5 @@
 import type { RequestHandler } from '@sveltejs/kit';
+import { env } from '$env/dynamic/private';
 
 /**
  * `POST /api/admin/test-line-ai?symbol=NVDA` — triggers the gateway's real
@@ -21,7 +22,7 @@ export const POST: RequestHandler = async (event) => {
 		return Response.json({ error: 'INTERNAL_API_SECRET not configured' }, { status: 503 });
 	}
 
-	const worker = (process.env.WORKER_URL || process.env.VITE_WORKER_URL || '').replace(/\/+$/, '');
+	const worker = (env.WORKER_URL || env.VITE_WORKER_URL || '').replace(/\/+$/, '');
 	if (!worker) return Response.json({ error: 'WORKER_URL not configured' }, { status: 503 });
 
 	const symbol = event.url.searchParams.get('symbol') || 'NVDA';

@@ -1,5 +1,6 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import { z } from 'zod';
+import { env } from '$env/dynamic/private';
 
 const createRuleSchema = z.object({
 	symbol: z.string().min(1).max(20),
@@ -70,7 +71,7 @@ export const POST: RequestHandler = async (event) => {
 			}
 
 			if (currentValue === null) {
-				const baseUrl = process.env.PUBLIC_SITE_URL || 'https://valphasignet.xyz';
+				const baseUrl = env.PUBLIC_SITE_URL || 'https://valphasignet.xyz';
 				const res = await fetch(`${baseUrl}/api/screener?q=${sym}&limit=1`, {
 					signal: AbortSignal.timeout(8_000),
 				});

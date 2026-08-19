@@ -1,17 +1,18 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import type { AlertRule } from '@/lib/db/types';
 import { getWorkerQuotes, workerBatchToFlat } from '@/lib/server/worker';
+import { env } from '$env/dynamic/private';
 
 // Mirrors the auth pattern in /api/cron/warm — Vercel Cron sends
 // `Authorization: Bearer <CRON_SECRET>` automatically when the env var is set.
-const CRON_SECRET = process.env.CRON_SECRET || '';
+const CRON_SECRET = env.CRON_SECRET || '';
 
 // Internal calls must hit the PUBLIC production alias. The per-deployment
 // VERCEL_URL sits behind Deployment Protection (returns 401), so default to the
 // public domain and allow an override via env.
 const BASE_URL =
-	process.env.ALERT_CRON_BASE_URL ||
-	process.env.PUBLIC_SITE_URL ||
+	env.ALERT_CRON_BASE_URL ||
+	env.PUBLIC_SITE_URL ||
 	'https://valphasignet.xyz';
 
 function unauthorized() {
@@ -175,7 +176,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		let unresolved = 0;
 		let skippedMacd = 0;
 		let linePushed = 0;
-		const LINE_TOKEN = process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
+		const LINE_TOKEN = env.LINE_CHANNEL_ACCESS_TOKEN || '';
 
 		for (const rule of rules) {
 			const sym = rule.symbol.toUpperCase();

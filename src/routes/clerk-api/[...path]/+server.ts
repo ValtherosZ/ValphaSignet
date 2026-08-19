@@ -1,4 +1,5 @@
 import type { RequestHandler } from './$types';
+import { env } from '$env/dynamic/private';
 
 /**
  * Same-origin Clerk FAPI proxy (preview deployments).
@@ -20,7 +21,7 @@ import type { RequestHandler } from './$types';
 const UPSTREAM_TIMEOUT_MS = 15_000;
 
 function workerBase(): string {
-	const base = process.env.WORKER_URL || process.env.VITE_WORKER_URL || '';
+	const base = env.WORKER_URL || env.VITE_WORKER_URL || '';
 	return base.replace(/\/+$/, '');
 }
 

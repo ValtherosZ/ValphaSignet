@@ -1,3 +1,4 @@
+import { env } from '$env/dynamic/private';
 /**
  * Server-side client for the Cloudflare Worker market-data gateway.
  *
@@ -6,12 +7,12 @@
  * `gateway/src/auth.ts`).
  *
  * The gateway URL comes from `WORKER_URL` (server-only) falling back to
- * `VITE_WORKER_URL` (which Vercel also exposes to `process.env` at runtime).
+ * `VITE_WORKER_URL` (which Vercel also exposes to the dynamic env at runtime).
  * Returns `null` when unconfigured so callers can degrade gracefully.
  */
 
-const WORKER_URL = process.env.WORKER_URL || process.env.VITE_WORKER_URL || '';
-const INTERNAL_SECRET = process.env.INTERNAL_API_SECRET || '';
+const WORKER_URL = env.WORKER_URL || env.VITE_WORKER_URL || '';
+const INTERNAL_SECRET = env.INTERNAL_API_SECRET || '';
 const TIMEOUT = 10_000;
 const HISTORY_TIMEOUT = 6_000;
 

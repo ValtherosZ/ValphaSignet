@@ -1,7 +1,8 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import { supabaseAdmin } from '@/lib/db/supabase-client';
+import { env } from '$env/dynamic/private';
 
-const CRON_SECRET = process.env.CRON_SECRET;
+const CRON_SECRET = env.CRON_SECRET;
 
 function unauthorized() {
 	return new Response(' unauthorized', { status: 401 });

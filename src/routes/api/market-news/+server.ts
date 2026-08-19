@@ -1,6 +1,7 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import { POLL } from '$lib/config/polling';
 import { getCachedNews, upsertCachedNews } from '$lib/db/cached-news';
+import { env } from '$env/dynamic/private';
 
 const CACHE_TTL = POLL.news;
 const CACHE_OK = { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' };
@@ -36,7 +37,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	}
 
 	// 3. Provider fallback.
-	const FINNHUB_KEY = process.env.FINNHUB_API_KEY || 'demo';
+	const FINNHUB_KEY = env.FINNHUB_API_KEY || 'demo';
 	const res = await fetch(`https://finnhub.io/api/v1/news?category=general&token=${FINNHUB_KEY}`);
 
 	if (!res.ok) return Response.json([], { headers: CACHE_ERR });

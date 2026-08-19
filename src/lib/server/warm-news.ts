@@ -1,3 +1,4 @@
+import { env } from '$env/dynamic/private';
 export interface WarmNewsResult {
 	ok: boolean;
 	count: number;
@@ -12,7 +13,7 @@ export interface WarmNewsResult {
  * `/api/market-news` endpoint serves (consumed client-side by `normalizeFinnhub`).
  */
 async function fetchFinnhubMarketNews(limit: number): Promise<Record<string, unknown>[]> {
-	const FINNHUB_KEY = process.env.FINNHUB_API_KEY || 'demo';
+	const FINNHUB_KEY = env.FINNHUB_API_KEY || 'demo';
 	const res = await fetch(`https://finnhub.io/api/v1/news?category=general&token=${FINNHUB_KEY}`, {
 		signal: AbortSignal.timeout(10_000),
 	});

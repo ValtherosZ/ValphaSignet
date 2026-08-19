@@ -1,5 +1,6 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import { workerUrl } from '@/lib/server/worker';
+import { env } from '$env/dynamic/private';
 
 const CACHE_OK = { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' };
 const FF_URL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
@@ -24,7 +25,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	const worker = workerUrl();
 	if (worker) {
 		try {
-			const INTERNAL_SECRET = process.env.INTERNAL_API_SECRET || '';
+			const INTERNAL_SECRET = env.INTERNAL_API_SECRET || '';
 			const qs = new URLSearchParams();
 			if (impact) qs.set('impact', impact);
 			if (currency) qs.set('currency', currency);

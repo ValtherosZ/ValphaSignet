@@ -1,9 +1,10 @@
 import type { RequestHandler } from '@sveltejs/kit';
+import { env } from '$env/dynamic/private';
 
 export const GET: RequestHandler = async ({ url }) => {
 	const symbol = url.searchParams.get('symbol') ?? '';
-	const worker = process.env.WORKER_URL || process.env.VITE_WORKER_URL || '';
-	const secret = process.env.INTERNAL_API_SECRET || '';
+	const worker = env.WORKER_URL || env.VITE_WORKER_URL || '';
+	const secret = env.INTERNAL_API_SECRET || '';
 	if (!worker || !secret || !symbol) {
 		return Response.json({ url: null, logoid: null });
 	}

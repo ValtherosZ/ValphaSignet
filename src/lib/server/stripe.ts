@@ -6,16 +6,17 @@
  * without Stripe (checkout/portal) throw a clear error if unconfigured.
  */
 import Stripe from "stripe"
+import { env } from '$env/dynamic/private';
 
 let client: Stripe | null = null
 
 export function isStripeConfigured(): boolean {
-	return !!process.env.STRIPE_SECRET_KEY
+	return !!env.STRIPE_SECRET_KEY
 }
 
 export function getStripe(): Stripe {
 	if (!client) {
-		const key = process.env.STRIPE_SECRET_KEY
+		const key = env.STRIPE_SECRET_KEY
 		if (!key) throw new Error("STRIPE_SECRET_KEY not configured")
 		// appInfo helps identify the integration in the Stripe dashboard.
 		client = new Stripe(key, {
@@ -27,8 +28,8 @@ export function getStripe(): Stripe {
 
 /** Per-plan × cadence price ids (set in env). Used by checkout + the webhook. */
 export const PRICE_IDS = {
-	premiumMonthly: () => process.env.STRIPE_PRICE_PREMIUM_MONTHLY ?? "",
-	premiumYearly: () => process.env.STRIPE_PRICE_PREMIUM_YEARLY ?? "",
-	investorMonthly: () => process.env.STRIPE_PRICE_INVESTOR_MONTHLY ?? "",
-	investorYearly: () => process.env.STRIPE_PRICE_INVESTOR_YEARLY ?? "",
+	premiumMonthly: () => env.STRIPE_PRICE_PREMIUM_MONTHLY ?? "",
+	premiumYearly: () => env.STRIPE_PRICE_PREMIUM_YEARLY ?? "",
+	investorMonthly: () => env.STRIPE_PRICE_INVESTOR_MONTHLY ?? "",
+	investorYearly: () => env.STRIPE_PRICE_INVESTOR_YEARLY ?? "",
 }

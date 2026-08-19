@@ -1,12 +1,13 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
+import { env } from '$env/dynamic/private';
 
 /** Read env vars lazily — serverless functions may not have them at module load. */
 function getSecret(): string {
-  return process.env.LINE_CHANNEL_SECRET || ""
+  return env.LINE_CHANNEL_SECRET || ""
 }
 
 function getAccessToken(): string {
-  return process.env.LINE_CHANNEL_ACCESS_TOKEN || ""
+  return env.LINE_CHANNEL_ACCESS_TOKEN || ""
 }
 
 export function isLineConfigured(): boolean {
