@@ -1,8 +1,11 @@
 <script lang="ts">
-	import { AreaChart } from 'layerchart';
+	import { Area, AreaChart, LinearGradient } from 'layerchart';
+	import { curveNatural } from 'd3-shape';
 	import * as Chart from '$lib/components/ui/chart';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import { motionReveal } from '$lib/actions/motion-reveal';
+	import { countUp } from '$lib/actions/count-up';
 	import type { DatedValue } from '$lib/analytics/types';
 	import { DEFAULT_BENCHMARK } from '$lib/analytics/benchmark';
 	import { lang, locale } from '$lib/i18n';
@@ -91,9 +94,7 @@
 		benchmark: benchmarkReturnPct ?? 0
 	});
 
-	function signedPct(n: number): string {
-		return `${n >= 0 ? '+' : ''}${(n * 100).toFixed(2)}%`;
-	}
+	const pctFormat = (v: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 
 	function fmtDate(value: unknown): string {
 		const d = new Date(value as string | number | Date);
@@ -128,6 +129,7 @@
 	);
 </script>
 
+<div use:motionReveal>
 <Card class="py-4 sm:py-0">
 	<CardHeader class="flex flex-col items-stretch border-b p-0! sm:flex-row">
 		<div class="flex flex-1 flex-col justify-center gap-1 px-6 pb-3 sm:pb-0">
@@ -144,9 +146,8 @@
 				<span class="text-xs text-muted-foreground">Portfolio</span>
 				<span
 					class="text-lg font-bold leading-none tabular-nums sm:text-3xl {portfolioReturn >= 0 ? 'text-emerald-500' : 'text-red-500'}"
-				>
-					{signedPct(totals.portfolio)}
-				</span>
+					use:countUp={{ value: totals.portfolio * 100, duration: 1.2, format: pctFormat }}
+				></span>
 			</button>
 			<button
 				type="button"
@@ -159,7 +160,11 @@
 				<span
 					class="text-lg font-bold leading-none tabular-nums sm:text-3xl {(totals.benchmark) >= 0 ? 'text-emerald-500' : 'text-red-500'}"
 				>
-					{benchmarkReturnPct === null ? '—' : signedPct(totals.benchmark)}
+					{#if benchmarkReturnPct === null}
+						—
+					{:else}
+						<span use:countUp={{ value: totals.benchmark * 100, duration: 1.2, format: pctFormat }}></span>
+					{/if}
 				</span>
 			</button>
 		</div>
@@ -172,28 +177,45 @@
 				Not enough account activity yet to chart performance.
 			</div>
 		{:else}
-			<Chart.Container config={chartConfig} class="aspect-auto h-[340px] w-full">
-				<AreaChart
-					data={rebasedData}
-					x="date"
-					series={rebased && hasBenchmark
-						? [
-							{ key: 'portfolio', label: 'Portfolio ($100 base)', color: 'var(--color-portfolio)' },
-							{ key: 'benchmark', label: `${benchmarkSymbol} ($100 base)`, color: 'var(--color-benchmark)' }
-						]
-						: [
-							{
-								key: effectiveKey,
-								label: effectiveKey === 'portfolio' ? 'Portfolio' : benchmarkSymbol,
-								color: 'var(--color-' + effectiveKey + ')'
-							}
-						]}
-				>
-					{#snippet tooltip()}
-						<Chart.Tooltip labelFormatter={(v) => fmtDate(v)} />
-					{/snippet}
-				</AreaChart>
-			</Chart.Container>
+		<Chart.Container config={chartConfig} class="chart-reveal aspect-auto h-[340px] w-full">
+			<AreaChart
+				data={rebasedData}
+				x="date"
+				series={rebased && hasBenchmark
+					? [
+						{ key: 'portfolio', label: 'Portfolio ($100 base)', color: 'var(--color-portfolio)' },
+						{ key: 'benchmark', label: `${benchmarkSymbol} ($100 base)`, color: 'var(--color-benchmark)' }
+					]
+					: [
+						{
+							key: effectiveKey,
+							label: effectiveKey === 'portfolio' ? 'Portfolio' : benchmarkSymbol,
+							color: 'var(--color-' + effectiveKey + ')'
+						}
+					]}
+			>
+				{#snippet marks({ context })}
+					{#each context.series.visibleSeries as s (s.key)}
+						{@const color = s.color ?? ''}
+						<LinearGradient stops={[color, `color-mix(in lch, ${color} 10%, transparent)`]} vertical>
+							{#snippet children({ gradient })}
+								<Area
+									seriesKey={s.key}
+									curve={curveNatural}
+									fillOpacity={0.35}
+									line={{ class: 'stroke-2' }}
+									motion="tween"
+									fill={gradient}
+								/>
+							{/snippet}
+						</LinearGradient>
+					{/each}
+				{/snippet}
+				{#snippet tooltip()}
+					<Chart.Tooltip labelFormatter={(v) => fmtDate(v)} />
+				{/snippet}
+			</AreaChart>
+		</Chart.Container>
 
 			<div class="mt-4 flex flex-wrap items-center justify-between gap-3">
 				<div class="flex flex-wrap items-center gap-4">
@@ -225,3 +247,4 @@
 		{/if}
 	</CardContent>
 </Card>
+</div>
