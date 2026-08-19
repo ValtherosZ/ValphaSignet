@@ -1,17 +1,10 @@
 <script lang="ts">
-	import { BarChart } from 'layerchart';
-	import * as Chart from '$lib/components/ui/chart';
+	import BarList from '$lib/components/BarList.svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import type { Quote } from '$lib/queries/portfolio.svelte';
 
 	type QuotesMap = Record<string, Quote>;
-
-	interface BarPoint {
-		symbol: string;
-		change: number;
-		fill: string;
-	}
 
 	let {
 		symbols = [],
@@ -26,45 +19,38 @@
 	} = $props();
 
 	// Daily % change per watchlist symbol, sourced from the same live quotes
-	// the watchlist page already renders. This is the most reliable data path
-	// (the persisted `health_score` column is never written, so a health-based
-	// chart would always be empty).
-	// Modern minimal diverging palette: muted emerald (gain) vs muted coral
-	// (loss) — desaturated so the pair reads calm/sophisticated, diverging on
-	// the green↔red axis so +/- is instantly legible. ChartStyle generates
-	// --color-gain / --color-loss from these for the per-bar fills + legend.
-	const chartConfig = {
-		change: { label: 'Today %', color: 'var(--chart-1)' },
-		gain: { label: 'Gainer', color: 'oklch(0.70 0.14 162)' },
-		loss: { label: 'Loser', color: 'oklch(0.66 0.17 27)' }
-	} satisfies Chart.ChartConfig;
+	// the watchlist page renders. Modern minimal diverging palette: muted
+	// emerald (gain) vs muted coral (loss), desaturated so the pair reads
+	// calm/sophisticated and +/- stays instantly legible via colour + sign.
+	const GAIN = 'oklch(0.70 0.14 162)';
+	const LOSS = 'oklch(0.66 0.17 27)';
 
-	const points = $derived.by<BarPoint[]>(() => {
-		const out: BarPoint[] = [];
+	const barData = $derived.by<{ name: string; value: number; color: string }[]>(() => {
+		const out: { name: string; value: number; color: string }[] = [];
 		for (const sym of symbols) {
 			const q = quotes[sym];
 			if (!q || q.changePercent === undefined || q.changePercent === null || Number.isNaN(q.changePercent)) continue;
 			const change = q.changePercent;
-			out.push({ symbol: sym, change, fill: change >= 0 ? 'var(--color-gain)' : 'var(--color-loss)' });
+			out.push({ name: sym, value: change, color: change >= 0 ? GAIN : LOSS });
 		}
 		// Biggest gainers on top, biggest losers toward the bottom.
-		out.sort((a, b) => b.change - a.change);
+		out.sort((a, b) => b.value - a.value);
 		return out.slice(0, limit);
 	});
 
 	const trackedCount = $derived(symbols.length);
-	const withQuoteCount = $derived(points.length);
-	const gainers = $derived(points.filter((p) => p.change >= 0).length);
+	const withQuoteCount = $derived(barData.length);
+	const gainers = $derived(barData.filter((p) => p.value >= 0).length);
 	const losers = $derived(withQuoteCount - gainers);
-	const topGainer = $derived(points.length > 0 ? points[0] : null);
-	const topLoser = $derived(points.length > 0 ? points[points.length - 1] : null);
+	const topGainer = $derived(barData.length > 0 ? barData[0] : null);
 	const avgChange = $derived(
-		points.length === 0 ? null : points.reduce((s, p) => s + p.change, 0) / points.length
+		barData.length === 0 ? null : barData.reduce((s, p) => s + p.value, 0) / barData.length
 	);
-	const isFlat = $derived(points.length > 0 && points.every((p) => p.change === points[0].change));
+	const isFlat = $derived(barData.length > 0 && barData.every((p) => p.value === barData[0].value));
 
+	const fmt = (v: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 	function signed(n: number | null): string {
-		return n === null ? '—' : `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
+		return n === null ? '—' : fmt(n);
 	}
 </script>
 
@@ -78,9 +64,9 @@
 			<div class="flex flex-1 flex-col justify-center gap-1 border-t border-l px-6 py-4 sm:border-t-0 sm:border-l sm:px-8 sm:py-6">
 				<span class="text-xs text-muted-foreground">Top gainer</span>
 				<span class="text-lg font-bold leading-none tabular-nums text-emerald-500 sm:text-2xl">
-					{topGainer ? topGainer.symbol : '—'}
+					{topGainer ? topGainer.name : '—'}
 				</span>
-				<span class="text-xs tabular-nums text-emerald-500">{topGainer ? signed(topGainer.change) : ''}</span>
+				<span class="text-xs tabular-nums text-emerald-500">{topGainer ? signed(topGainer.value) : ''}</span>
 			</div>
 			<div class="flex flex-1 flex-col justify-center gap-1 border-t border-l px-6 py-4 sm:border-t-0 sm:border-l sm:px-8 sm:py-6">
 				<span class="text-xs text-muted-foreground">Avg</span>
@@ -94,38 +80,25 @@
 	<CardContent class="px-2 pt-4 sm:px-6 sm:pt-6">
 		{#if loading}
 			<Skeleton class="aspect-auto h-[280px] w-full" />
-		{:else if points.length < 2 || isFlat}
+		{:else if barData.length < 2 || isFlat}
 			<div class="flex h-[280px] items-center justify-center text-center text-sm text-muted-foreground">
 				{trackedCount === 0
 					? 'Add stocks to your watchlist to see movers.'
 					: 'No live quotes available for your watchlist yet.'}
 			</div>
 		{:else}
-			<Chart.Container config={chartConfig} class="aspect-auto h-[280px] w-full">
-				<BarChart
-					data={points}
-					y="symbol"
-					series={[{ key: 'change' }]}
-					c="fill"
-					orientation="horizontal"
-					bandPadding={0.35}
-				>
-					{#snippet tooltip()}
-						<Chart.Tooltip />
-					{/snippet}
-				</BarChart>
-			</Chart.Container>
+			<BarList data={barData} valueFormatter={fmt} />
 
-		<div class="mt-4 flex flex-wrap items-center gap-4">
-			<div class="flex items-center gap-2 text-xs">
-				<span class="size-2.5 rounded-[2px]" style="background: var(--color-gain)"></span>
-				<span class="text-muted-foreground">Gainer</span>
+			<div class="mt-4 flex flex-wrap items-center gap-4">
+				<div class="flex items-center gap-2 text-xs">
+					<span class="size-2.5 rounded-[2px]" style="background: {GAIN}"></span>
+					<span class="text-muted-foreground">Gainer</span>
+				</div>
+				<div class="flex items-center gap-2 text-xs">
+					<span class="size-2.5 rounded-[2px]" style="background: {LOSS}"></span>
+					<span class="text-muted-foreground">Loser</span>
+				</div>
 			</div>
-			<div class="flex items-center gap-2 text-xs">
-				<span class="size-2.5 rounded-[2px]" style="background: var(--color-loss)"></span>
-				<span class="text-muted-foreground">Loser</span>
-			</div>
-		</div>
 		{/if}
 	</CardContent>
 </Card>
