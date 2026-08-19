@@ -80,4 +80,33 @@ const withClerkTiming: import('@sveltejs/kit').Handle = async ({ event, resolve 
 	return response;
 };
 
-export const handle = sequence(redirectToCustomDomain, cors, withClerkTiming);
+// Content-Security-Policy — Phase 1: Report-Only (see docs in AGENTS.md).
+// Attached to HTML document responses only; violations POST to /api/csp-report
+// and surface in vercel logs as [csp]. Switch to an enforcing header (with
+// per-request nonces instead of 'unsafe-inline') once the report stream is clean.
+const CSP_REPORT_ONLY = [
+	"default-src 'self'",
+	"script-src 'self' 'unsafe-inline' https://clerk.valphasignet.xyz",
+	"style-src 'self' 'unsafe-inline'",
+	"img-src 'self' data: https://img.clerk.com",
+	"connect-src 'self' https://clerk.valphasignet.xyz https://valphasignet-gateway.napath8899.workers.dev",
+	"font-src 'self' data:",
+	"frame-src https://clerk.valphasignet.xyz",
+	"worker-src 'self'",
+	"object-src 'none'",
+	"base-uri 'self'",
+	"form-action 'self'",
+	"frame-ancestors 'none'",
+	"report-uri /api/csp-report"
+].join('; ');
+
+const cspReportOnly: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
+	const response = await resolve(event);
+	const contentType = response.headers.get('content-type') ?? '';
+	if (contentType.includes('text/html')) {
+		response.headers.set('Content-Security-Policy-Report-Only', CSP_REPORT_ONLY);
+	}
+	return response;
+};
+
+export const handle = sequence(redirectToCustomDomain, cors, cspReportOnly, withClerkTiming);
