@@ -1,0 +1,85 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { browser } from '$app/environment';
+
+	// One-time auto-reload on chunk-load failures. After a deploy, a tab left
+	// open on the OLD deployment references chunk hashes the new one no longer
+	// serves ("Failed to fetch dynamically imported module") — the user sees a
+	// bare error/404-ish page forever. A single reload fetches the new HTML +
+	// manifest; the sessionStorage guard prevents a reload loop if the NEW
+	// deployment is itself broken.
+	const RELOADED_FLAG = 'vs_chunk_reload';
+
+	// True when a previous chunk-failure reload already happened this session
+	// (loop guard — never auto-reload twice).
+	const reloaded = browser && sessionStorage.getItem(RELOADED_FLAG) === '1';
+
+	$effect(() => {
+		if (!browser) return;
+		const message = page.error?.message ?? '';
+		const isChunkFailure =
+			message.includes('Failed to fetch dynamically imported module') ||
+			message.includes('Importing a module script failed') ||
+			message.includes('error loading dynamically imported module');
+		if (!isChunkFailure || sessionStorage.getItem(RELOADED_FLAG)) return;
+		sessionStorage.setItem(RELOADED_FLAG, '1');
+		location.reload();
+	});
+
+	// Report unexpected errors to the BFF so the exact message + stack lands
+	// in `vercel logs` (fire-and-forget, best-effort).
+	$effect(() => {
+		if (!browser) return;
+		const err = page.error;
+		if (!err || page.status === 404) return;
+		void fetch('/api/client-error', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				message: err.message,
+				stack: err.stack,
+				location: page.url.href
+			}),
+			keepalive: true
+		}).catch(() => {});
+	});
+</script>
+
+<svelte:head>
+	<title>{page.status === 404 ? 'Page not found' : 'Something went wrong'} · ValphaSignet</title>
+</svelte:head>
+
+<div class="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4 text-center">
+	<div class="space-y-2">
+		<p class="text-muted-foreground font-mono text-sm tracking-widest uppercase">
+			{page.status === 404 ? '404' : 'Error ' + page.status}
+		</p>
+		<h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">
+			{page.status === 404 ? 'Page not found' : 'Something went wrong'}
+		</h1>
+		<p class="text-muted-foreground max-w-md text-sm">
+			{#if page.status === 404}
+				The page you're looking for doesn't exist or may have moved.
+			{:else if reloaded}
+				A resource failed to load after a recent update — try a hard refresh
+				(Ctrl+Shift+R) if this persists.
+			{:else}
+				{page.error?.message ?? 'An unexpected error occurred.'}
+			{/if}
+		</p>
+	</div>
+	<div class="flex gap-3">
+		<a
+			href="/"
+			class="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 items-center rounded-lg px-4 text-sm font-medium transition-colors"
+		>
+			Back to home
+		</a>
+		<a
+			href="/login"
+			class="border-input hover:bg-accent inline-flex h-9 items-center rounded-lg border px-4 text-sm font-medium transition-colors"
+		>
+			Go to app
+		</a>
+	</div>
+</div>
