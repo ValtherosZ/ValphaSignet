@@ -68,7 +68,9 @@
 		}
 	}
 </script>
-
+<svelte:head>
+	<title>Settings — ValphaSignet</title>
+</svelte:head>
 <div class="space-y-6">
 	<div>
 		<h1 class="text-2xl font-semibold">{$t('page.settings.title')}</h1>

@@ -243,7 +243,9 @@
 	const gradientConfig = { price: { label: 'Price', color: 'var(--chart-1)' } } satisfies Chart.ChartConfig;
 	const axesConfig = { index: { label: 'Index', color: 'var(--chart-2)' } } satisfies Chart.ChartConfig;
 </script>
-
+<svelte:head>
+	<title>Watchlist — ValphaSignet</title>
+</svelte:head>
 <div class="space-y-6">
 	<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 		<div>

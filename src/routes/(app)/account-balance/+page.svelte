@@ -113,7 +113,9 @@
 		return 'secondary';
 	}
 </script>
-
+<svelte:head>
+	<title>Account Balance — ValphaSignet</title>
+</svelte:head>
 <div class="space-y-6">
 	<h1 class="text-2xl font-semibold">Account Balance</h1>
 

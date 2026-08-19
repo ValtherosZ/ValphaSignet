@@ -148,7 +148,9 @@
 		});
 	}
 </script>
-
+<svelte:head>
+	<title>Analytics — ValphaSignet</title>
+</svelte:head>
 <div class="space-y-6">
 	<!-- Page header (title + overflow menu only — range selector lives in hero) -->
 	<div class="flex items-center justify-between">
