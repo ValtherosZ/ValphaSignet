@@ -46,7 +46,9 @@ async function proxy({ request, url, params }: Parameters<RequestHandler>[0]): P
 	const base = workerBase();
 	if (!base) return Response.json({ error: 'gateway not configured' }, { status: 502 });
 
-	const path = (params.path as string[] | undefined)?.join('/') ?? '';
+	// SvelteKit 2 rest params are strings (not arrays).
+	const rawPath = params.path ?? '';
+	const path = Array.isArray(rawPath) ? rawPath.join('/') : String(rawPath);
 	const target = `${base}/clerk-api/${path}${url.search}`;
 
 	const headers = new Headers();
