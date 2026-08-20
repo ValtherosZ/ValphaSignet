@@ -13,6 +13,9 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Match the site's zinc-950 chrome: dark status bar, light icons -->
+        <item name="android:statusBarColor">#09090B</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 
 
