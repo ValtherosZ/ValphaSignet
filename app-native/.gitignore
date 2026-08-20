@@ -1,0 +1,16 @@
+node_modules/
+dist/
+
+# Android build artifacts (source is committed; outputs are not)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/captures/
+*.keystore
+*.jks
+
+# Misc
+.DS_Store
+*.log
