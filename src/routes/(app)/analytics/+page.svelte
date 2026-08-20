@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { useHydrate } from '@tanstack/svelte-query';
-	import { untrack } from 'svelte';
+	import { untrack, onMount } from 'svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -35,6 +35,14 @@
 
 	let { data } = $props();
 	untrack(() => useHydrate(data.queryClientState));
+
+	// The three layerchart panels (equity, drawdown, movers) measure DOM
+	// geometry — render them client-side only; SSR paints skeletons below.
+	// Everything else (KPIs, sparklines, tables) server-renders.
+	let chartMounted = $state(false);
+	onMount(() => {
+		chartMounted = true;
+	});
 	const auth = useAuth();
 	const a = useAnalytics();
 	const watchlist = useWatchlist();
@@ -300,21 +308,30 @@
 		</Card>
 
 		<!-- Equity vs benchmark (full-width visual centerpiece) -->
-		<ChartAnalyticsEquity
-			equity={equityChartSlice}
-			benchmark={benchmarkSlice}
-		portfolioReturnPct={scoped.totalReturnPct}
-		loading={a.isLoading}
-		/>
+		{#if chartMounted}
+			<ChartAnalyticsEquity
+				equity={equityChartSlice}
+				benchmark={benchmarkSlice}
+				portfolioReturnPct={scoped.totalReturnPct}
+				loading={a.isLoading}
+			/>
+		{:else}
+			<Skeleton class="h-[300px] w-full" />
+		{/if}
 
 		<!-- Row: Drawdown | Watchlist Movers -->
 		<div class="grid gap-4 lg:grid-cols-2">
-			<ChartAnalyticsDrawdown series={scoped.maxDrawdown.series} loading={a.isLoading} />
-			<ChartWatchlistBars
-				symbols={watchSymbols}
-				quotes={watchQuotes.data ?? {}}
-				loading={watchlist.isPending || watchQuotes.isPending}
-			/>
+			{#if chartMounted}
+				<ChartAnalyticsDrawdown series={scoped.maxDrawdown.series} loading={a.isLoading} />
+				<ChartWatchlistBars
+					symbols={watchSymbols}
+					quotes={watchQuotes.data ?? {}}
+					loading={watchlist.isPending || watchQuotes.isPending}
+				/>
+			{:else}
+				<Skeleton class="h-[260px] w-full" />
+				<Skeleton class="h-[260px] w-full" />
+			{/if}
 		</div>
 
 		<!-- Row: Benchmark Comparison | Trade Statistics -->
