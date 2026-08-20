@@ -23,7 +23,7 @@
 	import { earningsCalendarQueryOptions, type EarningsCalendarItem } from '$lib/queries/calendar';
 	import { economicCalendarQueryOptions, type EconomicEvent } from '$lib/queries/economic-calendar';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
-	import { lang, locale } from '$lib/i18n';
+	import { lang, locale, t } from '$lib/i18n';
 
 	const CURRENCY_FLAGS: Record<string, string> = {
 		USD: '🇺🇸', EUR: '🇪🇺', GBP: '🇬🇧', JPY: '🇯🇵',
@@ -107,10 +107,10 @@
 	}
 </script>
 <svelte:head>
-	<title>Calendar — ValphaSignet</title>
+	<title>{$t('page.calendar.title')} — ValphaSignet</title>
 </svelte:head>
 <div class="space-y-6">
-	<h1 class="text-2xl font-semibold">Calendar</h1>
+	<h1 class="text-2xl font-semibold">{$t('page.calendar.title')}</h1>
 
 	<Tabs bind:value={view}>
 		<TabsList>

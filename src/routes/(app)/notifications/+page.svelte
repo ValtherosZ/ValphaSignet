@@ -12,6 +12,7 @@
 	import type { Notification } from '$lib/db/types';
 	import Info from '@lucide/svelte/icons/info';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import { t } from '$lib/i18n';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
@@ -107,12 +108,12 @@
 	}
 </script>
 <svelte:head>
-	<title>Notifications — ValphaSignet</title>
+	<title>{$t('page.notifications.title')} — ValphaSignet</title>
 </svelte:head>
 <div class="space-y-6">
 	<div class="flex items-center justify-between">
 		<div>
-			<h1 class="text-2xl font-semibold">Notifications</h1>
+			<h1 class="text-2xl font-semibold">{$t('page.notifications.title')}</h1>
 			<p class="text-sm text-muted-foreground">
 				{unreadCount} unread{unreadCount === 1 ? '' : 's'}
 			</p>
@@ -142,7 +143,7 @@
 		{#if unreadCount > 0}
 				<Button variant="outline" size="sm" onclick={markAllRead}>
 					<CheckCheck class="h-3.5 w-3.5" />
-					Mark all read
+					{$t('page.notifications.markAllRead')}
 				</Button>
 			{/if}
 		</div>

@@ -10,6 +10,7 @@
 	import Search from '@lucide/svelte/icons/search';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import { untrack } from 'svelte';
+	import { t } from '$lib/i18n';
 
 	let { data } = $props();
 	untrack(() => useHydrate(data.queryClientState));
@@ -50,14 +51,14 @@
 	}
 </script>
 <svelte:head>
-	<title>News — ValphaSignet</title>
+	<title>{$t('page.news.title')} — ValphaSignet</title>
 </svelte:head>
 <div class="space-y-6">
 	<!-- Header -->
 	<div>
-		<h1 class="text-2xl font-semibold">News</h1>
+		<h1 class="text-2xl font-semibold">{$t('page.news.title')}</h1>
 		<p class="text-sm text-muted-foreground">
-			{activeSymbol ? `${activeSymbol} news & filings` : 'Latest market headlines'}
+			{activeSymbol ? $t('page.news.subtitle.symbol', { symbol: activeSymbol }) : $t('page.news.subtitle.market')}
 		</p>
 	</div>
 

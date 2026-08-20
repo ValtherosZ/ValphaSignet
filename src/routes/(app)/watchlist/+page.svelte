@@ -28,7 +28,7 @@
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
-	import { lang, locale } from '$lib/i18n';
+	import { lang, locale, t } from '$lib/i18n';
 
 	let { data } = $props();
 	untrack(() => useHydrate(data.queryClientState));
@@ -244,14 +244,14 @@
 	const axesConfig = { index: { label: 'Index', color: 'var(--chart-2)' } } satisfies Chart.ChartConfig;
 </script>
 <svelte:head>
-	<title>Watchlist — ValphaSignet</title>
+	<title>{$t('page.watchlist.title')} — ValphaSignet</title>
 </svelte:head>
 <div class="space-y-6">
 	<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 		<div>
-			<h1 class="text-2xl font-semibold">Watchlist</h1>
+			<h1 class="text-2xl font-semibold">{$t('page.watchlist.title')}</h1>
 			<p class="text-sm text-muted-foreground">
-				Track stocks you're watching — live prices, no position required.
+				{$t('page.watchlist.subtitle')}
 			</p>
 		</div>
 		{#if auth.isSignedIn}
