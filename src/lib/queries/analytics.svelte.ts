@@ -2,7 +2,7 @@ import { createAuthQuery } from '$lib/queries/create-auth-query';
 import { createQuery } from '@tanstack/svelte-query';
 import { queryKeys } from '$lib/queries/keys';
 import { useEquityCurve, type EquityTrade } from '$lib/queries/equity';
-import { buildEquitySeries, type EquityPoint } from '$lib/charts/equity-series';
+import type { EquityPoint } from '$lib/charts/equity-series';
 import {
 	DEFAULT_BENCHMARK,
 	buildBenchmarkSeries,
@@ -28,22 +28,19 @@ function useBenchmark(symbol: string = DEFAULT_BENCHMARK, hours = 365 * 24 + 24)
 }
 
 /**
- * Daily equity series (one `EquityPoint` per day, forward-filled). Each point
- * splits contributions (`deposits`) from realized P&L so downstream metrics
- * can compute returns against capital deployed rather than first-day equity.
+ * Composes the equity digest + benchmark into the analytics surface.
+ * MUST be called during a component's initialization (it calls the underlying
+ * auth/context hooks). Range slicing and range-scoped metric recomputation are
+ * intentionally left to the page so the chart and KPIs stay in sync via the
+ * page's own `$derived`.
  */
-function toEquityPoints(
-	entries: Parameters<typeof buildEquitySeries>[0],
-	trades: Parameters<typeof buildEquitySeries>[1]
-): EquityPoint[] {
-	return buildEquitySeries(entries, trades);
-}
-
 export interface AnalyticsState {
 	/** Full (unsliced) equity series — page slices by range. */
 	equitySeries: EquityPoint[];
-	/** Closed trades backing the trade-stats table. */
+	/** Latest closed trades backing the trade-stats table (capped at 500). */
 	closedTrades: EquityTrade[];
+	/** True lifetime closed-trade count (may exceed closedTrades.length). */
+	totalTrades: number;
 	/** Rebased benchmark series aligned to equity dates, or null if unavailable. */
 	benchmarkSeries: DatedValue[] | null;
 	/** Performance over the *full* series; range-scoped recomputation lives in the page. */
@@ -52,19 +49,13 @@ export interface AnalyticsState {
 	error: string | null;
 }
 
-/**
- * Composes portfolio + balance entries + benchmark into the analytics surface.
- * MUST be called during a component's initialization (it calls the underlying
- * auth/context hooks). Range slicing and range-scoped metric recomputation are
- * intentionally left to the page so the chart and KPIs stay in sync via the
- * page's own `$derived`.
- */
 export function useAnalytics(benchmarkSymbol: string = DEFAULT_BENCHMARK): AnalyticsState {
 	const equity = useEquityCurve();
 	const benchmark = useBenchmark(benchmarkSymbol);
 
 	const closedTrades = $derived(equity.data?.trades ?? []);
-	const equitySeries = $derived(toEquityPoints(equity.data?.entries ?? [], closedTrades));
+	const totalTrades = $derived(equity.data?.totalTrades ?? closedTrades.length);
+	const equitySeries = $derived(equity.data?.series ?? []);
 
 	const benchmarkSeries = $derived.by<DatedValue[] | null>(() => {
 		if (!benchmark.data || benchmark.data.length < 2 || equitySeries.length === 0) return null;
@@ -86,6 +77,9 @@ export function useAnalytics(benchmarkSymbol: string = DEFAULT_BENCHMARK): Analy
 		get closedTrades() {
 			return closedTrades;
 		},
+		get totalTrades() {
+			return totalTrades;
+		},
 		get benchmarkSeries() {
 			return benchmarkSeries;
 		},
@@ -104,7 +98,7 @@ export function useAnalytics(benchmarkSymbol: string = DEFAULT_BENCHMARK): Analy
 /** Convenience: recompute the full performance bundle for a pre-sliced series. */
 export function computeScopedMetrics(
 	equitySlice: EquityPoint[],
-	closedTrades: Parameters<typeof buildEquitySeries>[1],
+	closedTrades: EquityTrade[],
 	benchmarkSlice: DatedValue[] | null
 ): PerformanceMetrics {
 	const rangeStart = equitySlice.length > 0 ? equitySlice[0].date.getTime() : 0;

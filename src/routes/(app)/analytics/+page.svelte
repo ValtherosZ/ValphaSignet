@@ -109,6 +109,13 @@
 
 	const rangeLabel = $derived(effectiveRange === 'all' ? 'All time' : effectiveRange.toUpperCase());
 
+	// Honest trade count when the 500-trade window caps the digest.
+	const tradeCountLabel = $derived(
+		scopedTrades.length < a.totalTrades
+			? `${scopedTrades.length} of ${a.totalTrades}`
+			: `${scopedTrades.length}`
+	);
+
 	// --- Sparkline derivations (per KPI) --------------------------------------
 	// Hero: cumulative return % trajectory across the slice.
 	const heroSparkline = $derived(equityToReturnSparkline(equitySlice));
@@ -134,7 +141,7 @@
 		}));
 		exportPdfTable({
 			title: 'Analytics Report',
-			subtitle: `${rangeLabel} · ${scopedTrades.length} closed trade${scopedTrades.length === 1 ? '' : 's'}`,
+			subtitle: `${rangeLabel} · ${tradeCountLabel} closed trade${scopedTrades.length === 1 ? '' : 's'}`,
 			columns: pdfColumns,
 			rows: equityRows,
 			summary: [
@@ -280,7 +287,7 @@
 			<CardHeader class="pb-2">
 				<CardTitle>Closed Trades</CardTitle>
 				<CardDescription>
-					{rangeLabel} · {scopedTrades.length} closed trade{scopedTrades.length === 1 ? '' : 's'}
+					{rangeLabel} · {tradeCountLabel} closed trade{scopedTrades.length === 1 ? '' : 's'}
 				</CardDescription>
 			</CardHeader>
 			<CardContent class="pt-0">
