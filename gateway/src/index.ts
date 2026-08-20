@@ -350,7 +350,7 @@ export default {
 		// hot reads off Vercel anyway). Fire-and-forget, bounded to 8s.
 		ctx.waitUntil(
 			Promise.all(
-				['/api/health', '/api/market-news?limit=5'].map(
+				['/api/health', '/api/market-news?limit=5', '/api/assets', '/api/equity'].map(
 					(path) =>
 						fetch(`https://www.valphasignet.xyz${path}`, { signal: AbortSignal.timeout(8_000) }).catch(() => {})
 				)

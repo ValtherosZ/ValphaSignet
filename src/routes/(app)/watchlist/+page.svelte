@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { createQuery, useHydrate } from '@tanstack/svelte-query';
-	import { untrack } from 'svelte';
+	import { untrack, onMount } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useQuotes, type Quote } from '$lib/queries/portfolio.svelte';
@@ -66,6 +66,14 @@
 	let sortDir = $state<'asc' | 'desc'>('asc');
 	let selectedSymbol = $state<string | null>(null);
 	let noteDrafts = $state<Record<string, string>>({});
+
+	// The 6-month price chart (layerchart) measures DOM geometry — render it
+	// client-side only; SSR paints the skeleton below. Everything else on the
+	// page server-renders.
+	let chartMounted = $state(false);
+	onMount(() => {
+		chartMounted = true;
+	});
 
 	const ranked = $derived(
 		[...items]
@@ -349,7 +357,9 @@
 					</CardTitle>
 				</CardHeader>
 				<CardContent>
-				{#if selected6m.length < 2 || selected6mFlat}
+				{#if !chartMounted}
+					<Skeleton class="h-[200px] w-full" />
+				{:else if selected6m.length < 2 || selected6mFlat}
 					<div class="flex h-[200px] items-center justify-center text-center text-sm text-muted-foreground">
 						Not enough price history yet for {selectedSymbol ?? 'this symbol'}.
 					</div>
