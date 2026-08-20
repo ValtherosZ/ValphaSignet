@@ -6,7 +6,7 @@
 	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 	import { useEquityCurve } from '$lib/queries/equity';
-	import { buildEquitySeries, type EquityPoint } from '$lib/charts/equity-series';
+	import type { EquityPoint } from '$lib/charts/equity-series';
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
@@ -74,8 +74,7 @@
 	const portfolio = usePortfolio();
 	const equity = useEquityCurve();
 
-	const closedTrades = $derived(equity.data?.trades ?? []);
-	const dailySeries = $derived(buildEquitySeries(equity.data?.entries ?? [], closedTrades));
+	const dailySeries = $derived(equity.data?.series ?? []);
 	const daily = $derived(
 		bucketDaily(dailySeries).filter(
 			(d) => Number.isFinite(d.deposits) && Number.isFinite(d.realizedPnl)
