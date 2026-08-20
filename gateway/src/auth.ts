@@ -64,11 +64,23 @@ function parseJwt(token: string): {
 	return { header, payload, signature: b64urlDecode(parts[2]), signingInput };
 }
 
-/** Fetch the JWKS (cache-first, 1h TTL). Pass `force=true` to skip the cache. */
+/**
+ * Fetch the JWKS (cache-first: L1 Cache API → L2 KV → Clerk upstream, 1h TTL).
+ * The KV tier is cross-colo: a cold colo's Cache API misses, but KV is global,
+ * so the first Clerk-JWT verify in any region rarely hits Clerk. Pass
+ * `force=true` to skip BOTH caches (unknown `kid` — Clerk may have rotated)
+ * and overwrite them with the fresh set.
+ */
 async function getJwks(env: Env, force = false): Promise<JwkSet | null> {
 	if (!force) {
 		const cached = await cacheGet<JwkSet>(JWKS_CACHE_KEY);
 		if (cached && Array.isArray(cached.keys)) return cached;
+		const kv = await env.CLERK_CACHE.get<JwkSet>(JWKS_CACHE_KEY, 'json').catch(() => null);
+		if (kv && Array.isArray(kv.keys)) {
+			// Backfill L1 so this colo's subsequent verifies stay on the fast path.
+			await cachePut(JWKS_CACHE_KEY, kv, JWKS_TTL_SECS);
+			return kv;
+		}
 	}
 	try {
 		const res = await fetch(env.CLERK_JWKS_URL, {
@@ -78,6 +90,9 @@ async function getJwks(env: Env, force = false): Promise<JwkSet | null> {
 		if (!res.ok) return null;
 		const set = (await res.json()) as JwkSet;
 		await cachePut(JWKS_CACHE_KEY, set, JWKS_TTL_SECS);
+		await env.CLERK_CACHE.put(JWKS_CACHE_KEY, JSON.stringify(set), {
+			expirationTtl: JWKS_TTL_SECS
+		}).catch(() => {});
 		return set;
 	} catch {
 		return null;
