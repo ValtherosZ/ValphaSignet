@@ -11,7 +11,7 @@ import { getUserProfile } from '@/lib/db/user-profiles';
  */
 export const POST: RequestHandler = async (event) => {
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
 
 	const profile = await getUserProfile(userId);
 	const customerId = profile?.stripe_customer_id;

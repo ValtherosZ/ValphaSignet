@@ -15,7 +15,7 @@ import { getAuthUserId } from '@/lib/server/auth';
  */
 export const GET: RequestHandler = async (event) => {
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
+	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
 
 	const { supabaseAdmin } = await import('@/lib/db/supabase-client');
 	const [tradesRes, entriesRes] = await Promise.all([

@@ -102,10 +102,10 @@ function corsHeaders(env: Env, requestOrigin?: string): Record<string, string> {
 	};
 }
 
-/** Dual auth: internal secret OR verified Clerk JWT, else 401. */
+/** Dual auth: internal secret OR verified Clerk JWT, else 403 Forbidden. **/
 const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 	const ctx = await resolveAuth(c.req.header('authorization'), c.env);
-	if (!ctx) return c.text('Unauthorized', 401);
+	if (!ctx) return c.text('Forbidden', 403);
 	c.set('auth', ctx);
 
 	// Per-client rate limit on user-facing reads. Trusted internal callers
@@ -193,12 +193,12 @@ app.get('/logoid/:symbol', requireAuth, (c) => handleLogoid(c.env, c.req.param('
 // Clerk JWT → sub is the Supabase user_id. Writes stay on the Vercel BFF.
 app.get('/notifications', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleNotifications(c.env, a.sub, new URL(c.req.url));
 });
 app.get('/watchlist', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleWatchlist(c.env, a.sub);
 });
 
@@ -207,38 +207,38 @@ app.get('/watchlist', requireAuth, (c) => {
 // Clerk-only — the internal secret must not mutate user data.
 app.post('/watchlist', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleWatchlistAdd(c.env, a.sub, c.req.raw);
 });
 app.delete('/watchlist', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleWatchlistRemove(c.env, a.sub, new URL(c.req.url));
 });
 app.patch('/watchlist', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleWatchlistPatch(c.env, a.sub, c.req.raw);
 });
 
 app.get('/alert-rules', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleAlertRulesList(c.env, a.sub);
 });
 app.post('/alert-rules', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleAlertRuleCreate(c.env, a.sub, c.req.raw);
 });
 app.put('/alert-rules', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleAlertRuleUpdate(c.env, a.sub, c.req.raw);
 });
 app.delete('/alert-rules', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleAlertRuleDelete(c.env, a.sub, new URL(c.req.url));
 });
 
@@ -247,27 +247,27 @@ app.delete('/alert-rules', requireAuth, (c) => {
 // must not read arbitrary users' data.
 app.get('/subscription', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleSubscription(c.env, a.sub);
 });
 app.get('/trades', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleTrades(c.env, a.sub, new URL(c.req.url));
 });
 app.get('/equity', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleEquity(c.env, a.sub);
 });
 app.get('/assets', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleAssets(c.env, a.sub, new URL(c.req.url), c.executionCtx);
 });
 app.get('/notification-preferences', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleNotificationPreferences(c.env, a.sub);
 });
 
@@ -277,12 +277,12 @@ app.get('/notification-preferences', requireAuth, (c) => {
 app.post('/stripe/webhook', (c) => handleStripeWebhook(c.env, c.req.raw));
 app.post('/stripe/checkout', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleStripeCheckout(c.env, a.sub, c.req.raw);
 });
 app.post('/stripe/portal', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Unauthorized', 401);
+	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleStripePortal(c.env, a.sub);
 });
 

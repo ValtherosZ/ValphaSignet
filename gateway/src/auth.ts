@@ -183,7 +183,7 @@ function timingSafeEqual(a: string, b: string): boolean {
 
 /**
  * Resolve an `Authorization` header to an auth context: internal secret OR a
- * verified Clerk JWT. `null` means the caller is unauthenticated (401).
+ * verified Clerk JWT. `null` means the caller is unauthenticated (403 Forbidden).
  */
 export async function resolveAuth(
 	authorization: string | undefined | null,

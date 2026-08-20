@@ -14,7 +14,7 @@ import { env } from '$env/dynamic/private';
 export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
 
 	const { issueAppToken } = await import('@/lib/server/app-token');
 	const token = await issueAppToken(userId);

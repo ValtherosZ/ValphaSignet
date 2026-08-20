@@ -16,7 +16,7 @@ const BASE_URL =
 	'https://valphasignet.xyz';
 
 function unauthorized() {
-	return Response.json({ error: 'unauthorized' }, { status: 401 });
+	return Response.json({ error: 'forbidden' }, { status: 403 });
 }
 
 function evaluateCondition(

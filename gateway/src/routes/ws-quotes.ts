@@ -20,7 +20,7 @@ export async function handleWsQuotes(env: Env, url: URL, req: Request): Promise<
 		url.searchParams.get('token') ||
 		'';
 	const auth = await resolveAuth(token ? `Bearer ${token}` : null, env);
-	if (!auth) return new Response('Unauthorized', { status: 401 });
+	if (!auth) return new Response('Forbidden', { status: 403 });
 
 const rawSymbols = url.searchParams.get('symbols') ?? url.searchParams.get('symbol') ?? '';
 const symbols = [...new Set(

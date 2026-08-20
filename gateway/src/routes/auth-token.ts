@@ -13,12 +13,12 @@ import { issueAppToken } from '../lib/app-token';
 
 export async function handleAuthToken(env: Env, authorization: string | undefined): Promise<Response> {
 	if (!authorization) {
-		return Response.json({ error: 'missing authorization' }, { status: 401 });
+		return Response.json({ error: 'missing authorization' }, { status: 403 });
 	}
 
 	const m = /^Bearer\s+(.+)$/i.exec(authorization);
 	if (!m) {
-		return Response.json({ error: 'invalid authorization' }, { status: 401 });
+		return Response.json({ error: 'invalid authorization' }, { status: 403 });
 	}
 	const clerkJwt = m[1].trim();
 
@@ -30,7 +30,7 @@ export async function handleAuthToken(env: Env, authorization: string | undefine
 	// Verify the Clerk JWT
 	const claims = await verifyClerkJwt(clerkJwt, env);
 	if (!claims || !claims.sub) {
-		return Response.json({ error: 'invalid Clerk JWT' }, { status: 401 });
+		return Response.json({ error: 'invalid Clerk JWT' }, { status: 403 });
 	}
 
 	// Issue app token

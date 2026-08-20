@@ -8,7 +8,7 @@ import type { RequestHandler } from '@sveltejs/kit';
 export const GET: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
+	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
 
 	const symbol = event.url.searchParams.get('symbol')?.trim().toUpperCase();
 	if (!symbol) return Response.json({ error: 'symbol is required' }, { status: 400 });

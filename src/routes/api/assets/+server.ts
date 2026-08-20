@@ -28,7 +28,7 @@ const EMBEDDED_QUOTES_TIMEOUT = 800;
 
 export const GET: RequestHandler = async (event) => {
 	const userId = getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
+	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
 	if (event.url.searchParams.get('section') === 'balances') {
 		const { getBalanceEntries } = await import('@/lib/db/account-balances');
 		const entries = await getBalanceEntries(100, userId);
@@ -67,7 +67,7 @@ export const GET: RequestHandler = async (event) => {
 
 export const POST: RequestHandler = async (event) => {
 	const userId = getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
+	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
 	const body = await event.request.json();
 
 	if (body.action && !VALID_ACTIONS.has(body.action)) {

@@ -19,6 +19,7 @@ const updateRuleSchema = z.object({
 export const GET: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
+	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
 	const { getAllAlertRules } = await import('@/lib/db/alert-rules');
 	const rules = await getAllAlertRules(userId);
 	return Response.json(rules);
@@ -28,7 +29,7 @@ export const GET: RequestHandler = async (event) => {
 export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
 	const raw = await event.request.json();
 	const body = createRuleSchema.parse(raw);
 

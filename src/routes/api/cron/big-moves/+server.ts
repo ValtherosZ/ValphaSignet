@@ -8,7 +8,7 @@ const CRON_SECRET = env.CRON_SECRET;
 const MOVE_THRESHOLD_PCT = 2; // |changePercent| >= 2% triggers a big-move alert
 
 function unauthorized() {
-	return new Response('unauthorized', { status: 401 });
+	return new Response('forbidden', { status: 403 });
 }
 
 /**
