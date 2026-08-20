@@ -39,10 +39,13 @@ jobs:
   supabase:
     name: Supabase (migrations)
     runs-on: ubuntu-latest
-    # Non-blocking until a real SUPABASE_ACCESS_TOKEN (sbp_...) is available.
-    # The current secret (sb_secret_...) is the new service-role key format and
-    # cannot authenticate `supabase link`; App + Gateway still gate the merge.
-    continue-on-error: true
+    # SKIPPED until a real SUPABASE_ACCESS_TOKEN (sbp_...) exists — the current
+    # secret (sb_secret_...) is the service-role key format and cannot
+    # authenticate `supabase link`. Re-enable in 3 steps:
+    #   1. Create a token: https://supabase.com/dashboard/account/tokens
+    #   2. gh secret set SUPABASE_ACCESS_TOKEN
+    #   3. gh variable set ENABLE_SUPABASE_CI --body true
+    if: ${{ vars.ENABLE_SUPABASE_CI == 'true' }}
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
