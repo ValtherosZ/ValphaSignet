@@ -1,6 +1,6 @@
-## Rspeedy project
+## ValphaSignet Mobile (ReactLynx)
 
-This is a ReactLynx project bootstrapped with `create-rspeedy`.
+Cross-platform mobile client built with [ReactLynx](https://lynxjs.org) + Rspeedy, talking to the same Cloudflare Worker gateway as the web app.
 
 ## Getting Started
 
@@ -16,7 +16,17 @@ Then, run the development server:
 pnpm run dev
 ```
 
-Scan the QRCode in the terminal with your LynxExplorer App to see the result.
+Scan the QRCode in the terminal with the LynxExplorer App to see the result.
 
-> **Note:** `src/` is currently empty — this is an unbuilt scaffold. Once you
-> create an entry (e.g. `src/App.tsx`), the page auto-updates as you edit.
+## Status
+
+**Phase M1 (skeleton)** — entry (`src/index.tsx` via `root.render`), branded dark home screen (`src/App.tsx`), live gateway health check (`src/lib/gateway.ts` → public `/healthz`, no auth), `rpx`-based styles (`src/app.css`).
+
+Next phases: sign-in (Clerk web flow), live quotes watchlist, portfolio & P&L, alerts + LINE delivery.
+
+## Conventions
+
+- All data access goes through the Worker gateway (`GATEWAY_URL` in `src/lib/gateway.ts`); authed routes need the Clerk token flow (M2).
+- Fetch runs on the **background thread** — helpers that call it carry the `'background only'` directive.
+- `rpx` units everywhere (750rpx = screen width); no `text-transform` in CSS (unsupported by the Lynx template encoder).
+- Lint: `pnpm run check` (Biome, scoped to `src/` — `.agents/` vendored files are pre-existing).

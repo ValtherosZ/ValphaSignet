@@ -1,0 +1,89 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 100vh;
+  background-color: #09090b;
+  padding: 96rpx 48rpx 48rpx;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 64rpx;
+}
+
+.logo {
+  font-size: 64rpx;
+  font-weight: 700;
+  color: #fafafa;
+}
+
+.tagline {
+  font-size: 28rpx;
+  color: #a1a1aa;
+  margin-top: 12rpx;
+}
+
+.card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  background-color: #18181b;
+  border-radius: 24rpx;
+  padding: 32rpx;
+  margin-bottom: 64rpx;
+}
+
+.dot {
+  width: 20rpx;
+  height: 20rpx;
+  border-radius: 10rpx;
+  margin-right: 24rpx;
+}
+
+.card-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.card-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #fafafa;
+}
+
+.card-sub {
+  font-size: 24rpx;
+  color: #71717a;
+  margin-top: 8rpx;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+}
+
+.section-title {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #a1a1aa;
+  margin-bottom: 20rpx;
+}
+
+.section-item {
+  font-size: 30rpx;
+  color: #e4e4e7;
+  line-height: 56rpx;
+}
+
+.footer {
+  display: flex;
+  justify-content: center;
+  margin-top: auto;
+}
+
+.footer-text {
+  font-size: 22rpx;
+  color: #52525b;
+}
