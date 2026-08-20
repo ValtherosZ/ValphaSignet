@@ -17,6 +17,7 @@
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import Globe from '@lucide/svelte/icons/globe';
+	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import CreditCard from '@lucide/svelte/icons/credit-card';
 	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
@@ -36,6 +37,37 @@
 	let manageLoading = $state(false);
 	let noPortal = $state(false);
 	let upgraded = $state(false);
+
+	// Mobile app connection token (90-day vat_ token, gateway-verified).
+	let mobileToken = $state<string | null>(null);
+	let mobileLoading = $state(false);
+	let mobileCopied = $state(false);
+
+	async function generateMobileToken(): Promise<void> {
+		mobileLoading = true;
+		mobileCopied = false;
+		try {
+			const res = await fetch('/api/mobile-token');
+			if (!res.ok) throw new Error('Failed to generate token');
+			const data = (await res.json()) as { token?: string };
+			mobileToken = data.token ?? null;
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : 'Failed to generate token');
+		} finally {
+			mobileLoading = false;
+		}
+	}
+
+	function copyMobileToken(): void {
+		if (!mobileToken) return;
+		navigator.clipboard.writeText(mobileToken).then(
+			() => {
+				mobileCopied = true;
+				setTimeout(() => (mobileCopied = false), 2000);
+			},
+			() => {}
+		);
+	}
 
 	// Stripe checkout success lands on /settings?upgraded=1 — celebrate + refresh tier.
 	$effect(() => {
@@ -91,6 +123,47 @@
 		</CardHeader>
 		<CardContent>
 			<LanguageSwitcher />
+		</CardContent>
+	</Card>
+
+	<!-- Mobile app -->
+	<Card>
+		<CardHeader>
+			<CardTitle class="flex items-center gap-2">
+				<Smartphone class="size-4" />
+				Mobile app
+			</CardTitle>
+			<CardDescription>
+				Generate a sign-in token for the ValphaSignet mobile app (valid 90 days).
+			</CardDescription>
+		</CardHeader>
+		<CardContent class="space-y-3">
+			{#if mobileToken}
+				<div class="space-y-2">
+					<code class="block max-w-full overflow-x-auto rounded-lg border bg-muted px-3 py-2 text-xs whitespace-nowrap">
+						{mobileToken}
+					</code>
+					<div class="flex gap-2">
+						<Button size="sm" variant="outline" onclick={copyMobileToken}>
+							{mobileCopied ? 'Copied!' : 'Copy'}
+						</Button>
+						<Button size="sm" variant="outline" onclick={generateMobileToken} disabled={mobileLoading}>
+							{mobileLoading ? 'Generating…' : 'Regenerate'}
+						</Button>
+					</div>
+					<p class="text-xs text-muted-foreground">
+						Paste this token in the mobile app under Settings → Connect. Anyone with it can
+						read your portfolio data — keep it private.
+					</p>
+				</div>
+			{:else}
+				<Button size="sm" onclick={generateMobileToken} disabled={mobileLoading}>
+					{#if mobileLoading}
+						<Loader2 class="size-4 animate-spin" />
+					{/if}
+					{mobileLoading ? 'Generating…' : 'Generate token'}
+				</Button>
+			{/if}
 		</CardContent>
 	</Card>
 

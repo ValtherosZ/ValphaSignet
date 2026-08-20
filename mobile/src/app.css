@@ -87,3 +87,41 @@
   font-size: 22rpx;
   color: #52525b;
 }
+
+.token-input {
+  background-color: #09090b;
+  border: 2rpx solid #27272a;
+  border-radius: 16rpx;
+  color: #fafafa;
+  font-size: 28rpx;
+  padding: 20rpx 24rpx;
+  margin-top: 24rpx;
+}
+
+.connect-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #fafafa;
+  border-radius: 16rpx;
+  padding: 20rpx;
+  margin-top: 24rpx;
+}
+
+.connect-btn.disabled {
+  opacity: 0.4;
+}
+
+.connect-btn-text {
+  color: #09090b;
+  font-size: 28rpx;
+  font-weight: 600;
+}
+
+.error-card {
+  border: 2rpx solid #ef4444;
+}
+
+.error-text {
+  color: #ef4444;
+}
