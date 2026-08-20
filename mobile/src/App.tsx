@@ -1,4 +1,6 @@
 import { useEffect, useState } from '@lynx-js/react';
+import { ConnectScreen } from './ConnectScreen';
+import { getToken, subscribeAuth } from './lib/auth';
 import type { GatewayStatus } from './lib/gateway';
 import { checkGateway, GATEWAY_URL } from './lib/gateway';
 import './app.css';
@@ -17,6 +19,13 @@ const STATUS_COLOR: Record<GatewayStatus, string> = {
 
 export function App() {
   const [status, setStatus] = useState<GatewayStatus>('checking');
+  const [authTick, setAuthTick] = useState(0);
+  const [error, setError] = useState('');
+
+  // Re-render when the auth token changes (ConnectScreen -> setToken).
+  useEffect(() => subscribeAuth(() => setAuthTick((n) => n + 1)), []);
+
+  const hasToken = getToken() !== null;
 
   useEffect(() => {
     let cancelled = false;
@@ -28,12 +37,22 @@ export function App() {
     };
   }, []);
 
+  if (!hasToken) {
+    return <ConnectScreen onError={setError} />;
+  }
+
   return (
-    <view class="page">
+    <view class="page" key={authTick}>
       <view class="header">
         <text class="logo">ValphaSignet</text>
         <text class="tagline">Market intelligence, native in your hands</text>
       </view>
+
+      {error ? (
+        <view class="card error-card">
+          <text class="card-title error-text">{error}</text>
+        </view>
+      ) : null}
 
       <view class="card">
         <view class="dot" style={{ backgroundColor: STATUS_COLOR[status] }} />
@@ -51,7 +70,7 @@ export function App() {
       </view>
 
       <view class="footer">
-        <text class="footer-text">Phase M1 · skeleton</text>
+        <text class="footer-text">Phase M2 · connected</text>
       </view>
     </view>
   );
