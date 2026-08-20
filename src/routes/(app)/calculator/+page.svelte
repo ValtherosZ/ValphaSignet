@@ -14,7 +14,7 @@
 		type RiskMode,
 		type Direction
 	} from '$lib/calc/trade';
-	import { lang, locale } from '$lib/i18n';
+	import { lang, locale, t } from '$lib/i18n';
 
 	const portfolio = usePortfolioWithQuotes();
 
@@ -89,13 +89,13 @@
 		n == null || !Number.isFinite(n) ? '—' : n.toLocaleString(locale($lang), { maximumFractionDigits: d });
 </script>
 <svelte:head>
-	<title>Position Calculator — ValphaSignet</title>
+	<title>{$t('page.calculator.title')} — ValphaSignet</title>
 </svelte:head>
 <div class="space-y-6">
 	<div>
-		<h1 class="text-2xl font-semibold">Calculator</h1>
+		<h1 class="text-2xl font-semibold">{$t('page.calculator.title')}</h1>
 		<p class="text-sm text-muted-foreground">
-			Position sizing, profit &amp; loss, and risk/reward — instant, client-side.
+			{$t('page.calculator.subtitle')}
 		</p>
 	</div>
 

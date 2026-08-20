@@ -30,7 +30,7 @@
 	} from '$lib/analytics/sparklines';
 	import MoreVertical from '@lucide/svelte/icons/more-vertical';
 	import FileDown from '@lucide/svelte/icons/file-down';
-	import { lang, locale } from '$lib/i18n';
+	import { lang, locale, t } from '$lib/i18n';
 	import { exportPdfTable, type PdfColumn } from '$lib/export/pdf';
 
 	let { data } = $props();
@@ -149,14 +149,14 @@
 	}
 </script>
 <svelte:head>
-	<title>Analytics — ValphaSignet</title>
+	<title>{$t('page.analytics.title')} — ValphaSignet</title>
 </svelte:head>
 <div class="space-y-6">
 	<!-- Page header (title + overflow menu only — range selector lives in hero) -->
 	<div class="flex items-center justify-between">
 		<div>
-			<h1 class="text-2xl font-semibold">Analytics</h1>
-			<p class="text-sm text-muted-foreground">Performance, risk, and benchmark-relative returns</p>
+			<h1 class="text-2xl font-semibold">{$t('page.analytics.title')}</h1>
+			<p class="text-sm text-muted-foreground">{$t('page.analytics.subtitle')}</p>
 		</div>
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger

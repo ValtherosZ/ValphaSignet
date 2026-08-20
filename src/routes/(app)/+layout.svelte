@@ -141,7 +141,7 @@
 			<div class="flex items-center gap-3">
 				<UserButton />
 				<div class="flex-1 leading-tight">
-					<p class="text-sm font-medium">Trader</p>
+					<p class="text-sm font-medium">{$t('nav.role')}</p>
 				</div>
 			</div>
 		</div>
@@ -190,7 +190,7 @@
 		<a href="/pricing" data-sveltekit-preload-data="hover">
 			<Button size="sm" class="gap-1.5">
 				<Crown class="h-4 w-4" />
-				<span class="hidden sm:inline">Upgrade</span>
+				<span class="hidden sm:inline">{$t('nav.upgrade')}</span>
 			</Button>
 		</a>
 		<NewTradeDialog />
@@ -204,13 +204,13 @@
 	<Dialog.Root bind:open={paletteOpen}>
 		<Dialog.Content class="top-1/4 max-w-lg translate-y-0 overflow-hidden p-0" showCloseButton={false}>
 			<Dialog.Header class="sr-only">
-				<Dialog.Title>Search</Dialog.Title>
-				<Dialog.Description>Search stocks or navigate to a page</Dialog.Description>
+				<Dialog.Title>{$t('palette.title')}</Dialog.Title>
+				<Dialog.Description>{$t('palette.hint')}</Dialog.Description>
 			</Dialog.Header>
 			<div class="border-b p-3">
 				<SymbolSearch
 					onselect={(r) => { goto(`/stock/${r.symbol}`); paletteOpen = false; }}
-					placeholder="Search stocks…"
+					placeholder={$t('nav.searchPlaceholder')}
 					limit={8}
 				/>
 			</div>

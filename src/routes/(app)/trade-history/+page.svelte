@@ -6,7 +6,7 @@
 	import type { EquityTrade } from '$lib/queries/equity';
 	import { RANGE_DEFS, rangeStart, rangeLabel } from '$lib/analytics/ranges';
 	import type { RangeKey } from '$lib/analytics/types';
-	import { lang, locale } from '$lib/i18n';
+	import { lang, locale, t } from '$lib/i18n';
 	import ExportButton from '$lib/components/ExportButton.svelte';
 	import { exportPdfTable, type PdfColumn } from '$lib/export/pdf';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
@@ -80,11 +80,11 @@
 	}
 </script>
 <svelte:head>
-	<title>Trade History — ValphaSignet</title>
+	<title>{$t('page.tradeHistory.title')} — ValphaSignet</title>
 </svelte:head>
 <div class="space-y-6">
 	<div class="flex flex-wrap items-center justify-between gap-3">
-		<h1 class="text-2xl font-semibold">Trade History</h1>
+		<h1 class="text-2xl font-semibold">{$t('page.tradeHistory.title')}</h1>
 		<div class="flex items-center gap-3">
 			<!-- Range selector (segmented control, mirrors the Analytics hero) -->
 			<div class="flex max-w-full overflow-x-auto rounded-lg border bg-muted/40 p-1">

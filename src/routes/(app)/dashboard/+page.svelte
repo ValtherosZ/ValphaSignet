@@ -14,7 +14,7 @@
 	import { marketNewsQueryOptions } from '$lib/queries/news';
 	import { getQueryClient } from '$lib/queries/query-client';
 	import { historyQueryOptions } from '$lib/queries/history';
-	import { lang, locale } from '$lib/i18n';
+	import { lang, locale, t } from '$lib/i18n';
 	import ExportButton from '$lib/components/ExportButton.svelte';
 	import { toCsv, downloadCsv, type CsvColumn } from '$lib/export/csv';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
@@ -75,7 +75,7 @@
 	}
 </script>
 <svelte:head>
-	<title>Dashboard — ValphaSignet</title>
+	<title>{$t('page.dashboard.title')} — ValphaSignet</title>
 </svelte:head>
 <div class="space-y-6">
 	<!-- Breaking news banner (high-impact headlines only) -->
@@ -84,8 +84,8 @@
 	<!-- Header -->
 	<div class="flex items-center justify-between">
 		<div>
-			<h1 class="text-2xl font-semibold">Dashboard</h1>
-			<p class="text-sm text-muted-foreground">Portfolio overview · prices auto-refresh</p>
+			<h1 class="text-2xl font-semibold">{$t('page.dashboard.title')}</h1>
+			<p class="text-sm text-muted-foreground">{$t('page.dashboard.subtitle')}</p>
 		</div>
 	</div>
 
