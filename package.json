@@ -20,6 +20,8 @@
     "@fontsource-variable/geist": "^5.2.8",
     "@fontsource-variable/geist-mono": "^5.2.7",
     "@internationalized/date": "^3.12.2",
+    "@langchain/core": "^1.2.9",
+    "@langchain/openai": "^1.5.9",
     "@lucide/svelte": "^1.21.0",
     "@supabase/supabase-js": "^2.105.1",
     "@tanstack/charts": "0.14.0",

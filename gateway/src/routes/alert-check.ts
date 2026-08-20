@@ -26,7 +26,7 @@ import { isMarketOpen, isCryptoSymbol } from '../market-hours';
 import { withBudget } from '../providers/finnhub';
 import { getLlamaInsight } from '../lib/llama-ai';
 import { getCachedInsight, cacheInsight, stockCacheKey } from '../lib/ai-cache';
-import { callOpenRouter, extractReasoningText } from '../lib/openrouter';
+import { structuredInsight } from '../lib/ai';
 
 /** Metrics the Worker can resolve from D1 cached_quotes alone. */
 const WORKER_METRICS = new Set(['price', 'change_percent']);
@@ -447,16 +447,19 @@ ${headlines}
 Write the insight (20-30 words):`;
 
 	try {
-		const data = await callOpenRouter(env, {
-			systemPrompt,
-			userPrompt,
+		const result = await structuredInsight(env, {
+			system: systemPrompt,
+			user: userPrompt,
 			xTitle: 'ValphaSignet Alert Engine',
 			timeoutMs: 10_000
 		});
-		if (!data) return null;
-		const text = extractReasoningText(data);
-		if (!text) return null;
-		return { text, sources, newsCount };
+		if (!result) return null;
+		// Log sentiment when the structured path produced it (absent on the
+		// legacy fallback) — future notifications can render a badge.
+		if (result.sentiment) {
+			console.log(`[ai] ${symbol} sentiment=${result.sentiment} confidence=${result.confidence ?? 'n/a'}`);
+		}
+		return { text: result.insight, sources, newsCount };
 	} catch (e) {
 		console.error('[nemotron] threw:', e);
 		return null;
