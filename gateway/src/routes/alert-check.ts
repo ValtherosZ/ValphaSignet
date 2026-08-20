@@ -262,7 +262,16 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 						lineInsight = nemotron.text;
 						lineSources = nemotron.sources;
 						lineNewsCount = nemotron.newsCount;
-						await cacheInsight(env, sKey, 'nemotron', nemotron.text, nemotron.sources, nemotron.newsCount);
+						await cacheInsight(
+							env,
+							sKey,
+							'nemotron',
+							nemotron.text,
+							nemotron.sources,
+							nemotron.newsCount,
+							nemotron.sentiment,
+							nemotron.confidence
+						);
 					}
 				}
 			}
@@ -409,7 +418,13 @@ export async function getNemotronInsight(
 	symbol: string,
 	quote: CachedQuote,
 	allNews: NewsItem[]
-): Promise<{ text: string; sources: string; newsCount: number } | null> {
+): Promise<{
+	text: string;
+	sources: string;
+	newsCount: number;
+	sentiment?: string;
+	confidence?: number;
+} | null> {
 	if (!env.OPENROUTER_API_KEY) return null;
 
 	// Filter news items mentioning this symbol.
@@ -459,7 +474,13 @@ Write the insight (20-30 words):`;
 		if (result.sentiment) {
 			console.log(`[ai] ${symbol} sentiment=${result.sentiment} confidence=${result.confidence ?? 'n/a'}`);
 		}
-		return { text: result.insight, sources, newsCount };
+		return {
+			text: result.insight,
+			sources,
+			newsCount,
+			sentiment: result.sentiment,
+			confidence: result.confidence
+		};
 	} catch (e) {
 		console.error('[nemotron] threw:', e);
 		return null;

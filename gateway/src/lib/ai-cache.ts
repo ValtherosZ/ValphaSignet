@@ -15,6 +15,10 @@ export interface CachedInsight {
 	insight: string;
 	sources: string | null;
 	newsCount: number;
+	/** bullish|bearish|neutral — present only on LangChain structured rows. */
+	sentiment?: string | null;
+	/** 0..1 — present only on LangChain structured rows. */
+	confidence?: number | null;
 }
 
 export function stockCacheKey(symbol: string): string {
@@ -35,13 +39,19 @@ export async function getCachedInsight(
 	const cutoff = new Date(Date.now() - ttlSecs * 1000).toISOString();
 	const row = await env.DB
 		.prepare(
-			'SELECT insight, sources, news_count FROM ai_insights WHERE cache_key = ? AND model = ? AND created_at > ?'
+			'SELECT insight, sources, news_count, sentiment, confidence FROM ai_insights WHERE cache_key = ? AND model = ? AND created_at > ?'
 		)
 		.bind(cacheKey, model, cutoff)
-		.first<{ insight: string; sources: string | null; news_count: number }>()
+		.first<{ insight: string; sources: string | null; news_count: number; sentiment: string | null; confidence: number | null }>()
 		.catch(() => null);
 	if (!row) return null;
-	return { insight: row.insight, sources: row.sources, newsCount: row.news_count ?? 0 };
+	return {
+		insight: row.insight,
+		sources: row.sources,
+		newsCount: row.news_count ?? 0,
+		sentiment: row.sentiment,
+		confidence: row.confidence
+	};
 }
 
 export async function cacheInsight(
@@ -50,19 +60,23 @@ export async function cacheInsight(
 	model: string,
 	insight: string,
 	sources?: string,
-	newsCount?: number
+	newsCount?: number,
+	sentiment?: string | null,
+	confidence?: number | null
 ): Promise<void> {
 	await env.DB
 		.prepare(
-			`INSERT INTO ai_insights (cache_key, model, insight, sources, news_count, created_at)
-			VALUES (?, ?, ?, ?, ?, ?)
+			`INSERT INTO ai_insights (cache_key, model, insight, sources, news_count, sentiment, confidence, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(cache_key, model) DO UPDATE SET
 				insight = excluded.insight,
 				sources = excluded.sources,
 				news_count = excluded.news_count,
+				sentiment = excluded.sentiment,
+				confidence = excluded.confidence,
 				created_at = excluded.created_at`
 		)
-		.bind(cacheKey, model, insight, sources ?? null, newsCount ?? 0, new Date().toISOString())
+		.bind(cacheKey, model, insight, sources ?? null, newsCount ?? 0, sentiment ?? null, confidence ?? null, new Date().toISOString())
 		.run()
 		.catch(() => {});
 }
