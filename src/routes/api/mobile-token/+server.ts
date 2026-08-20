@@ -13,7 +13,7 @@ import { issueDeviceToken } from '$lib/server/app-token';
  */
 export const GET: RequestHandler = async ({ locals }) => {
 	const auth = locals.auth?.();
-	if (!auth?.userId) return json({ error: 'unauthorized' }, { status: 401 });
+	if (!auth?.userId) return json({ error: 'forbidden' }, { status: 403 });
 
 	const token = await issueDeviceToken(auth.userId);
 	if (!token) return json({ error: 'token signing unavailable' }, { status: 503 });

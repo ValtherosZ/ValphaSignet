@@ -5,7 +5,7 @@ import { workerRefresh } from '@/lib/server/worker';
 export const POST: RequestHandler = async (event) => {
 	const userId = getAuthUserId(event);
 	if (!userId) {
-		return Response.json({ error: 'unauthorized' }, { status: 401 });
+		return Response.json({ error: 'forbidden' }, { status: 403 });
 	}
 
 	// Force-refresh the edge gateway's D1 quote cache (ignores market hours).

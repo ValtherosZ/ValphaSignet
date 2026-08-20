@@ -3,7 +3,7 @@ import type { RequestHandler } from '@sveltejs/kit';
 export const GET: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
 	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
 	const { POSITION_LIMITS, WATCHLIST_LIMITS, ALERT_RULE_LIMITS, tierLimit } = await import(
 		'@/lib/server/subscription'
