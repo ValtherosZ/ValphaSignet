@@ -42,7 +42,7 @@
 		</div>
 	{:else}
 		<div class="w-full max-w-md space-y-4">
-			<SignUp fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signInUrl="/login" />
+			<SignUp mode="redirect" fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signInUrl="/login" />
 			<p class="text-center text-sm text-muted-foreground">
 				Already have an account?
 				<a href="/login" class="font-medium text-primary hover:underline">Sign in</a>
