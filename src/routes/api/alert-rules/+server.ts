@@ -1,20 +1,7 @@
 import type { RequestHandler } from '@sveltejs/kit';
-import { z } from 'zod';
 import { env } from '$env/dynamic/private';
-
-const createRuleSchema = z.object({
-	symbol: z.string().min(1).max(20),
-	metric: z.enum(['price', 'rsi', 'pe_ratio', 'market_cap', 'dividend_yield', 'change_percent', 'volume']),
-	operator: z.enum(['gt', 'lt', 'gte', 'lte', 'eq', 'crosses_above', 'crosses_below']),
-	threshold: z.number(),
-	channels: z.array(z.enum(['in_app', 'email', 'line'])).default(['in_app']),
-	cooldown_minutes: z.number().int().min(1).default(60),
-});
-
-const updateRuleSchema = z.object({
-	id: z.string().min(1),
-	updates: z.record(z.string(), z.unknown()),
-});
+import { parseAlertRuleCreate, parseAlertRuleUpdate } from '$shared/alert-rules';
+import { tierLimits, limitReachedMessage } from '$shared/tiers';
 
 export const GET: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
@@ -30,22 +17,18 @@ export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
 	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
-	const raw = await event.request.json();
-	const body = createRuleSchema.parse(raw);
+	const body = parseAlertRuleCreate(await event.request.json().catch(() => null));
+	if (!body) return Response.json({ error: 'Invalid rule payload' }, { status: 400 });
 
-	// Tier-aware limit: free=3, premium=5, investor=unlimited.
+	// Tier-aware limit — matrix + message from the shared single source.
 	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
 	const { getAllAlertRules } = await import('@/lib/db/alert-rules');
-	const { ALERT_RULE_LIMITS, tierLimit } = await import('@/lib/server/subscription');
 	const status = await getSubscriptionStatus(userId);
-	const ruleLimit = tierLimit(status, ALERT_RULE_LIMITS);
-	if (ruleLimit !== Infinity) {
+	const ruleLimit = tierLimits(status).alertRules;
+	if (ruleLimit !== null) {
 		const existing = await getAllAlertRules(userId);
 		if (existing.length >= ruleLimit) {
-			return Response.json(
-				{ error: `Your plan allows up to ${ruleLimit} alert rules. Upgrade for more.` },
-				{ status: 403 },
-			);
+			return Response.json({ error: limitReachedMessage('alertRules', ruleLimit) }, { status: 403 });
 		}
 	}
 
@@ -108,8 +91,8 @@ export const POST: RequestHandler = async (event) => {
 export const PUT: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	const raw = await event.request.json();
-	const body = updateRuleSchema.parse(raw);
+	const body = parseAlertRuleUpdate(await event.request.json().catch(() => null));
+	if (!body) return Response.json({ error: 'No valid updates' }, { status: 400 });
 	const { updateAlertRule } = await import('@/lib/db/alert-rules');
 	const rule = await updateAlertRule(body.id, body.updates, userId);
 	return Response.json(rule);
