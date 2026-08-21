@@ -14,7 +14,12 @@ import {
 	reorderWatchlist,
 	getUserSubscriptionStatus
 } from '../lib/supabase-rest';
-import { tierLimits } from '../lib/tiers';
+import { tierLimits, limitReachedMessage } from '../lib/tiers';
+import {
+	parseWatchlistAdd,
+	parseWatchlistNote,
+	parseWatchlistReorder
+} from '../../../packages/shared/src/watchlist';
 
 export async function handleWatchlist(env: Env, userId: string): Promise<Response> {
 	const data = await getWatchlist(env, userId);
@@ -27,22 +32,16 @@ export async function handleWatchlist(env: Env, userId: string): Promise<Respons
  * BFF returns (client limit-utils matches on "Upgrade").
  */
 export async function handleWatchlistAdd(env: Env, userId: string, req: Request): Promise<Response> {
-	const body = (await req.json().catch(() => null)) as { symbol?: unknown; name?: unknown } | null;
-	const symbol = typeof body?.symbol === 'string' ? body.symbol.trim() : '';
-	const name = typeof body?.name === 'string' ? body.name.slice(0, 200) : null;
-	if (!symbol || symbol.length > 20) {
-		return Response.json({ error: 'Invalid symbol' }, { status: 400 });
-	}
+	const body = parseWatchlistAdd(await req.json().catch(() => null));
+	if (!body) return Response.json({ error: 'Invalid symbol' }, { status: 400 });
+	const { symbol, name } = body;
 
 	const status = await getUserSubscriptionStatus(env, userId).catch(() => 'free');
 	const limit = tierLimits(status).watchlist;
 	if (limit !== null) {
 		const count = await countWatchlist(env, userId).catch(() => 0);
 		if (count >= limit) {
-			return Response.json(
-				{ error: `Your plan allows up to ${limit} watchlist items. Upgrade for more.` },
-				{ status: 403 }
-			);
+			return Response.json({ error: limitReachedMessage('watchlist', limit) }, { status: 403 });
 		}
 	}
 
@@ -71,23 +70,14 @@ export async function handleWatchlistPatch(env: Env, userId: string, req: Reques
 		| null;
 
 	if (body && Array.isArray((body as { symbols?: unknown }).symbols)) {
-		const symbols = (body as { symbols: unknown[] }).symbols;
-		if (symbols.length === 0 || symbols.some((s) => typeof s !== 'string' || !s || s.length > 20)) {
-			return Response.json({ error: 'Invalid symbols' }, { status: 400 });
-		}
-		await reorderWatchlist(
-			env,
-			userId,
-			symbols.map((s) => (s as string).toUpperCase())
-		);
+		const symbols = parseWatchlistReorder(body);
+		if (!symbols) return Response.json({ error: 'Invalid symbols' }, { status: 400 });
+		await reorderWatchlist(env, userId, symbols.map((s) => s.toUpperCase()));
 		return Response.json({ ok: true });
 	}
 
-	const symbol = typeof (body as { symbol?: unknown })?.symbol === 'string' ? (body as { symbol: string }).symbol.trim() : '';
-	const notes = typeof (body as { notes?: unknown })?.notes === 'string' ? (body as { notes: string }).notes : null;
-	if (!symbol || symbol.length > 20 || notes === null || notes.length > 2000) {
-		return Response.json({ error: 'Invalid note payload' }, { status: 400 });
-	}
-	await updateWatchlistNote(env, userId, symbol.toUpperCase(), notes);
+	const note = parseWatchlistNote(body);
+	if (!note) return Response.json({ error: 'Invalid note payload' }, { status: 400 });
+	await updateWatchlistNote(env, userId, note.symbol.toUpperCase(), note.notes);
 	return Response.json({ ok: true });
 }
