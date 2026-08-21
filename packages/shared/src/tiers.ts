@@ -40,3 +40,26 @@ const KIND_NOUN: Record<keyof TierLimitSet, string> = {
 export function limitReachedMessage(kind: keyof TierLimitSet, limit: number): string {
 	return `Your plan allows up to ${limit} ${KIND_NOUN[kind]}. Upgrade for more.`;
 }
+
+/** The four live Stripe price ids, one per tier x cadence. */
+export interface TierPriceIds {
+	premiumMonthly: string;
+	premiumYearly: string;
+	investorMonthly: string;
+	investorYearly: string;
+}
+
+/**
+ * Map a Stripe price id → tier. Both runtimes pass their env's price ids
+ * (Vercel env vars / Worker vars — same names). Returns null for unknown.
+ * Billing-critical: this mapping decides which tier a webhook grants.
+ */
+export function priceIdToTier(
+	ids: Partial<TierPriceIds>,
+	priceId: string | null | undefined
+): TierStatus | null {
+	if (!priceId) return null;
+	if (priceId === ids.premiumMonthly || priceId === ids.premiumYearly) return 'premium';
+	if (priceId === ids.investorMonthly || priceId === ids.investorYearly) return 'investor';
+	return null;
+}

@@ -11,6 +11,7 @@
  * verbatim.
  */
 import type { Env } from '../env';
+import { priceIdToTier as sharedPriceIdToTier } from '../../../packages/shared/src/tiers';
 
 const STRIPE_API = 'https://api.stripe.com/v1';
 const TIMEOUT_MS = 10_000;
@@ -102,22 +103,18 @@ export function retrieveSubscription(env: Env, subId: string): Promise<StripeSub
 
 // ─── Tier mapping ──────────────────────────────────────────────
 
-/** Map a Stripe price id → tier via the price-ID vars. */
+/** Map a Stripe price id → tier via the price-ID vars (shared mapping). */
 export function priceIdToTier(env: Env, priceId: string): 'premium' | 'investor' | null {
-	if (!priceId) return null;
-	if (
-		priceId === env.STRIPE_PRICE_PREMIUM_MONTHLY ||
-		priceId === env.STRIPE_PRICE_PREMIUM_YEARLY
-	) {
-		return 'premium';
-	}
-	if (
-		priceId === env.STRIPE_PRICE_INVESTOR_MONTHLY ||
-		priceId === env.STRIPE_PRICE_INVESTOR_YEARLY
-	) {
-		return 'investor';
-	}
-	return null;
+	const tier = sharedPriceIdToTier(
+		{
+			premiumMonthly: env.STRIPE_PRICE_PREMIUM_MONTHLY,
+			premiumYearly: env.STRIPE_PRICE_PREMIUM_YEARLY,
+			investorMonthly: env.STRIPE_PRICE_INVESTOR_MONTHLY,
+			investorYearly: env.STRIPE_PRICE_INVESTOR_YEARLY
+		},
+		priceId
+	);
+	return tier === 'premium' || tier === 'investor' ? tier : null;
 }
 
 // ─── Webhook signature (Web Crypto) ────────────────────────────
