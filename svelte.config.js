@@ -13,6 +13,7 @@ const config = {
 			$lib: 'src/lib',
 			$components: 'src/components',
 			$routes: 'src/routes',
+			$shared: 'packages/shared/src',
 			'@': 'src'
 		}
 	}

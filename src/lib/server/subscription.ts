@@ -16,9 +16,23 @@ export const TIER_RANK: Record<SubscriptionStatus, number> = {
 }
 
 // ---- Tier numeric limits ----
-export const POSITION_LIMITS = { free: 5, premium: 10, investor: Infinity } as const;
-export const WATCHLIST_LIMITS = { free: 3, premium: 10, investor: Infinity } as const;
-export const ALERT_RULE_LIMITS = { free: 3, premium: 5, investor: Infinity } as const;
+// Derived from the shared single source (packages/shared/src/tiers.ts) so the
+// BFF and the gateway can never drift. Shared uses null=unlimited; app-side
+// callers expect Infinity — converted here.
+import { TIER_LIMITS as SHARED_TIER_LIMITS } from '$shared/tiers';
+import type { TierLimitSet, TierStatus } from '$shared/tiers';
+
+const withInfinity = (kind: keyof TierLimitSet) => {
+	const toInf = (t: TierStatus) => {
+		const v = SHARED_TIER_LIMITS[t][kind];
+		return v === null ? Infinity : v;
+	};
+	return { free: toInf('free'), premium: toInf('premium'), investor: toInf('investor') };
+};
+
+export const POSITION_LIMITS = withInfinity('positions');
+export const WATCHLIST_LIMITS = withInfinity('watchlist');
+export const ALERT_RULE_LIMITS = withInfinity('alertRules');
 
 /** Resolve a per-tier numeric limit for the user's status. */
 export function tierLimit(
