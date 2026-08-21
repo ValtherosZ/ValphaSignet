@@ -48,6 +48,6 @@
 			</p>
 		</div>
 	{:else}
-		<SignIn fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signUpUrl="/signup" />
+		<SignIn mode="redirect" fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signUpUrl="/signup" />
 	{/if}
 </div>
