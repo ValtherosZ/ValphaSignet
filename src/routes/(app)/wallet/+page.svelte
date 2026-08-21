@@ -30,7 +30,7 @@
 	<!-- Holdings -->
 	<Card>
 		<CardHeader>
-			<CardTitle>Holdings</CardTitle>
+			<CardTitle>{$t('page.wallet.holdings')}</CardTitle>
 			<CardDescription>
 				{portfolio.holdings.length} position{portfolio.holdings.length === 1 ? '' : 's'}
 			</CardDescription>
@@ -42,7 +42,7 @@
 				<Skeleton class="h-48 w-full" />
 			{:else if portfolio.holdings.length === 0}
 				<p class="py-6 text-center text-sm text-muted-foreground">
-					No positions yet. Use the &ldquo;New Trade&rdquo; button to add one.
+					{$t('page.wallet.holdings.empty')}
 				</p>
 			{:else}
 				<HoldingsTable holdings={portfolio.holdings} getLivePrice={(sym) => portfolio.quotes.data?.[sym]?.price} />

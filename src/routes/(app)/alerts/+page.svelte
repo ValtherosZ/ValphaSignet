@@ -152,19 +152,19 @@
 		<div class="grid gap-4 sm:grid-cols-3" use:motionReveal>
 			<Card>
 				<CardHeader class="pb-2">
-					<CardDescription>Active rules</CardDescription>
+					<CardDescription>{$t('page.alerts.activeRules')}</CardDescription>
 					<CardTitle class="text-2xl tabular-nums">{activeCount}</CardTitle>
 				</CardHeader>
 			</Card>
 			<Card>
 				<CardHeader class="pb-2">
-					<CardDescription>Paused</CardDescription>
+					<CardDescription>{$t('page.alerts.paused')}</CardDescription>
 					<CardTitle class="text-2xl tabular-nums text-muted-foreground">{pausedCount}</CardTitle>
 				</CardHeader>
 			</Card>
 			<Card>
 				<CardHeader class="pb-2">
-					<CardDescription>Total triggers</CardDescription>
+					<CardDescription>{$t('page.alerts.totalTriggers')}</CardDescription>
 					<CardTitle class="text-2xl tabular-nums">{triggeredCount}</CardTitle>
 				</CardHeader>
 			</Card>
@@ -201,7 +201,7 @@
 					{:else}
 						<Bell class="size-4" />
 					{/if}
-					Your rules
+					{$t('page.alerts.yourRules')}
 				</CardTitle>
 				<CardDescription>
 					{allRules.length} rule{allRules.length === 1 ? '' : 's'} total
@@ -213,7 +213,7 @@
 				{:else if rules.isError}
 					<div class="flex flex-col items-center gap-2 py-8 text-center text-sm text-muted-foreground">
 						<p>Couldn't load your rules. {rules.error?.message ?? ''}</p>
-						<button type="button" class="underline" onclick={() => rules.refetch()}>Retry</button>
+						<button type="button" class="underline" onclick={() => rules.refetch()}>{$t('action.retry')}</button>
 					</div>
 				{:else if filtered.length === 0}
 					<div class="flex flex-col items-center gap-3 py-12 text-center">
@@ -223,15 +223,15 @@
 						<div>
 							<p class="font-medium">
 								{filter === 'paused'
-									? 'No paused rules'
+									? `${$t('page.alerts.paused')} — 0`
 									: filter === 'active'
-										? 'No active rules'
-										: 'No rules yet'}
+										? `${$t('page.alerts.active')} — 0`
+										: $t('page.alerts.empty.title')}
 							</p>
 							<p class="text-sm text-muted-foreground">
 								{filter === 'paused'
-									? 'Paused rules will show up here.'
-									: 'Create one to get notified on price moves, RSI, and more.'}
+									? $t('page.alerts.empty.body')
+									: $t('page.alerts.empty.body')}
 							</p>
 						</div>
 					</div>
@@ -293,7 +293,7 @@
 													{rule.is_active
 													? 'bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25'
 													: 'bg-muted text-muted-foreground hover:bg-muted/70'}"
-												aria-label={rule.is_active ? 'Pause rule' : 'Resume rule'}
+												aria-label={rule.is_active ? $t('page.alerts.pause') : $t('page.alerts.resume')}
 											>
 												{#if rule.is_active}
 													<BellRing class="size-3" /> Active

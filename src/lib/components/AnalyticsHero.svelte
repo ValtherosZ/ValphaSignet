@@ -3,7 +3,7 @@
 	import type { RangeKey } from '$lib/analytics/types';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
-	import { lang, locale } from '$lib/i18n';
+	import { lang, locale, t } from '$lib/i18n';
 
 	interface Props {
 		/** Dollar return over the range (numerator). */
@@ -92,9 +92,9 @@
 		<!-- Left: big return number + badges -->
 		<div class="flex flex-col gap-2">
 			<span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-				Total Return
+				{$t('kpi.totalReturn')}
 				<span class="ml-1 normal-case text-muted-foreground/70">
-					· {range === 'all' ? 'all time' : range.toUpperCase()}
+					· {range === 'all' ? $t('kpi.allTime') : range.toUpperCase()}
 				</span>
 			</span>
 			<div class="flex flex-wrap items-baseline gap-3">

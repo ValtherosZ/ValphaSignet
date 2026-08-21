@@ -2,6 +2,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { t } from '$lib/i18n';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import { getQueryClient } from '$lib/queries/query-client';
@@ -66,13 +67,13 @@
 					<CircleCheck class="size-7 text-emerald-500" />
 				</div>
 				<div>
-					<h2 class="text-lg font-semibold">Data reset complete</h2>
+					<h2 class="text-lg font-semibold">{$t('reset.success.title')}</h2>
 					<p class="mt-1 text-sm text-muted-foreground">
 						Deleted {resetResult.trades} trade{resetResult.trades === 1 ? '' : 's'},
 						{resetResult.positions} position{resetResult.positions === 1 ? '' : 's'},
 						{resetResult.entries} entr{resetResult.entries === 1 ? 'y' : 'ies'}.
 					</p>
-					<p class="mt-0.5 text-xs text-emerald-500">Cash balance kept.</p>
+					<p class="mt-0.5 text-xs text-emerald-500">{$t('reset.success.cashKept')}</p>
 				</div>
 				<Button class="mt-2 w-full" onclick={() => (open = false)}>
 					Done
@@ -85,32 +86,32 @@
 					<TriangleAlert class="size-7 text-red-500" />
 				</div>
 				<div>
-					<h2 class="text-lg font-semibold text-red-500">Reset All Data</h2>
-					<p class="text-sm text-muted-foreground">This action cannot be undone</p>
+					<h2 class="text-lg font-semibold text-red-500">{$t('reset.title')}</h2>
+					<p class="text-sm text-muted-foreground">{$t('reset.subtitle')}</p>
 				</div>
 			</div>
 
 			<!-- ===== Impact list ===== -->
 			<div class="space-y-4 px-8 py-5">
 				<div class="space-y-2">
-					<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Will permanently delete</p>
+					<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{$t('reset.warning')}</p>
 					<div class="space-y-1.5">
 						<div class="flex items-center gap-2.5 rounded-lg bg-red-500/5 px-3 py-2 text-sm">
 							<span class="size-1.5 rounded-full bg-red-500"></span>
-							<span class="flex-1">All closed trades</span>
+							<span class="flex-1">{$t('reset.allTrades')}</span>
 						</div>
 						<div class="flex items-center gap-2.5 rounded-lg bg-red-500/5 px-3 py-2 text-sm">
 							<span class="size-1.5 rounded-full bg-red-500"></span>
-							<span class="flex-1">All open positions</span>
+							<span class="flex-1">{$t('reset.allPositions')}</span>
 						</div>
 						<div class="flex items-center gap-2.5 rounded-lg bg-red-500/5 px-3 py-2 text-sm">
 							<span class="size-1.5 rounded-full bg-red-500"></span>
-							<span class="flex-1">All balance entries</span>
+							<span class="flex-1">{$t('reset.allEntries')}</span>
 						</div>
 					</div>
 					<div class="flex items-center gap-2.5 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm">
 						<span class="size-1.5 rounded-full bg-emerald-500"></span>
-						<span class="flex-1 font-medium text-emerald-600">Cash balance is kept</span>
+						<span class="flex-1 font-medium text-emerald-600">{$t('reset.cashKept')}</span>
 					</div>
 				</div>
 
@@ -147,7 +148,7 @@
 						onclick={submitReset}
 						disabled={!canExecuteReset}
 					>
-						{resetSubmitting ? 'Deleting…' : 'Delete everything'}
+						{resetSubmitting ? $t('action.deleting') : $t('action.deleteEverything')}
 					</Button>
 				</div>
 			</div>
