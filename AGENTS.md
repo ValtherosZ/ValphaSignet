@@ -15,6 +15,9 @@ ownership, and deployment map.
 
 ## Commands
 ```bash
+# Rotate a secret across Vercel + Worker + GitHub in one shot (prompts hidden;
+# revoking the OLD key in the provider dashboard remains manual):
+./scripts/rotate-secret.sh CLERK_SECRET_KEY
 # Typecheck
 npx tsc -p gateway/tsconfig.json    # gateway (Worker)
 npm run typecheck                    # app (svelte-check)
