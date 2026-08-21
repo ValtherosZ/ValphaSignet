@@ -468,7 +468,7 @@
 					</div>
 				{:else if items.length === 0}
 					<p class="py-10 text-center text-sm text-muted-foreground">
-						No tracked stocks yet — search above to add one.
+						{$t('page.watchlist.empty')}
 					</p>
 				{:else}
 					<div class="hidden overflow-x-auto md:block">

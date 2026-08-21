@@ -10,7 +10,7 @@
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import TrendingDown from '@lucide/svelte/icons/trending-down';
-	import { lang, locale } from '$lib/i18n';
+	import { lang, locale, t } from '$lib/i18n';
 
 	type SeriesKey = 'deposits' | 'realizedPnl';
 
@@ -120,7 +120,7 @@
 <Card class="py-4 sm:py-0">
 	<CardHeader class="flex flex-col items-stretch border-b p-0! sm:flex-row">
 		<div class="flex flex-1 flex-col justify-center gap-1 px-6 pb-3 sm:pb-0">
-			<CardTitle>Account Growth</CardTitle>
+			<CardTitle>{$t('page.wallet.accountGrowth')}</CardTitle>
 			<CardDescription>Daily contributions and realized P&amp;L (last {MAX_DAYS} days)</CardDescription>
 		</div>
 		{#if hasData}

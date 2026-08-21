@@ -7,7 +7,7 @@
 	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import AlertCircle from '@lucide/svelte/icons/alert-circle';
 	import { useQueryClient } from '@tanstack/svelte-query';
-	import { lang, locale } from '$lib/i18n';
+	import { lang, locale, t } from '$lib/i18n';
 
 	const qc = useQueryClient();
 
@@ -63,7 +63,7 @@
 
 <Card>
 	<CardHeader>
-		<CardTitle>Cash</CardTitle>
+		<CardTitle>{$t('page.wallet.cash')}</CardTitle>
 	</CardHeader>
 	<CardContent>
 		<div class="mb-4 inline-flex rounded-lg border p-0.5">
@@ -73,24 +73,20 @@
 					? 'bg-primary text-primary-foreground'
 					: 'text-muted-foreground hover:text-foreground'}"
 				onclick={() => (mode = 'deposit')}
-			>
-				Deposit
-			</button>
+			>{$t('page.wallet.deposit')}</button>
 			<button
 				type="button"
 				class="rounded-md px-3 py-1 text-sm transition-colors {mode === 'set'
 					? 'bg-primary text-primary-foreground'
 					: 'text-muted-foreground hover:text-foreground'}"
 				onclick={() => (mode = 'set')}
-			>
-				Set
-			</button>
+			>{$t('page.wallet.set')}</button>
 		</div>
 
 		<form onsubmit={submit} class="flex flex-col gap-3">
 			<div class="grid gap-3 sm:grid-cols-2">
 				<div class="flex flex-col gap-1.5">
-					<Label for="cash-amount">Amount</Label>
+					<Label for="cash-amount">{$t('page.wallet.amount')}</Label>
 					<Input
 						id="cash-amount"
 						bind:value={amount}
@@ -104,7 +100,7 @@
 				</div>
 				{#if mode === 'deposit'}
 					<div class="flex flex-col gap-1.5">
-						<Label for="cash-note">Note (optional)</Label>
+						<Label for="cash-note">{$t('page.wallet.note')}</Label>
 						<Input
 							id="cash-note"
 							bind:value={note}
@@ -118,7 +114,7 @@
 
 			<div>
 				<Button type="submit" disabled={submitting}>
-					{submitting ? 'Saving…' : mode === 'deposit' ? 'Deposit' : 'Set Balance'}
+					{submitting ? $t('action.saving') : mode === 'deposit' ? $t('page.wallet.deposit') : $t('page.wallet.setBalance')}
 				</Button>
 			</div>
 

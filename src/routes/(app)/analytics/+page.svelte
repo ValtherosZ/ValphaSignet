@@ -153,11 +153,11 @@
 			columns: pdfColumns,
 			rows: equityRows,
 			summary: [
-				{ label: 'Total Return', value: signedPct(scoped.totalReturnPct), isPositive: scoped.totalReturnPct >= 0 },
-				{ label: 'Sharpe', value: ratio(scoped.sharpe) },
-				{ label: 'CAGR', value: pct(scoped.cagr) },
-				{ label: 'Max Drawdown', value: pct(scoped.maxDrawdown.maxDrawdown) },
-				{ label: 'Win Rate', value: hasTrades ? pct(scoped.tradeStats.winRate, 1) : '—' }
+				{ label: $t('kpi.totalReturn'), value: signedPct(scoped.totalReturnPct), isPositive: scoped.totalReturnPct >= 0 },
+				{ label: $t('kpi.sharpe'), value: ratio(scoped.sharpe) },
+				{ label: $t('kpi.cagr'), value: pct(scoped.cagr) },
+				{ label: $t('kpi.maxDrawdown'), value: pct(scoped.maxDrawdown.maxDrawdown) },
+				{ label: $t('kpi.winRate'), value: hasTrades ? pct(scoped.tradeStats.winRate, 1) : '—' }
 			],
 			filename: `valphasignet-analytics-${new Date().toISOString().slice(0, 10)}.pdf`
 		});
@@ -280,7 +280,7 @@
 				},
 				{
 					key: 'profitFactor',
-					label: 'Profit Factor',
+					label: $t('kpi.profitFactor'),
 					value: hasTrades ? ratio(scoped.tradeStats.profitFactor) : '—',
 					sparkline: pfSpark,
 					trend: hasTrades ? (scoped.tradeStats.profitFactor >= 1.5 ? 'up' : scoped.tradeStats.profitFactor < 1 ? 'down' : 'flat') : 'muted',
