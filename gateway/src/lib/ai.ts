@@ -20,6 +20,7 @@ import { ChatOpenAI } from '@langchain/openai';
 import { z } from 'zod';
 import type { Env } from '../env';
 import { callOpenRouter, extractReasoningText } from './openrouter';
+import { incrAiMetric, alertIfFallbackSpike } from './ai-metrics';
 
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 
@@ -92,6 +93,7 @@ export async function structuredInsight(
 			])) as Insight;
 
 			if (out?.insight) {
+				void incrAiMetric(env, 'structured_ok');
 				const insight = out.insight.length > 200 ? out.insight.slice(0, 197) + '...' : out.insight;
 				return {
 					insight,
@@ -101,6 +103,7 @@ export async function structuredInsight(
 			}
 		} catch (e) {
 			console.error('[ai] structured path failed, falling back to legacy:', e instanceof Error ? e.message : e);
+			void incrAiMetric(env, 'structured_fallback').then(() => alertIfFallbackSpike(env));
 		}
 	}
 
@@ -117,5 +120,6 @@ export async function structuredInsight(
 	} catch {
 		/* both paths dead */
 	}
+	void incrAiMetric(env, 'structured_dead');
 	return null;
 }
