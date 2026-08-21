@@ -17,11 +17,11 @@ import {
 	deleteAlertRuleRow,
 	getUserSubscriptionStatus
 } from '../lib/supabase-rest';
-import { tierLimits } from '../lib/tiers';
-
-const METRICS = ['price', 'rsi', 'pe_ratio', 'market_cap', 'dividend_yield', 'change_percent', 'volume'];
-const OPERATORS = ['gt', 'lt', 'gte', 'lte', 'eq', 'crosses_above', 'crosses_below'];
-const CHANNELS = ['in_app', 'email', 'line'];
+import { tierLimits, limitReachedMessage } from '../lib/tiers';
+import {
+	parseAlertRuleCreate,
+	parseAlertRuleUpdate
+} from '../../../packages/shared/src/alert-rules';
 
 /** `GET /alert-rules` — all of the user's rules, newest-first. */
 export async function handleAlertRulesList(env: Env, userId: string): Promise<Response> {
@@ -31,31 +31,16 @@ export async function handleAlertRulesList(env: Env, userId: string): Promise<Re
 
 /** `POST /alert-rules` — create a rule (tier-gated) + seed crossing rules. */
 export async function handleAlertRuleCreate(env: Env, userId: string, req: Request): Promise<Response> {
-	const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
-	const symbol = typeof b?.symbol === 'string' ? b.symbol.trim() : '';
-	const metric = typeof b?.metric === 'string' ? b.metric : '';
-	const operator = typeof b?.operator === 'string' ? b.operator : '';
-	const threshold = Number(b?.threshold);
-	const channels = Array.isArray(b?.channels) && b.channels.length > 0
-		? (b!.channels as unknown[]).filter((c): c is string => typeof c === 'string' && CHANNELS.includes(c))
-		: ['in_app'];
-	const cooldownRaw = Number(b?.cooldown_minutes);
-	const cooldown = Number.isInteger(cooldownRaw) && cooldownRaw >= 1 ? cooldownRaw : 60;
-
-	if (!symbol || symbol.length > 20) return Response.json({ error: 'Invalid symbol' }, { status: 400 });
-	if (!METRICS.includes(metric)) return Response.json({ error: 'Invalid metric' }, { status: 400 });
-	if (!OPERATORS.includes(operator)) return Response.json({ error: 'Invalid operator' }, { status: 400 });
-	if (!Number.isFinite(threshold)) return Response.json({ error: 'Invalid threshold' }, { status: 400 });
+	const b = parseAlertRuleCreate(await req.json().catch(() => null));
+	if (!b) return Response.json({ error: 'Invalid rule payload' }, { status: 400 });
+	const { symbol, metric, operator, threshold, channels, cooldown_minutes: cooldown } = b;
 
 	const status = await getUserSubscriptionStatus(env, userId).catch(() => 'free');
 	const limit = tierLimits(status).alertRules;
 	if (limit !== null) {
 		const existing = await getAllUserAlertRules(env, userId).catch(() => [] as unknown[]);
 		if (existing.length >= limit) {
-			return Response.json(
-				{ error: `Your plan allows up to ${limit} alert rules. Upgrade for more.` },
-				{ status: 403 }
-			);
+			return Response.json({ error: limitReachedMessage('alertRules', limit) }, { status: 403 });
 		}
 	}
 
@@ -64,7 +49,7 @@ export async function handleAlertRuleCreate(env: Env, userId: string, req: Reque
 		metric,
 		operator,
 		threshold,
-		channels,
+		channels: channels as string[],
 		cooldown_minutes: cooldown
 	});
 	if (!rule) return Response.json({ error: 'Failed to create rule' }, { status: 500 });
@@ -94,27 +79,11 @@ export async function handleAlertRuleCreate(env: Env, userId: string, req: Reque
 
 /** `PUT /alert-rules` — patch { id, updates } (updatable fields whitelisted). */
 export async function handleAlertRuleUpdate(env: Env, userId: string, req: Request): Promise<Response> {
-	const body = (await req.json().catch(() => null)) as { id?: unknown; updates?: unknown } | null;
-	const id = typeof body?.id === 'string' ? body.id : '';
-	if (!id) return Response.json({ error: 'Invalid id' }, { status: 400 });
+	const parsed = parseAlertRuleUpdate(await req.json().catch(() => null));
+	if (!parsed) return Response.json({ error: 'No valid updates' }, { status: 400 });
+	const { id, updates } = parsed;
 
-	const raw = (body?.updates ?? {}) as Record<string, unknown>;
-	const updates: Record<string, unknown> = {};
-	if (typeof raw.is_active === 'boolean') updates.is_active = raw.is_active;
-	if (typeof raw.threshold === 'number' && Number.isFinite(raw.threshold)) updates.threshold = raw.threshold;
-	if (typeof raw.operator === 'string' && OPERATORS.includes(raw.operator)) updates.operator = raw.operator;
-	if (Array.isArray(raw.channels)) {
-		const ch = raw.channels.filter((c): c is string => typeof c === 'string' && CHANNELS.includes(c));
-		if (ch.length > 0) updates.channels = ch;
-	}
-	if (typeof raw.cooldown_minutes === 'number' && Number.isInteger(raw.cooldown_minutes) && raw.cooldown_minutes >= 1) {
-		updates.cooldown_minutes = raw.cooldown_minutes;
-	}
-	if (Object.keys(updates).length === 0) {
-		return Response.json({ error: 'No valid updates' }, { status: 400 });
-	}
-
-	const row = await updateAlertRuleRow(env, userId, id, updates);
+	const row = await updateAlertRuleRow(env, userId, id, updates as Record<string, unknown>);
 	if (!row) return Response.json({ error: 'Failed to update rule' }, { status: 500 });
 	return Response.json(row);
 }
