@@ -41,7 +41,7 @@ import { handleAuthToken } from './routes/auth-token';
 import { handleTestLine } from './routes/test-line';
 import { handleTestLineAi } from './routes/test-line-ai';
 import { handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
-import { handleSubscription, handleTrades, handleEquity, handleAssets, handleNotificationPreferences } from './routes/user-data';
+import { handleSubscription, handleTrades, handleAssets, handleNotificationPreferences } from './routes/user-data';
 import { recordPricesToSupabase } from './lib/price-history';
 import { pruneD1 } from './db';
 import { pruneNotifications } from './lib/supabase-rest';
@@ -255,11 +255,7 @@ app.get('/trades', requireAuth, (c) => {
 	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
 	return handleTrades(c.env, a.sub, new URL(c.req.url));
 });
-app.get('/equity', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
-	return handleEquity(c.env, a.sub);
-});
+// /equity was sunset (PR #74 moved analytics to the BFF digest endpoint).
 app.get('/assets', requireAuth, (c) => {
 	const a = c.get('auth');
 	if (a.kind !== 'clerk') return c.text('Forbidden', 403);

@@ -5,7 +5,6 @@
  *
  *   GET /subscription        ← /api/subscription  (status + tier limits)
  *   GET /trades?symbol=X     ← /api/trades        (chart markers)
- *   GET /equity              ← /api/equity        (equity-curve history)
  *   GET /assets              ← /api/assets        (portfolio load)
  *   GET /notification-preferences ← /api/notification-preferences (read)
  *
@@ -17,7 +16,6 @@ import type { Env, QuoteBatchResponse } from '../env';
 import {
 	getUserSubscriptionStatus,
 	getSymbolTrades,
-	getEquitySeries,
 	getWalletSettings,
 	getActiveAssets,
 	getClosedTrades,
@@ -52,18 +50,6 @@ export async function handleTrades(env: Env, userId: string, url: URL): Promise<
 		closedTrades: []
 	}));
 	return Response.json(data);
-}
-
-/**
- * `GET /equity` — full equity-curve history (10k-capped, ASC-ordered —
- * see getEquitySeries). Historical data changes rarely, so the response
- * hints private 60s caching to browsers/CDNs (TanStack staleTime 60s+).
- */
-export async function handleEquity(env: Env, userId: string): Promise<Response> {
-	const data = await getEquitySeries(env, userId).catch(() => ({ trades: [], entries: [] }));
-	return Response.json(data, {
-		headers: { 'Cache-Control': 'private, max-age=60' }
-	});
 }
 
 /**

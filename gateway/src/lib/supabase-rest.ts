@@ -511,34 +511,6 @@ export async function getSymbolTrades(
 	return { positions: positions ?? [], closedTrades: closedTrades ?? [] };
 }
 
-/**
- * Full equity history: ALL closed trades + balance entries (cap 10k each),
- * minimal 3-column selects, BOTH ORDERED ASCENDING — `buildEquitySeries`
- * accumulates forward, so descending order would silently reverse the
- * equity curve. Explicit `limit` matters: PostgREST silently truncates at
- * its default max-rows otherwise. Mirrors `/api/equity` exactly.
- */
-export async function getEquitySeries(
-	env: Env,
-	userId: string
-): Promise<{ trades: Record<string, unknown>[]; entries: Record<string, unknown>[] }> {
-	const [trades, entries] = await Promise.all([
-		rest<Record<string, unknown>[]>(env, 'GET', 'closed_trades', undefined, {
-			user_id: `eq.${userId}`,
-			select: 'closed_at,pnl,symbol,entry_price,exit_price,quantity,pnl_percent',
-			order: 'closed_at.asc',
-			limit: '10000'
-		}),
-		rest<Record<string, unknown>[]>(env, 'GET', 'balance_entries', undefined, {
-			user_id: `eq.${userId}`,
-			select: 'date,type,amount',
-			order: 'date.asc',
-			limit: '10000'
-		})
-	]);
-	return { trades: trades ?? [], entries: entries ?? [] };
-}
-
 // ─── Edge-reads: full portfolio load (mirrors src/lib/db/assets.ts) ─────────
 
 /** Wallet row shape (mirrors the BFF select). */
