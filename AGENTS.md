@@ -70,6 +70,7 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
 - **`.env.vercel`** is a stale `vercel env pull` snapshot — secret values appear empty but may be set in the live env. Verify via the deployed build, not the file.
 - **Clerk session JWTs** have a 60s lifetime, but the proxy-token system (`src/lib/server/app-token.ts`) mints a 15-min app token that cuts refreshes ~18×, so this is largely mitigated. You can still raise the JWT lifetime to 5min in the Clerk dashboard for further reduction.
 - **svelte-check is slow** (~2-5 min) — always run with a long timeout.
+- **Supabase migration files have duplicate numbers** (`003` ×2, `012` ×2 — legal, historical). NEVER rename applied migration files: remote history is keyed by filename, so a rename makes the platform re-run (or orphan) them. New migrations continue from the highest existing number (D1: `gateway/migrations`, next 0013+; Supabase: `supabase/migrations`, next 017+).
 - **Client-error diagnostics loop is permanent infra** — the root error boundary (`src/routes/+error.svelte`, PR #54) POSTs crashes to `/api/client-error`, which logs `[client-error]` lines in `vercel logs`. It also auto-reloads once on chunk-load failures (stale tabs after a deploy). Inspect: `npx vercel logs --environment production | grep client-error`.
 - **Clerk allowed-origins are exact-match only** (no wildcards). Every new Vercel **preview** deployment URL must be added to the Clerk instance or sign-in fails with an origin error. One-liner (needs `CLERK_SECRET_KEY`):
   ```bash
