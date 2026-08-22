@@ -5,7 +5,11 @@ import { marketNewsQueryOptions, loadMarketNews } from '$lib/queries/news';
 import { queryKeys } from '$lib/queries/keys';
 import type { PortfolioResponse } from '$lib/queries/portfolio.svelte';
 
-/** Cap the SSR portfolio prefetch so a slow gateway never blocks first byte.
+/**
+ * NOTE: SSR prefetchers use SvelteKit's `fetch` (event-provided) on purpose —
+ * it forwards cookies + dedupes with the client. The api-client SDK's bff()
+ * uses global fetch and is browser-only by design.
+ * Cap the SSR portfolio prefetch so a slow gateway never blocks first byte.
  * 5000ms: warm BFF is 200-300ms, but a Hobby cold start (function boot +
  * Supabase roundtrips) can exceed the old 2500ms — aborting there wasted the
  * prefetch and forced a full client-side refetch on every cold page load. */
