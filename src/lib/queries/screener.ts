@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/svelte-query';
 import { queryKeys } from './keys';
+import { bff } from '$lib/api-client/index';
 
 /**
  * Mirrors the `ScreenerResult` shape returned by `GET /api/screener?q=`
@@ -35,12 +36,15 @@ interface ScreenerSearchResponse {
 async function fetchScreenerSearch(query: string, limit: number): Promise<ScreenerResult[]> {
 	const q = query.trim();
 	if (!q) return [];
-	const res = await fetch(`/api/screener?q=${encodeURIComponent(q)}&limit=${limit}`);
-	if (!res.ok) return [];
-	const json: unknown = await res.json();
-	if (!json || typeof json !== 'object') return [];
-	const { results } = json as Partial<ScreenerSearchResponse>;
-	return Array.isArray(results) ? results : [];
+	// SDK transport; graceful [] on failure (search semantics).
+	try {
+		const json = await bff<Partial<ScreenerSearchResponse>>(
+			`/api/screener?q=${encodeURIComponent(q)}&limit=${limit}`
+		);
+		return Array.isArray(json.results) ? json.results : [];
+	} catch {
+		return [];
+	}
 }
 
 /**
@@ -76,9 +80,8 @@ export function sectorsQueryOptions(enabled = true) {
 			// Vercel egress, NOT the edge gateway: TradingView's scanner blocks
 			// Cloudflare Worker IPs, so the gateway `/sectors` path returns
 			// empty from the Worker. Same aggregation logic, different egress.
-			const res = await fetch('/api/screener?mode=sectors');
-			if (!res.ok) throw new Error(`sector data unavailable (${res.status})`);
-			const json = (await res.json()) as { sectors?: SectorAggregate[] };
+			// SDK transport: ApiError replaces the hand-rolled unavailable errors.
+			const json = await bff<{ sectors?: SectorAggregate[] }>('/api/screener?mode=sectors');
 			if (!Array.isArray(json.sectors)) throw new Error('sector data unavailable');
 			return json.sectors;
 		},
