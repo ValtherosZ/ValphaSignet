@@ -3,6 +3,8 @@ import { dehydrate } from '@tanstack/svelte-query';
 import { makeQueryClient } from '$lib/queries/query-client';
 import { queryKeys } from '$lib/queries/keys';
 
+// SSR prefetch uses SvelteKit's fetch (cookie-forwarding + dedup) — the
+// api-client SDK's bff() transport is browser-only by design.
 const TIMEOUT = 5000;
 
 async function getJson(fetcher: typeof fetch, url: string) {
