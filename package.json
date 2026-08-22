@@ -52,7 +52,7 @@
     "zod": "4.3.6"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250618.0",
+    "@cloudflare/workers-types": "^5.20260821.1",
     "@fontsource-variable/outfit": "^5.2.8",
     "@fontsource-variable/space-grotesk": "^5.2.10",
     "@sveltejs/adapter-vercel": "^6.3.4",
