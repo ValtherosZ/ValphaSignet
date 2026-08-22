@@ -10,7 +10,7 @@
 	import EarningsWatcher from '$lib/components/EarningsWatcher.svelte';
 	import QuoteErrorBanner from '$lib/components/QuoteErrorBanner.svelte';
 	import Logo from '$lib/components/Logo.svelte';
-	import { initLang, readCookieLang, t } from '$lib/i18n';
+	import { initLang, resolveDefaultLang, t } from '$lib/i18n';
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
 	import Wallet from '@lucide/svelte/icons/wallet';
 	import LineChart from '@lucide/svelte/icons/chart-line';
@@ -51,7 +51,7 @@
 	// $props<>() regression). The rune store updates reactively so all t()
 	// consumers re-render when setLang() is called from LanguageSwitcher.
 	$effect(() => {
-		initLang(readCookieLang() ?? 'en');
+		initLang(resolveDefaultLang());
 	});
 
 	const hotkeyTable = {

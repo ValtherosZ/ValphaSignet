@@ -16,6 +16,7 @@
 		type LandingTheme
 	} from '$lib/theme.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { initLang, resolveDefaultLang } from '$lib/i18n';
 	import { goto } from '$app/navigation';
 
 	let { data }: { data: { theme: LandingTheme } } = $props();
@@ -38,6 +39,7 @@
 	let mounted = $state(false);
 	onMount(() => {
 		initLandingTheme(data.theme);
+		initLang(resolveDefaultLang()); // cookie -> Thai browser -> English
 		mounted = true;
 	});
 	const theme = $derived(mounted ? $landingTheme : data.theme);

@@ -72,6 +72,24 @@ export function translateFn(l: Lang): TranslateFn {
 }
 
 /**
+ * Browser-language detection (client only): Thai UI for Thai locales;
+ * every other language (en, zh, …) falls back to English — a UI-language
+ * choice, never a redirect. Server-side returns null.
+ */
+export function detectBrowserLang(): Lang | null {
+	if (!browser || typeof navigator === 'undefined') return null;
+	return navigator.language?.toLowerCase().startsWith('th') ? 'th' : null;
+}
+
+/**
+ * Resolved default language: explicit cookie choice wins, then a Thai
+ * browser, then English.
+ */
+export function resolveDefaultLang(): Lang {
+	return readCookieLang() ?? detectBrowserLang() ?? 'en';
+}
+
+/**
  * Read language from cookie on the client. Returns null if not set.
  */
 export function readCookieLang(): Lang | null {
