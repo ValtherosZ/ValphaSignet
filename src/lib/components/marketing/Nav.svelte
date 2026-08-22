@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { Show, SignInButton, SignUpButton } from 'svelte-clerk';
 	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { t } from '$lib/i18n';
 	import Logo from '$lib/components/Logo.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
 
@@ -28,10 +29,10 @@
 	onMount(sync);
 
 	const links = [
-		{ href: '#watch', label: 'How it works' },
-		{ href: '#deliver', label: 'Delivery' },
-		{ href: '#review', label: 'Analytics' },
-		{ href: '#pricing', label: 'Pricing' }
+		{ href: '#watch', label: 'landing.nav.how' },
+		{ href: '#deliver', label: 'landing.nav.delivery' },
+		{ href: '#review', label: 'landing.nav.analytics' },
+		{ href: '#pricing', label: 'landing.nav.pricing' }
 	];
 </script>
 
@@ -51,7 +52,7 @@
 							href={link.href}
 							class="rounded-sm text-[0.8125rem] text-ink-2 transition-colors hover:text-ink"
 						>
-							{link.label}
+							{$t(link.label)}
 						</a>
 					</li>
 				{/each}
@@ -64,17 +65,17 @@
 						href="/login"
 						class="hidden rounded-sm text-[0.8125rem] text-ink-2 transition-colors hover:text-ink sm:inline"
 					>
-						Sign in
+						{$t('landing.nav.signIn')}
 					</a>
-					<a href="/signup" class="btn btn-primary btn-sm">Start free</a>
+					<a href="/signup" class="btn btn-primary btn-sm">{$t('landing.nav.startFree')}</a>
 				{:else}
 					<Show when="signed-out">
 						<SignInButton class="hidden rounded-sm text-[0.8125rem] text-ink-2 transition-colors hover:text-ink sm:inline">
-							Sign in
+							{$t('landing.nav.signIn')}
 						</SignInButton>
-						<SignUpButton class="btn btn-primary btn-sm">Start free</SignUpButton>
+						<SignUpButton class="btn btn-primary btn-sm">{$t('landing.nav.startFree')}</SignUpButton>
 						{#snippet fallback()}
-							<a href="/dashboard" class="btn btn-primary btn-sm">Dashboard</a>
+							<a href="/dashboard" class="btn btn-primary btn-sm">{$t('landing.nav.dashboard')}</a>
 						{/snippet}
 					</Show>
 				{/if}

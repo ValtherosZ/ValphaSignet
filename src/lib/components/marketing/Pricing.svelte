@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { motionReveal } from '$lib/actions/motion-reveal';
+	import { t } from '$lib/i18n';
 	import Check from '@lucide/svelte/icons/check';
 	import Minus from '@lucide/svelte/icons/minus';
 
@@ -11,10 +12,10 @@
 			name: 'Free',
 			monthly: '$0',
 			yearly: '$0',
-			monthlyNote: 'Forever',
-			yearlyNote: 'Forever',
-			blurb: 'Get started tracking your portfolio.',
-			cta: 'Start free',
+			monthlyNote: 'landing.pricing.free.note',
+			yearlyNote: 'landing.pricing.free.note',
+			blurb: 'landing.pricing.free.blurb',
+			cta: 'landing.pricing.free.cta',
 			href: '/signup',
 			primary: false,
 			popular: false
@@ -23,10 +24,10 @@
 			name: 'Premium',
 			monthly: '$10',
 			yearly: '$100',
-			monthlyNote: 'Per month',
-			yearlyNote: 'Billed yearly — 2 months free',
-			blurb: 'For active traders who want more.',
-			cta: 'Upgrade to Premium',
+			monthlyNote: 'landing.pricing.premium.note',
+			yearlyNote: 'landing.pricing.yearlyNote',
+			blurb: 'landing.pricing.premium.blurb',
+			cta: 'landing.pricing.premium.cta',
 			href: '/pricing',
 			primary: true,
 			popular: true
@@ -35,10 +36,10 @@
 			name: 'Investor',
 			monthly: '$50',
 			yearly: '$498',
-			monthlyNote: 'Per month',
-			yearlyNote: 'Billed yearly — 2 months free',
-			blurb: 'Unlock everything. Activated manually.',
-			cta: 'Request Investor',
+			monthlyNote: 'landing.pricing.investor.note',
+			yearlyNote: 'landing.pricing.yearlyNote',
+			blurb: 'landing.pricing.investor.blurb',
+			cta: 'landing.pricing.investor.cta',
 			href: '/support#investor',
 			primary: false,
 			popular: false
@@ -73,7 +74,7 @@
 		<div class="py-20 lg:py-32">
 			<div class="flex flex-wrap items-end justify-between gap-x-10 gap-y-6 pb-10" use:motionReveal>
 				<h2 class="max-w-[36rem] text-[2rem] font-semibold leading-[1.1] text-ink sm:text-[2.5rem]">
-					Start on five positions. Pay when you outgrow them.
+					{$t('landing.pricing.title')}
 				</h2>
 
 				<div
@@ -87,7 +88,7 @@
 						onclick={() => (period = 'monthly')}
 						class="rounded-[2px] px-3 py-1.5 text-[0.8125rem] transition-colors aria-pressed:bg-ink aria-pressed:text-surface"
 					>
-						Monthly
+						{$t('landing.pricing.monthly')}
 					</button>
 					<button
 						type="button"
@@ -95,7 +96,7 @@
 						onclick={() => (period = 'yearly')}
 						class="rounded-[2px] px-3 py-1.5 text-[0.8125rem] transition-colors aria-pressed:bg-ink aria-pressed:text-surface"
 					>
-						Yearly
+						{$t('landing.pricing.yearly')}
 						<span class="num text-[0.6875rem]" style="color: var(--ls-emphasis-strong)">−17%</span>
 					</button>
 				</div>
@@ -128,7 +129,7 @@
 													class="num rounded-[2px] px-1.5 py-0.5 text-[0.5625rem] uppercase tracking-widest"
 													style="background: color-mix(in srgb, var(--ls-emphasis) 16%, transparent); color: var(--ls-emphasis-strong)"
 												>
-													Popular
+													{$t('landing.pricing.popular')}
 												</span>
 											{/if}
 										</span>
@@ -137,20 +138,20 @@
 											{price(plan)}
 										</span>
 										<span class="mt-1.5 block text-[0.75rem] font-normal text-ink-3">
-											{note(plan)}
+											{$t(note(plan))}
 										</span>
 
 										<span
 											class="mt-3 block text-[0.8125rem] font-normal leading-relaxed text-ink-2"
 										>
-											{plan.blurb}
+											{$t(plan.blurb)}
 										</span>
 
 										<a
 											href={plan.href}
 											class="btn btn-sm btn-wrap mt-4 w-full {plan.primary ? 'btn-primary' : 'btn-quiet'}"
 										>
-											{plan.cta}
+											{$t(plan.cta)}
 										</a>
 									</th>
 								{/each}
@@ -189,9 +190,7 @@
 			</div>
 
 			<p class="mt-5 max-w-[46rem] text-[0.8125rem] leading-relaxed text-ink-3">
-				Prices in USD. No card is required to start on Free, yearly billing saves 17%, and a
-				subscription can be cancelled from Settings. Investor is activated manually — message us on
-				LINE or by email and we will set it up.
+				{$t('landing.pricing.footnote')}
 			</p>
 		</div>
 	</div>

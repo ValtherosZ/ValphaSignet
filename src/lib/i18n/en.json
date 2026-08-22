@@ -119,7 +119,7 @@
 	"landing.nav.startFree": "Start free",
 	"landing.nav.dashboard": "Dashboard",
 	"landing.hero.title": "You can't watch the market all day.",
-	"landing.hero.title2": "ValphaSignet can.",
+	"landing.hero.title2": "Something should.",
 	"landing.hero.sub": "ValphaSignet tracks the positions you enter, flags the moves that actually matter, explains why they happened, and tells you the moment something needs your attention.",
 	"landing.hero.seeIt": "See how it works",
 	"landing.hero.startFree": "Start free",
@@ -144,5 +144,6 @@
 	"landing.footer.tagline": "Proactive portfolio intelligence",
 	"landing.market.stock": "Stock",
 	"landing.market.crypto": "Crypto",
-	"landing.market.etf": "ETF"
+	"landing.market.etf": "ETF",
+	"landing.nav.signIn": "Sign in"
 }
