@@ -20,7 +20,7 @@ export async function handleWsQuotes(env: Env, url: URL, req: Request): Promise<
 		url.searchParams.get('token') ||
 		'';
 	const auth = await resolveAuth(token ? `Bearer ${token}` : null, env);
-	if (!auth) return new Response('Forbidden', { status: 403 });
+	if (!auth) return Response.json({ error: 'forbidden' }, { status: 403 });
 
 const rawSymbols = url.searchParams.get('symbols') ?? url.searchParams.get('symbol') ?? '';
 const symbols = [...new Set(
@@ -29,12 +29,12 @@ const symbols = [...new Set(
 		.map((s) => s.trim().toUpperCase())
 		.filter((s) => s.length > 0)
 )];
-if (symbols.length === 0) return new Response('symbols required', { status: 400 });
+if (symbols.length === 0) return Response.json({ error: 'symbols required' }, { status: 400 });
 // Cap: each unique symbol adds an upstream Finnhub subscribe on the shared
 // stream DO — an unbounded list is a quota-drain vector.
 const MAX_WS_SYMBOLS = 25;
 if (symbols.length > MAX_WS_SYMBOLS) {
-	return new Response(`too many symbols (max ${MAX_WS_SYMBOLS})`, { status: 400 });
+	return Response.json({ error: `too many symbols (max ${MAX_WS_SYMBOLS})` }, { status: 400 });
 }
 
 	if (req.headers.get('Upgrade') !== 'websocket') {

@@ -13,6 +13,7 @@ import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { AuthContext, Env } from './env';
 import { resolveAuth } from './auth';
+import { forbidden, rateLimited } from './lib/http';
 import { handleQuotesBatch } from './routes/quotes';
 import { handleCandles } from './routes/candles';
 import { handleHistory, warmHistory } from './routes/history';
@@ -105,7 +106,7 @@ function corsHeaders(env: Env, requestOrigin?: string): Record<string, string> {
 /** Dual auth: internal secret OR verified Clerk JWT, else 403 Forbidden. **/
 const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 	const ctx = await resolveAuth(c.req.header('authorization'), c.env);
-	if (!ctx) return c.text('Forbidden', 403);
+	if (!ctx) return forbidden();
 	c.set('auth', ctx);
 
 	// Per-client rate limit on user-facing reads. Trusted internal callers
@@ -120,7 +121,7 @@ const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 		try {
 			const { success } = await c.env.RATE_LIMITER.limit({ key: `u:${ctx.sub}` });
 			if (!success) {
-				return c.text('Too Many Requests', 429, { 'Retry-After': '60' });
+				return rateLimited();
 			}
 		} catch (e) {
 			console.error('[ratelimit] binding failed, failing open:', e instanceof Error ? e.message : e);
@@ -141,7 +142,7 @@ app.post('/auth/token', async (c) => {
 	const ip = c.req.header('cf-connecting-ip') || 'unknown';
 	try {
 		const { success } = await c.env.RATE_LIMITER.limit({ key: `ip:${ip}` });
-		if (!success) return c.text('Too Many Requests', 429, { 'Retry-After': '60' });
+		if (!success) return rateLimited();
 	} catch (e) {
 		console.error('[ratelimit] binding failed, failing open:', e instanceof Error ? e.message : e);
 	}
@@ -193,12 +194,12 @@ app.get('/logoid/:symbol', requireAuth, (c) => handleLogoid(c.env, c.req.param('
 // Clerk JWT → sub is the Supabase user_id. Writes stay on the Vercel BFF.
 app.get('/notifications', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleNotifications(c.env, a.sub, new URL(c.req.url));
 });
 app.get('/watchlist', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleWatchlist(c.env, a.sub);
 });
 
@@ -207,38 +208,38 @@ app.get('/watchlist', requireAuth, (c) => {
 // Clerk-only — the internal secret must not mutate user data.
 app.post('/watchlist', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleWatchlistAdd(c.env, a.sub, c.req.raw);
 });
 app.delete('/watchlist', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleWatchlistRemove(c.env, a.sub, new URL(c.req.url));
 });
 app.patch('/watchlist', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleWatchlistPatch(c.env, a.sub, c.req.raw);
 });
 
 app.get('/alert-rules', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleAlertRulesList(c.env, a.sub);
 });
 app.post('/alert-rules', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleAlertRuleCreate(c.env, a.sub, c.req.raw);
 });
 app.put('/alert-rules', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleAlertRuleUpdate(c.env, a.sub, c.req.raw);
 });
 app.delete('/alert-rules', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleAlertRuleDelete(c.env, a.sub, new URL(c.req.url));
 });
 
@@ -247,23 +248,23 @@ app.delete('/alert-rules', requireAuth, (c) => {
 // must not read arbitrary users' data.
 app.get('/subscription', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleSubscription(c.env, a.sub);
 });
 app.get('/trades', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleTrades(c.env, a.sub, new URL(c.req.url));
 });
 // /equity was sunset (PR #74 moved analytics to the BFF digest endpoint).
 app.get('/assets', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleAssets(c.env, a.sub, new URL(c.req.url), c.executionCtx);
 });
 app.get('/notification-preferences', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleNotificationPreferences(c.env, a.sub);
 });
 
@@ -273,12 +274,12 @@ app.get('/notification-preferences', requireAuth, (c) => {
 app.post('/stripe/webhook', (c) => handleStripeWebhook(c.env, c.req.raw));
 app.post('/stripe/checkout', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleStripeCheckout(c.env, a.sub, c.req.raw);
 });
 app.post('/stripe/portal', requireAuth, (c) => {
 	const a = c.get('auth');
-	if (a.kind !== 'clerk') return c.text('Forbidden', 403);
+	if (a.kind !== 'clerk') return forbidden();
 	return handleStripePortal(c.env, a.sub);
 });
 
