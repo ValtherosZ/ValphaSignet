@@ -3,7 +3,7 @@ import { dehydrate } from '@tanstack/svelte-query';
 import { makeQueryClient } from '$lib/queries/query-client';
 import { queryKeys } from '$lib/queries/keys';
 
-const TIMEOUT = 2500;
+const TIMEOUT = 5000;
 
 async function getJson(fetcher: typeof fetch, url: string) {
 	const res = await fetcher(url, { signal: AbortSignal.timeout(TIMEOUT) });

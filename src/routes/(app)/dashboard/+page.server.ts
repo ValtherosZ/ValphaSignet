@@ -5,8 +5,11 @@ import { marketNewsQueryOptions, loadMarketNews } from '$lib/queries/news';
 import { queryKeys } from '$lib/queries/keys';
 import type { PortfolioResponse } from '$lib/queries/portfolio.svelte';
 
-/** Cap the SSR portfolio prefetch so a slow gateway never blocks first byte. */
-const PORTFOLIO_PREFETCH_TIMEOUT_MS = 2500;
+/** Cap the SSR portfolio prefetch so a slow gateway never blocks first byte.
+ * 5000ms: warm BFF is 200-300ms, but a Hobby cold start (function boot +
+ * Supabase roundtrips) can exceed the old 2500ms — aborting there wasted the
+ * prefetch and forced a full client-side refetch on every cold page load. */
+const PORTFOLIO_PREFETCH_TIMEOUT_MS = 5000;
 
 export const load: PageServerLoad = async ({ fetch, locals }) => {
 	const queryClient = makeQueryClient();

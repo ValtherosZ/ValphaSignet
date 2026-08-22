@@ -4,7 +4,7 @@ import { makeQueryClient } from '$lib/queries/query-client';
 import { queryKeys } from '$lib/queries/keys';
 import { startOfMonth, endOfMonth, startOfWeek, endOfWeek, format } from 'date-fns';
 
-const TIMEOUT = 2500;
+const TIMEOUT = 5000;
 
 /**
  * SSR-prefetch the economic + earnings calendars so /calendar renders with

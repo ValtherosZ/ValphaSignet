@@ -7,7 +7,7 @@ import { DEFAULT_BENCHMARK } from '$lib/analytics/benchmark';
 import { getSubscriptionStatus } from '$lib/db/user-profiles';
 
 /** Cap SSR prefetch so a slow backend never blocks first byte. */
-const TIMEOUT = 2500;
+const TIMEOUT = 5000;
 const BENCH_HOURS = 365 * 24 + 24;
 
 /**

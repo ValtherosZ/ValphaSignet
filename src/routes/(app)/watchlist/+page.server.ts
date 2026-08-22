@@ -5,8 +5,9 @@ import { queryKeys } from '$lib/queries/keys';
 import { workerUrl, workerConfigured } from '$lib/server/worker';
 import { issueAppToken } from '$lib/server/app-token';
 
-/** Cap SSR prefetch so a slow Worker never blocks first byte. */
-const TIMEOUT = 2500;
+/** Cap SSR prefetch so a slow Worker never blocks first byte. 5000ms covers
+ * Worker cold-path latency; the client query refetches if this still aborts. */
+const TIMEOUT = 5000;
 
 /**
  * SSR-prefetch the watchlist so /watchlist renders with data on first paint
