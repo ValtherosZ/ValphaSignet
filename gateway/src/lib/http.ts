@@ -16,3 +16,19 @@ export function forbidden(): Response {
 export function rateLimited(): Response {
 	return Response.json({ error: 'rate_limited' }, { status: 429, headers: { 'Retry-After': '60' } });
 }
+
+import { createMiddleware } from 'hono/factory';
+import type { AppEnv } from '../index';
+
+/**
+ * Clerk-only guard for user-scoped routes — folds the 15x copy-pasted
+ * `if (a.kind !== 'clerk') return forbidden()` lines into middleware. The
+ * internal secret must not read/mutate arbitrary users' data; handler
+ * receives the verified `sub` directly (typed string, no narrowing needed).
+ */
+export const clerkOnly = createMiddleware<AppEnv>(async (c, next) => {
+	const a = c.get('auth');
+	if (!a || a.kind !== 'clerk') return forbidden();
+	c.set('clerkSub', a.sub);
+	await next();
+});
