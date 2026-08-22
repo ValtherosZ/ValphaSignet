@@ -37,9 +37,14 @@ async function fetchTradesBySymbol(
 		}
 	}
 
-	const res = await fetch(`/api/trades?symbol=${encodeURIComponent(symbol)}`);
-	if (!res.ok) return empty;
-	return parse(await res.json());
+	// SDK transport: uniform timeout + ApiError; graceful empty on failure
+	// preserves this query's existing isPending/error semantics.
+	const { bff } = await import('$lib/api-client/index');
+	try {
+		return parse(await bff<Record<string, unknown>[]>(`/api/trades?symbol=${encodeURIComponent(symbol)}`));
+	} catch {
+		return empty;
+	}
 }
 
 /**
