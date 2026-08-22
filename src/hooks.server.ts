@@ -103,11 +103,35 @@ const CSP = [
 	"report-uri /api/csp-report"
 ].join('; ');
 
+/**
+ * Nonce-soak (INFRA-10): a second, Report-Only policy identical to the
+ * enforcing one EXCEPT script-src swaps 'unsafe-inline' for a per-request
+ * nonce that is injected into SvelteKit's inline hydration script via
+ * transformPageChunk. If the [csp] report stream stays clean, the enforce
+ * header can adopt the nonce and drop 'unsafe-inline' (final XSS
+ * hardening); if Clerk or anything else still injects nonce-less inline
+ * scripts/handlers, the reports tell us before anything breaks.
+ */
 const cspEnforce: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
-	const response = await resolve(event);
+	const bytes = crypto.getRandomValues(new Uint8Array(16));
+	const nonce = btoa(String.fromCharCode(...bytes));
+	event.locals.nonce = nonce;
+
+	const response = await resolve(event, {
+		// `<script>` (no attributes) matches only SvelteKit's inline hydration
+		// data script; external scripts carry src/style attributes and pass
+		// script-src host checks without a nonce.
+		transformPageChunk: ({ html }) => html.replaceAll('<script>', `<script nonce="${nonce}">`)
+	});
+
 	const contentType = response.headers.get('content-type') ?? '';
 	if (contentType.includes('text/html')) {
 		response.headers.set('Content-Security-Policy', CSP);
+		const reportOnly = CSP.replace(
+			"script-src 'self' 'unsafe-inline' ",
+			`script-src 'self' 'nonce-${nonce}' `
+		);
+		response.headers.set('Content-Security-Policy-Report-Only', reportOnly);
 	}
 	return response;
 };
