@@ -144,5 +144,6 @@
 	"landing.footer.tagline": "ผู้ช่วยติดตามพอร์ตอัจฉริยะ",
 	"landing.market.stock": "หุ้น",
 	"landing.market.crypto": "คริปโต",
-	"landing.market.etf": "ETF"
+	"landing.market.etf": "ETF",
+	"landing.nav.signIn": "เข้าสู่ระบบ"
 }

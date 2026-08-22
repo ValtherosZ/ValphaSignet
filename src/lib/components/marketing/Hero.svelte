@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Show, SignUpButton } from 'svelte-clerk';
 	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { t } from '$lib/i18n';
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ChartOverlays from './mock/ChartOverlays.svelte';
@@ -26,27 +27,25 @@
 		>
 			<div use:motionReveal>
 				<h1 class="text-[2.5rem] font-semibold leading-[1.04] text-ink sm:text-[3.25rem] lg:text-[3.6rem]">
-					You can't watch the market all day. <span class="text-ink-3">Something should.</span>
+					{$t('landing.hero.title')} <span class="text-ink-3">{$t('landing.hero.title2')}</span>
 				</h1>
 
 				<p class="mt-6 max-w-[34rem] text-[1.0625rem] leading-relaxed text-ink-2">
-					ValphaSignet tracks the positions you enter, flags the moves that actually matter, explains
-					them in plain language, and delivers them to LINE, email or in-app. It never asks for a
-					brokerage login and can't touch your money.
+					{$t('landing.hero.sub')}
 				</p>
 
 				<div class="mt-8 flex flex-wrap items-center gap-3">
 					{#if clerkFailed}
-						<a href="/signup" class="btn btn-primary">Start free <ArrowRight size={15} /></a>
+						<a href="/signup" class="btn btn-primary">{$t('landing.hero.startFree')} <ArrowRight size={15} /></a>
 					{:else}
 						<Show when="signed-out">
-							<SignUpButton class="btn btn-primary">Start free <ArrowRight size={15} /></SignUpButton>
+							<SignUpButton class="btn btn-primary">{$t('landing.hero.startFree')} <ArrowRight size={15} /></SignUpButton>
 							{#snippet fallback()}
-								<a href="/dashboard" class="btn btn-primary">Open dashboard</a>
+								<a href="/dashboard" class="btn btn-primary">{$t('landing.nav.dashboard')}</a>
 							{/snippet}
 						</Show>
 					{/if}
-					<a href="#watch" class="btn btn-quiet">See how it works</a>
+					<a href="#watch" class="btn btn-quiet">{$t('landing.hero.seeIt')}</a>
 				</div>
 			</div>
 
