@@ -6,7 +6,7 @@ import { workerUrl, workerConfigured } from '$lib/server/worker';
 import { issueAppToken } from '$lib/server/app-token';
 
 /** Cap SSR prefetch so a slow Worker never blocks first byte. */
-const TIMEOUT = 2500;
+const TIMEOUT = 5000;
 
 /**
  * SSR-prefetch notifications so /notifications (and the unread badge) render
