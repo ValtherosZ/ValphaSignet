@@ -13,7 +13,7 @@ import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { AuthContext, Env } from './env';
 import { resolveAuth } from './auth';
-import { forbidden, rateLimited } from './lib/http';
+import { forbidden, rateLimited, clerkOnly } from './lib/http';
 import { handleQuotesBatch } from './routes/quotes';
 import { handleCandles } from './routes/candles';
 import { handleHistory, warmHistory } from './routes/history';
@@ -51,7 +51,8 @@ import { pruneNotifications } from './lib/supabase-rest';
 export { FinnhubBudgetDO } from './finnhub-budget.do';
 export { FinnhubStreamDO } from './finnhub-stream.do';
 
-type AppEnv = { Bindings: Env; Variables: { auth: AuthContext } };
+type AppEnv = { Bindings: Env; Variables: { auth: AuthContext; clerkSub: string } };
+export type { AppEnv };
 const app = new Hono<AppEnv>();
 
 app.onError((err, c) => {
@@ -192,96 +193,66 @@ app.get('/logoid/:symbol', requireAuth, (c) => handleLogoid(c.env, c.req.param('
 
 // User-scoped reads fronted by the Worker (no Vercel cold start). Auth via
 // Clerk JWT → sub is the Supabase user_id. Writes stay on the Vercel BFF.
-app.get('/notifications', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleNotifications(c.env, a.sub, new URL(c.req.url));
-});
-app.get('/watchlist', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleWatchlist(c.env, a.sub);
-});
+app.get('/notifications', requireAuth, clerkOnly, (c) =>
+	handleNotifications(c.env, c.get('clerkSub'), new URL(c.req.url))
+);
+app.get('/watchlist', requireAuth, clerkOnly, (c) =>
+	handleWatchlist(c.env, c.get('clerkSub'))
+);
 
 // Watchlist + alert-rule WRITES on the Worker (Phase 2 of the BFF migration):
 // same validation, tier limits, and semantics as the BFF routes they mirror.
 // Clerk-only — the internal secret must not mutate user data.
-app.post('/watchlist', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleWatchlistAdd(c.env, a.sub, c.req.raw);
-});
-app.delete('/watchlist', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleWatchlistRemove(c.env, a.sub, new URL(c.req.url));
-});
-app.patch('/watchlist', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleWatchlistPatch(c.env, a.sub, c.req.raw);
-});
+app.post('/watchlist', requireAuth, clerkOnly, (c) =>
+	handleWatchlistAdd(c.env, c.get('clerkSub'), c.req.raw)
+);
+app.delete('/watchlist', requireAuth, clerkOnly, (c) =>
+	handleWatchlistRemove(c.env, c.get('clerkSub'), new URL(c.req.url))
+);
+app.patch('/watchlist', requireAuth, clerkOnly, (c) =>
+	handleWatchlistPatch(c.env, c.get('clerkSub'), c.req.raw)
+);
 
-app.get('/alert-rules', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleAlertRulesList(c.env, a.sub);
-});
-app.post('/alert-rules', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleAlertRuleCreate(c.env, a.sub, c.req.raw);
-});
-app.put('/alert-rules', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleAlertRuleUpdate(c.env, a.sub, c.req.raw);
-});
-app.delete('/alert-rules', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleAlertRuleDelete(c.env, a.sub, new URL(c.req.url));
-});
+app.get('/alert-rules', requireAuth, clerkOnly, (c) =>
+	handleAlertRulesList(c.env, c.get('clerkSub'))
+);
+app.post('/alert-rules', requireAuth, clerkOnly, (c) =>
+	handleAlertRuleCreate(c.env, c.get('clerkSub'), c.req.raw)
+);
+app.put('/alert-rules', requireAuth, clerkOnly, (c) =>
+	handleAlertRuleUpdate(c.env, c.get('clerkSub'), c.req.raw)
+);
+app.delete('/alert-rules', requireAuth, clerkOnly, (c) =>
+	handleAlertRuleDelete(c.env, c.get('clerkSub'), new URL(c.req.url))
+);
 
 // Hot per-user reads fronted by the Worker (no Vercel cold start) — same
 // responses as the BFF routes they mirror. Clerk-only: the internal secret
 // must not read arbitrary users' data.
-app.get('/subscription', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleSubscription(c.env, a.sub);
-});
-app.get('/trades', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleTrades(c.env, a.sub, new URL(c.req.url));
-});
+app.get('/subscription', requireAuth, clerkOnly, (c) =>
+	handleSubscription(c.env, c.get('clerkSub'))
+);
+app.get('/trades', requireAuth, clerkOnly, (c) =>
+	handleTrades(c.env, c.get('clerkSub'), new URL(c.req.url))
+);
 // /equity was sunset (PR #74 moved analytics to the BFF digest endpoint).
-app.get('/assets', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleAssets(c.env, a.sub, new URL(c.req.url), c.executionCtx);
-});
-app.get('/notification-preferences', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleNotificationPreferences(c.env, a.sub);
-});
+app.get('/assets', requireAuth, clerkOnly, (c) =>
+	handleAssets(c.env, c.get('clerkSub'), new URL(c.req.url), c.executionCtx)
+);
+app.get('/notification-preferences', requireAuth, clerkOnly, (c) =>
+	handleNotificationPreferences(c.env, c.get('clerkSub'))
+);
 
 // --- Stripe BFF (checkout / portal / webhook) ---------------------------
 // Webhook first: it's public but Stripe-signature-verified (raw body), so it
 // bypasses requireAuth like /clerk-api and /ws/quotes.
 app.post('/stripe/webhook', (c) => handleStripeWebhook(c.env, c.req.raw));
-app.post('/stripe/checkout', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleStripeCheckout(c.env, a.sub, c.req.raw);
-});
-app.post('/stripe/portal', requireAuth, (c) => {
-	const a = c.get('auth');
-	if (a.kind !== 'clerk') return forbidden();
-	return handleStripePortal(c.env, a.sub);
-});
+app.post('/stripe/checkout', requireAuth, clerkOnly, (c) =>
+	handleStripeCheckout(c.env, c.get('clerkSub'), c.req.raw)
+);
+app.post('/stripe/portal', requireAuth, clerkOnly, (c) =>
+	handleStripePortal(c.env, c.get('clerkSub'))
+);
 
 // --- cron (internal secret via requireAuth) ---
 app.post('/cron/warm', requireAuth, (c) => handleWarm(c.env));
