@@ -40,9 +40,9 @@ interface EquityDigestWire {
 }
 
 async function loadEquityCurve(): Promise<EquityCurve> {
-	const res = await fetch('/api/equity');
-	if (!res.ok) throw new Error('Failed to load equity curve');
-	const data = (await res.json()) as EquityDigestWire;
+	// SDK transport: uniform timeouts + ApiError on failures.
+	const { bff } = await import('$lib/api-client/index');
+	const data = await bff<EquityDigestWire>('/api/equity');
 	return {
 		series: Array.isArray(data.series)
 			? data.series.map((p) => ({

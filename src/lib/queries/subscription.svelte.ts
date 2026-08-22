@@ -20,21 +20,9 @@ export interface SubscriptionData {
  * the BFF route when the gateway isn't configured or errors.
  */
 export async function fetchSubscriptionStatus(token: string | null): Promise<SubscriptionData> {
-	const workerUrl = import.meta.env.VITE_WORKER_URL;
-	if (workerUrl && token) {
-		try {
-			const res = await fetch(`${workerUrl.replace(/\/+$/, '')}/subscription`, {
-				headers: { Authorization: `Bearer ${token}` },
-				signal: AbortSignal.timeout(10_000)
-			});
-			if (res.ok) return res.json();
-		} catch {
-			/* fall through to BFF */
-		}
-	}
-	const res = await fetch('/api/subscription');
-	if (!res.ok) throw new Error('Failed to load subscription status');
-	return res.json();
+	// SDK transport: worker-first with BFF fallback, uniform ApiError semantics.
+	const { withFallback } = await import('$lib/api-client/index');
+	return withFallback<SubscriptionData>('/subscription', token, '/api/subscription');
 }
 
 export function useSubscription() {
