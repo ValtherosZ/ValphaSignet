@@ -83,9 +83,9 @@ export interface PortfolioWithQuotes {
 // ---- Fetchers --------------------------------------------------------------
 
 async function fetchPortfolio(): Promise<PortfolioResponse> {
-	const res = await fetch('/api/assets');
-	if (!res.ok) throw new Error(`Failed to fetch portfolio: ${res.status}`);
-	return res.json() as Promise<PortfolioResponse>;
+	// SDK transport: ApiError carries status + server message.
+	const { bff } = await import('$lib/api-client/index');
+	return bff<PortfolioResponse>('/api/assets');
 }
 
 /**
@@ -94,19 +94,10 @@ async function fetchPortfolio(): Promise<PortfolioResponse> {
  * isn't signed in, or it errors. Same response shape either way.
  */
 async function fetchPortfolioWorker(token: string | null): Promise<PortfolioResponse> {
-	const workerUrl = import.meta.env.VITE_WORKER_URL;
-	if (workerUrl && token) {
-		try {
-			const res = await fetch(`${workerUrl.replace(/\/+$/, '')}/assets`, {
-				headers: { Authorization: `Bearer ${token}` },
-				signal: AbortSignal.timeout(10_000)
-			});
-			if (res.ok) return res.json();
-		} catch {
-			/* fall through to BFF */
-		}
-	}
-	return fetchPortfolio();
+	// SDK transport: worker-first with BFF fallback — one typed path replacing
+	// the hand-rolled duplicate (same shape from either surface).
+	const { withFallback } = await import('$lib/api-client/index');
+	return withFallback<PortfolioResponse>('/assets', token, '/api/assets');
 }
 
 // ---- Holdings symbol cache (eliminates portfolio→quotes waterfall) --------
