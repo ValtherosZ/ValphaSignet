@@ -8,6 +8,7 @@
 	import AlertCircle from '@lucide/svelte/icons/alert-circle';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { lang, locale, t } from '$lib/i18n';
+	import { bff } from '$lib/api-client/index';
 
 	const qc = useQueryClient();
 
@@ -35,15 +36,7 @@
 				mode === 'deposit'
 					? { action: 'deposit', amount: value, note: note.trim() || null }
 					: { action: 'setCash', amount: value };
-			const res = await fetch('/api/assets', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(body)
-			});
-			if (!res.ok) {
-				const j = (await res.json().catch(() => ({}))) as { error?: string };
-				throw new Error(j.error || `Failed (${res.status})`);
-			}
+			await bff('/api/assets', { method: 'POST', body });
 			await qc.invalidateQueries({ queryKey: ['auth'] });
 			const cur = value.toLocaleString(locale($lang), { style: 'currency', currency: 'USD' });
 			successMsg =

@@ -17,6 +17,7 @@
 	import type { Holding, PortfolioResponse } from '$lib/queries/portfolio.svelte';
 	import { formatPrice } from '$lib/config/crypto';
 	import { lang, locale } from '$lib/i18n';
+	import { bff } from '$lib/api-client/index';
 
 	let {
 		holdings,
@@ -128,19 +129,15 @@
 		}
 
 		try {
-			const res = await fetch('/api/assets', {
+			// SDK transport: ApiError carries the server's {error} message.
+			await bff('/api/assets', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
+				body: {
 					action: 'update',
 					id: target.id,
 					updates: { quantity: qty, average_cost: cost }
-				})
+				}
 			});
-			if (!res.ok) {
-				const j = (await res.json().catch(() => ({}))) as { error?: string };
-				throw new Error(j.error || `Failed (${res.status})`);
-			}
 			await invalidateAll();
 			editOpen = false;
 			editTarget = null;
@@ -236,19 +233,14 @@
 		}
 
 		try {
-			const res = await fetch('/api/assets', {
+			await bff('/api/assets', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
+				body: {
 					action: 'close',
 					id: closeTarget.id,
 					exitPrice: exit
-				})
+				}
 			});
-			if (!res.ok) {
-				const j = (await res.json().catch(() => ({}))) as { error?: string };
-				throw new Error(j.error || `Failed (${res.status})`);
-			}
 			await invalidateAll();
 			closeOpen = false;
 			closeTarget = null;

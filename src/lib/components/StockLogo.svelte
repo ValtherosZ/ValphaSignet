@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import StockAvatar from './StockAvatar.svelte';
+	import { bff } from '$lib/api-client/index';
 
 	let {
 		symbol,
@@ -15,9 +16,12 @@
 	const query = createQuery(() => ({
 		queryKey: ['logoid', symbol.toUpperCase()],
 		queryFn: async () => {
-			const res = await fetch(`/api/logoid?symbol=${encodeURIComponent(symbol)}`);
-			if (!res.ok) return { url: null };
-			return (await res.json()) as { url: string | null };
+			// SDK transport; graceful null on any failure (cache-safe).
+			try {
+				return await bff<{ url: string | null }>(`/api/logoid?symbol=${encodeURIComponent(symbol)}`);
+			} catch {
+				return { url: null };
+			}
 		},
 		staleTime: 24 * 60 * 60_000,
 		gcTime: 7 * 24 * 60 * 60_000,

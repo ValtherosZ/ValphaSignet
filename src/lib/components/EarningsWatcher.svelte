@@ -5,6 +5,7 @@
 	import { useWatchlist } from '$lib/queries/watchlist.svelte';
 	import { earningsCalendarQueryOptions } from '$lib/queries/calendar';
 	import { createQuery } from '@tanstack/svelte-query';
+	import { bff } from '$lib/api-client/index';
 
 	const CHECK_INTERVAL = 5 * 60_000;
 	const STORAGE_KEY = 'earnings-alerted';
@@ -57,10 +58,15 @@
 
 	async function fetchAIInsight(symbol: string): Promise<string | null> {
 		try {
-			const res = await fetch(`/api/earnings-insight?symbol=${encodeURIComponent(symbol)}`);
-			if (!res.ok) return null;
-			const data = await res.json();
-			return data.insight ?? null;
+			// SDK transport; graceful null on failure (watcher semantics).
+			try {
+				const data = await bff<{ insight?: string | null }>(
+					`/api/earnings-insight?symbol=${encodeURIComponent(symbol)}`
+				);
+				return data.insight ?? null;
+			} catch {
+				return null;
+			}
 		} catch {
 			return null;
 		}

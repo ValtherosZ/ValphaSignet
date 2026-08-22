@@ -3,6 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { t } from '$lib/i18n';
+	import { bff } from '$lib/api-client/index';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import { getQueryClient } from '$lib/queries/query-client';
@@ -29,18 +30,11 @@
 		resetSubmitting = true;
 		resetError = null;
 		try {
-			const res = await fetch('/api/assets', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ action: 'reset' })
-			});
-			if (!res.ok) {
-				const j = (await res.json().catch(() => ({}))) as { error?: string };
-				throw new Error(j.error || `Failed (${res.status})`);
-			}
-			const data = (await res.json()) as {
-				deleted?: { trades: number; entries: number; positions: number };
-			};
+			// SDK transport: ApiError message surfaces to the outer catch.
+			const data = await bff<{ deleted?: { trades: number; entries: number; positions: number } }>(
+				'/api/assets',
+				{ method: 'POST', body: { action: 'reset' } }
+			);
 			resetResult = data.deleted ?? { trades: 0, entries: 0, positions: 0 };
 			const qc = getQueryClient();
 			await qc.invalidateQueries({ queryKey: ['auth'] });
