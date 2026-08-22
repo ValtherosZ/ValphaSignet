@@ -11,6 +11,7 @@
  * token via `useAuth().getToken()` (called at init) and pass it in here.
  */
 import type { Quote, QuotesResponse } from './queries/portfolio.svelte';
+import { worker, workerConfigured } from './api-client/index';
 
 /** Gateway quote wire shape (legacy type name retained for compatibility). */
 export interface EngineQuoteWire {
@@ -69,15 +70,14 @@ export async function fetchEngineQuotes(
 	token: string
 ): Promise<QuotesResponse> {
 	if (symbols.length === 0) return {};
-	const workerUrl = import.meta.env.VITE_WORKER_URL;
-	if (!workerUrl) throw new Error('VITE_WORKER_URL not configured');
-	const url = `${workerUrl}/quotes/batch?symbols=${encodeURIComponent(symbols.join(','))}`;
-	const res = await fetch(url, {
-		headers: { Authorization: `Bearer ${token}` },
-		signal: AbortSignal.timeout(8000)
-	});
-	if (!res.ok) throw new Error(`worker /quotes/batch returned ${res.status}`);
-	return engineBatchToQuotes((await res.json()) as EngineBatchResponse);
+	if (!workerConfigured()) throw new Error('VITE_WORKER_URL not configured');
+	// SDK transport: ApiError on non-2xx (message carries the status context).
+	const batch = await worker<EngineBatchResponse>(
+		`/quotes/batch?symbols=${encodeURIComponent(symbols.join(','))}`,
+		token,
+		{ timeoutMs: 8000 }
+	);
+	return engineBatchToQuotes(batch);
 }
 
 /** Gateway `GET /sectors` response (sector performance aggregates). */
@@ -95,12 +95,6 @@ export type EngineSectorsResponse = Array<{
  * using a Clerk JWT bearer. Throws on non-2xx so TanStack retry surfaces errors.
  */
 export async function fetchEngineSectors(token: string): Promise<EngineSectorsResponse> {
-	const workerUrl = import.meta.env.VITE_WORKER_URL;
-	if (!workerUrl) throw new Error('VITE_WORKER_URL not configured');
-	const res = await fetch(`${workerUrl}/sectors`, {
-		headers: { Authorization: `Bearer ${token}` },
-		signal: AbortSignal.timeout(8000)
-	});
-	if (!res.ok) throw new Error(`worker /sectors returned ${res.status}`);
-	return (await res.json()) as EngineSectorsResponse;
+	if (!workerConfigured()) throw new Error('VITE_WORKER_URL not configured');
+	return worker<EngineSectorsResponse>('/sectors', token, { timeoutMs: 8000 });
 }
