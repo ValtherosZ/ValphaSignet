@@ -15,8 +15,22 @@
 		themeColorFor,
 		type LandingTheme
 	} from '$lib/theme.svelte';
+	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { goto } from '$app/navigation';
 
 	let { data }: { data: { theme: LandingTheme } } = $props();
+
+	// Signed-in fallback: the server load already redirects authed users to
+	// /dashboard, but after Clerk's OAuth redirect-mode callback the session
+	// cookie may not be visible to SSR on the very first render — the landing
+	// renders instead. clerk-js knows the session a moment later, so bounce
+	// here. (Clerk context comes from the root layout's ClerkProvider.)
+	const auth = useAuth();
+	$effect(() => {
+		if (auth.isSignedIn) {
+			goto('/dashboard', { replaceState: true });
+		}
+	});
 
 	// SSR + first client render use the cookie-resolved data.theme (no
 	// hydration mismatch, no cross-request store leakage). After mount the
