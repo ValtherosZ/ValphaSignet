@@ -1,16 +1,15 @@
 <script lang="ts">
 	import { SignIn } from 'svelte-clerk';
-	import { goto } from '$app/navigation';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { Button } from '$lib/components/ui/button';
 
 	const auth = useAuth();
 
-	$effect(() => {
-		if (auth.isSignedIn) {
-			goto('/dashboard', { replaceState: true });
-		}
-	});
+	// No client-side isSignedIn→goto here: with mode="redirect" +
+	// forceRedirectUrl="/dashboard", Clerk owns post-auth navigation. An eager
+	// goto can fire MID-handshake (clerk-js briefly reports a previous
+	// session), unmount <SignIn>, and orphan the OAuth attempt — the
+	// double-attempt pattern behind the LINE invalid_grant loop.
 
 	// Detect ClerkJS load failure (DNS issue)
 	let clerkFailed = $state(false);

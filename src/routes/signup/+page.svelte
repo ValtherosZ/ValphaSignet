@@ -1,16 +1,10 @@
 <script lang="ts">
 	import { SignUp } from 'svelte-clerk';
-	import { goto } from '$app/navigation';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { Button } from '$lib/components/ui/button';
 
 	const auth = useAuth();
 
-	$effect(() => {
-		if (auth.isSignedIn) {
-			goto('/dashboard', { replaceState: true });
-		}
-	});
 
 	let clerkFailed = $state(false);
 	$effect(() => {
