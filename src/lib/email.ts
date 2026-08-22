@@ -112,7 +112,7 @@ function renderHeader(): string {
   return `
     <div style="padding:20px 24px;border-bottom:1px solid #1e293b">
       <table cellpadding="0" cellspacing="0"><tr>
-        <td><img src="${SITE_URL}/logo.png" alt="" width="36" height="36" style="width:36px;height:36px;border-radius:9px;object-fit:cover;display:block"></td>
+        <td><img src="${SITE_URL}/logo-square.png" alt="" width="36" height="36" style="width:36px;height:36px;border-radius:9px;object-fit:cover;display:block"></td>
         <td style="padding-left:10px"><span style="font-size:17px;font-weight:700;color:#fff;vertical-align:middle">ValphaSignet</span></td>
       </tr></table>
     </div>`
