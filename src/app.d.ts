@@ -10,6 +10,10 @@ declare global {
 			initialState?: unknown;
 		}
 		interface Platform {}
+		/** Per-request CSP nonce (generated in hooks.server.ts). */
+		interface Locals {
+			nonce?: string;
+		}
 	}
 }
 
