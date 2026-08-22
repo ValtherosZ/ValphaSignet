@@ -36,6 +36,8 @@ export async function loadMarketNews(
 	limit: number,
 	fetchFn: typeof fetch = fetch
 ): Promise<UnifiedNewsItem[]> {
+	// Injected fetchFn stays: SSR loads pass SvelteKit's fetch for cookie
+	// forwarding + request dedup — the SDK browser transport would bypass it.
 	const res = await fetchFn(`/api/market-news?limit=${limit}`);
 	if (!res.ok) throw new Error('Failed to load market news');
 	const data: unknown = await res.json();
