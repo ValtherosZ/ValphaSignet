@@ -6,6 +6,7 @@
 	import { usePortfolio, useQuotes } from '$lib/queries/portfolio.svelte';
 	import { queryKeys } from '$lib/queries/keys';
 	import { useQueryClient } from '@tanstack/svelte-query';
+	import { bff } from '$lib/api-client/index';
 
 	const MOVE_THRESHOLD = 2;
 	const auth = useAuth();
@@ -65,20 +66,22 @@
 				const pctStr = `${isGain ? '+' : ''}${q.changePercent.toFixed(1)}%`;
 				const desc = `Big move detected — now trading at $${q.price.toFixed(2)}`;
 
-				fetch('/api/notifications', {
+				// SDK transport; fire-and-forget semantics preserved.
+				bff('/api/notifications', {
 					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({
+					body: {
 						type: 'big_move',
 						symbol,
 						title: `${isGain ? 'Surge' : 'Drop'} detected`,
 						message: `${pctStr} — ${desc}`,
 						severity: isGain ? 'info' : 'critical',
 						action_url: `/stock/${symbol}`
+					}
+				})
+					.then(() => {
+						qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
 					})
-				}).then(() => {
-					qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
-				}).catch(() => {});
+					.catch(() => {});
 
 				if (isGain) {
 					toast.success(`${symbol} surging ${pctStr}`, {

@@ -12,6 +12,7 @@
 	import { queryKeys } from '$lib/queries/keys';
 	import { useQuotes, usePortfolio, type Quote, type PortfolioResponse } from '$lib/queries/portfolio.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { bff } from '$lib/api-client/index';
 	import { useLiveTrades } from '$lib/live/use-live-trades.svelte';
 	import { fetchEngineQuotes } from '$lib/engine-fetch';
 	import { isCryptoSymbol, formatPrice } from '$lib/config/crypto';
@@ -167,21 +168,18 @@
 		}
 
 		try {
-			const res = await fetch('/api/assets', {
+			// SDK transport: ApiError (an Error subclass) surfaces the server
+			// message to the outer catch below.
+			await bff('/api/assets', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
+				body: {
 					symbol: symbol.toUpperCase(),
 					quantity: qty,
 					average_cost: cost,
 					asset_type: assetType,
 					name
-				})
+				}
 			});
-			if (!res.ok) {
-				const j = (await res.json().catch(() => ({}))) as { error?: string };
-				throw new Error(j.error || `Failed (${res.status})`);
-			}
 			await Promise.all([
 				qc.invalidateQueries({ queryKey: ['auth'] }),
 				qc.invalidateQueries({ queryKey: queryKeys.quotes.all })

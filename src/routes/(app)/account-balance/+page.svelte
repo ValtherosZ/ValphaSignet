@@ -20,6 +20,7 @@
 	import { queryKeys } from '$lib/queries/keys';
 	import type { BalanceEntry } from '$lib/db/types';
 	import { lang, locale } from '$lib/i18n';
+	import { bff } from '$lib/api-client/index';
 
 	let { data } = $props();
 	untrack(() => useHydrate(data.queryClientState));
@@ -51,19 +52,15 @@
 		transferError = null;
 		transferSuccess = null;
 		try {
-			const res = await fetch('/api/assets', {
+			// SDK transport: ApiError message surfaces to the outer catch.
+			await bff('/api/assets', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
+				body: {
 					action: transferType,
 					amount,
 					note: transferNote.trim() || undefined
-				})
+				}
 			});
-			if (!res.ok) {
-				const j = (await res.json().catch(() => ({}))) as { error?: string };
-				throw new Error(j.error || `Failed (${res.status})`);
-			}
 			const qc = getQueryClient();
 			await Promise.all([
 				qc.invalidateQueries({ queryKey: ['auth'] }),
@@ -86,15 +83,7 @@
 	async function deleteEntry(entry: BalanceEntry): Promise<void> {
 		deletingId = entry.id;
 		try {
-			const res = await fetch('/api/assets', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ action: 'deleteBalanceEntry', id: entry.id })
-			});
-			if (!res.ok) {
-				const j = (await res.json().catch(() => ({}))) as { error?: string };
-				throw new Error(j.error || `Failed (${res.status})`);
-			}
+			await bff('/api/assets', { method: 'POST', body: { action: 'deleteBalanceEntry', id: entry.id } });
 			const qc = getQueryClient();
 			await Promise.all([
 				qc.invalidateQueries({ queryKey: ['auth'] }),
