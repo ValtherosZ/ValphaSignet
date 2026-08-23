@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { UserButton } from 'svelte-clerk';
+	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { browser } from '$app/environment';
+	import { getQueryClient } from '$lib/queries/query-client';
 	import { Button } from '$lib/components/ui/button';
 	import { Separator } from '$lib/components/ui/separator';
 	import NewTradeDialog from '$lib/components/NewTradeDialog.svelte';
@@ -32,11 +35,36 @@
 	import { goto } from '$app/navigation';
 
 	let { children } = $props();
+	const auth = useAuth();
 	let sidebarOpen = $state(false);
 	let paletteOpen = $state(false);
 
 	// Lock body scroll when the mobile sidebar is open to prevent scroll
 	// chaining (sidebar + page scrolling together on mobile).
+	// Warm the portfolio data (Option C): the dashboard's heaviest payload
+	// fetched once when the app shell mounts for a signed-in user — the
+	// TanStack cache on the dashboard page then serves it instantly on nav
+	// (same /api/assets endpoint + auth key the portfolio query uses).
+	// Fire-and-forget, best-effort: failures are silently ignored (the page
+	// query refetches anyway).
+	$effect(() => {
+		if (auth?.isSignedIn && browser && auth.userId) {
+			// Fetch + populate the portfolio query's TanStack cache directly
+			// (same key usePortfolio reads) — the dashboard then renders
+			// instantly from cache; the query revalidates per staleTime.
+			const qc = getQueryClient();
+			const key = ['auth', auth.userId, 'portfolio', 'assets'];
+			if (!qc.getQueryData(key)) {
+				void fetch('/api/assets', { credentials: 'same-origin' })
+					.then((r) => (r.ok ? r.json() : null))
+					.then((data) => {
+						if (data) qc.setQueryData(key, data);
+					})
+					.catch(() => {});
+			}
+		}
+	});
+
 	$effect(() => {
 		if (sidebarOpen) {
 			document.body.style.overflow = 'hidden';
@@ -114,7 +142,10 @@
 			<kbd class="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium">⌘K</kbd>
 		</button>
 		<!-- Nav -->
-		<nav class="flex-1 overflow-y-auto px-2 py-2">
+		<!-- data-sveltekit-preload-code="viewport": every nav destination's code
+				chunks fetch when the sidebar scrolls into view — instant first click,
+				zero data traffic (code-only prefetch; data still loads per-page). -->
+			<nav class="flex-1 overflow-y-auto px-2 py-2" data-sveltekit-preload-code="viewport">
 			{#each sections as section}
 				<div class="mb-2">
 					<p class="px-2 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
