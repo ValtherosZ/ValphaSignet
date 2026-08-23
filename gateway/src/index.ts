@@ -13,6 +13,19 @@ import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { AuthContext, Env } from './env';
 import { resolveAuth } from './auth';
+import {
+	tickWarmAndAlerts,
+	tickKeepVercelWarm,
+	tickRecordPrices,
+	tickEconomicCheck,
+	tickWarmHistory,
+	tickDailyPrune,
+	tickPremarketWarm,
+	isPriceRecordWindow,
+	isEconomicWindow,
+	isHistoryWarmWindow,
+	isDailyPruneWindow
+} from './lib/schedule';
 import { forbidden, rateLimited, clerkOnly } from './lib/http';
 import { handleQuotesBatch } from './routes/quotes';
 import { handleCandles } from './routes/candles';
@@ -20,11 +33,8 @@ import { handleHistory, warmHistory } from './routes/history';
 import { handleEconomicCalendar } from './routes/economic-calendar';
 import { handleNews } from './routes/news';
 import { handleSymbolNews } from './routes/symbol-news';
-import { warmCrumb } from './providers/yahoo';
 import { handleSectors } from './routes/sectors';
 import { handleWarm } from './routes/warm';
-import { handleAlertCheck } from './routes/alert-check';
-import { handleEconomicCheck } from './routes/economic-check';
 import { handleWsQuotes } from './routes/ws-quotes';
 import { handleClerkProxy } from './routes/clerk-proxy';
 import { handleNotifications } from './routes/notifications';
@@ -41,11 +51,9 @@ import { handleEarningsInsight } from './routes/earnings-insight';
 import { handleAuthToken } from './routes/auth-token';
 import { handleTestLine } from './routes/test-line';
 import { handleTestLineAi } from './routes/test-line-ai';
+import { handleAlertCheck } from './routes/alert-check';
 import { handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
 import { handleSubscription, handleTrades, handleAssets, handleNotificationPreferences } from './routes/user-data';
-import { recordPricesToSupabase } from './lib/price-history';
-import { pruneD1 } from './db';
-import { pruneNotifications } from './lib/supabase-rest';
 
 // Re-export so wrangler can resolve the DO classes from the entry module.
 export { FinnhubBudgetDO } from './finnhub-budget.do';
@@ -303,57 +311,15 @@ export default {
 	},
 	async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
 		if (controller.cron === '* * * * *') {
-			// Warm quotes and evaluate alerts as SIBLINGS, not a chain — if the
-			// warm rejects, alert-check still runs (its 90s freshness filter
-			// simply skips stale symbols this tick). Previously a warm rejection
-			// skipped alerts AND left an unhandled rejection in waitUntil.
-			ctx.waitUntil(
-				Promise.allSettled([handleWarm(env), handleAlertCheck(env)]).then((rs) => {
-					for (const r of rs) if (r.status === 'rejected') console.error('[cron] job failed:', r.reason);
-				})
-			);
-		// Keep the Vercel serverless functions warm (prevents 8-10s cold
-		// starts on Hobby plan). Two slowest first-hit routes only — screener
-		// and recommendations were trimmed (rarely first-hit; edge-reads moved
-		// hot reads off Vercel anyway). Fire-and-forget, bounded to 8s.
-		ctx.waitUntil(
-			Promise.all(
-				['/api/health', '/api/market-news?limit=5', '/api/assets', '/api/equity'].map(
-					(path) =>
-						fetch(`https://www.valphasignet.xyz${path}`, { signal: AbortSignal.timeout(8_000) }).catch(() => {})
-				)
-			)
-		);
-			// Record prices to Supabase every 5 minutes during market hours
-			// so sparkline charts have live data.
-			if (new Date().getUTCMinutes() % 5 === 0) {
-				ctx.waitUntil(recordPricesToSupabase(env));
-			}
-			// Check for high-impact economic events every 4 hours
-			if (new Date().getUTCHours() % 4 === 0 && new Date().getUTCMinutes() < 5) {
-				ctx.waitUntil(handleEconomicCheck(env));
-			}
-		// Warm 1y history cache for tracked symbols every 15 minutes.
-		// Pre-warm Yahoo crumb first so the history fetch doesn't stall.
-		if (new Date().getUTCMinutes() % 15 === 0) {
-			ctx.waitUntil(warmCrumb(env).then(() => warmHistory(env)));
-		}
-		// Daily D1 housekeeping (03:00 UTC window): prune warm_runs /
-		// ai_insights / economic_alerts_sent, stray cached_news rows, and
-		// old Supabase notifications (read >90d, unread >30d).
-		// Idempotent — safe if multiple ticks in the 03:00-03:04 window run it.
-		if (new Date().getUTCHours() === 3 && new Date().getUTCMinutes() < 5) {
-			ctx.waitUntil(pruneD1(env.DB).catch((e) => console.error('[prune] failed:', e)));
-			ctx.waitUntil(pruneNotifications(env).catch((e) => console.error('[prune-notif] failed:', e)));
-		}
+			ctx.waitUntil(tickWarmAndAlerts(env));
+			ctx.waitUntil(tickKeepVercelWarm());
+			const now = new Date();
+			if (isPriceRecordWindow(now)) ctx.waitUntil(tickRecordPrices(env));
+			if (isEconomicWindow(now)) ctx.waitUntil(tickEconomicCheck(env));
+			if (isHistoryWarmWindow(now)) ctx.waitUntil(tickWarmHistory(env));
+			if (isDailyPruneWindow(now)) tickDailyPrune(env);
 		} else {
-			// Pre-market warm — pre-warm Yahoo crumb FIRST so the first
-			// user request doesn't stall on Yahoo homepage fetch.
-			ctx.waitUntil(
-				warmCrumb(env)
-					.then(() => handleWarm(env))
-					.catch((e) => console.error('[premarket-warm] failed:', e))
-			);
+			ctx.waitUntil(tickPremarketWarm(env));
 		}
 	}
 };
