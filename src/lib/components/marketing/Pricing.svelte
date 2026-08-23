@@ -1,50 +1,16 @@
 <script lang="ts">
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import { t } from '$lib/i18n';
+	// Plans come from the landing content graph (single source,
+	// provenance-tagged: Stripe catalog, i18n keys, checkout surface).
+	import { pricingPlans } from '$lib/data/landing';
 	import Check from '@lucide/svelte/icons/check';
 	import Minus from '@lucide/svelte/icons/minus';
 
 	type Period = 'monthly' | 'yearly';
 	let period = $state<Period>('monthly');
 
-	const plans = [
-		{
-			name: 'Free',
-			monthly: '$0',
-			yearly: '$0',
-			monthlyNote: 'landing.pricing.free.note',
-			yearlyNote: 'landing.pricing.free.note',
-			blurb: 'landing.pricing.free.blurb',
-			cta: 'landing.pricing.free.cta',
-			href: '/signup',
-			primary: false,
-			popular: false
-		},
-		{
-			name: 'Premium',
-			monthly: '$10',
-			yearly: '$100',
-			monthlyNote: 'landing.pricing.premium.note',
-			yearlyNote: 'landing.pricing.yearlyNote',
-			blurb: 'landing.pricing.premium.blurb',
-			cta: 'landing.pricing.premium.cta',
-			href: '/pricing',
-			primary: true,
-			popular: true
-		},
-		{
-			name: 'Investor',
-			monthly: '$50',
-			yearly: '$498',
-			monthlyNote: 'landing.pricing.investor.note',
-			yearlyNote: 'landing.pricing.yearlyNote',
-			blurb: 'landing.pricing.investor.blurb',
-			cta: 'landing.pricing.investor.cta',
-			href: '/support#investor',
-			primary: false,
-			popular: false
-		}
-	];
+	const plans = pricingPlans.data;
 
 	type Cell = string | boolean;
 
@@ -66,7 +32,7 @@
 	const price = (plan: (typeof plans)[number]) =>
 		period === 'yearly' ? plan.yearly : plan.monthly;
 	const note = (plan: (typeof plans)[number]) =>
-		period === 'yearly' ? plan.yearlyNote : plan.monthlyNote;
+		period === 'yearly' ? plan.yearlyNoteKey : plan.monthlyNoteKey;
 </script>
 
 <section id="pricing" class="scroll-mt-16">
@@ -144,14 +110,14 @@
 										<span
 											class="mt-3 block text-[0.8125rem] font-normal leading-relaxed text-ink-2"
 										>
-											{$t(plan.blurb)}
+											{$t(plan.blurbKey)}
 										</span>
 
 										<a
 											href={plan.href}
 											class="btn btn-sm btn-wrap mt-4 w-full {plan.primary ? 'btn-primary' : 'btn-quiet'}"
 										>
-											{$t(plan.cta)}
+											{$t(plan.ctaKey)}
 										</a>
 									</th>
 								{/each}

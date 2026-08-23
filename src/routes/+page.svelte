@@ -8,7 +8,7 @@
 	import CloseCta from '$lib/components/marketing/CloseCta.svelte';
 	import Footer from '$lib/components/marketing/Footer.svelte';
 	import Marquee from '$lib/components/magic/Marquee.svelte';
-	import { positions } from '$lib/data/portfolio';
+	import { ticker } from '$lib/data/landing';
 	import {
 		landingTheme,
 		initLandingTheme,
@@ -44,9 +44,8 @@
 	});
 	const theme = $derived(mounted ? $landingTheme : data.theme);
 
-	/** Ticker derives from the SAME mock source as every other landing
-	 *  surface (portfolio.ts) — prices agree across the page. */
-	const tickerItems = positions.map((p) => ({ symbol: p.symbol, change: p.dayPct }));
+	// Ticker items come from the landing content graph (landing.ts) — mock
+	// data today; a future live wire would re-tag it surface GW, failover mock.
 </script>
 
 <svelte:head>
@@ -83,7 +82,7 @@
 		<main id="main-content">
 			<Hero />
 			<div class="relative z-10 border-y border-hairline bg-surface/40 py-3">
-				<Marquee items={tickerItems} />
+				<Marquee items={ticker.data} />
 			</div>
 			<Spine />
 			<Pricing />
