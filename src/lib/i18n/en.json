@@ -145,5 +145,17 @@
 	"landing.market.stock": "Stock",
 	"landing.market.crypto": "Crypto",
 	"landing.market.etf": "ETF",
-	"landing.nav.signIn": "Sign in"
+	"landing.nav.signIn": "Sign in",
+	"landing.pricing.row.positions": "Positions tracked",
+	"landing.pricing.row.watchlist": "Watchlist items",
+	"landing.pricing.row.alertRules": "Alert rules",
+	"landing.pricing.row.briefing": "Daily briefing",
+	"landing.pricing.row.inApp": "In-app alerts",
+	"landing.pricing.row.email": "Email alerts",
+	"landing.pricing.row.line": "LINE alerts",
+	"landing.pricing.row.ai": "AI insights",
+	"landing.pricing.row.export": "Export CSV & PDF",
+	"landing.pricing.row.advanced": "Advanced analytics",
+	"landing.pricing.row.fundamentals": "Fundamentals alerts (RSI, P/E)",
+	"landing.pricing.row.support": "Priority support"
 }
