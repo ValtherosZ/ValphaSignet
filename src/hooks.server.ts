@@ -1,3 +1,4 @@
+import { initCloudflareSentryHandle } from '@sentry/sveltekit';
 import { sequence } from '@sveltejs/kit/hooks';
 import { withClerkHandler } from 'svelte-clerk/server';
 import { env } from '$env/dynamic/private';
@@ -136,4 +137,8 @@ const cspEnforce: import('@sveltejs/kit').Handle = async ({ event, resolve }) =>
 	return response;
 };
 
-export const handle = sequence(redirectToCustomDomain, cors, cspEnforce, withClerkTiming);
+// Sentry instruments errors for every downstream handler (inert until
+// PUBLIC_SENTRY_DSN is set in the environment).
+const sentryHandle = initCloudflareSentryHandle({ dsn: env.PUBLIC_SENTRY_DSN });
+
+export const handle = sequence(sentryHandle, redirectToCustomDomain, cors, cspEnforce, withClerkTiming);
