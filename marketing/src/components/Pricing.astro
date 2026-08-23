@@ -4,9 +4,6 @@ import Icon from './Icon.astro';
 const dashboardUrl =
 	import.meta.env.PUBLIC_DASHBOARD_URL ||
 	'https://www.valphasignet.xyz/dashboard';
-const lineUrl =
-	import.meta.env.PUBLIC_CONTACT_LINE_URL ||
-	'https://line.me/R/ti/p/@valphasignet';
 
 const plans = [
 	{
@@ -165,13 +162,10 @@ const rows: { label: string; values: [Cell, Cell, Cell] }[] = [
 											<a
 												href={plan.href}
 												class={`btn btn-sm btn-wrap mt-4 w-full ${plan.primary ? 'btn-primary' : 'btn-quiet'}`}
-												rel={plan.href === lineUrl ? 'noopener' : undefined}
-												target={plan.href === lineUrl ? '_blank' : undefined}
+
 											>
 												{plan.cta}
-												{plan.href === lineUrl && (
-													<Icon name="arrow-up-right" size={13} />
-												)}
+
 											</a>
 										</th>
 									))
