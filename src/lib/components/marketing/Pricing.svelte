@@ -15,18 +15,18 @@
 	type Cell = string | boolean;
 
 	const rows: { label: string; values: [Cell, Cell, Cell] }[] = [
-		{ label: 'Positions tracked', values: ['5', '10', 'Unlimited'] },
-		{ label: 'Watchlist items', values: ['3', '10', 'Unlimited'] },
-		{ label: 'Alert rules', values: ['3', '5', 'Unlimited'] },
-		{ label: 'Daily briefing', values: ['Top 3 movers', 'Full', 'Full'] },
-		{ label: 'In-app alerts', values: [true, true, true] },
-		{ label: 'Email alerts', values: [true, true, true] },
-		{ label: 'LINE alerts', values: [false, true, true] },
-		{ label: 'AI insights', values: [false, true, true] },
-		{ label: 'Export CSV & PDF', values: [false, true, true] },
-		{ label: 'Advanced analytics', values: [false, false, true] },
-		{ label: 'Fundamentals alerts (RSI, P/E)', values: [false, false, true] },
-		{ label: 'Priority support', values: [false, false, true] }
+		{ label: 'landing.pricing.row.positions', values: ['5', '10', 'Unlimited'] },
+		{ label: 'landing.pricing.row.watchlist', values: ['3', '10', 'Unlimited'] },
+		{ label: 'landing.pricing.row.alertRules', values: ['3', '5', 'Unlimited'] },
+		{ label: 'landing.pricing.row.briefing', values: ['Top 3 movers', 'Full', 'Full'] },
+		{ label: 'landing.pricing.row.inApp', values: [true, true, true] },
+		{ label: 'landing.pricing.row.email', values: [true, true, true] },
+		{ label: 'landing.pricing.row.line', values: [false, true, true] },
+		{ label: 'landing.pricing.row.ai', values: [false, true, true] },
+		{ label: 'landing.pricing.row.export', values: [false, true, true] },
+		{ label: 'landing.pricing.row.advanced', values: [false, false, true] },
+		{ label: 'landing.pricing.row.fundamentals', values: [false, false, true] },
+		{ label: 'landing.pricing.row.support', values: [false, false, true] }
 	];
 
 	const price = (plan: (typeof plans)[number]) =>
@@ -131,7 +131,7 @@
 										scope="row"
 										class="border-b border-r border-hairline p-4 text-[0.8125rem] font-normal text-ink-2 sm:px-6 sm:py-3"
 									>
-										{row.label}
+										{$t(row.label)}
 									</th>
 									{#each row.values as value, i (row.label + i)}
 										<td

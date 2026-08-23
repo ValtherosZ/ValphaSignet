@@ -145,5 +145,17 @@
 	"landing.market.stock": "หุ้น",
 	"landing.market.crypto": "คริปโต",
 	"landing.market.etf": "ETF",
-	"landing.nav.signIn": "เข้าสู่ระบบ"
+	"landing.nav.signIn": "เข้าสู่ระบบ",
+	"landing.pricing.row.positions": "พอร์ตที่ติดตามได้",
+	"landing.pricing.row.watchlist": "รายการเฝ้าดู",
+	"landing.pricing.row.alertRules": "กฎการแจ้งเตือน",
+	"landing.pricing.row.briefing": "สรุปรายวัน",
+	"landing.pricing.row.inApp": "แจ้งเตือนในแอป",
+	"landing.pricing.row.email": "แจ้งเตือนอีเมล",
+	"landing.pricing.row.line": "แจ้งเตือน LINE",
+	"landing.pricing.row.ai": "วิเคราะห์ด้วย AI",
+	"landing.pricing.row.export": "ส่งออก CSV และ PDF",
+	"landing.pricing.row.advanced": "วิเคราะห์ขั้นสูง",
+	"landing.pricing.row.fundamentals": "แจ้งเตือนพื้นฐาน (RSI, P/E)",
+	"landing.pricing.row.support": "ซัพพอร์ตแบบพิเศษ"
 }
