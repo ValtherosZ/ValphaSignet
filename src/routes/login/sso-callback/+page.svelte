@@ -16,5 +16,8 @@
 </svelte:head>
 
 <div class="flex min-h-screen items-center justify-center bg-background p-6">
-	<SignIn mode="redirect" fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signUpUrl="/signup" />
+	<!-- Default (non-redirect) mode: this page PROCESSES the __clerk_db_jwt
+	     handshake param via the component; mode="redirect" here re-initiated an
+	     OAuth flow and caused Clerk to append /sso-callback again (doubled path). -->
+	<SignIn fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signUpUrl="/signup" />
 </div>
