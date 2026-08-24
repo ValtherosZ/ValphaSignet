@@ -13,6 +13,33 @@ import type { Env } from '../env';
 const TV_SCAN_URL = 'https://scanner.tradingview.com/america/scan';
 const TV_LOGO_BASE = 'https://s3-symbol-logo.tradingview.com';
 
+/**
+ * Curated crypto logos. The TV scanner has no logoids for crypto (its crypto
+ * endpoint returns ""), so pairs resolve here BEFORE the stock scanner:
+ *   - Yahoo-style pairs (`BTC-USD`, `ETH-USD`) would otherwise cache as
+ *     permanent misses ('') and render colored initials forever.
+ *   - Bare crypto tickers can mis-map to unrelated securities (BTC →
+ *     Grayscale Bitcoin Trust).
+ * Most are self-hosted brand SVGs (simple-icons, MIT) in the app's
+ * `static/crypto-logos/` — same origin, no CSP change; TRX uses a verified
+ * TV CDN slug. Coins outside this map honestly fall back to initials.
+ * Values are FULL urls; D1-stored entries starting with http(s) or / pass
+ * through unchanged, bare slugs remain legacy TV logoids.
+ */
+const CRYPTO_LOGOS: Record<string, string> = {
+	btc: '/crypto-logos/btc.svg',
+	eth: '/crypto-logos/eth.svg',
+	sol: '/crypto-logos/sol.svg',
+	xrp: '/crypto-logos/xrp.svg',
+	ada: '/crypto-logos/ada.svg',
+	doge: '/crypto-logos/doge.svg',
+	ltc: '/crypto-logos/ltc.svg',
+	dot: '/crypto-logos/dot.svg',
+	link: '/crypto-logos/link.svg',
+	matic: '/crypto-logos/matic.svg',
+	trx: `${TV_LOGO_BASE}/tron.svg`
+};
+
 const EXCHANGES = ['NASDAQ', 'NYSE', 'AMEX'];
 
 interface TvRow {
@@ -26,6 +53,23 @@ export async function handleLogoid(env: Env, symbolRaw: string): Promise<Respons
 		return Response.json({ url: null, logoid: null });
 	}
 
+	// --- Crypto resolution (before cache AND scanner) ---
+	// Strip quote-currency suffixes to get the base coin; a match in the
+	// curated map wins immediately (see CRYPTO_LOGOS docs above).
+	const cryptoBase = symbol.replace(/-(USDT|USDC|USD|PERP)+$/i, '').toLowerCase();
+	const cryptoUrl = CRYPTO_LOGOS[cryptoBase];
+	if (cryptoUrl) {
+		await env.DB
+			.prepare(
+				`INSERT INTO symbol_logoids (symbol, logoid, exchange) VALUES (?, ?, ?)
+				ON CONFLICT(symbol) DO UPDATE SET logoid = excluded.logoid, exchange = excluded.exchange`
+			)
+			.bind(symbol, cryptoUrl, 'CRYPTO')
+			.run()
+			.catch(() => {});
+		return Response.json({ url: cryptoUrl, logoid: cryptoBase });
+	}
+
 	// --- D1 cache lookup (empty logoid = cached miss sentinel) ---
 	const cached = await env.DB
 		.prepare('SELECT logoid FROM symbol_logoids WHERE symbol = ?')
@@ -37,10 +81,12 @@ export async function handleLogoid(env: Env, symbolRaw: string): Promise<Respons
 		// Known-miss sentinel (empty string) — resolve without another
 		// TradingView round-trip.
 		if (!cached.logoid) return Response.json({ url: null, logoid: null });
-		return Response.json({
-			url: `${TV_LOGO_BASE}/${cached.logoid}.svg`,
-			logoid: cached.logoid
-		});
+		// Full urls (crypto / self-hosted) pass through; bare slugs are
+		// legacy TradingView logoids.
+		const url = /^(https?:\/\/|\/)/.test(cached.logoid)
+			? cached.logoid
+			: `${TV_LOGO_BASE}/${cached.logoid}.svg`;
+		return Response.json({ url, logoid: cached.logoid });
 	}
 
 	// --- TradingView scanner lookup (try each exchange) ---
