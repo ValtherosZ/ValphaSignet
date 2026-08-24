@@ -4,18 +4,18 @@
 	 * /login): Clerk lands the OAuth/SSO session-transfer continuation on
 	 * {sign_in_url}/sso-callback with __clerk_db_jwt + redirect params.
 	 *
-	 * CRITICAL: when __clerk_db_jwt is present in the URL, we render ONLY a
-	 * passive shell — no <SignIn/> form. ClerkJS auto-processes the transfer
-	 * on page load; mounting the interactive component simultaneously re-runs
-	 * sign-in initiation, racing the handshake and re-rendering the login
-	 * buttons (the "returned to LINE" loop users saw).
+	 * Transfer params MUST be consumed by a MOUNTED <SignIn/> — the processing
+	 * lives in clerk-js's component flow, not its core bootstrap. Proven live
+	 * (#116): the #115 passive shell rendered fine but NOTHING processed the
+	 * params — zero navigation followed, user stranded on the spinner.
 	 *
-	 * BUT the unmounted component was ALSO what performed the final hop to
-	 * forceRedirectUrl after the transfer completed — leaving nobody to
-	 * navigate (#116: stuck spinner → manual nav → perceived loop). So this
-	 * page drives the hop itself: once the transferred session lands in the
-	 * clerk context, go to /dashboard. A timeout renders an error card so a
-	 * dead transfer never strands the user on the spinner.
+	 * The earlier "returned to LINE" loop was NOT caused by mounting per se:
+	 * a bare <SignIn/> mis-read the callback path as a fresh sign-in start
+	 * (URL-step routing) and re-initiated. The canonical fix is explicit
+	 * `path` + `routing="virtual"` — with virtual routing there are no URL
+	 * steps to parse, so the component goes straight into transfer mode.
+	 * A $effect drives goto(/dashboard) as belt-and-braces once the session
+	 * lands, and a timeout catches dead transfers (expired/consumed JWT).
 	 */
 	import { SignIn, useClerkContext } from 'svelte-clerk';
 	import { page } from '$app/state';
@@ -63,15 +63,17 @@
 			</Button>
 		</div>
 	{:else if isTransfer}
-		<!-- Passive: ClerkJS completes the handshake; this page navigates to
-		     /dashboard as soon as the session lands (see $effect above). -->
-		<div class="flex flex-col items-center gap-3 text-muted-foreground">
-			<div
-				class="size-8 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground"
-				aria-hidden="true"
-			></div>
-			<p class="text-sm">Completing sign-in…</p>
-		</div>
+		<!-- Consumes the transfer: explicit path + virtual routing = no URL-step
+		     parsing, so this cannot re-initiate sign-in (the old LINE loop).
+		     After consuming __clerk_db_jwt clerk-js navigates per the
+		     sign_in_force_redirect_url param (=/dashboard). -->
+		<SignIn
+			path="/login/sso-callback"
+			routing="virtual"
+			fallbackRedirectUrl="/dashboard"
+			forceRedirectUrl="/dashboard"
+			signUpUrl="/signup"
+		/>
 	{:else}
 		<!-- No transfer params (direct visit/stale link): show the form. -->
 		<SignIn fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signUpUrl="/signup" />
