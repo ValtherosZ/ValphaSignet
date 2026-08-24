@@ -2,21 +2,16 @@
 	import { useQueryClient, useHydrate } from '@tanstack/svelte-query';
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
+	import { Card, CardContent } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
-	import { Alert, AlertTitle, AlertDescription } from '$lib/components/ui/alert';
 	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
+	import NotificationCard from '$lib/components/NotificationCard.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useUnreadNotifications, useAllNotifications } from '$lib/queries/notifications.svelte';
 	import { queryKeys } from '$lib/queries/keys';
 	import type { Notification } from '$lib/db/types';
-	import Info from '@lucide/svelte/icons/info';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import { t } from '$lib/i18n';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-	import Sparkles from '@lucide/svelte/icons/sparkles';
-	import TrendingUp from '@lucide/svelte/icons/trending-up';
-	import TrendingDown from '@lucide/svelte/icons/trending-down';
 	import CheckCheck from '@lucide/svelte/icons/check-check';
 
 	const auth = useAuth();
@@ -71,27 +66,6 @@
 		if (n.action_url) goto(n.action_url);
 	}
 
-	type SeverityLook = { icon: typeof Info; variant: 'default' | 'destructive'; cls: string };
-	function lookFor(n: Notification): SeverityLook {
-		if (n.type === 'daily_digest') return { icon: Sparkles, variant: 'default', cls: 'text-chart-2' };
-		if (n.type === 'big_move') {
-			const isGain = (n.current_value ?? 0) >= 0;
-			return {
-				icon: isGain ? TrendingUp : TrendingDown,
-				variant: isGain ? 'default' : 'destructive',
-				cls: isGain ? 'text-emerald-500' : 'text-red-500'
-			};
-		}
-		const s = (n.severity ?? '').toLowerCase();
-		if (s === 'critical' || s === 'danger')
-			return { icon: TriangleAlert, variant: 'destructive', cls: 'text-red-500' };
-		if (s === 'warning')
-			return { icon: TriangleAlert, variant: 'default', cls: 'text-amber-500' };
-		if (s === 'success' || s === 'healthy')
-			return { icon: CircleCheck, variant: 'default', cls: 'text-emerald-500' };
-		return { icon: Info, variant: 'default', cls: 'text-muted-foreground' };
-	}
-
 	function relativeTime(iso: string): string {
 		const then = new Date(iso).getTime();
 		if (Number.isNaN(then)) return '';
@@ -101,10 +75,6 @@
 		const hrs = Math.round(mins / 60);
 		if (hrs < 24) return `${hrs}h ago`;
 		return `${Math.round(hrs / 24)}d ago`;
-	}
-
-	function fmtVal(n: number | null): string {
-		return n == null ? '' : Number.isInteger(n) ? String(n) : n.toFixed(2);
 	}
 </script>
 <svelte:head>
@@ -176,37 +146,13 @@
 	{:else}
 		<div class="flex flex-col gap-3">
 			{#each items as n (n.id)}
-				{@const look = lookFor(n)}
-				{@const Icon = look.icon}
-				<button
-					type="button"
-					onclick={() => clickNotification(n)}
-					class="block w-full cursor-pointer text-left transition-opacity hover:opacity-80 {!n.is_read ? '' : 'opacity-60'}"
-				>
-					<Alert variant={look.variant} class="gap-1.5 {!n.is_read ? 'border-l-4 border-l-chart-2' : ''}">
-						<Icon class={look.cls} />
-						<AlertTitle class="text-sm font-medium">
-							{n.symbol}{n.symbol && n.title ? ' · ' : ''}{n.title}
-							{#if !n.is_read}
-								<span class="ml-1.5 inline-block size-1.5 rounded-full bg-chart-2 align-middle"></span>
-							{/if}
-						</AlertTitle>
-						<AlertDescription class="text-xs">
-							{n.message}
-							<div class="mt-1 flex items-center gap-3 text-[10px] text-muted-foreground">
-								{#if n.current_value !== null && n.threshold_value !== null}
-									<span class="tabular-nums">{fmtVal(n.current_value)} vs {fmtVal(n.threshold_value)}</span>
-								{/if}
-								{#if n.created_at}
-									<span>{relativeTime(n.created_at)}</span>
-								{/if}
-								{#if n.action_url}
-									<span class="text-chart-2">View →</span>
-								{/if}
-							</div>
-						</AlertDescription>
-					</Alert>
-				</button>
+				<div class="transition-opacity {!n.is_read ? '' : 'opacity-60'}">
+					<NotificationCard
+						{n}
+						time={n.created_at ? relativeTime(n.created_at) : undefined}
+						onclick={clickNotification}
+					/>
+				</div>
 			{/each}
 		</div>
 	{/if}

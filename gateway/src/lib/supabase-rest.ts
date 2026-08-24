@@ -46,6 +46,12 @@ export interface NotificationInsert {
 	type: string;
 	severity: string;
 	action_url: string | null;
+	/** Mock-parity extras (migration 017). All optional — see createNotification for the pre-017 fallback. */
+	condition?: string;
+	delta_value?: number | null;
+	delta_percent?: number | null;
+	channels?: string[];
+	insight?: string | null;
 }
 
 /** Generic PostgREST request — returns parsed JSON or null on error. */
@@ -244,29 +250,56 @@ export async function getLineLinkedUsers(env: Env): Promise<Map<string, string>>
 	return map;
 }
 
-/** Insert a notification row (in-app bell badge). Returns true on success. */
+/** Insert a notification row (in-app bell badge). Returns true on success.
+ *
+ * Migration 017 adds condition, delta_value, delta_percent, channels, insight.
+ * Until it is applied, PostgREST rejects inserts carrying the new columns
+ * (PGRST204) — so a 400 mentioning them falls back to a legacy-shape insert
+ * instead of losing the notification entirely. After 017 the fallback never
+ * fires.
+ */
 export async function createNotification(env: Env, n: NotificationInsert): Promise<boolean> {
 	const url = new URL(`${env.SUPABASE_URL}/rest/v1/notifications`);
-	try {
-		const res = await fetch(url.toString(), {
-			method: 'POST',
-			headers: {
-				apikey: env.SUPABASE_SERVICE_KEY,
-				Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
-				'Content-Type': 'application/json',
-				Prefer: 'return=representation'
-			},
-			body: JSON.stringify(n),
-			signal: AbortSignal.timeout(REST_TIMEOUT_MS)
-		});
-		if (!res.ok) {
-			console.error(`[supabase-rest] POST notifications → ${res.status}: ${await res.text()}`);
+	async function post(body: unknown): Promise<{ ok: boolean; status: number; text: string }> {
+		try {
+			const res = await fetch(url.toString(), {
+				method: 'POST',
+				headers: {
+					apikey: env.SUPABASE_SERVICE_KEY,
+					Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
+					'Content-Type': 'application/json',
+					Prefer: 'return=representation'
+				},
+				body: JSON.stringify(body),
+				signal: AbortSignal.timeout(REST_TIMEOUT_MS)
+			});
+			return { ok: res.ok, status: res.status, text: res.ok ? '' : await res.text() };
+		} catch (e) {
+			console.error('[supabase-rest] POST notifications threw:', e);
+			return { ok: false, status: 0, text: 'network error' };
 		}
-		return res.ok;
-	} catch (e) {
-		console.error('[supabase-rest] POST notifications threw:', e);
+	}
+	const first = await post(n);
+	if (first.ok) return true;
+	const mentionsNewColumn =
+		/PGRST204|delta_value|delta_percent|channels|insight|"condition"/i.test(first.text);
+	if (first.status === 400 && mentionsNewColumn) {
+		const legacy = { ...n } as Record<string, unknown>;
+		delete legacy.condition;
+		delete legacy.delta_value;
+		delete legacy.delta_percent;
+		delete legacy.channels;
+		delete legacy.insight;
+		const retry = await post(legacy);
+		if (retry.ok) {
+			console.warn('[supabase-rest] notification inserted without 017 fields — apply migration 017');
+			return true;
+		}
+		console.error(`[supabase-rest] POST notifications legacy retry → ${retry.status}: ${retry.text}`);
 		return false;
 	}
+	console.error(`[supabase-rest] POST notifications → ${first.status}: ${first.text}`);
+	return false;
 }
 
 /** Patch an alert rule (last_evaluated_value, last_triggered_at, trigger_count). */

@@ -37,20 +37,34 @@
 	});
 
 	function fireToast(n: Notification): void {
-		const title = n.symbol ? `${n.symbol} · ${n.title}` : n.title;
+		// Mock parity: title carries price + delta when available
+		// ("NVDA · 178.42 (+4.21%)"), matching the notification card.
+		const parts: string[] = [];
+		if (n.symbol) parts.push(n.symbol);
+		if (n.current_value !== null)
+			parts.push(Number.isInteger(n.current_value) ? String(n.current_value) : n.current_value.toFixed(2));
+		if (typeof n.delta_percent === 'number') {
+			const pct = n.delta_percent;
+			parts.push(`(${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`);
+		}
+		// Economic/digest alerts have no numeric payload — plain title.
+		const title = n.type === 'economic' || parts.length === 0 ? n.title : parts.join(' · ');
 		const isBigMove = n.type === 'big_move';
 		const isGain = (n.current_value ?? 0) >= 0;
+
+		// Prefer the crisp AI one-liner over the verbose message when present.
+		const description = n.insight?.trim() || n.message;
 
 		if (isBigMove) {
 			// Aggressive toast for big moves: colored, longer duration.
 			toast[isGain ? 'success' : 'error'](title, {
-				description: n.message,
+				description,
 				duration: 8000,
 				action: n.action_url ? { label: 'View', onClick: () => goto(n.action_url!) } : undefined
 			});
 		} else {
 			toast(title, {
-				description: n.message,
+				description,
 				duration: 6000,
 				action: n.action_url ? { label: 'View', onClick: () => goto(n.action_url!) } : undefined
 			});

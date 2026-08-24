@@ -168,13 +168,19 @@ export async function handleEconomicCheck(env: Env): Promise<{
 		// Send LINE push — only if user has LINE linked. Tier gate mirrors
 		// alert-check: LINE delivery is premium+ — free users still get
 		// in-app + email via the blocks below.
+		const econDelivered: string[] = [];
 		const lineUserId = lineUsers.get(userId);
 		if (lineUserId && premiumIds.has(userId)) {
 			const sent = await sendEconomicLineAlert(env, lineUserId, event, lineInsight ?? fastInsight);
-			if (sent) alerted++;
+			if (sent) {
+				alerted++;
+				econDelivered.push('line');
+			}
 		}
 
-			// Create in-app notification — always (all users).
+			// Create in-app notification — always (all users). channels +
+			// insight are mock-parity extras (migration 017; legacy fallback
+			// inside createNotification keeps this safe pre-migration).
 			await createNotification(env, {
 				user_id: userId,
 				alert_rule_id: null,
@@ -187,7 +193,9 @@ export async function handleEconomicCheck(env: Env): Promise<{
 				is_read: false,
 				type: 'economic',
 				severity: event.impact === 'High' ? 'critical' : 'info',
-				action_url: '/calendar'
+				action_url: '/calendar',
+				channels: [...econDelivered, 'in_app'],
+				insight: lineInsight ?? fastInsight
 			}).catch(() => {});
 
 			// Record in dedup table (channel = 'all' — covers in-app + email + LINE).

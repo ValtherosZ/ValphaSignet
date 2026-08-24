@@ -116,6 +116,12 @@ export interface Notification {
   severity: string
   action_url: string | null
   created_at: string
+  /** Mock-parity extras (migration 017) — optional until the migration lands. */
+  condition?: string | null
+  delta_value?: number | null
+  delta_percent?: number | null
+  channels?: string[] | null
+  insight?: string | null
 }
 
 export interface WatchlistRow {

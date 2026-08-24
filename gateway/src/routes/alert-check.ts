@@ -184,33 +184,14 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		const condition = buildConditionLabel(rule);
 		const priceLabel = `$${quote.price.toFixed(2)}`;
 
-		// Create in-app notification — sent immediately with fast (Llama) insight.
-		// Only when the user selected the in-app channel (email/LINE-only rules
-		// must not spam the bell).
 		const title = `${rule.symbol} ${rule.metric === 'price' ? 'Price' : '% Change'} Alert`;
 		const message = `${rule.symbol} ${rule.metric.replace('_', ' ')} is now ${currentValue.toFixed(2)} (${condition}). ${fastInsight}`;
 
-		if (rule.channels.includes('in_app')) {
-			try {
-				await createNotification(env, {
-					user_id: rule.user_id,
-					alert_rule_id: rule.id,
-					symbol: rule.symbol,
-					title,
-					message,
-					metric: rule.metric,
-					current_value: currentValue,
-					threshold_value: rule.threshold,
-					is_read: false,
-					type: 'price_alert',
-					severity: isBigMove ? 'warning' : 'info',
-					action_url: `/stock/${encodeURIComponent(rule.symbol)}`
-				});
-			} catch (e) {
-				console.error(`[alert-check] notification insert failed for rule ${rule.id}:`, e);
-				errors++;
-			}
-		}
+		// Mock-parity delivery tracking (migration 017): collect which channels
+		// actually succeeded, then write the in-app row LAST so `channels`
+		// reflects reality. bestInsight upgrades to Nemotron when it runs.
+		const delivered: string[] = [];
+		let bestInsight = fastInsight;
 
 		// Send email — only if the user opted into email globally AND the rule
 		// selected the email channel, and not already sent today.
@@ -230,6 +211,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 				});
 				if (sent) {
 					emailsSent++;
+					delivered.push('email');
 					await logEmailSent(env, rule.user_id, rule.id, rule.symbol, quote.price);
 				}
 			}
@@ -241,56 +223,92 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		const lineUserId = lineUsers.get(rule.user_id);
 		if (lineUserId && rule.channels.includes('line')) {
 			// Tier gate: LINE delivery is premium+ — skip for free users (they
-			// still get in-app + email via the blocks above).
+			// still get in-app + email via the other blocks; no `continue` —
+			// the in-app insert + trigger bookkeeping below must still run).
 			const userTier = await getUserSubscriptionStatus(env, rule.user_id).catch(() => 'free');
-			if (userTier === 'free') continue;
+			if (userTier !== 'free') {
+				let lineInsight = fastInsight;
+				let lineSources = sources;
+				let lineNewsCount = newsCount;
 
-			let lineInsight = fastInsight;
-			let lineSources = sources;
-			let lineNewsCount = newsCount;
-
-			if (isBigMove && env.OPENROUTER_API_KEY) {
-				const sKey = stockCacheKey(rule.symbol);
-				const cachedNemotron = await getCachedInsight(env, sKey, 'nemotron').catch(() => null);
-				if (cachedNemotron) {
-					lineInsight = cachedNemotron.insight;
-					lineSources = cachedNemotron.sources ?? undefined;
-					lineNewsCount = cachedNemotron.newsCount;
-				} else if (companyNews && companyNews.length > 0) {
-					const nemotron = await getNemotronInsight(env, rule.symbol, quote, companyNews).catch(() => null);
-					if (nemotron) {
-						lineInsight = nemotron.text;
-						lineSources = nemotron.sources;
-						lineNewsCount = nemotron.newsCount;
-						await cacheInsight(
-							env,
-							sKey,
-							'nemotron',
-							nemotron.text,
-							nemotron.sources,
-							nemotron.newsCount,
-							nemotron.sentiment,
-							nemotron.confidence
-						);
+				if (isBigMove && env.OPENROUTER_API_KEY) {
+					const sKey = stockCacheKey(rule.symbol);
+					const cachedNemotron = await getCachedInsight(env, sKey, 'nemotron').catch(() => null);
+					if (cachedNemotron) {
+						lineInsight = cachedNemotron.insight;
+						lineSources = cachedNemotron.sources ?? undefined;
+						lineNewsCount = cachedNemotron.newsCount;
+					} else if (companyNews && companyNews.length > 0) {
+						const nemotron = await getNemotronInsight(env, rule.symbol, quote, companyNews).catch(() => null);
+						if (nemotron) {
+							lineInsight = nemotron.text;
+							lineSources = nemotron.sources;
+							lineNewsCount = nemotron.newsCount;
+							await cacheInsight(
+								env,
+								sKey,
+								'nemotron',
+								nemotron.text,
+								nemotron.sources,
+								nemotron.newsCount,
+								nemotron.sentiment,
+								nemotron.confidence
+							);
+						}
 					}
 				}
-			}
 
-			const sent = await sendLineAlert(env, lineUserId, {
-				symbol: rule.symbol,
-				priceLabel,
-				changePercent: quote.change_percent,
-				dollarChange: quote.change,
-				dayLow: quote.low,
-				dayHigh: quote.high,
-				openPrice: quote.open,
-				previousClose: quote.previous_close,
-				insight: lineInsight,
-				sources: lineSources,
-				newsCount: lineNewsCount,
-				condition
-			});
-			if (sent) linePushed++;
+				const sent = await sendLineAlert(env, lineUserId, {
+					symbol: rule.symbol,
+					priceLabel,
+					changePercent: quote.change_percent,
+					dollarChange: quote.change,
+					dayLow: quote.low,
+					dayHigh: quote.high,
+					openPrice: quote.open,
+					previousClose: quote.previous_close,
+					insight: lineInsight,
+					sources: lineSources,
+					newsCount: lineNewsCount,
+					condition
+				});
+				if (sent) {
+					linePushed++;
+					delivered.push('line');
+					bestInsight = lineInsight;
+				}
+			}
+		}
+
+		// Create in-app notification — after the sends so `channels` records
+		// what actually delivered (mock parity: "LINE · delivered 14:32").
+		// Only when the user selected the in-app channel (email/LINE-only
+		// rules must not spam the bell).
+		if (rule.channels.includes('in_app')) {
+			try {
+				await createNotification(env, {
+					user_id: rule.user_id,
+					alert_rule_id: rule.id,
+					symbol: rule.symbol,
+					title,
+					message,
+					metric: rule.metric,
+					current_value: currentValue,
+					threshold_value: rule.threshold,
+					is_read: false,
+					type: 'price_alert',
+					severity: isBigMove ? 'warning' : 'info',
+					action_url: `/stock/${encodeURIComponent(rule.symbol)}`,
+					condition,
+					delta_value: quote.change,
+					delta_percent: quote.change_percent,
+					channels: [...delivered, 'in_app'],
+					insight: bestInsight
+				});
+			} catch (e) {
+				console.error(`[alert-check] notification insert failed for rule ${rule.id}:`, e);
+				errors++;
+			}
 		}
 
 		// Update trigger count (last_triggered_at already set by tryClaimRule) —
