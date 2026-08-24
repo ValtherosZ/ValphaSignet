@@ -68,6 +68,35 @@
 			keepalive: true
 		}).catch(() => {});
 	});
+
+	// Clerk-js load-failure diagnosis: when clerk-js (script from
+	// clerk.valphasignet.xyz) is blocked or crashes mid-boot, users see a raw
+	// 500 that says nothing actionable. Signatures seen live: the M_ID
+	// TypeError from clerk-js's retry handler, network-level blocks
+	// (ERR_BLOCKED_BY_CLIENT — ad-blocker/privacy extension), and chunk-load
+	// failures on clerk's CDN paths. Give these users a targeted fix card.
+	const clerkLoadFailed = $derived.by(() => {
+		const message = page.error?.message ?? '';
+		const stack = page.error?.stack ?? '';
+		const haystack = `${message}\n${stack}`;
+		return (
+			haystack.includes('M_ID') ||
+			haystack.includes('clerk') ||
+			haystack.includes('ERR_BLOCKED_BY_CLIENT') ||
+			haystack.includes('ERR_NAME_NOT_RESOLVED')
+		);
+	});
+
+	function reload(): void {
+		// Clear the one-time chunk-reload guard so the retry can re-attempt
+		// module loading after the user fixes their setup.
+		try {
+			sessionStorage.removeItem(RELOADED_FLAG);
+		} catch {
+			/* storage blocked — best effort */
+		}
+		location.reload();
+	}
 </script>
 
 <svelte:head>
@@ -75,6 +104,36 @@
 </svelte:head>
 
 <div class="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4 text-center">
+	{#if clerkLoadFailed}
+		<!-- Targeted card: clerk-js couldn't boot (extension block or DNS).
+		     Raw 500s here sent users in circles during LINE sign-in. -->
+		<div class="space-y-2">
+			<p class="text-muted-foreground font-mono text-sm tracking-widest uppercase">
+				Sign-in couldn't load
+			</p>
+			<h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">Authentication is blocked</h1>
+			<p class="text-muted-foreground max-w-md text-sm">
+				Your browser blocked the sign-in service (clerk.valphasignet.xyz). Pause your
+				ad-blocker / privacy extensions for this site, or switch DNS to
+				<strong>1.1.1.1</strong> / <strong>8.8.8.8</strong> if pages fail to load — then retry.
+			</p>
+		</div>
+		<div class="flex gap-3">
+			<button
+				type="button"
+				onclick={reload}
+				class="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 items-center rounded-lg px-4 text-sm font-medium transition-colors"
+			>
+				Retry
+			</button>
+			<a
+				href="/"
+				class="border-input hover:bg-accent inline-flex h-9 items-center rounded-lg border px-4 text-sm font-medium transition-colors"
+			>
+				Back to home
+			</a>
+		</div>
+	{:else}
 	<div class="space-y-2">
 		<p class="text-muted-foreground font-mono text-sm tracking-widest uppercase">
 			{page.status === 404 ? '404' : 'Error ' + page.status}
@@ -107,4 +166,5 @@
 			Go to app
 		</a>
 	</div>
+	{/if}
 </div>

@@ -20,20 +20,21 @@
 	 * the session lands, and a timeout catches dead transfers.
 	 */
 	import { SignIn, useClerkContext } from 'svelte-clerk';
-	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
 
 	const ctx = useClerkContext();
 
-	const hasTransferJwt = $derived(page.url.searchParams.has('__clerk_db_jwt'));
 	let timedOut = $state(false);
 
-	// Arm the stranded-transfer guard only while a raw transfer JWT is still
-	// in the URL (first hop). Later continuation hops have no __clerk_db_jwt;
-	// there the mounted component either completes or renders its own UI.
+	// Stranded-transfer guard — armed on EVERY load (not just the first hop
+	// with __clerk_db_jwt): a browser extension can kill clerk-js on any hop
+	// (ERR_BLOCKED_BY_CLIENT → M_ID TypeError), leaving the page silent
+	// forever with no error surfaced. Any load that neither gets a session
+	// nor completes within 15s shows the recovery card. The timer disarms
+	// the moment a session lands (success path never sees the card).
 	$effect(() => {
-		if (!hasTransferJwt || timedOut) return;
+		if (timedOut) return;
 		if (ctx.isLoaded && ctx.session) return;
 		const timer = setTimeout(() => (timedOut = true), 15_000);
 		return () => clearTimeout(timer);
@@ -56,15 +57,25 @@
 <div class="flex min-h-screen items-center justify-center bg-background p-6">
 	{#if timedOut}
 		<!-- Transfer never produced a session (expired/consumed __clerk_db_jwt,
-		     network failure). Never strand the user on a spinner. -->
+		     blocked clerk-js, network failure). Never strand the user on a
+		     spinner. Retry RELOADS (not href='/login'): if the blocker was
+		     paused meanwhile, the reload resumes the in-flight transfer
+		     instead of discarding it back to the form. -->
 		<div class="max-w-md space-y-6 text-center">
 			<h1 class="text-2xl font-semibold">Sign-in didn't complete</h1>
 			<p class="text-sm text-muted-foreground">
-				The authentication handoff expired or failed. Go back and try signing in again.
+				The authentication handoff expired or was blocked. If you use an ad-blocker or
+				privacy extension, pause it for this site, then retry.
 			</p>
-			<Button onclick={() => (window.location.href = '/login')} class="w-full">
-				Back to sign-in
+			<Button onclick={() => window.location.reload()} class="w-full">
+				Retry
 			</Button>
+			<a
+				href="/login"
+				class="text-muted-foreground hover:text-foreground block text-xs underline underline-offset-4"
+			>
+				Back to sign-in
+			</a>
 		</div>
 	{:else}
 		<!-- NO `path`/`routing` props: svelte-clerk only accepts `path` with

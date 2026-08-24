@@ -2,16 +2,42 @@
 	import { SignIn } from 'svelte-clerk';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { goto } from '$app/navigation';
 
 	const auth = useAuth();
 
-	// No client-side isSignedIn→goto here: with mode="redirect" +
+	// No EAGER isSignedIn→goto here: with mode="redirect" +
 	// forceRedirectUrl="/dashboard", Clerk owns post-auth navigation. An eager
 	// goto can fire MID-handshake (clerk-js briefly reports a previous
 	// session), unmount <SignIn>, and orphan the OAuth attempt — the
 	// double-attempt pattern behind the LINE invalid_grant loop.
+	//
+	// BUT (#117): when Clerk's own post-auth redirect is eaten (extension
+	// blocked clerk-js navigation, stale chunk after deploy), a signed-in
+	// user sat on this form forever. Safety net: a session that reports
+	// STABLE for 1.5s continuous — long after the mid-handshake flicker
+	// window closes — is a completed sign-in → continue to the app. The
+	// 1.5s window is what makes this safe where the eager goto was not:
+	// a transient handshake flicker flips isSignedIn false again and
+	// resets the clock before it ever fires.
+	$effect(() => {
+		if (!auth.isLoaded) return;
+		let since: number | null = null;
+		const iv = setInterval(() => {
+			if (auth.isSignedIn) {
+				if (since === null) since = Date.now();
+				else if (Date.now() - since >= 1500) {
+					clearInterval(iv);
+					void goto('/dashboard', { replaceState: true });
+				}
+			} else {
+				since = null;
+			}
+		}, 500);
+		return () => clearInterval(iv);
+	});
 
-	// Detect ClerkJS load failure (DNS issue)
+	// Detect ClerkJS load failure (DNS issue / extension block)
 	let clerkFailed = $state(false);
 	$effect(() => {
 		if (auth.isLoaded) return;
