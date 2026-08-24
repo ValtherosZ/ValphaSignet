@@ -12,10 +12,12 @@
 	 * The earlier "returned to LINE" loop was NOT caused by mounting per se:
 	 * a bare <SignIn/> mis-read the callback path as a fresh sign-in start
 	 * (URL-step routing) and re-initiated. The canonical fix is explicit
-	 * `path` + `routing="virtual"` — with virtual routing there are no URL
-	 * steps to parse, so the component goes straight into transfer mode.
-	 * A $effect drives goto(/dashboard) as belt-and-braces once the session
-	 * lands, and a timeout catches dead transfers (expired/consumed JWT).
+	 * `path` + `routing="virtual"` on EVERY load of this page (#116 followup:
+	 * gating on __clerk_db_jwt broke the SECOND hop — after clerk-js consumes
+	 * the JWT it continues via /sso-callback/sso-callback → 307 back WITHOUT
+	 * __clerk_db_jwt in the URL; a plain <SignIn/> then polled sign_ins
+	 * forever and never finalized). A $effect drives goto(/dashboard) once
+	 * the session lands, and a timeout catches dead transfers.
 	 */
 	import { SignIn, useClerkContext } from 'svelte-clerk';
 	import { page } from '$app/state';
@@ -24,23 +26,25 @@
 
 	const ctx = useClerkContext();
 
-	const isTransfer = $derived(page.url.searchParams.has('__clerk_db_jwt'));
+	const hasTransferJwt = $derived(page.url.searchParams.has('__clerk_db_jwt'));
 	let timedOut = $state(false);
 
-	// Arm the stranded-transfer guard only while a transfer is pending.
+	// Arm the stranded-transfer guard only while a raw transfer JWT is still
+	// in the URL (first hop). Later continuation hops have no __clerk_db_jwt;
+	// there the mounted component either completes or renders its own UI.
 	$effect(() => {
-		if (!isTransfer || timedOut) return;
+		if (!hasTransferJwt || timedOut) return;
 		if (ctx.isLoaded && ctx.session) return;
 		const timer = setTimeout(() => (timedOut = true), 15_000);
 		return () => clearTimeout(timer);
 	});
 
-	// Final hop: clerk-js processes __clerk_db_jwt on load; the moment the
-	// session shows up in the context the transfer has succeeded. replaceState
-	// drops the one-time transfer params from history (back button must not
-	// re-enter this URL — replaying a consumed __clerk_db_jwt just errors).
+	// Final hop: the moment ANY load of this page sees a live session in the
+	// context, the sign-in chain has succeeded → continue to the app.
+	// replaceState drops one-time transfer params from history (back button
+	// must not re-enter this URL — replaying a consumed JWT just errors).
 	$effect(() => {
-		if (!isTransfer || !ctx.isLoaded || !ctx.session) return;
+		if (!ctx.isLoaded || !ctx.session) return;
 		void goto('/dashboard', { replaceState: true });
 	});
 </script>
@@ -62,11 +66,14 @@
 				Back to sign-in
 			</Button>
 		</div>
-	{:else if isTransfer}
-		<!-- Consumes the transfer: explicit path + virtual routing = no URL-step
-		     parsing, so this cannot re-initiate sign-in (the old LINE loop).
-		     After consuming __clerk_db_jwt clerk-js navigates per the
-		     sign_in_force_redirect_url param (=/dashboard). -->
+	{:else}
+		<!-- EVERY load mounts the SAME virtual-routed component: explicit path +
+		     routing="virtual" means no URL-step parsing, so it can never
+		     re-initiate sign-in (the old LINE loop), while still consuming
+		     __clerk_db_jwt on the first hop AND finalizing on continuation hops
+		     that arrive without it. After completion clerk-js navigates per the
+		     sign_in_force_redirect_url param (=/dashboard); our $effect above is
+		     the belt-and-braces hop. -->
 		<SignIn
 			path="/login/sso-callback"
 			routing="virtual"
@@ -74,8 +81,5 @@
 			forceRedirectUrl="/dashboard"
 			signUpUrl="/signup"
 		/>
-	{:else}
-		<!-- No transfer params (direct visit/stale link): show the form. -->
-		<SignIn fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signUpUrl="/signup" />
 	{/if}
 </div>
