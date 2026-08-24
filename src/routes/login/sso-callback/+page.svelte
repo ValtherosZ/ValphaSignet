@@ -67,19 +67,14 @@
 			</Button>
 		</div>
 	{:else}
-		<!-- EVERY load mounts the SAME virtual-routed component: explicit path +
-		     routing="virtual" means no URL-step parsing, so it can never
-		     re-initiate sign-in (the old LINE loop), while still consuming
-		     __clerk_db_jwt on the first hop AND finalizing on continuation hops
-		     that arrive without it. After completion clerk-js navigates per the
-		     sign_in_force_redirect_url param (=/dashboard); our $effect above is
-		     the belt-and-braces hop. -->
-		<SignIn
-			path="/login/sso-callback"
-			routing="virtual"
-			fallbackRedirectUrl="/dashboard"
-			forceRedirectUrl="/dashboard"
-			signUpUrl="/signup"
-		/>
+		<!-- NO `path`/`routing` props: svelte-clerk only accepts `path` with
+		     routing='path' (path routing re-parses URL steps = the #115
+		     re-initiation loop), and path+virtual THROWS at SSR render → 500
+		     (#116 live: every load of this page died server-side). Default
+		     HASH routing is the supported, loop-safe config: steps live in
+		     #hash, never the pathname. The component consumes __clerk_db_jwt
+		     on hop 1; on continuation hops the session arrives via cookie and
+		     the ungated $effect above performs the /dashboard hop. -->
+		<SignIn fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signUpUrl="/signup" />
 	{/if}
 </div>
