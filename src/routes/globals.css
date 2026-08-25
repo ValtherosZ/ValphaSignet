@@ -245,7 +245,9 @@ html {
 /* ===== Landing theme: warm light surfaces + brand gradients =====
    Scoped to .landing-theme so it never touches the dashboard. Rebrand of
    the ValtherosZ portfolio into the ValphaSignet trading product
-   (tracking focus). Fonts: Space Grotesk (display) + Outfit (body). */
+   (tracking focus). Fonts: Geist Variable — unified with the dashboard app
+   (former landing pair Space Grotesk + Outfit was retired for funnel
+   continuity; .num/.label always used Geist Mono via --font-mono). */
 .landing-theme {
 	/* Primitives: never consume these directly in components. */
 	--ls-white: #ffffff;
@@ -376,8 +378,8 @@ html {
 		var(--ls-amber-500) 100%
 	);
 	--ls-grad-text: var(--ls-gradient-text);
-	--ls-font-display: 'Space Grotesk Variable', sans-serif;
-	--ls-font-body: 'Outfit Variable', sans-serif;
+	--ls-font-display: 'Geist Variable', sans-serif;
+	--ls-font-body: 'Geist Variable', sans-serif;
 
 	/* Flat, not a glow: the rules carry the structure, nothing else. `clip`
 	   (not `hidden`) so the wrapper never becomes a scroll container —
