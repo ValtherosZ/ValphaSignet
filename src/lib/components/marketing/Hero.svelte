@@ -5,6 +5,7 @@
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import PriceChart from './mock/PriceChart.svelte';
+	import ToastPop from './mock/ToastPop.svelte';
 
 	const auth = useAuth();
 
@@ -49,9 +50,36 @@
 			</div>
 
 			<!-- Staged artifact: the chart card sits on the page itself, styled
-			     exactly like the watchlist page's chart card. -->
+			     exactly like the watchlist page's chart card. In-app notification
+			     toasts float around it — target hit, the AI "Likely:" reason,
+			     and the LINE delivery — one story, three surfaces. -->
 			<div class="relative" use:motionReveal={{ delay: 150 }}>
 				<PriceChart />
+				<div class="pointer-events-none absolute inset-0" aria-hidden="true">
+					<div class="absolute -top-4 right-0 lg:-right-6" use:motionReveal={{ delay: 450 }}>
+						<ToastPop
+							kind="alert"
+							title="NVDA · 178.42"
+							description="Target reached — price cleared your armed level of 178.00."
+							time="Now"
+						/>
+					</div>
+					<div class="absolute bottom-14 -left-4 lg:-left-12" use:motionReveal={{ delay: 700 }}>
+						<ToastPop
+							kind="insight"
+							title="Likely: why it moved"
+							description="ASML guided Q3 above consensus — two target raises since 12 Aug."
+						/>
+					</div>
+					<div class="absolute -bottom-4 right-8 lg:right-2" use:motionReveal={{ delay: 950 }}>
+						<ToastPop
+							kind="line"
+							title="LINE · delivered"
+							description="Alert pushed to your LINE the moment it fired."
+							time="14:32"
+						/>
+					</div>
+				</div>
 			</div>
 		</div>
 	</div>
