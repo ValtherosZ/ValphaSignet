@@ -15,6 +15,7 @@
 	import * as Table from '$lib/components/ui/table';
 	import { Input } from '$lib/components/ui/input';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import StockLogo from './StockLogo.svelte';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
@@ -191,7 +192,12 @@
 					{#each table.getRowModel().rows as row (row.id)}
 						{@const t = row.original}
 						<Table.Row>
-							<Table.Cell class="px-3 py-2 font-semibold">{t.symbol}</Table.Cell>
+							<Table.Cell class="px-3 py-2">
+								<span class="flex items-center gap-2 font-semibold">
+									<StockLogo symbol={t.symbol} size="sm" />
+									{t.symbol}
+								</span>
+							</Table.Cell>
 							<Table.Cell class="px-3 py-2 text-right tabular-nums">{currency(t.entry_price)}</Table.Cell>
 							<Table.Cell class="px-3 py-2 text-right tabular-nums">{currency(t.exit_price)}</Table.Cell>
 							<Table.Cell class="px-3 py-2 text-right tabular-nums">{t.quantity ?? '—'}</Table.Cell>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Notification } from '$lib/db/types';
+	import StockLogo from './StockLogo.svelte';
 	import Target from '@lucide/svelte/icons/target';
 	import BellRing from '@lucide/svelte/icons/bell-ring';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -125,6 +126,7 @@
 	<!-- Row 2: symbol · price · delta (mock: "NVDA 178.42 +7.21 (+4.21%)") -->
 	<div class="mt-1.5 flex items-baseline justify-between gap-3">
 		<span class="flex items-center gap-1.5 truncate text-sm font-semibold">
+			<StockLogo symbol={n.symbol} size={compact ? 'xs' : 'sm'} />
 			<Icon class="size-4 shrink-0 {accent.icon}" />
 			{n.symbol}
 		</span>

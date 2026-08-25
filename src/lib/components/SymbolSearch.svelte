@@ -4,6 +4,7 @@
 	import { screenerSearchQueryOptions, type ScreenerResult } from '$lib/queries/screener';
 	import { CRYPTO_CATALOG, cryptoToScreenerResult } from '$lib/config/crypto';
 	import { Input } from '$lib/components/ui/input';
+	import StockLogo from './StockLogo.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 
 	let {
@@ -137,7 +138,8 @@
 								? 'bg-accent text-accent-foreground ring-1 ring-ring/30'
 								: 'hover:bg-accent'}"
 						>
-							<span class="shrink-0 pr-1 font-semibold">{r.symbol}</span>
+							<StockLogo symbol={r.symbol} size="sm" />
+							<span class="shrink-0 font-semibold">{r.symbol}</span>
 							<span class="flex-1 truncate text-sm text-foreground/80">{r.name}</span>
 							{#if r.__crypto}
 								<span class="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600">crypto</span>

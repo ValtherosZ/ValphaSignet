@@ -2,6 +2,7 @@
 	import { useHydrate } from '@tanstack/svelte-query';
 	import { untrack } from 'svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
+	import StockLogo from '$lib/components/StockLogo.svelte';
 	import { useAlertRules, useAlertRuleMutations } from '$lib/queries/alert-rules.svelte';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import NewAlertRuleDialog from '$lib/components/NewAlertRuleDialog.svelte';
@@ -255,11 +256,12 @@
 								{#each filtered as rule (rule.id)}
 									{@const OpIcon = OP_ICON[rule.operator]}
 									<tr class="border-b last:border-0 hover:bg-accent/40">
-										<td class="px-2 py-3 align-middle">
-											<a href="/stock/{rule.symbol}" class="block hover:underline">
-												<span class="font-semibold">{rule.symbol}</span>
-											</a>
-										</td>
+									<td class="px-2 py-3 align-middle">
+										<a href="/stock/{rule.symbol}" class="flex items-center gap-2 hover:underline">
+											<StockLogo symbol={rule.symbol} size="sm" />
+											<span class="font-semibold">{rule.symbol}</span>
+										</a>
+									</td>
 										<td class="px-2 py-3 align-middle">
 											<div class="flex items-center gap-1.5">
 												{#if OpIcon}
@@ -337,7 +339,8 @@
 							<div class="rounded-lg border p-3">
 								<div class="flex items-start justify-between gap-2">
 									<div>
-										<a href="/stock/{rule.symbol}" class="block hover:underline">
+										<a href="/stock/{rule.symbol}" class="flex items-center gap-2 hover:underline">
+											<StockLogo symbol={rule.symbol} size="xs" />
 											<span class="font-semibold">{rule.symbol}</span>
 										</a>
 										<div class="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">

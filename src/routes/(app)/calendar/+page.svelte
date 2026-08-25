@@ -3,6 +3,7 @@
 	import { untrack } from 'svelte';
 	import { startOfMonth, endOfMonth, startOfWeek, endOfWeek, format, addMonths } from 'date-fns';
 	import { Card, CardContent } from '$lib/components/ui/card';
+	import StockLogo from '$lib/components/StockLogo.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { Alert, AlertDescription } from '$lib/components/ui/alert';
 	import { Badge } from '$lib/components/ui/badge';
@@ -246,6 +247,7 @@
 		>
 			<div class="flex min-w-[120px] flex-col">
 				<div class="flex items-center gap-1.5">
+					<StockLogo symbol={e.symbol} size="xs" />
 					<span class="font-semibold">{e.symbol}</span>
 					{#if isHeld}
 						<Star class="size-3 fill-amber-400 text-amber-400" />

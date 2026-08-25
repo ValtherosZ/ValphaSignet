@@ -314,6 +314,7 @@
 							<CardDescription>Top gainer</CardDescription>
 							<CardTitle class="flex items-center gap-2 text-2xl">
 								{#if topGainer}
+									<StockLogo symbol={topGainer} size="sm" />
 									<button type="button" class="hover:underline" onclick={() => (selectedSymbol = topGainer)}>
 										{topGainer}
 									</button>
@@ -333,6 +334,7 @@
 							<CardDescription>Top loser</CardDescription>
 							<CardTitle class="flex items-center gap-2 text-2xl">
 								{#if topLoser}
+									<StockLogo symbol={topLoser} size="sm" />
 									<button type="button" class="hover:underline" onclick={() => (selectedSymbol = topLoser)}>
 										{topLoser}
 									</button>

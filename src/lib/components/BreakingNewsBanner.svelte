@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import StockLogo from './StockLogo.svelte';
 	import { useWatchlist } from '$lib/queries/watchlist.svelte';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 	import { loadMarketNews } from '$lib/queries/news';
@@ -92,7 +93,8 @@
 			title={visible.title}
 		>
 			{#if matchedSymbol}
-				<span class="mr-1.5 inline-block rounded bg-red-500/20 px-1.5 py-0.5 align-middle text-xs font-bold text-red-600">
+				<span class="mr-1.5 inline-flex items-center gap-1 rounded bg-red-500/20 px-1.5 py-0.5 align-middle text-xs font-bold text-red-600">
+					<StockLogo symbol={matchedSymbol} size="xs" />
 					{matchedSymbol}
 				</span>
 			{/if}
