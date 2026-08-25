@@ -294,7 +294,7 @@ export interface Candle {
 	v: number;
 }
 
-export const nvdaCandles: Candle[] = [,
+export const nvdaCandles: Candle[] = [
 	{ o: 176.7, h: 178.9, l: 176.0, c: 177.7, v: 41.2 },
 	{ o: 178.1, h: 180.6, l: 177.6, c: 179.7, v: 38.7 },
 	{ o: 179.5, h: 180.1, l: 176.2, c: 176.9, v: 44.9 },
