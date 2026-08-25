@@ -4,7 +4,6 @@
 	import { t } from '$lib/i18n';
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
-	import ChartOverlays from './mock/ChartOverlays.svelte';
 	import PriceChart from './mock/PriceChart.svelte';
 
 	const auth = useAuth();
@@ -49,12 +48,10 @@
 				</div>
 			</div>
 
-			<!-- Staged artifact: the chart lies on the page itself and fades out at
-			     the bottom; the only objects are the fragments resting on it, each
-			     one a different moment of the same event. -->
+			<!-- Staged artifact: the chart card sits on the page itself, styled
+			     exactly like the watchlist page's chart card. -->
 			<div class="relative" use:motionReveal={{ delay: 150 }}>
 				<PriceChart />
-				<ChartOverlays />
 			</div>
 		</div>
 	</div>
