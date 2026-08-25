@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { positions, totals } from '$lib/data/portfolio';
 	import Sparkline from './Sparkline.svelte';
+	import StockLogo from '$lib/components/StockLogo.svelte';
 
 	let {
 		limit = positions.length,
@@ -61,14 +62,17 @@
 		<tbody>
 			{#each rows as p (p.symbol)}
 				<tr class="border-b border-hairline last:border-0">
-					<td class="px-2 py-2.5 sm:px-3">
-						<span class="num block text-[0.8125rem] font-medium text-ink">{p.symbol}</span>
-						<span
-							class="block max-w-[7.5rem] truncate text-[0.6875rem] text-ink-3 sm:max-w-[11rem]"
-						>
-							{p.name}
-						</span>
-					</td>
+				<td class="px-2 py-2.5 sm:px-3">
+					<span class="flex items-center gap-1.5">
+						<StockLogo symbol={p.symbol} size="xs" />
+						<span class="num text-[0.8125rem] font-medium text-ink">{p.symbol}</span>
+					</span>
+					<span
+						class="block max-w-[7.5rem] truncate text-[0.6875rem] text-ink-3 sm:max-w-[11rem]"
+					>
+						{p.name}
+					</span>
+				</td>
 					{#if full}
 						<td class="num hidden px-2 py-2.5 text-right text-[0.8125rem] text-ink-2 sm:table-cell sm:px-3">
 							{p.qty}
