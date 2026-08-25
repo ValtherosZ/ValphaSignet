@@ -2,7 +2,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import Search from '@lucide/svelte/icons/search';
 	import { screenerSearchQueryOptions, type ScreenerResult } from '$lib/queries/screener';
-	import { CRYPTO_CATALOG, cryptoToScreenerResult } from '$lib/config/crypto';
+	import { CRYPTO_CATALOG, cryptoToScreenerResult, isLikelyStockBase } from '$lib/config/crypto';
 	import { Input } from '$lib/components/ui/input';
 	import StockLogo from './StockLogo.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -47,9 +47,16 @@
 
 		// Free-text: offer <BASE>-USD only when no stock matched the term —
 		// otherwise typing a stock like "NVDA" would offer a bogus NVDA-USD.
+		// Likely-stock bases (AAPL, …) never get the offer even on screener
+		// misses — that's how AAPL-USD (a $0.18 token) ended up as "Apple".
 		const existing = new Set([...results.map((r) => r.symbol), ...matches.map((m) => m.symbol)]);
 		const freeText: ScreenerResult[] = [];
-		if (/^[A-Z0-9]{2,10}$/.test(base) && results.length === 0 && !existing.has(`${base}-USD`)) {
+		if (
+			/^[A-Z0-9]{2,10}$/.test(base) &&
+			!isLikelyStockBase(base) &&
+			results.length === 0 &&
+			!existing.has(`${base}-USD`)
+		) {
 			freeText.push(cryptoToScreenerResult(`${base}-USD`, base));
 		}
 		return [...matches, ...freeText];

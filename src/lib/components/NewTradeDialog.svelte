@@ -15,7 +15,7 @@
 	import { bff } from '$lib/api-client/index';
 	import { useLiveTrades } from '$lib/live/use-live-trades.svelte';
 	import { fetchEngineQuotes } from '$lib/engine-fetch';
-	import { isCryptoSymbol, formatPrice } from '$lib/config/crypto';
+	import { isCryptoSymbol, formatPrice, cryptoBase, isLikelyStockBase } from '$lib/config/crypto';
 	import type { Asset } from '$lib/db/types';
 	import { sparklinesQueryOptions } from '$lib/queries/sparklines';
 	import { motionReveal } from '$lib/actions/motion-reveal';
@@ -57,6 +57,19 @@
 	// Crypto symbols (BTC-USD, …) are saved with asset_type 'crypto' so the
 	// gateway routes quotes/history to Yahoo instead of Finnhub.
 	const assetType = $derived(isCryptoSymbol(symbol) ? 'crypto' : 'stock');
+
+	// Crypto-vs-stock confusion guard (the AAPL-USD lesson): when a picked
+	// `-USD` pair's base is a famous stock ticker — or the user already holds
+	// that base as a STOCK — flag it loudly before the position is saved.
+	const likelyStockTypo = $derived.by(() => {
+		if (!isCryptoSymbol(symbol)) return null;
+		const base = cryptoBase(symbol);
+		if (isLikelyStockBase(base)) return base;
+		const heldStock = (portfolio.data?.positions ?? []).find(
+			(p) => p.symbol?.toUpperCase() === base && p.asset_type === 'stock'
+		);
+		return heldStock ? base : null;
+	});
 
 	const total = $derived((Number(quantity) || 0) * (Number(avgCost) || 0));
 	const affordable = $derived(total > 0 && total <= cash);
@@ -254,9 +267,16 @@
 						{/if}
 					</div>
 				</div>
-				{#if spark.length >= 2}
-					<Sparkline values={spark} width={320} height={36} className="h-9 w-full" />
-				{/if}
+			{#if spark.length >= 2}
+				<Sparkline values={spark} width={320} height={36} className="h-9 w-full" />
+			{/if}
+			{#if likelyStockTypo}
+				<p class="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-600">
+					<strong>{symbol}</strong> tracks a crypto token, not
+					{likelyStockTypo} the stock — prices will look nothing alike.
+					Double-check before adding.
+				</p>
+			{/if}
 				</div>
 			{/if}
 

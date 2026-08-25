@@ -48,6 +48,32 @@ export function isCryptoSymbol(symbol: string): boolean {
 }
 
 /**
+ * Bases of famous stock tickers. The SymbolSearch free-text fallback offers
+ * `<BASE>-USD` crypto for ANY term when the stock screener returns nothing
+ * (glitch/timeout) — that's how "AAPL" became a $0.18 `AAPL-USD` token
+ * holding. These bases never get the free-text crypto offer, and picking
+ * such a pair anywhere triggers a "did you mean the stock?" warning.
+ * Not exhaustive — a heuristic for the realistic mistake cases.
+ */
+const COMMON_STOCK_BASES = new Set([
+	'AAPL', 'MSFT', 'NVDA', 'GOOGL', 'AMZN', 'META', 'TSLA', 'AVGO', 'JPM',
+	'V', 'MA', 'UNH', 'LLY', 'XOM', 'WMT', 'KO', 'PEP', 'HD', 'PG', 'COST',
+	'ADBE', 'CRM', 'NFLX', 'AMD', 'INTC', 'QCOM', 'TXN', 'BABA', 'ORCL',
+	'CVX', 'ABBV', 'MRK', 'PLTR', 'COIN', 'MSTR', 'HOOD', 'SQ', 'PYPL',
+	'SOFI', 'RIVN', 'LCID', 'NIO', 'SPY', 'QQQ', 'IWM', 'DIA', 'ARKK'
+]);
+
+/** Strip the `-USD` suffix from a crypto symbol ("BTC-USD" → "BTC"). */
+export function cryptoBase(symbol: string): string {
+	return (symbol ?? '').toUpperCase().replace(/-USD$/, '');
+}
+
+/** True when a `-USD` pair's base is almost certainly a STOCK typo (AAPL-USD). */
+export function isLikelyStockBase(base: string): boolean {
+	return COMMON_STOCK_BASES.has((base ?? '').toUpperCase());
+}
+
+/**
  * Price formatter that adapts decimals for crypto. Sub-cent coins (SHIB, PEPE)
  * would render as `$0.00` at the default 2dp, so use more decimals below $1.
  * Stocks (and crypto >= $1) keep the usual 2dp.
