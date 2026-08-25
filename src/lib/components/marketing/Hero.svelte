@@ -59,8 +59,8 @@
 					<div class="absolute -top-4 right-0 lg:-right-6" use:motionReveal={{ delay: 450 }}>
 						<ToastPop
 							kind="alert"
-							title="NVDA · 178.42"
-							description="Target reached — price cleared your armed level of 178.00."
+							title="NVDA · 208.48"
+							description="Target reached — price cleared your armed level of 190.00."
 							time="Now"
 						/>
 					</div>

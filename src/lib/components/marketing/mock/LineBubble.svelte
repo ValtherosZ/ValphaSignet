@@ -72,14 +72,14 @@
 						{nvda.symbol}<span class="text-ink-3">· {nvda.name}</span>
 					</p>
 					<div class="mt-1.5 flex items-end justify-between gap-3">
-						<p class="figure text-[1.25rem] leading-none text-ink">178.42</p>
+						<p class="figure text-[1.25rem] leading-none text-ink">208.48</p>
 						<p class="num text-[0.75rem]" style="color: var(--ls-status-positive)">
 							+7.21 (+4.21%)
 						</p>
 					</div>
 					<Sparkline values={nvda.spark} width={240} height={38} fill class="mt-2.5 block h-9 w-full" />
 					<p class="num mt-1.5 text-[0.6875rem] text-ink-3">
-						Target 178.00 crossed · 12 Aug — 14 Aug
+						Target 190.00 crossed · 12 Aug — 14 Aug
 					</p>
 				</div>
 
