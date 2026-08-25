@@ -20,18 +20,18 @@
 		{
 			symbol: 'MSFT',
 			name: 'Microsoft',
-			last: 428.9,
-			dayPct: 0.84,
-			alert: '≥ 430',
-			spark: [421.2, 422.8, 421.9, 424.1, 425.6, 424.9, 426.3, 427.1, 426.8, 427.9, 428.3, 428.9]
+			last: 488.14,
+			dayPct: 1.01,
+			alert: '≥ 490',
+			spark: [478.2, 480.8, 479.9, 482.1, 483.6, 482.9, 484.3, 485.1, 484.8, 486.4, 487.3, 488.14]
 		},
 		{
 			symbol: 'GOOGL',
 			name: 'Alphabet',
-			last: 192.4,
-			dayPct: -0.42,
-			alert: '≤ 190',
-			spark: [194.8, 194.2, 194.9, 193.8, 193.5, 194.1, 193.6, 193.1, 193.4, 192.9, 192.7, 192.4]
+			last: 349.54,
+			dayPct: -0.7,
+			alert: '≤ 345',
+			spark: [354.8, 354.2, 354.9, 352.8, 351.5, 352.1, 351.6, 350.1, 350.4, 349.9, 349.7, 349.54]
 		},
 		{
 			symbol: 'SPY',
@@ -41,12 +41,12 @@
 			spark: [563.4, 564.1, 563.7, 565.0, 565.8, 565.3, 565.9, 566.1, 565.7, 566.2, 566.4, 566.7]
 		},
 		{
-			symbol: 'SOL',
+			symbol: 'SOL-USD',
 			name: 'Solana',
-			last: 214.6,
-			dayPct: 3.12,
+			last: 98.62,
+			dayPct: -0.02,
 			alert: '±5% / 60m',
-			spark: [203.1, 205.4, 204.2, 207.8, 209.3, 208.1, 210.6, 211.9, 210.8, 212.7, 213.8, 214.6]
+			spark: [97.1, 98.4, 97.2, 99.8, 99.3, 98.1, 100.6, 99.9, 98.8, 99.7, 98.8, 98.62]
 		}
 	];
 
@@ -95,6 +95,6 @@
 	</ul>
 
 	<p class="border-t border-hairline px-3 py-2 text-[0.75rem] text-ink-3">
-		Quotes refresh in seconds. Watch any symbol without opening a position — alerts work the same.
+		In the app these quotes are live — watch any symbol without opening a position; alerts work the same.
 	</p>
 </div>

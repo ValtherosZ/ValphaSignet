@@ -77,7 +77,7 @@
 					</span>
 					<span class="hidden flex-1 truncate text-[0.75rem] text-ink-3 sm:block">
 						{p.symbol === 'NVDA'
-							? 'Cleared your 178.00 target at 14:32'
+							? 'Cleared your 190.00 target at 14:32'
 							: 'Down on a sector rotation, no rule armed near here'}
 					</span>
 				</li>
