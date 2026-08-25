@@ -16,9 +16,8 @@ Two surfaces, each with its own token set: `dashboard-theme` (app) and `landing-
 - **Positive:** teal `#14b8a6` (`--ls-status-positive`) | **Negative:** red `#ef4444` (`--ls-status-negative`).
 
 ## Typography
-- **Fonts:** two pairs, one per surface.
-  - Dashboard: **Geist** (`--font-sans`) + **Geist Mono** (`--font-mono`, used for tabular financial figures via `.num`).
-  - Landing: **Space Grotesk** (`.font-display`, `--ls-font-display`) for headings + **Outfit** (`--ls-font-body`) for body.
+- **Fonts:** one pair across both surfaces — **Geist** (`--font-sans`, `--ls-font-display`, `--ls-font-body`) + **Geist Mono** (`--font-mono`, used for tabular financial figures via `.num` and machine labels via `.label`).
+  - Historical note: the landing originally shipped Space Grotesk (display) + Outfit (body); retired in favor of Geist for funnel continuity (landing → login → dashboard = one typeface).
 - **Headings:** `font-bold`, tracking-tight
   - H1: `text-3xl md:text-4xl lg:text-5xl`
   - H2: `text-2xl md:text-3xl`
