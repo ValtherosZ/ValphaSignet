@@ -98,7 +98,7 @@
 						props={{ xAxis: { format: fmtMonth }, yAxis: { format: () => '' } }}
 					>
 						{#snippet tooltip()}
-							<Chart.Tooltip indicator="dot" labelFormatter={fmtFull} valueFormatter={fmtPrice} />
+							<Chart.Tooltip indicator="dot" labelFormatter={fmtFull} />
 						{/snippet}
 						{#snippet marks({ context })}
 							{#each context.series.visibleSeries as s (s.key)}
