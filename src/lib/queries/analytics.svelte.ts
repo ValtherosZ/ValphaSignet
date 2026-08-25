@@ -55,7 +55,20 @@ export function useAnalytics(benchmarkSymbol: string = DEFAULT_BENCHMARK): Analy
 
 	const closedTrades = $derived(equity.data?.trades ?? []);
 	const totalTrades = $derived(equity.data?.totalTrades ?? closedTrades.length);
-	const equitySeries = $derived(equity.data?.series ?? []);
+
+	// Date revival at the consumption boundary. The client queryFn revives
+	// wire dates to real Dates, but the SSR prefetch (+page.server.ts)
+	// caches res.json() directly and SvelteKit re-serializes the dehydrated
+	// state to the browser — so the first hydrated render feeds ISO STRINGS
+	// into range slicing / benchmark anchors / chart scales, and
+	// `date.getTime()` throws ("e[0].date.getTime is not a function").
+	// Normalizing here covers both shapes once, for every downstream consumer.
+	const equitySeries = $derived(
+		(equity.data?.series ?? []).map((p) => ({
+			...p,
+			date: p.date instanceof Date ? p.date : new Date(p.date)
+		}))
+	);
 
 	const benchmarkSeries = $derived.by<DatedValue[] | null>(() => {
 		if (!benchmark.data || benchmark.data.length < 2 || equitySeries.length === 0) return null;
