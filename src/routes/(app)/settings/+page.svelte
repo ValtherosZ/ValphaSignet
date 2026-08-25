@@ -5,7 +5,7 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import * as Alert from '$lib/components/ui/alert/index.js';
-	import LanguageSwitcher from '$lib/components/LanguageSwitcher.svelte';
+
 	import NotificationPreferences from '$lib/components/NotificationPreferences.svelte';
 	import { SignOutButton } from 'svelte-clerk';
 	import { t } from '$lib/i18n';
@@ -122,7 +122,9 @@
 			<CardDescription>{$t('page.settings.language.subtitle')}</CardDescription>
 		</CardHeader>
 		<CardContent>
-			<LanguageSwitcher />
+			<!-- ENGLISH-ONLY MODE: language toggle hidden (user decision).
+			     Dictionaries + switcher remain dormant in the codebase. -->
+			<!-- <LanguageSwitcher /> -->
 		</CardContent>
 	</Card>
 
