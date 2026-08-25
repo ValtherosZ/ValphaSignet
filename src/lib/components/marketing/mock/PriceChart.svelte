@@ -1,133 +1,140 @@
 <script lang="ts">
-	import { nvdaCandles, nvdaTarget } from '$lib/data/portfolio';
+	import * as Chart from '$lib/components/ui/chart';
+	import { Area, AreaChart, LinearGradient } from 'layerchart';
+	import { scaleUtc } from 'd3-scale';
+	import { curveCatmullRom } from 'd3-shape';
+	import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '$lib/components/ui/card';
+	import { Skeleton } from '$lib/components/ui/skeleton';
+	import { onMount } from 'svelte';
+	import TrendingUp from '@lucide/svelte/icons/trending-up';
+	import TrendingDown from '@lucide/svelte/icons/trending-down';
+	import { nvdaCandles } from '$lib/data/portfolio';
 
 	let { class: className = '' }: { class?: string } = $props();
 
-	/* Geometry. The SVG scales uniformly so its labels stay undistorted. */
-	const W = 660;
-	const H = 360;
-	const PLOT_L = 4;
-	const PLOT_R = 520;
-	const PRICE_TOP = 20;
-	const PRICE_BOT = 250;
-	const VOL_TOP = 286;
-	const VOL_BOT = 346;
-	const LOW = 150;
-	const HIGH = 180.5;
+	/* Mirror of the watchlist page's chart card: symbol · 1Y header, gradient
+	   area chart on a UTC time axis, tooltip, trend footer. Data derives from
+	   the nvdaCandles mock (closes) with FIXED synthetic weekday dates ending
+	   at a constant — SSR and hydration agree (no Date.now() in render). */
 
-	const step = (PLOT_R - PLOT_L) / nvdaCandles.length;
-	const body = step * 0.62;
-	const maxVolume = Math.max(...nvdaCandles.map((d) => d.v));
+	// 32 weekday sessions ending Fri 2026-08-14 (matches the mock's narrative).
+	const END = new Date(2026, 7, 14);
 
-	const cx = (i: number) => PLOT_L + step * (i + 0.5);
-	const py = (price: number) =>
-		PRICE_TOP + (PRICE_BOT - PRICE_TOP) * (1 - (price - LOW) / (HIGH - LOW));
-	const vy = (volume: number) => VOL_BOT - (volume / maxVolume) * (VOL_BOT - VOL_TOP);
+	const series = $derived.by(() => {
+		const out: { date: Date; price: number }[] = [];
+		const cursor = new Date(END);
+		for (let i = nvdaCandles.length - 1; i >= 0; i--) {
+			const wd = cursor.getDay();
+			if (wd !== 0 && wd !== 6) {
+				out.unshift({ date: new Date(cursor), price: nvdaCandles[i].c });
+			}
+			cursor.setDate(cursor.getDate() - 1);
+		}
+		return out;
+	});
 
-	const gridPrices = [175, 170, 165, 160, 155];
+	const first = series[0]?.price ?? 0;
+	const last = series[series.length - 1]?.price ?? 0;
+	const changePct = first > 0 ? ((last - first) / first) * 100 : 0;
+	const isUp = changePct >= 0;
 
-	/* 10-session moving average, drawn from the point it becomes defined. */
-	const MA = 10;
-	const maPoints = nvdaCandles
-		.map((_, i) => {
-			if (i < MA - 1) return null;
-			const mean =
-				nvdaCandles.slice(i - MA + 1, i + 1).reduce((sum, d) => sum + d.c, 0) / MA;
-			return `${cx(i).toFixed(1)} ${py(mean).toFixed(1)}`;
-		})
-		.filter(Boolean) as string[];
-	const maPath = `M${maPoints.join(' L')}`;
+	// Same chart stack as the watchlist card: UTC time scale + smooth curve.
+	const timeScale = scaleUtc();
 
-	const money = (n: number) =>
-		n.toLocaleString('en-US', {
-			minimumFractionDigits: 2,
-			maximumFractionDigits: 2
-		});
+	const chartConfig = {
+		price: { label: 'Price', color: 'var(--ls-action-primary)' }
+	} satisfies Chart.ChartConfig;
+
+	function fmtPrice(v?: number): string {
+		return v == null
+			? '—'
+			: '$' + v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+	}
+	function fmtPct(v: number): string {
+		return `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+	}
+	function fmtMonth(v: unknown): string {
+		return v instanceof Date ? v.toLocaleDateString('en-US', { month: 'short' }) : String(v);
+	}
+	function fmtFull(v: unknown): string {
+		return v instanceof Date
+			? v.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+			: String(v);
+	}
+
+	// layerchart measures DOM geometry — client-only, skeleton during SSR
+	// (same guard the watchlist and analytics pages use).
+	let chartMounted = $state(false);
+	onMount(() => {
+		chartMounted = true;
+	});
 </script>
 
-<!-- No panel, no border: the chart sits directly on the page and dissolves
-     into it at the bottom, so the floating fragments are the only objects. -->
-<figure class={className}>
-	<figcaption class="flex items-baseline justify-between gap-4">
-		<span class="label flex items-center gap-2">
-			<!-- Live pulse: mirrors the in-app live-quote dot. -->
-			<span class="relative flex h-1.5 w-1.5">
-				<span
-					class="absolute inline-flex h-full w-full animate-ping rounded-full"
-					style="background: var(--ls-action-primary); opacity: 0.6"
-				></span>
-				<span
-					class="relative inline-flex h-1.5 w-1.5 rounded-full"
-					style="background: var(--ls-action-primary)"
-				></span>
-			</span>
-			NVDA · NVIDIA Corp · Daily
-			<span
-				class="num rounded-[2px] px-1 py-px text-[0.5625rem] uppercase tracking-widest"
-				style="background: color-mix(in srgb, var(--ls-action-primary) 14%, transparent); color: var(--ls-action-primary)"
-			>
-				Live
-			</span>
-		</span>
-		<span class="label">Illustrative</span>
-	</figcaption>
-
-	<div class="mt-3 lg:-ml-10 lg:-mr-20">
-		<svg
-			class="crop-edges block h-auto w-full"
-			viewBox={`0 0 ${W} ${H}`}
-			fill="none"
-			role="img"
-			aria-label={`Illustrative daily candles for NVDA across 32 sessions. Price rallies to 176, pulls back to 164, then breaks out on the final session to ${money(nvdaCandles[nvdaCandles.length - 1].c)}, clearing the armed price target of ${money(nvdaTarget)}.`}
-		>
-			{#each gridPrices as price (price)}
-				<line x1={0} x2={W} y1={py(price)} y2={py(price)} stroke="var(--ls-border-subtle)" stroke-width="1" />
-			{/each}
-
-			<path
-				d={maPath}
-				stroke="var(--ls-content-muted)"
-				stroke-width="1.25"
-				stroke-linejoin="round"
-				opacity="0.55"
-			></path>
-
-			{#each nvdaCandles as d, i (i)}
-				{@const up = d.c >= d.o}
-				{@const colour = up ? 'var(--ls-status-positive)' : 'var(--ls-status-negative)'}
-				{@const top = py(Math.max(d.o, d.c))}
-				{@const bottom = py(Math.min(d.o, d.c))}
-				<g opacity={i === nvdaCandles.length - 1 ? 1 : 0.82}>
-					<line x1={cx(i)} x2={cx(i)} y1={py(d.h)} y2={py(d.l)} stroke={colour} stroke-width="1" />
-					<rect
-						x={cx(i) - body / 2}
-						y={top}
-						width={body}
-						height={Math.max(bottom - top, 1)}
-						fill={colour}
-					/>
-					<rect
-						x={cx(i) - body / 2}
-						y={vy(d.v)}
-						width={body}
-						height={VOL_BOT - vy(d.v)}
-						fill={colour}
-						opacity="0.22"
-					/>
-				</g>
-			{/each}
-
-			<!-- The armed rule, and the session that clears it -->
-			<line
-				x1={PLOT_L}
-				x2={PLOT_R}
-				y1={py(nvdaTarget)}
-				y2={py(nvdaTarget)}
-				stroke="var(--ls-emphasis)"
-				stroke-width="1"
-				stroke-dasharray="5 4"
-			></line>
-			<circle cx={cx(nvdaCandles.length - 1)} cy={py(nvdaTarget)} r="3.5" fill="var(--ls-emphasis)"></circle>
-		</svg>
-	</div>
-</figure>
+<div class={className}>
+	<Card>
+		<CardHeader class="pb-2">
+			<CardTitle class="flex items-center gap-2">
+				NVDA
+				<span class="text-sm font-normal text-muted-foreground">NVIDIA Corp · 1Y</span>
+			</CardTitle>
+			<CardDescription>Illustrative demo data</CardDescription>
+		</CardHeader>
+		<CardContent>
+			{#if !chartMounted}
+				<Skeleton class="h-[200px] w-full" />
+			{:else if series.length < 2}
+				<div class="flex h-[200px] items-center justify-center text-center text-sm text-muted-foreground">
+					Not enough price history.
+				</div>
+			{:else}
+				<Chart.Container config={chartConfig} class="aspect-auto h-[200px] w-full">
+					<AreaChart
+						data={series}
+						x="date"
+						xScale={timeScale}
+						yPadding={[0, 25]}
+						series={[{ key: 'price', label: 'Price', color: 'var(--color-price)' }]}
+						seriesLayout="stack"
+						props={{ xAxis: { format: fmtMonth }, yAxis: { format: () => '' } }}
+					>
+						{#snippet tooltip()}
+							<Chart.Tooltip indicator="dot" labelFormatter={fmtFull} valueFormatter={fmtPrice} />
+						{/snippet}
+						{#snippet marks({ context })}
+							{#each context.series.visibleSeries as s (s.key)}
+								{@const color = s.color ?? ''}
+								<LinearGradient
+									stops={[color, `color-mix(in lch, ${color} 10%, transparent)`]}
+									vertical
+								>
+									{#snippet children({ gradient })}
+										<Area
+											seriesKey={s.key}
+											curve={curveCatmullRom}
+											fillOpacity={0.4}
+											line={{ class: 'stroke-1' }}
+											motion="tween"
+											{...s.props}
+											fill={gradient}
+										/>
+									{/snippet}
+								</LinearGradient>
+							{/each}
+						{/snippet}
+					</AreaChart>
+				</Chart.Container>
+			{/if}
+		</CardContent>
+		<CardFooter>
+			<div class="flex items-center gap-2 text-sm leading-none font-medium">
+				{#if isUp}
+					<TrendingUp class="size-4 text-chart-1" />
+				{:else}
+					<TrendingDown class="size-4 text-chart-5" />
+				{/if}
+				{fmtPct(changePct)} over the period
+				<span class="text-xs font-normal text-muted-foreground">· {fmtPrice(last)}</span>
+			</div>
+		</CardFooter>
+	</Card>
+</div>
