@@ -82,11 +82,14 @@ export function detectBrowserLang(): Lang | null {
 }
 
 /**
- * Resolved default language: explicit cookie choice wins, then a Thai
- * browser, then English.
+ * Resolved default language. ENGLISH-ONLY MODE (user decision): Thai
+ * detection is disabled — every visitor gets English regardless of locale.
+ * The th.json dictionary, detectBrowserLang(), and the toggle remain in the
+ * codebase (dormant) — re-enabling means restoring the line below:
+ *   return readCookieLang() ?? detectBrowserLang() ?? 'en';
  */
 export function resolveDefaultLang(): Lang {
-	return readCookieLang() ?? detectBrowserLang() ?? 'en';
+	return 'en';
 }
 
 /**
