@@ -21,11 +21,17 @@
 	 */
 	import { SignIn, useClerkContext } from 'svelte-clerk';
 	import { goto } from '$app/navigation';
+	import { browser } from '$app/environment';
 	import { Button } from '$lib/components/ui/button';
 
 	const ctx = useClerkContext();
 
 	let timedOut = $state(false);
+	// One retry, then start over: reload can only rescue a transfer that was
+	// blocked TEMPORARILY; a consumed/expired __clerk_db_jwt can never be
+	// replayed (Retry-loop bug — each reload re-landed on the timeout card).
+	const RETRIED_FLAG = 'vs_sso_retried';
+	let retried = browser && sessionStorage.getItem(RETRIED_FLAG) === '1';
 
 	// Stranded-transfer guard — armed on EVERY load (not just the first hop
 	// with __clerk_db_jwt): a browser extension can kill clerk-js on any hop
@@ -65,17 +71,32 @@
 			<h1 class="text-2xl font-semibold">Sign-in didn't complete</h1>
 			<p class="text-sm text-muted-foreground">
 				The authentication handoff expired or was blocked. If you use an ad-blocker or
-				privacy extension, pause it for this site, then retry.
+				privacy extension, pause it for this site first. First time here? Create your
+				account, then sign in.
 			</p>
-			<Button onclick={() => window.location.reload()} class="w-full">
-				Retry
-			</Button>
-			<a
-				href="/login"
-				class="text-muted-foreground hover:text-foreground block text-xs underline underline-offset-4"
-			>
-				Back to sign-in
-			</a>
+			{#if retried}
+				<!-- Reload already happened once and the transfer still didn't land —
+				     the JWT is consumed/expired; replaying it forever is the loop. -->
+				<Button onclick={() => (window.location.href = '/signup')} class="w-full">
+					Create your account
+				</Button>
+				<a
+					href="/login"
+					class="text-muted-foreground hover:text-foreground block text-xs underline underline-offset-4"
+				>
+					Back to sign-in
+				</a>
+			{:else}
+				<Button
+					onclick={() => {
+						if (browser) sessionStorage.setItem(RETRIED_FLAG, '1');
+						window.location.reload();
+					}}
+					class="w-full"
+				>
+					Retry
+				</Button>
+			{/if}
 		</div>
 	{:else}
 		<!-- NO `path`/`routing` props: svelte-clerk only accepts `path` with
