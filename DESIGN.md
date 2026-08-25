@@ -9,11 +9,11 @@
 ## Colors
 Two surfaces, each with its own token set: `dashboard-theme` (app) and `landing-theme` (marketing). Both share a teal + amber palette; all tokens are oklch.
 
-- **Primary:** Teal — `#14b8a6` (`oklch(0.69 0.12 184)`, teal-400). Token: `--primary` (dashboard) / `--ls-accent` (landing).
-- **Accent:** Amber (gold) — `#FFAA00` (`oklch(0.80 0.16 75)`). Token: `--accent` (dashboard) / `--ls-accent-2` (landing).
-- **Backgrounds:** Warm light only — `#faf9f7` (landing `--ls-bg`), `oklch(0.97 0.004 75)` (dashboard `--background`). No dark theme.
-- **Text:** `#1a1a1a` (landing primary), `rgba(0,0,0,0.65)` (secondary), `rgba(0,0,0,0.4)` (muted).
-- **Positive:** teal `#14b8a6` (`--ls-up`) | **Negative:** red `#ef4444` (`--ls-down`).
+- **Primary:** Teal — `#14b8a6` (`oklch(0.69 0.12 184)`, teal-400). Token: `--primary` (dashboard) / `--ls-brand-primary` (landing).
+- **Accent:** Amber (gold) — `#FFAA00` (`oklch(0.80 0.16 75)`). Token: `--accent` (dashboard) / `--ls-brand-secondary` (landing).
+- **Backgrounds:** Dashboard is warm light only — `oklch(0.97 0.004 75)`. The landing ships BOTH light (`#faf9f7`) and dark (`#0d0d0d`) modes behind the `vs_theme` cookie toggle (#36); dark mode re-maps the `--ls-*` semantic layer without changing roles (teal still = action/gain, amber still = attention).
+- **Text:** `#1a1a1a` (landing primary), `rgba(0,0,0,0.65)` (secondary), `rgba(0,0,0,0.4)` (muted); dark inverts via `--ls-content-*`.
+- **Positive:** teal `#14b8a6` (`--ls-status-positive`) | **Negative:** red `#ef4444` (`--ls-status-negative`).
 
 ## Typography
 - **Fonts:** two pairs, one per surface.
@@ -44,14 +44,14 @@ Two surfaces, each with its own token set: `dashboard-theme` (app) and `landing-
 
 ## Layout Rules
 - **No:** Copy-paste identical section layouts. Each section must differ in structure.
-- **No:** Mockup cards with hardcoded static data as feature showcases.
 - **No:** Nested cards (card inside card).
-- **No:** Side-tab borders (`border-l-4`).
+- **Mock data:** landing mock scenes (showcase portfolio, alert demo, chart overlays) are allowed and centralized in `src/lib/data/landing.ts` (provenance-tagged mock/live/surface/failover) — never scatter hardcoded demo values inside components.
+- **Accent-edge cards:** the dashboard NotificationCard uses a 3px left accent border by design (severity coding); avoid it elsewhere.
 
 ## Landing Page Register
 - **Mode:** Brand (not product UI)
 - **Hero:** Short headline + 1 line subtitle + 1 CTA. Clean background. Product screenshot as focal point.
-- **Features:** Each section uses a different layout. Text-driven, not mockup-driven.
-- **Prices:** Clean table, no card wrapper. Timestamp.
+- **Features:** Each section uses a different layout. Mock scenes from the content graph, not ad-hoc hardcoded data.
+- **Prices:** Clean table, no card wrapper. Live Stripe catalog ($10/$100 Premium, $50/$498 Investor).
 - **CTA:** Subtle, not shouty.
 - **Footer:** Only real links. No placeholder sections.

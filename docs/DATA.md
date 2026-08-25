@@ -73,6 +73,11 @@ erDiagram
         text type "014: smart|economic|…"
         text severity "014: info|critical|…"
         bool is_read
+        text condition "017: human rule label e.g. '>= 178'"
+        float delta_value "017: abs price change at fire time"
+        float delta_percent "017: % change at fire time"
+        text_array channels "017: delivered channels (in_app/line/email)"
+        text insight "017: AI one-liner ('Likely:' line)"
     }
 ```
 
@@ -91,7 +96,7 @@ erDiagram
 | `closed_trades` | 001, 003(+screenshot_url) | FK `asset_id` SET NULL; idx (`user_id`,`closed_at` DESC) | RPC `close_position` (012) | `/trades` (200 cap), `/equity` (10k cap, ASC) | pnl + pnl_percent |
 | `strategies` | 001 | idx user | `/api/assets` actions | dashboard grouping | seeded 3 defaults |
 | `trade_journal` | 003 | FK `closed_trade_id` CASCADE; emotion CHECK; rating 1–5 | journal UI | trade-history | tags TEXT[] |
-| `notifications` | 001, 014 | FK `alert_rule_id` CASCADE; idx (`user_id`,`is_read`,`created_at` DESC) | alert-check (Worker), big-moves, economic-check | Worker `/notifications` (cap 50) | **Pruned**: read>90d / unread>30d (03:00 UTC) |
+| `notifications` | 001, 014, 017 | FK `alert_rule_id` CASCADE; idx (`user_id`,`is_read`,`created_at` DESC); 017 adds `condition`,`delta_value`,`delta_percent`,`channels[]`,`insight` (mock-parity card fields — all nullable/defaulted) | alert-check (Worker), big-moves, economic-check | Worker `/notifications` (cap 50), NotificationCard | **Pruned**: read>90d / unread>30d (03:00 UTC) |
 | `balance_entries` | 004 | type CHECK (deposit/withdrawal/trade_pnl/manual/adjustment) | wallet UI | `/equity` (10k cap, ASC) | equity curve inputs |
 | `wallet_settings` | 001 | UNIQUE user; default cash 50000 | wallet UI | `/api/assets` | updated_at trigger |
 | `user_notification_preferences` | 011, 012 | PK user; `line_user_id` UNIQUE (partial); `pending_link_code` + expiry | LINE link flow (`/api/line/webhook`) | alert crons (channel gates), Worker economic-check | email_enabled / email_digest_enabled (012) |

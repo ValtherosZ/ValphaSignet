@@ -27,7 +27,7 @@ Vercel app ───────────────────────
 | SvelteKit app | `src/`, `svelte.config.js` | Pages, SSR, BFF/API routes, authenticated layout, writes and provider fallbacks | Vercel server runtime; server secrets stay in Vercel env |
 | Edge gateway | `gateway/src/`, `wrangler.jsonc` | Hot market-data reads, edge caching, user-scoped notification/watchlist reads, Worker cron jobs | Cloudflare Worker; browser uses Clerk JWT, BFF/cron uses `INTERNAL_API_SECRET` |
 | Supabase | `supabase/migrations/` | PostgreSQL user, portfolio, trade, alert, notification and subscription data | Service-role access is server-side only |
-| Marketing landing | `marketing/`, `marketing/vercel.json` | Public Astro marketing surface and pricing presentation | Separate static Vercel project; no authenticated app data |
+| Marketing landing | `marketing/`, `marketing/vercel.json` | Secondary static Astro marketing surface and pricing presentation | Separate static Vercel project; no authenticated app data. The PRIMARY landing is the in-app SvelteKit route `/` (`src/routes/+page.svelte` + `src/lib/components/marketing/`, i18n TH/EN, dark/light toggle) |
 | Mobile scaffold | `mobile/` | Reserved ReactLynx/Rspeedy client surface | Not built or deployed |
 
 The Rust runtime and historical Vercel SSR shim were removed in the runtime
@@ -69,7 +69,9 @@ Browser-direct, Clerk-JWT-authenticated reads:
 
 `/quotes/batch`, `/candles/:symbol`, `/history/:symbol`, `/news`,
 `/news/:symbol`, `/sectors`, `/economic-calendar`, `/daily-insight`,
-`/logoid/:symbol`, `/earnings-insight`, `/notifications`, `/watchlist`, and
+`/logoid/:symbol` (stocks: TradingView scanner → CDN SVG; crypto: curated
+map → self-hosted `/crypto-logos/*.svg` under the app origin),
+`/earnings-insight`, `/notifications`, `/watchlist`, and
 the `/ws/quotes` stream.
 
 Internal-secret routes:

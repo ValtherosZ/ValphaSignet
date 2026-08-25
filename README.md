@@ -16,10 +16,10 @@ insights, and instant alerts across in-app, email, and LINE. Live at
 
 ## Features
 
-- **Real-time tracking** — L1/L2/L3 quote cascade (edge cache → D1 → Finnhub DO-gated), live P&L, cost basis, trade markers.
-- **Analytics** — Sharpe, max drawdown, CAGR, win rate, profit factor, alpha vs SPY, equity & drawdown charts.
-- **AI insights** — explains why a stock moved (OpenRouter, model fallback chain).
-- **Multi-channel alerts** — price / RSI / big-move alerts via in-app, email, and LINE (Flex Bubble with sparkline).
+- **Real-time tracking** — L1/L2/L3 quote cascade (edge cache → D1 → Finnhub DO-gated), live P&L, cost basis, trade markers. Brand logos everywhere (TradingView CDN for stocks, self-hosted set for crypto).
+- **Analytics** — Sharpe, max drawdown, CAGR, win rate, profit factor, alpha vs SPY, equity & drawdown charts, sector performance donut.
+- **AI insights** — explains why a stock moved (OpenRouter, model fallback chain) — surfaced in notifications as the "Likely:" line.
+- **Multi-channel alerts** — price / RSI / big-move alerts via in-app, email, and LINE (Flex Bubble with sparkline). Notification cards record the rule, price + delta, AI one-liner, and delivery channels.
 - **Daily AI digest** — end-of-day market briefing emailed to your portfolio.
 - **Surfaces** — Dashboard, Analytics, Watchlist, Trade History, News, Calendar, Alerts, Calculator, Wallet, Notifications, per-symbol stock page.
 
@@ -46,9 +46,11 @@ App deploy is automatic: `git push origin main` triggers Vercel.
 ```
 src/          # SvelteKit app (routes, lib, components)
 gateway/      # Cloudflare Worker edge gateway (Hono + D1 + DO + KV)
-supabase/     # Postgres migrations (001 → 015)
+supabase/     # Postgres migrations (001 → 017)
 mobile/       # ReactLynx (Lynx + Rspeedy) app — scaffold, pre-development
 marketing/    # Standalone Astro marketing site — static Vercel project
+              # (the primary landing is the in-app SvelteKit route `/`;
+              #  marketing/ is the secondary static surface)
 ```
 
 ## Deploy
