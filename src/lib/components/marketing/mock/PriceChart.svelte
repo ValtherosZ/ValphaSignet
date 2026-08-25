@@ -15,22 +15,39 @@
 	/* Mirror of the watchlist page's chart card: symbol · 1Y header, gradient
 	   area chart on a UTC time axis, tooltip, trend footer. Data derives from
 	   the nvdaCandles mock (closes) with FIXED synthetic weekday dates ending
-	   at a constant — SSR and hydration agree (no Date.now() in render). */
+	   at a constant — SSR and hydration agree (no Date.now() in render).
+	   Daily closes are aggregated to WEEKLY points (same toWeekly approach as
+	   the watchlist page) so the curve reads as long smooth waves, and drawn
+	   with Catmull-Rom alpha 1 for maximum flow. */
 
 	// 32 weekday sessions ending Fri 2026-08-14 (matches the mock's narrative).
 	const END = new Date(2026, 7, 14);
 
+	/** Monday-00:00-UTC start of the week containing `d` (ISO-week bucket). */
+	function startOfWeekUtc(d: Date): number {
+		const utc = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+		const day = utc.getUTCDay();
+		const diff = day === 0 ? -6 : 1 - day;
+		utc.setUTCDate(utc.getUTCDate() + diff);
+		return utc.getTime();
+	}
+
 	const series = $derived.by(() => {
-		const out: { date: Date; price: number }[] = [];
+		// Daily closes on synthetic weekday dates.
+		const daily: { date: Date; price: number }[] = [];
 		const cursor = new Date(END);
 		for (let i = nvdaCandles.length - 1; i >= 0; i--) {
-			const wd = cursor.getDay();
-			if (wd !== 0 && wd !== 6) {
-				out.unshift({ date: new Date(cursor), price: nvdaCandles[i].c });
+			if (cursor.getDay() !== 0 && cursor.getDay() !== 6) {
+				daily.unshift({ date: new Date(cursor), price: nvdaCandles[i].c });
 			}
 			cursor.setDate(cursor.getDate() - 1);
 		}
-		return out;
+		// Weekly bucket (last close in the week wins) → ~7 smooth wave points.
+		const byWeek = new Map<number, number>();
+		for (const p of daily) byWeek.set(startOfWeekUtc(p.date), p.price);
+		return [...byWeek.entries()]
+			.sort(([a], [b]) => a - b)
+			.map(([ms, price]) => ({ date: new Date(ms), price }));
 	});
 
 	const first = series[0]?.price ?? 0;
@@ -38,8 +55,9 @@
 	const changePct = first > 0 ? ((last - first) / first) * 100 : 0;
 	const isUp = changePct >= 0;
 
-	// Same chart stack as the watchlist card: UTC time scale + smooth curve.
+	// Same chart stack as the watchlist card: UTC time scale + max-flow curve.
 	const timeScale = scaleUtc();
+	const curve = curveCatmullRom.alpha(1);
 
 	const chartConfig = {
 		price: { label: 'Price', color: 'var(--ls-action-primary)' }
@@ -110,7 +128,7 @@
 									{#snippet children({ gradient })}
 										<Area
 											seriesKey={s.key}
-											curve={curveCatmullRom}
+											curve={curve}
 											fillOpacity={0.4}
 											line={{ class: 'stroke-1' }}
 											motion="tween"
