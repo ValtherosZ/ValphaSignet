@@ -30,6 +30,15 @@
 		tail
 	} from '$lib/analytics/sparklines';
 	import MoreVertical from '@lucide/svelte/icons/more-vertical';
+import TrendingUp from '@lucide/svelte/icons/trending-up';
+import TrendingDown from '@lucide/svelte/icons/trending-down';
+import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+import ArrowDownRight from '@lucide/svelte/icons/arrow-down-right';
+import Wallet from '@lucide/svelte/icons/wallet';
+import Scale from '@lucide/svelte/icons/scale';
+import CircleDollarSign from '@lucide/svelte/icons/circle-dollar-sign';
+import { Badge } from '$lib/components/ui/badge';
+import { CardAction } from '$lib/components/ui/card';
 	import FileDown from '@lucide/svelte/icons/file-down';
 	import { lang, locale, t } from '$lib/i18n';
 	import { exportPdfTable, type PdfColumn } from '$lib/export/pdf';
@@ -337,38 +346,50 @@
 		<!-- Row: Benchmark Comparison | Trade Statistics -->
 		<div class="grid gap-4 lg:grid-cols-2">
 			<Card>
-				<CardHeader class="pb-2">
+				<CardHeader>
 					<CardTitle>Benchmark Comparison</CardTitle>
 					<CardDescription>vs SPY over {rangeLabel}</CardDescription>
+					<CardAction>
+						<Badge variant="outline" class="tabular-nums {scoped.alpha === null ? '' : colorFor(scoped.alpha)}">
+							Alpha {scoped.alpha === null ? '—' : signedPct(scoped.alpha)}
+						</Badge>
+					</CardAction>
 				</CardHeader>
-				<CardContent class="pt-0">
+				<CardContent>
 					{#if scoped.benchmarkReturn === null}
-						<p class="py-4 text-center text-sm text-muted-foreground">
-							Benchmark data unavailable right now.
-						</p>
+						<div class="flex h-[96px] flex-col items-center justify-center gap-1 rounded-md border border-dashed text-center text-sm text-muted-foreground">
+							<TrendingUp class="size-4 opacity-50" />
+							<p>Benchmark data unavailable right now.</p>
+						</div>
 					{:else}
-						<dl class="grid grid-cols-3 gap-2 font-mono text-sm tabular-nums">
-							<div>
-								<dt class="font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Portfolio</dt>
-								<dd class="min-w-0 truncate font-medium {hasReturn ? colorFor(scoped.totalReturnPct) : 'text-muted-foreground'}">
+						<dl class="grid grid-cols-3 gap-4 font-mono tabular-nums">
+							<div class="flex flex-col gap-1">
+								<dt class="flex items-center gap-1.5 font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+									<Wallet class="size-3" /> Portfolio
+								</dt>
+								<dd class="truncate text-lg font-semibold {hasReturn ? colorFor(scoped.totalReturnPct) : 'text-muted-foreground'}">
 									{hasReturn ? signedPct(scoped.totalReturnPct) : '—'}
 								</dd>
 							</div>
-							<div>
-								<dt class="font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground">SPY</dt>
-								<dd class="min-w-0 truncate font-medium {colorFor(scoped.benchmarkReturn)}">{signedPct(scoped.benchmarkReturn)}</dd>
+							<div class="flex flex-col gap-1">
+								<dt class="flex items-center gap-1.5 font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+									<TrendingUp class="size-3" /> SPY
+								</dt>
+								<dd class="truncate text-lg font-semibold {colorFor(scoped.benchmarkReturn)}">{signedPct(scoped.benchmarkReturn)}</dd>
 							</div>
-							<div>
-								<dt class="font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Alpha</dt>
-								<dd class="min-w-0 truncate font-medium {scoped.alpha === null ? 'text-muted-foreground' : colorFor(scoped.alpha)}">{signedPct(scoped.alpha)}</dd>
+							<div class="flex flex-col gap-1">
+								<dt class="flex items-center gap-1.5 font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+									<ArrowUpRight class="size-3" /> Alpha
+								</dt>
+								<dd class="truncate text-lg font-semibold {scoped.alpha === null ? 'text-muted-foreground' : colorFor(scoped.alpha)}">{signedPct(scoped.alpha)}</dd>
 							</div>
 						</dl>
 					{/if}
 				</CardContent>
 			</Card>
 
-			<Card>
-				<CardHeader class="pb-2">
+						<Card>
+				<CardHeader>
 					<CardTitle>Trade Statistics</CardTitle>
 					<CardDescription>
 						{hasTrades
@@ -376,39 +397,37 @@
 							: 'No closed trades in this range'}
 					</CardDescription>
 				</CardHeader>
-				<CardContent class="pt-0">
+				<CardContent>
 					{#if hasTrades}
-						<dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-							<div>
-								<dt class="text-xs text-muted-foreground">Avg Win</dt>
-								<dd class="font-medium text-emerald-500 tabular-nums">{currency(scoped.tradeStats.avgWin)}</dd>
+						<div class="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+							<div class="flex flex-col gap-1">
+								<dt class="flex items-center gap-1.5 font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground"><TrendingUp class="size-3 text-emerald-500" /> Avg Win</dt>
+								<dd class="font-mono text-sm font-semibold tabular-nums">{currency(scoped.tradeStats.avgWin)}</dd>
 							</div>
-							<div>
-								<dt class="text-xs text-muted-foreground">Avg Loss</dt>
-								<dd class="font-medium text-red-500 tabular-nums">{currency(scoped.tradeStats.avgLoss)}</dd>
+							<div class="flex flex-col gap-1">
+								<dt class="flex items-center gap-1.5 font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground"><TrendingDown class="size-3 text-red-500" /> Avg Loss</dt>
+								<dd class="font-mono text-sm font-semibold tabular-nums">{currency(scoped.tradeStats.avgLoss)}</dd>
 							</div>
-							<div>
-								<dt class="text-xs text-muted-foreground">Expectancy</dt>
-								<dd class="min-w-0 truncate font-medium tabular-nums {colorFor(scoped.tradeStats.expectancy)}">{currency(scoped.tradeStats.expectancy)}</dd>
+							<div class="flex flex-col gap-1">
+								<dt class="flex items-center gap-1.5 font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground"><Scale class="size-3" /> Expectancy</dt>
+								<dd class="font-mono truncate text-sm font-semibold tabular-nums {colorFor(scoped.tradeStats.expectancy)}">{currency(scoped.tradeStats.expectancy)}</dd>
 							</div>
-							<div>
-								<dt class="text-xs text-muted-foreground">Best Trade</dt>
-								<dd class="font-medium text-emerald-500 tabular-nums">{currency(scoped.tradeStats.bestTrade)}</dd>
+							<div class="flex flex-col gap-1">
+								<dt class="flex items-center gap-1.5 font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground"><ArrowUpRight class="size-3" /> Best Trade</dt>
+								<dd class="font-mono text-sm font-semibold tabular-nums text-emerald-600">{currency(scoped.tradeStats.bestTrade)}</dd>
 							</div>
-							<div>
-								<dt class="text-xs text-muted-foreground">Worst Trade</dt>
-								<dd class="font-medium text-red-500 tabular-nums">{currency(scoped.tradeStats.worstTrade)}</dd>
+							<div class="flex flex-col gap-1">
+								<dt class="flex items-center gap-1.5 font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground"><ArrowDownRight class="size-3" /> Worst Trade</dt>
+								<dd class="font-mono text-sm font-semibold tabular-nums text-red-500">{currency(scoped.tradeStats.worstTrade)}</dd>
 							</div>
-							<div>
-								<dt class="text-xs text-muted-foreground">Net P&amp;L</dt>
-								<dd class="min-w-0 truncate font-medium tabular-nums {colorFor(scoped.tradeStats.totalPnl)}">{currency(scoped.tradeStats.totalPnl)}</dd>
+							<div class="flex flex-col gap-1">
+								<dt class="flex items-center gap-1.5 font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground"><CircleDollarSign class="size-3" /> Net P&amp;L</dt>
+								<dd class="font-mono truncate text-sm font-semibold tabular-nums {colorFor(scoped.tradeStats.totalPnl)}">{currency(scoped.tradeStats.totalPnl)}</dd>
 							</div>
-						</dl>
+						</div>
 					{:else}
-						<div class="flex flex-col items-center gap-2 py-4 text-center">
-							<p class="text-sm text-muted-foreground">
-								Close a trade to see win rate, profit factor, and expectancy.
-							</p>
+						<div class="flex h-[96px] flex-col items-center justify-center gap-2 rounded-md border border-dashed text-center text-sm text-muted-foreground">
+							<p>Close a trade to see win rate, profit factor, and expectancy.</p>
 							<Button variant="outline" size="sm" href="/dashboard">Go to Holdings</Button>
 						</div>
 					{/if}
