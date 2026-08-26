@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { createQuery, useHydrate } from '@tanstack/svelte-query';
 	import { untrack, onMount } from 'svelte';
+	import { browser } from '$app/environment';
 	import { flip } from 'svelte/animate';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useQuotes, type Quote } from '$lib/queries/portfolio.svelte';
@@ -87,8 +88,10 @@
 
 	// The 6-month price chart (layerchart) measures DOM geometry — render it
 	// client-side only; SSR paints the skeleton below. Everything else on the
-	// page server-renders.
-	let chartMounted = $state(false);
+	// page server-renders. `browser` (not onMount) so the chart renders in the
+	// FIRST hydration pass when data is cached — an onMount tick meant every
+	// SPA nav flashed a skeleton even with warm cache.
+	let chartMounted = $state(browser);
 	onMount(() => {
 		chartMounted = true;
 	});

@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { fade, fly } from 'svelte/transition';
+	// fade kept for the drawer backdrop below; fly for the panel. No page-level
+	// crossfade — the {#key pathname} wrapper stacked a fade on top of
+	// motionReveal's per-card animation and forced full remounts on same-route
+	// param navs (stock symbol switches). Native SvelteKit swaps are smoother.
 	import { UserButton } from 'svelte-clerk';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { browser } from '$app/environment';
@@ -240,14 +244,7 @@
 		</header>
 
 	<main class="mx-auto w-full max-w-[1600px] flex-1 overflow-x-hidden p-4 md:p-6">
-		<!-- Route crossfade: the outgoing page swaps instantly (no out-transition
-		     → no double-layout jank), the incoming one fades in fast so page
-		     changes read as one motion instead of a hard cut. -->
-		{#key page.url.pathname}
-			<div in:fade={{ duration: 120 }}>
-				{@render children?.()}
-			</div>
-		{/key}
+		{@render children?.()}
 	</main>
 	</div>
 

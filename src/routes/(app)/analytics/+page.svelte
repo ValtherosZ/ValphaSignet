@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { useHydrate } from '@tanstack/svelte-query';
-	import { untrack, onMount } from 'svelte';
+	import { untrack } from 'svelte';
+	import { browser } from '$app/environment';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -38,11 +39,10 @@
 
 	// The three layerchart panels (equity, drawdown, movers) measure DOM
 	// geometry — render them client-side only; SSR paints skeletons below.
-	// Everything else (KPIs, sparklines, tables) server-renders.
-	let chartMounted = $state(false);
-	onMount(() => {
-		chartMounted = true;
-	});
+	// Everything else (KPIs, sparklines, tables) server-renders. `browser`
+	// (not onMount) so charts render in the FIRST hydration pass when data is
+	// cached — an onMount tick meant every SPA nav flashed a skeleton.
+	let chartMounted = $state(browser);
 	const auth = useAuth();
 	const a = useAnalytics();
 	const watchlist = useWatchlist();

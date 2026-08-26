@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { useHydrate } from '@tanstack/svelte-query';
+	import { untrack } from 'svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import HoldingsTable from '$lib/components/HoldingsTable.svelte';
@@ -8,6 +10,9 @@
 	import { usePortfolioWithQuotes } from '$lib/queries/portfolio.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { t } from '$lib/i18n';
+
+	let { data } = $props();
+	untrack(() => useHydrate(data.queryClientState));
 
 	const auth = useAuth();
 	const portfolio = usePortfolioWithQuotes();

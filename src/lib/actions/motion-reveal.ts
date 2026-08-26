@@ -10,16 +10,29 @@ export interface MotionRevealOptions {
 	enabled?: boolean;
 }
 
+// Elements revealed earlier in this SPA session. Without this, every navigation
+// remounted page cards and re-ran the 450ms fade+lift — the "flicker on every
+// nav" half of the stacked-entrance jank. The WeakSet keys on the DOM node, so
+// a freshly created element (real first mount) still animates; a remount of a
+// node the browser retained (BFCache/back-nav) skips straight to visible.
+const revealed = new WeakSet<HTMLElement>();
+
 /**
  * Reveal-on-scroll action powered by `motion` (the framer-motion successor).
- * Fades + lifts the node into place the first time it enters the viewport.
- * Respects prefers-reduced-motion.
+ * Fades + lifts the node into place the FIRST time it enters the viewport in
+ * this session; subsequent mounts render immediately. Respects
+ * prefers-reduced-motion.
  */
 export const motionReveal: Action<HTMLElement, MotionRevealOptions | undefined> = (
 	node,
 	params
 ) => {
 	if (params?.enabled === false) return {};
+
+	if (revealed.has(node)) {
+		node.style.opacity = '';
+		return {};
+	}
 
 	const delay = (params?.delay ?? 0) / 1000;
 	const y = params?.y ?? 12;
@@ -28,11 +41,15 @@ export const motionReveal: Action<HTMLElement, MotionRevealOptions | undefined> 
 		typeof window !== 'undefined' &&
 		window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-	if (reduce) return {};
+	if (reduce) {
+		revealed.add(node);
+		return {};
+	}
 
 	node.style.opacity = '0';
 
 	const stop = inView(node, () => {
+		revealed.add(node);
 		animate(
 			node,
 			// @ts-expect-error — `y` is a framer-motion transform shorthand, valid at
