@@ -54,16 +54,18 @@ export interface TradeStats {
 export interface PerformanceMetrics {
 	totalReturn: number;
 	totalReturnPct: number;
-	/** Annualized growth rate, or null when span < 1 day. */
+	/** Annualized growth rate of the cash-flow-adjusted growth index, or null when span < 1 year. */
 	cagr: number | null;
-	/** Annualized Sharpe ratio (rf = 0). */
+	/** Annualized Sharpe ratio (rf = 0) over cash-flow-adjusted daily returns. */
 	sharpe: number | null;
-	/** Annualized std-dev of daily returns. */
+	/** Annualized std-dev of cash-flow-adjusted daily returns. */
 	volatility: number | null;
 	/**
-	 * Raw period-over-period fractional returns (e.g. 0.01 = +1%) the annualized
-	 * figures above are computed from. Exposed so the page can derive rolling
-	 * sparklines (e.g. rolling 30-day Sharpe) without recomputing locally.
+	 * Cash-flow-adjusted period-over-period fractional returns (0.01 = +1%)
+	 * the annualized figures above are computed from — deposits/withdrawals
+	 * don't register as performance, and exact-zero weekend fillers are
+	 * dropped. Exposed so the page can derive rolling sparklines (e.g. rolling
+	 * 30-day Sharpe) without recomputing locally.
 	 */
 	dailyReturns: number[];
 	maxDrawdown: DrawdownResult;

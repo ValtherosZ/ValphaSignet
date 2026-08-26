@@ -8,6 +8,7 @@
  */
 import type { ClosedTrade } from '$lib/db/types';
 import type { DatedValue } from './types';
+import { computeAdjustedSeries } from './metrics';
 import type { EquityPoint } from '$lib/charts/equity-series';
 
 const TRADING_DAYS = 252;
@@ -126,40 +127,39 @@ export function cumulativeProfitFactor(trades: { closed_at: string; pnl: number 
  * so the sparkline component can skip them — the page filters nulls before
  * passing to the chart.
  *
+ * Computed on the cash-flow-adjusted growth index (`computeAdjustedSeries`),
+ * NOT raw equity — otherwise mid-period deposits would compound into a
+ * wildly inflated "growth rate" (e.g. $1k + $1k/mo deposits at flat P&L
+ * reads as ~+1180%/yr on raw equity, ~0% on the index).
+ *
  * Mirrors `computeCagr` math: (end/start)^(1/years) - 1, expressed as %.
  */
 export function rollingCagr(points: EquityPoint[], windowDays = 365): (number | null)[] {
 	if (points.length < 2) return [];
+	const { index } = computeAdjustedSeries(points);
 	const out: (number | null)[] = [];
 	for (let i = 0; i < points.length; i++) {
-		const cur = points[i];
 		// Find the earliest prior point that's ≥ windowDays older than cur.
 		let baselineIdx = -1;
 		for (let j = 0; j < i; j++) {
-			const span = cur.date.getTime() - points[j].date.getTime();
+			const span = points[i].date.getTime() - points[j].date.getTime();
 			if (span >= windowDays * DAY_MS) {
 				baselineIdx = j;
 				break;
 			}
 		}
-		if (baselineIdx === -1) {
+		const baseValue = baselineIdx === -1 ? null : index[baselineIdx];
+		if (baseValue === null || !(baseValue > 0)) {
 			out.push(null);
 			continue;
 		}
-		const base = points[baselineIdx];
-		const startVal = base.deposits + base.realizedPnl;
-		const endVal = cur.deposits + cur.realizedPnl;
-		if (startVal <= 0) {
-			out.push(null);
-			continue;
-		}
-		const years = (cur.date.getTime() - base.date.getTime()) / YEAR_MS;
+		const years = (points[i].date.getTime() - points[baselineIdx].date.getTime()) / YEAR_MS;
 		if (years <= 0) {
 			out.push(null);
 			continue;
 		}
-		const raw = (Math.pow(endVal / startVal, 1 / years) - 1) * 100;
-		out.push(Math.max(-100, Math.min(500, raw)));
+		const raw = (Math.pow(index[i] / baseValue, 1 / years) - 1) * 100;
+		out.push(Number.isFinite(raw) ? Math.max(-100, Math.min(500, raw)) : null);
 	}
 	return out;
 }

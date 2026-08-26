@@ -6,7 +6,8 @@ import {
 	computeReturns,
 	computeTradeStats,
 	computeSharpe,
-	computePeriodReturns
+	computeAdjustedSeries,
+	computePerformance
 } from './metrics.ts';
 import { groupBySymbol, bestAndWorst, divergingRadius } from './by-symbol.ts';
 import type { ClosedTrade } from '$lib/db/types';
@@ -173,17 +174,6 @@ test('divergingRadius: 0.5 at breakeven, 1.0 at max profit, 0.0 at max loss', ()
 
 // --- NaN hardening (prevents "NaN%" / misleading "∞" leaking into KPIs) -----
 
-test('computePeriodReturns skips non-finite and zero-base values', () => {
-	// NaN/Infinity in the equity series must not poison dailyReturns, and a
-	// zero base (prev === 0) is skipped to avoid divide-by-zero.
-	const r = computePeriodReturns([NaN, 100, 110, Infinity, 0, 121]);
-	// Only the clean 100->110 transition survives:
-	//   NaN->100 skip, 100->110 push (0.1), 110->Infinity skip,
-	//   Infinity->0 skip, 0->121 skip (zero base).
-	assert.equal(r.length, 1);
-	assert.ok(Math.abs(r[0] - 0.1) < 1e-9);
-});
-
 test('computeSharpe returns null (not NaN) for NaN-poisoned returns', () => {
 	// Before the fix, NaN stddev slipped past `sd === 0` and returned NaN,
 	// which the UI rendered as a misleading "∞".
@@ -200,4 +190,111 @@ test('computeCagr returns null for non-finite start/end (not NaN)', () => {
 	assert.equal(computeCagr(NaN, 200, overYear), null);
 	assert.equal(computeCagr(100, NaN, overYear), null);
 	assert.equal(computeCagr(Infinity, 200, overYear), null);
+});
+
+// --- Cash-flow-adjusted returns (deposits/withdrawals are NOT performance) --
+
+/**
+ * UTC-midnight dates so `getUTCDay()` is deterministic regardless of the
+ * runner's timezone. Jan 2024: 1st = Monday … 5th = Friday, 6th = Saturday,
+ * 7th = Sunday, 8th = Monday.
+ */
+const utcDay = (n: number): Date => new Date(Date.UTC(2024, 0, 1 + n));
+
+const utcPts = (rows: Array<[number, number, number]>): EquityPoint[] =>
+	rows.map(([d, deposits, pnl]) => ({
+		date: utcDay(d),
+		deposits,
+		realizedPnl: pnl
+	}));
+
+test('computeAdjustedSeries ignores pure deposits (no fake +50% day)', () => {
+	// $1000 deposited, then another $1000 mid-series, then $50 realized on the
+	// $2000 base. Old raw-equity math saw equity jump 1000→2000 (+100%) then
+	// fall back to 2050 (-48.75%); adjusted math must see [0, 0.025].
+	const { returns, index } = computeAdjustedSeries(
+		utcPts([
+			[0, 1000, 0],
+			[1, 2000, 0], // Mon → Tue: deposit day
+			[2, 2000, 50] // Tue → Wed: real gain
+		])
+	);
+	assert.equal(returns.length, 2);
+	assert.equal(returns[0], 0);
+	assert.ok(Math.abs(returns[1] - 50 / 2000) < 1e-12);
+	assert.deepEqual(
+		index.map((v) => Number(v.toFixed(10))),
+		[1, 1, 1.025]
+	);
+});
+
+test('withdrawals no longer record a phantom max drawdown', () => {
+	// Day 2 withdraws $500 AND loses $50 trading. Old code read equity
+	// 1000 → 450 as a -55% drawdown; only the -$50 trade loss (-10% of the
+	// post-withdrawal base) is performance.
+	const m = computePerformance(
+		utcPts([
+			[0, 1000, 0],
+			[1, 500, -50]
+		]),
+		[],
+		null
+	);
+	assert.ok(Math.abs(m.maxDrawdown.maxDrawdown - -50 / 500) < 1e-12);
+});
+
+test('mid-period deposits do not inflate CAGR ($1k start + monthly deposits, flat P&L)', () => {
+	// Raw-equity CAGR here was ~+1180%/yr; deposits aren't growth, so the
+	// index stays flat and CAGR must be exactly 0. Sharpe nulls out (zero
+	// variance).
+	const rows: Array<[number, number, number]> = [];
+	for (let i = 0; i <= 400; i++) {
+		rows.push([i, 1000 + Math.floor(i / 30) * 1000, 0]);
+	}
+	const m = computePerformance(utcPts(rows), [], null);
+	assert.equal(m.cagr, 0);
+	assert.equal(m.sharpe, null);
+});
+
+test('flat weekend fillers are dropped from dailyReturns (weekday zeros kept)', () => {
+	// Mon Jan1 $100 base, flat all week except Fri +$10 realized; Sat/Sun
+	// forward-fill with r=0 must be excluded so √252 annualization isn't
+	// diluted by calendar filler. Expected: Tue 0, Wed 0, Thu 0, Fri 0.1,
+	// Sat/Sun dropped, Mon 0.
+	const rows: Array<[number, number, number]> = [];
+	for (let i = 0; i <= 7; i++) rows.push([i, 100, i >= 4 ? 10 : 0]); // cumulative P&L
+	const { returns } = computeAdjustedSeries(utcPts(rows));
+	assert.equal(returns.length, 5);
+	assert.ok(Math.abs(returns[3] - 0.1) < 1e-12);
+	assert.equal(returns[4], 0);
+});
+
+test('computeAdjustedSeries hardening: NaN inputs and negative-equity crossing stay finite', () => {
+	// A NaN deposits row poisons neither neighbor transitions' index values.
+	const nanSeries = computeAdjustedSeries(
+		utcPts([
+			[0, 100, 0],
+			[1, NaN, 0],
+			[2, 100, 10]
+		])
+	);
+	assert.ok(nanSeries.index.every(Number.isFinite));
+	assert.ok(nanSeries.returns.every(Number.isFinite));
+
+	// Realized losses exceeding the base clamp to -100% — the index floors at
+	// zero instead of going negative/NaN, and later days can't revive it.
+	const crash = computeAdjustedSeries(
+		utcPts([
+			[0, 100, 0],
+			[1, 100, -150],
+			[2, 100, -160]
+		])
+	);
+	assert.ok(crash.index.every((v) => Number.isFinite(v) && v >= 0));
+	assert.equal(crash.index[crash.index.length - 1], 0);
+
+	// Empty input yields empty structures (computePerformance guards anyway).
+	const empty = computeAdjustedSeries([]);
+	assert.deepEqual(empty.returns, []);
+	assert.deepEqual(empty.index, []);
 });
