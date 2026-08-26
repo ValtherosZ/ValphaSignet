@@ -2,6 +2,7 @@
 	import BarList from '$lib/components/BarList.svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import { Button } from '$lib/components/ui/button';
 	import type { Quote } from '$lib/queries/portfolio.svelte';
 
 	type QuotesMap = Record<string, Quote>;
@@ -81,10 +82,13 @@
 		{#if loading}
 			<Skeleton class="aspect-auto h-[280px] w-full" />
 		{:else if barData.length < 2 || isFlat}
-			<div class="flex h-[280px] items-center justify-center text-center text-sm text-muted-foreground">
-				{trackedCount === 0
-					? 'Add stocks to your watchlist to see movers.'
-					: 'No live quotes available for your watchlist yet.'}
+			<div class="flex h-[280px] flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground">
+				<p>
+					{trackedCount === 0
+						? 'Add stocks to your watchlist to see today’s movers.'
+						: 'No live quotes available for your watchlist yet.'}
+				</p>
+				<Button variant="outline" size="sm" href="/watchlist">Go to Watchlist</Button>
 			</div>
 		{:else}
 			<BarList data={barData} valueFormatter={fmt} />

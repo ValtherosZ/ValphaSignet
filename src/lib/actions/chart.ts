@@ -40,6 +40,25 @@ export interface ChartActionParams {
 	getBuffer?: () => ChartDataPoint[];
 	/** Trade markers rendered as an HTML overlay (bypasses the #2002 marker bug). */
 	markers?: ChartMarker[];
+	/**
+	 * Optional second series (line) drawn on its own invisible price scale —
+	 * e.g. a benchmark index over an equity area. Both series share the time
+	 * scale and crosshair; each autoscales independently so different ranges
+	 * ($ equity vs index-100) stay comparable by shape.
+	 */
+	overlay?: {
+		data: ChartDataPoint[];
+		options?: Record<string, unknown>;
+	};
+	/**
+	 * Crosshair readout hook: fires on every crosshair move with the values
+	 * under the cursor (null when it leaves the chart).
+	 */
+	onCrosshair?: (point: {
+		time: string;
+		value?: number;
+		overlayValue?: number;
+	} | null) => void;
 }
 
 type AnySeries = ISeriesApi<'Area' | 'Line' | 'Candlestick' | 'Histogram'>;
@@ -60,6 +79,7 @@ function mapData(pts: ChartDataPoint[]): Record<string, unknown>[] {
 export function chartAction(node: HTMLElement, params: ChartActionParams) {
 	let chart: IChartApi | null = null;
 	let series: AnySeries | null = null;
+	let overlaySeries: AnySeries | null = null;
 	let observer: ResizeObserver | null = null;
 	let rafId = 0;
 	let disposed = false;
@@ -68,6 +88,7 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 	let overlay: MarkersOverlay | null = null;
 	let lastType: ChartType | undefined;
 	let lastInputData: ChartDataPoint[] | undefined;
+	let lastOverlayData: ChartDataPoint[] | undefined;
 
 	function ensureSeries(type: ChartType) {
 		if (!chart) return;
@@ -81,11 +102,64 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 		lastInputData = undefined;
 	}
 
+	/** Create/remove the benchmark overlay line to match current.overlay. */
+	function ensureOverlay() {
+		if (!chart) return;
+		const want = current.overlay;
+		if (want) {
+			if (!overlaySeries) {
+				// priceScaleId '' = invisible overlay scale (v5 idiom) — the line
+				// autoscales to its own range without fighting the primary axis.
+				const overlayOpts = (want.options ?? {}) as Record<string, unknown>;
+				overlaySeries = chart.addSeries(LineSeries, {
+					priceScaleId: '',
+					lineWidth: 1,
+					...overlayOpts
+				}) as AnySeries;
+				lastOverlayData = undefined;
+			} else {
+				overlaySeries.applyOptions((want.options ?? {}) as never);
+			}
+		} else if (overlaySeries) {
+			chart.removeSeries(overlaySeries);
+			overlaySeries = null;
+			lastOverlayData = undefined;
+		}
+	}
+
 	function applyData() {
 		if (!series || current.data === lastInputData) return;
 		lastInputData = current.data;
 		series.setData(mapData(current.data) as never);
 		chart?.timeScale().fitContent();
+	}
+
+	function applyOverlayData() {
+		if (!overlaySeries || !current.overlay || current.overlay.data === lastOverlayData) return;
+		lastOverlayData = current.overlay.data;
+		overlaySeries.setData(mapData(current.overlay.data) as never);
+	}
+
+	/** Wire the crosshair readout hook (once per chart instance). */
+	function subscribeCrosshair() {
+		if (!chart || !current.onCrosshair) return;
+		chart.subscribeCrosshairMove((param) => {
+			const cb = current.onCrosshair;
+			if (!cb) return;
+			if (!param.time || !series) {
+				cb(null);
+				return;
+			}
+			const main = param.seriesData.get(series) as { value?: number; close?: number } | undefined;
+			const over = overlaySeries
+				? (param.seriesData.get(overlaySeries) as { value?: number } | undefined)
+				: undefined;
+			cb({
+				time: String(param.time),
+				value: main?.value ?? main?.close,
+				overlayValue: over?.value
+			});
+		});
 	}
 
 	/** Create / update / destroy the markers overlay to match current.markers. */
@@ -111,9 +185,12 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 			...(current.chartOptions ?? {})
 		});
 		ensureSeries(current.type);
+		ensureOverlay();
 		applyData();
+		applyOverlayData();
 		built = true;
 		if (current.getBuffer) startLoop();
+		subscribeCrosshair();
 		syncOverlay();
 	}
 
@@ -163,8 +240,10 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 		if (!built) return;
 		chart?.applyOptions((current.chartOptions ?? {}) as never);
 		ensureSeries(current.type);
+		ensureOverlay();
 		series?.applyOptions((current.seriesOptions ?? {}) as never);
 		applyData();
+		applyOverlayData();
 		if (current.getBuffer) startLoop();
 		else stopLoop();
 		syncOverlay();
@@ -180,6 +259,7 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 		chart?.remove();
 		chart = null;
 		series = null;
+		overlaySeries = null;
 	}
 
 	create();
