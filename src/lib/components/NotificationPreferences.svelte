@@ -15,6 +15,7 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import QrCode from '@lucide/svelte/icons/qr-code';
 	import QRCode from 'qrcode';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { onMount } from 'svelte';
 
 	const LINE_OA_URL = import.meta.env.VITE_LINE_OA_URL || '';
@@ -87,6 +88,14 @@
 
 	async function handleUnlink() {
 		await mutations.unlink.mutateAsync();
+	}
+
+	// Unlinking stops LINE alert delivery — destructive, so confirm first.
+	let unlinkOpen = $state(false);
+
+	async function confirmUnlink(): Promise<void> {
+		await handleUnlink();
+		unlinkOpen = false;
 	}
 
 	const formattedCountdown = $derived(
@@ -228,7 +237,7 @@
 						<CheckCircle2 class="size-4 text-green-600" />
 						<span>Connected to LINE</span>
 					</div>
-					<Button variant="outline" size="sm" onclick={handleUnlink} disabled={mutations.unlink.isPending}>
+					<Button variant="outline" size="sm" onclick={() => (unlinkOpen = true)} disabled={mutations.unlink.isPending}>
 						<Unlink class="size-3" />
 						Unlink
 					</Button>
@@ -308,3 +317,12 @@
 		</div>
 	</CardContent>
 </Card>
+
+<ConfirmDialog
+	bind:open={unlinkOpen}
+	title="Unlink LINE?"
+	description="You'll stop receiving LINE alerts immediately. You can re-link anytime with a new code."
+	confirmLabel="Unlink"
+	pending={mutations.unlink.isPending}
+	onconfirm={confirmUnlink}
+/>

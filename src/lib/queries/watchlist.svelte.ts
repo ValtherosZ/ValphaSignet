@@ -1,7 +1,7 @@
 import { createAuthQuery } from '$lib/queries/create-auth-query';
 import { useAuth } from '$lib/auth/clerk.svelte';
-import { useQueryClient } from '@tanstack/svelte-query';
 import { queryKeys } from '$lib/queries/keys';
+import { runMutation } from './run-mutation';
 import type { WatchlistRow } from '$lib/db/types';
 
 // ---- Plain fetchers (no query client) --------------------------------------
@@ -72,7 +72,11 @@ export async function reorderWatchlistItems(token: string | null, symbols: strin
 
 // ---- Hooks ------------------------------------------------------------------
 
-/** Auth-aware watchlist query. Keyed under `['auth', userId, 'watchlist']`. */
+/**
+ * Auth-aware watchlist query. Keyed under `['auth', userId, 'watchlist']`.
+ * `placeholderData` keeps the previous list visible while a refetch runs
+ * (post-mutation invalidations) so rows don't flash.
+ */
 export function useWatchlist() {
 	const auth = useAuth();
 	return createAuthQuery<WatchlistRow[]>(() => ({
@@ -84,64 +88,82 @@ export function useWatchlist() {
 		},
 		staleTime: 60_000,
 		retry: 1,
+		placeholderData: (prev: WatchlistRow[] | undefined) => prev
 	}));
 }
 
 /**
- * Mutation helpers with optimistic updates. Each applies an optimistic
- * `setQueryData` against the auth-prefixed watchlist key, then refetches.
+ * Mutation helpers with optimistic updates via the shared runMutation flow:
+ * optimistic write → mutate → invalidate; errors roll back + toast
+ * (limit rejections get the Upgrade action). Success toasts only for major
+ * actions — note/reorder stay silent when they succeed.
  */
 export function useWatchlistMutations() {
 	const auth = useAuth();
-	const qc = useQueryClient();
 	const key = () => ['auth', auth.userId, ...queryKeys.watchlist.all] as const;
-
-	async function run(fn: () => Promise<unknown>, optimistic: (rows: WatchlistRow[]) => WatchlistRow[]) {
-		const prev = qc.getQueryData<WatchlistRow[]>(key());
-		if (prev) qc.setQueryData(key(), optimistic(prev));
-		try {
-			await fn();
-		} catch (e) {
-			qc.invalidateQueries({ queryKey: key() });
-			throw e;
-		} finally {
-			qc.invalidateQueries({ queryKey: key() });
-		}
-	}
 
 	return {
 		add(symbol: string, name?: string | null) {
 			const sym = symbol.toUpperCase();
-			return run(async () => addWatchlistItem(await auth.getToken(), symbol, name), (rows) => [
-				...rows,
+			return runMutation<WatchlistRow>(
 				{
-					id: `tmp-${sym}`,
-					user_id: auth.userId ?? '',
-					symbol: sym,
-					name: name ?? null,
-					notes: null,
-					sort_order: rows.length,
-					added_at: new Date().toISOString(),
-				} satisfies WatchlistRow,
-			]);
+					queryKey: key(),
+					optimistic: (rows: WatchlistRow[]) => [
+						...rows,
+						{
+							id: `tmp-${sym}`,
+							user_id: auth.userId ?? '',
+							symbol: sym,
+							name: name ?? null,
+							notes: null,
+							sort_order: rows.length,
+							added_at: new Date().toISOString()
+						} satisfies WatchlistRow
+					],
+					successToast: `${sym} added to your watchlist`,
+					errorToast: `Couldn't add ${sym}`
+				},
+				async () => addWatchlistItem(await auth.getToken(), symbol, name)
+			);
 		},
 		remove(symbol: string) {
 			const sym = symbol.toUpperCase();
-			return run(async () => removeWatchlistItem(await auth.getToken(), symbol), (rows) => rows.filter((r) => r.symbol !== sym));
+			return runMutation(
+				{
+					queryKey: key(),
+					optimistic: (rows: WatchlistRow[]) => rows.filter((r) => r.symbol !== sym),
+					successToast: `${sym} removed from watchlist`,
+					errorToast: `Couldn't remove ${sym}`
+				},
+				async () => removeWatchlistItem(await auth.getToken(), symbol)
+			);
 		},
 		setNote(symbol: string, notes: string) {
 			const sym = symbol.toUpperCase();
-			return run(async () => setWatchlistNote(await auth.getToken(), symbol, notes), (rows) =>
-				rows.map((r) => (r.symbol === sym ? { ...r, notes } : r))
+			return runMutation(
+				{
+					queryKey: key(),
+					optimistic: (rows: WatchlistRow[]) =>
+						rows.map((r) => (r.symbol === sym ? { ...r, notes } : r)),
+					errorToast: 'Failed to save note'
+				},
+				async () => setWatchlistNote(await auth.getToken(), symbol, notes)
 			);
 		},
 		reorder(symbols: string[]) {
-			return run(async () => reorderWatchlistItems(await auth.getToken(), symbols), (rows) => {
-				const order = new Map(symbols.map((s, i) => [s.toUpperCase(), i]));
-				return rows
-					.map((r) => ({ ...r, sort_order: order.get(r.symbol) ?? r.sort_order }))
-					.sort((a, b) => a.sort_order - b.sort_order);
-			});
-		},
+			return runMutation(
+				{
+					queryKey: key(),
+					optimistic: (rows: WatchlistRow[]) => {
+						const order = new Map(symbols.map((s, i) => [s.toUpperCase(), i]));
+						return rows
+							.map((r) => ({ ...r, sort_order: order.get(r.symbol) ?? r.sort_order }))
+							.sort((a, b) => a.sort_order - b.sort_order);
+					},
+					errorToast: "Couldn't save the new order"
+				},
+				async () => reorderWatchlistItems(await auth.getToken(), symbols)
+			);
+		}
 	};
 }

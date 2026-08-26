@@ -1,7 +1,7 @@
 import { createAuthQuery } from '$lib/queries/create-auth-query';
 import { useAuth } from '$lib/auth/clerk.svelte';
-import { useQueryClient } from '@tanstack/svelte-query';
 import { queryKeys } from '$lib/queries/keys';
+import { runMutation } from './run-mutation';
 import type { AlertRule, AlertMetric, AlertOperator, AlertChannel } from '$lib/db/types';
 
 // ---- Plain fetchers ---------------------------------------------------------
@@ -70,72 +70,81 @@ export async function deleteAlertRule(token: string | null, id: string): Promise
 
 // ---- Hooks ------------------------------------------------------------------
 
-/** Auth-scoped query for the signed-in user's alert rules. */
+/** Auth-scoped query for the signed-in user's alert rules. `placeholderData`
+ *  keeps the previous list visible while a refetch runs (no flash on toggle). */
 export function useAlertRules() {
 	const auth = useAuth();
 	return createAuthQuery<AlertRule[]>(() => ({
 		queryKey: queryKeys.alerts.rules(),
 		queryFn: async () => fetchAlertRules(await auth.getToken()),
 		staleTime: 60_000,
-		retry: 1
+		retry: 1,
+		placeholderData: (prev: AlertRule[] | undefined) => prev
 	}));
 }
 
 /**
- * Mutation helpers with optimistic updates. Each applies an optimistic
- * `setQueryData` against the auth-prefixed rules key, then refetches on
- * completion (or rolls back on error).
+ * Mutation helpers with optimistic updates via the shared runMutation flow.
+ * Success toasts only for major actions (create/delete); the pause/resume
+ * toggle stays silent when it succeeds and toasts on failure.
  */
 export function useAlertRuleMutations() {
 	const auth = useAuth();
-	const qc = useQueryClient();
 	const key = () => ['auth', auth.userId, ...queryKeys.alerts.rules()] as const;
-
-	async function run(
-		fn: () => Promise<unknown>,
-		optimistic: (rows: AlertRule[]) => AlertRule[]
-	) {
-		const prev = qc.getQueryData<AlertRule[]>(key());
-		if (prev) qc.setQueryData(key(), optimistic(prev));
-		try {
-			await fn();
-		} catch (e) {
-			qc.invalidateQueries({ queryKey: key() });
-			throw e;
-		} finally {
-			qc.invalidateQueries({ queryKey: key() });
-		}
-	}
 
 	return {
 		create(input: NewAlertRuleInput) {
-			return run(async () => createAlertRule(await auth.getToken(), input), (rows) => [
+			return runMutation<AlertRule>(
 				{
-					id: `tmp-${Date.now()}`,
-					user_id: auth.userId ?? '',
-					symbol: input.symbol.toUpperCase(),
-					metric: input.metric,
-					operator: input.operator,
-					threshold: input.threshold,
-					channels: input.channels ?? ['in_app'],
-					cooldown_minutes: input.cooldown_minutes ?? 60,
-					is_active: true,
-					last_triggered_at: null,
-					last_evaluated_value: null,
-					trigger_count: 0,
-					created_at: new Date().toISOString(),
-					updated_at: new Date().toISOString()
-				} satisfies AlertRule,
-				...rows
-			]);
+					queryKey: key(),
+					optimistic: (rows: AlertRule[]) => [
+						{
+							// Stable optimistic id — a Date.now() id remounted the row in
+							// keyed {#each} blocks every render until refetch resolved.
+							id: 'tmp-new-rule',
+							user_id: auth.userId ?? '',
+							symbol: input.symbol.toUpperCase(),
+							metric: input.metric,
+							operator: input.operator,
+							threshold: input.threshold,
+							channels: input.channels ?? ['in_app'],
+							cooldown_minutes: input.cooldown_minutes ?? 60,
+							is_active: true,
+							last_triggered_at: null,
+							last_evaluated_value: null,
+							trigger_count: 0,
+							created_at: new Date().toISOString(),
+							updated_at: new Date().toISOString()
+						} satisfies AlertRule,
+						...rows
+					],
+					successToast: `Alert created for ${input.symbol.toUpperCase()}`,
+					errorToast: "Couldn't create alert"
+				},
+				async () => createAlertRule(await auth.getToken(), input)
+			);
 		},
 		toggleActive(id: string, isActive: boolean) {
-			return run(async () => updateAlertRule(await auth.getToken(), id, { is_active: isActive }), (rows) =>
-				rows.map((r) => (r.id === id ? { ...r, is_active: isActive } : r))
+			return runMutation(
+				{
+					queryKey: key(),
+					optimistic: (rows: AlertRule[]) =>
+						rows.map((r) => (r.id === id ? { ...r, is_active: isActive } : r)),
+					errorToast: isActive ? 'Failed to resume rule' : 'Failed to pause rule'
+				},
+				async () => updateAlertRule(await auth.getToken(), id, { is_active: isActive })
 			);
 		},
 		remove(id: string) {
-			return run(async () => deleteAlertRule(await auth.getToken(), id), (rows) => rows.filter((r) => r.id !== id));
+			return runMutation(
+				{
+					queryKey: key(),
+					optimistic: (rows: AlertRule[]) => rows.filter((r) => r.id !== id),
+					successToast: 'Alert rule deleted',
+					errorToast: "Couldn't delete rule"
+				},
+				async () => deleteAlertRule(await auth.getToken(), id)
+			);
 		}
 	};
 }

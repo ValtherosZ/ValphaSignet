@@ -6,6 +6,7 @@
 	import { useAlertRules, useAlertRuleMutations } from '$lib/queries/alert-rules.svelte';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import NewAlertRuleDialog from '$lib/components/NewAlertRuleDialog.svelte';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import UpgradePrompt from '$lib/components/UpgradePrompt.svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
@@ -104,16 +105,28 @@
 		return d.toLocaleDateString(locale($lang), { month: 'short', day: 'numeric' });
 	}
 
-	async function toggle(rule: AlertRule): Promise<void> {
-		try {
-			await mutations.toggleActive(rule.id, !rule.is_active);
-		} catch {
-			// optimistic rollback happens in the mutation wrapper
-		}
+	// Toggle errors surface via the shared mutation's toast — no local catch.
+	function toggle(rule: AlertRule): void {
+		mutations.toggleActive(rule.id, !rule.is_active);
 	}
 
-	async function remove(rule: AlertRule): Promise<void> {
-		await mutations.remove(rule.id);
+	// Destructive delete requires explicit confirmation.
+	let deleteOpen = $state(false);
+	let deleteTarget = $state<AlertRule | null>(null);
+	let deleting = $state(false);
+
+	function askRemove(rule: AlertRule): void {
+		deleteTarget = rule;
+		deleteOpen = true;
+	}
+
+	async function confirmRemove(): Promise<void> {
+		if (!deleteTarget) return;
+		deleting = true;
+		await mutations.remove(deleteTarget.id);
+		deleting = false;
+		deleteOpen = false;
+		deleteTarget = null;
 	}
 </script>
 <svelte:head>
@@ -320,7 +333,7 @@
 															<Play class="mr-2 size-4" /> Resume
 														{/if}
 													</DropdownMenu.Item>
-													<DropdownMenu.Item variant="destructive" onclick={() => remove(rule)}>
+													<DropdownMenu.Item variant="destructive" onclick={() => askRemove(rule)}>
 														<Trash2 class="mr-2 size-4" /> Delete
 													</DropdownMenu.Item>
 												</DropdownMenu.Content>
@@ -375,7 +388,7 @@
 									<button
 										type="button"
 										class="text-muted-foreground hover:text-red-500"
-										onclick={() => remove(rule)}
+										onclick={() => askRemove(rule)}
 										aria-label="Delete rule"
 									>
 										<Trash2 class="size-4" />
@@ -389,3 +402,14 @@
 		</Card>
 	{/if}
 </div>
+
+<ConfirmDialog
+	bind:open={deleteOpen}
+	title="Delete alert rule?"
+	description={deleteTarget
+		? `${deleteTarget.symbol} ${METRIC_LABEL[deleteTarget.metric]} {OP_LABEL[deleteTarget.operator]} {fmtThreshold(deleteTarget.metric, deleteTarget.threshold)} will stop monitoring immediately.`
+		: ''}
+	confirmLabel="Delete"
+	pending={deleting}
+	onconfirm={confirmRemove}
+/>

@@ -7,7 +7,8 @@
 	import { useWatchlist, useWatchlistMutations } from '$lib/queries/watchlist.svelte';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import UpgradePrompt from '$lib/components/UpgradePrompt.svelte';
-	import { limitToast, isLimitError } from '$lib/limit-utils';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import { limitToast } from '$lib/limit-utils';
 	import { sparklinesQueryOptions } from '$lib/queries/sparklines';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
@@ -52,10 +53,27 @@
 			limitToast(`Your plan allows up to ${watchLimit} watchlist items. Upgrade for more.`);
 			return;
 		}
-		mutations.add(symbol, name).catch((e) => {
-			const msg = e instanceof Error ? e.message : 'Failed to add to watchlist';
-			if (isLimitError(msg)) limitToast(msg);
-		});
+		// Errors + limit rejections surface via the shared mutation's toasts.
+		mutations.add(symbol, name);
+	}
+
+	// Destructive remove requires explicit confirmation.
+	let removeOpen = $state(false);
+	let removeTarget = $state<string | null>(null);
+	let removing = $state(false);
+
+	function askRemove(symbol: string): void {
+		removeTarget = symbol;
+		removeOpen = true;
+	}
+
+	async function confirmRemove(): Promise<void> {
+		if (!removeTarget) return;
+		removing = true;
+		await mutations.remove(removeTarget);
+		removing = false;
+		removeOpen = false;
+		removeTarget = null;
 	}
 
 	const quotes = useQuotes(() => symbols);
@@ -612,7 +630,7 @@
 												class="text-muted-foreground hover:text-red-500"
 												onclick={(e) => {
 													e.stopPropagation();
-													mutations.remove(item.symbol);
+													askRemove(item.symbol);
 												}}
 												aria-label="Remove {item.symbol}"
 											>
@@ -657,7 +675,7 @@
 									<button
 										type="button"
 										class="text-muted-foreground hover:text-red-500"
-										onclick={() => mutations.remove(item.symbol)}
+										onclick={() => askRemove(item.symbol)}
 										aria-label="Remove {item.symbol}"
 									>
 										<Trash2 class="h-4 w-4" />
@@ -682,3 +700,12 @@
 		</Card>
 	{/if}
 </div>
+
+<ConfirmDialog
+	bind:open={removeOpen}
+	title="Remove {removeTarget} from your watchlist?"
+	description="You won't see its quotes or alerts here anymore. You can always add it back."
+	confirmLabel="Remove"
+	pending={removing}
+	onconfirm={confirmRemove}
+/>

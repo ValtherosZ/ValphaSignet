@@ -15,8 +15,9 @@
 	import { queryKeys } from '$lib/queries/keys';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import type { Holding, PortfolioResponse } from '$lib/queries/portfolio.svelte';
-	import { formatPrice } from '$lib/config/crypto';
-	import { lang, locale } from '$lib/i18n';
+import { formatPrice } from '$lib/config/crypto';
+import { toast } from 'svelte-sonner';
+import { lang, locale } from '$lib/i18n';
 	import { bff } from '$lib/api-client/index';
 
 	let {
@@ -139,6 +140,7 @@
 				}
 			});
 			await invalidateAll();
+			toast.success(`${target.symbol} position updated.`);
 			editOpen = false;
 			editTarget = null;
 		} catch (err) {
@@ -242,6 +244,9 @@
 				}
 			});
 			await invalidateAll();
+			toast.success(
+				`Closed ${closeTarget.symbol} at ${formatPrice(exit, closeTarget.symbol)}${realizedPnl ? ` · ${fmtMoney(realizedPnl.usd)} realized` : ''}.`
+			);
 			closeOpen = false;
 			closeTarget = null;
 		} catch (err) {
