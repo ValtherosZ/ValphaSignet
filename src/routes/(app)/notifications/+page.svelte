@@ -9,6 +9,8 @@
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useUnreadNotifications, useAllNotifications } from '$lib/queries/notifications.svelte';
 	import { queryKeys } from '$lib/queries/keys';
+	import { bff } from '$lib/api-client/index';
+	import { toast } from 'svelte-sonner';
 	import type { Notification } from '$lib/db/types';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import { t } from '$lib/i18n';
@@ -29,18 +31,19 @@
 	const items = $derived(query.data ?? []);
 	const unreadCount = $derived(items.filter((n) => !n.is_read).length);
 
+	// Mark-read is a minor toggle: silent on success, toast on failure.
 	async function markAllRead() {
 		const key = view === 'unread' ? queryKeys.notifications.unread() : queryKeys.notifications.allItems();
 		const prev = qc.getQueryData<Notification[]>(key);
 		if (prev) qc.setQueryData(key, prev.map((n) => ({ ...n, is_read: true })));
 		try {
-			await fetch('/api/notifications', {
+			await bff('/api/notifications', {
 				method: 'PUT',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ markAllRead: true })
+				body: { markAllRead: true }
 			});
 		} catch {
 			if (prev) qc.setQueryData(key, prev);
+			toast.error("Couldn't mark notifications as read.");
 		} finally {
 			qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
 		}
@@ -52,13 +55,13 @@
 			const prev = qc.getQueryData<Notification[]>(key);
 			if (prev) qc.setQueryData(key, prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
 			try {
-				await fetch('/api/notifications', {
+				await bff('/api/notifications', {
 					method: 'PUT',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ id: n.id })
+					body: { id: n.id }
 				});
 			} catch {
 				if (prev) qc.setQueryData(key, prev);
+				toast.error("Couldn't sync the read state — it may show as unread again.");
 			} finally {
 				qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
 			}

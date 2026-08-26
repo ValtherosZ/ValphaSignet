@@ -11,13 +11,14 @@
 	import ArrowDownToLine from '@lucide/svelte/icons/arrow-down-to-line';
 	import ArrowUpFromLine from '@lucide/svelte/icons/arrow-up-from-line';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import AlertCircle from '@lucide/svelte/icons/alert-circle';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 	import { useBalanceEntries } from '$lib/queries/balance-entries';
 	import { getQueryClient } from '$lib/queries/query-client';
 	import { queryKeys } from '$lib/queries/keys';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import { toast } from 'svelte-sonner';
 	import type { BalanceEntry } from '$lib/db/types';
 	import { lang, locale } from '$lib/i18n';
 	import { bff } from '$lib/api-client/index';
@@ -30,6 +31,12 @@
 
 	const cash = $derived(portfolio.data?.cash ?? 0);
 
+	// The balance-entries query is auth-prefixed (createAuthQuery), so the
+	// invalidation key must be too — the bare queryKeys.portfolio.balanceEntries()
+	// can never prefix-match and silently no-op'd.
+	const entriesKey = () =>
+		['auth', auth.userId, ...queryKeys.portfolio.balanceEntries()] as const;
+
 	const currency = (n: number) =>
 		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
 
@@ -38,7 +45,6 @@
 	let transferType = $state<'deposit' | 'withdraw'>('deposit');
 	let transferNote = $state('');
 	let transferError = $state<string | null>(null);
-	let transferSuccess = $state<string | null>(null);
 	let transferSubmitting = $state(false);
 
 	async function submitTransfer(e: SubmitEvent): Promise<void> {
@@ -50,7 +56,6 @@
 		}
 		transferSubmitting = true;
 		transferError = null;
-		transferSuccess = null;
 		try {
 			// SDK transport: ApiError message surfaces to the outer catch.
 			await bff('/api/assets', {
@@ -64,12 +69,13 @@
 			const qc = getQueryClient();
 			await Promise.all([
 				qc.invalidateQueries({ queryKey: ['auth'] }),
-				qc.invalidateQueries({ queryKey: queryKeys.portfolio.balanceEntries() })
+				qc.invalidateQueries({ queryKey: entriesKey() })
 			]);
-			transferSuccess = `${transferType === 'deposit' ? 'Deposit' : 'Withdrawal'} of ${currency(amount)} successful.`;
+			toast.success(
+				`${transferType === 'deposit' ? 'Deposit' : 'Withdrawal'} of ${currency(amount)} completed.`
+			);
 			transferAmount = '';
 			transferNote = '';
-			setTimeout(() => (transferSuccess = null), 4000);
 		} catch (err) {
 			transferError = err instanceof Error ? err.message : 'Transfer failed.';
 		} finally {
@@ -79,20 +85,32 @@
 
 	// --- Delete entry --------------------------------------------------------
 	let deletingId = $state<string | null>(null);
+	let entryDeleteOpen = $state(false);
+	let entryDeleteTarget = $state<BalanceEntry | null>(null);
 
-	async function deleteEntry(entry: BalanceEntry): Promise<void> {
+	function askDeleteEntry(entry: BalanceEntry): void {
+		entryDeleteTarget = entry;
+		entryDeleteOpen = true;
+	}
+
+	async function confirmDeleteEntry(): Promise<void> {
+		const entry = entryDeleteTarget;
+		if (!entry) return;
 		deletingId = entry.id;
 		try {
 			await bff('/api/assets', { method: 'POST', body: { action: 'deleteBalanceEntry', id: entry.id } });
 			const qc = getQueryClient();
 			await Promise.all([
 				qc.invalidateQueries({ queryKey: ['auth'] }),
-				qc.invalidateQueries({ queryKey: queryKeys.portfolio.balanceEntries() })
+				qc.invalidateQueries({ queryKey: entriesKey() })
 			]);
-		} catch {
-			// ignore — the row stays visible
+			toast.success('Transaction removed from the log.');
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : "Couldn't delete the transaction.");
 		} finally {
 			deletingId = null;
+			entryDeleteOpen = false;
+			entryDeleteTarget = null;
 		}
 	}
 
@@ -176,13 +194,6 @@
 					{transferSubmitting ? 'Processing…' : 'Confirm'}
 				</Button>
 			</form>
-			{#if transferSuccess}
-				<Alert class="mt-3">
-					<CheckCircle2 />
-					<AlertTitle>Success</AlertTitle>
-					<AlertDescription>{transferSuccess}</AlertDescription>
-				</Alert>
-			{/if}
 			{#if transferError}
 				<Alert variant="destructive" class="mt-3">
 					<AlertCircle />
@@ -242,7 +253,7 @@
 											<button
 												type="button"
 												class="text-muted-foreground hover:text-destructive disabled:opacity-40"
-												onclick={() => deleteEntry(entry)}
+												onclick={() => askDeleteEntry(entry)}
 												disabled={deletingId === entry.id}
 												aria-label="Delete entry"
 											>
@@ -265,3 +276,14 @@
 		</Card>
 	</div>
 </div>
+
+<ConfirmDialog
+	bind:open={entryDeleteOpen}
+	title="Delete this transaction?"
+	description={entryDeleteTarget
+		? `Removing the ${entryDeleteTarget.type} of ${currency(entryDeleteTarget.amount ?? 0)} only clears the log entry — your current cash balance is not recalculated.`
+		: ''}
+	confirmLabel="Delete"
+	pending={deletingId !== null}
+	onconfirm={confirmDeleteEntry}
+/>

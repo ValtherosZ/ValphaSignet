@@ -10,7 +10,6 @@
 	import { useAlertRuleMutations, type NewAlertRuleInput } from '$lib/queries/alert-rules.svelte';
 	import { useNotificationPreferences } from '$lib/queries/notification-preferences.svelte';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
-	import { isLimitError, limitToast } from '$lib/limit-utils';
 	import type { AlertMetric, AlertOperator, AlertChannel } from '$lib/db/types';
 
 	let { disabled = false }: { disabled?: boolean } = $props();
@@ -116,15 +115,13 @@
 			cooldown_minutes: cooldown === '' ? 60 : Math.max(1, Math.floor(Number(cooldown) || 60))
 		};
 		submitting = true;
-		try {
-			await mutations.create(payload);
+		// runMutation resolves with { ok } — failure feedback (limit/upgrade
+		// toasts included) comes from the shared helper, not this catch.
+		const res = await mutations.create(payload);
+		submitting = false;
+		if (res.ok) {
 			open = false;
 			reset();
-		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to create rule.';
-			if (isLimitError(error)) limitToast(error);
-		} finally {
-			submitting = false;
 		}
 	}
 </script>
