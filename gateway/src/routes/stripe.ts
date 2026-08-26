@@ -22,6 +22,7 @@ import {
 } from '../lib/stripe';
 import { getUserEmail } from '../lib/email-push';
 import {
+	SupabaseRestError,
 	getUserStripeCustomer,
 	findUserIdByStripeCustomer,
 	updateUserProfile
@@ -76,7 +77,15 @@ export async function handleStripeCheckout(env: Env, userId: string, req: Reques
  * Requires an existing stripe_customer_id (i.e. subscribed at least once).
  */
 export async function handleStripePortal(env: Env, userId: string): Promise<Response> {
-	const customerId = await getUserStripeCustomer(env, userId);
+	let customerId: string | null;
+	try {
+		customerId = await getUserStripeCustomer(env, userId);
+	} catch (e) {
+		// Supabase down — distinguishable from "never subscribed" so the user
+		// gets a retryable 503 instead of a misleading 400.
+		console.error('[stripe/portal] profile lookup failed:', e instanceof Error ? e.message : e);
+		return Response.json({ error: 'Profile lookup failed, try again' }, { status: 503 });
+	}
 	if (!customerId) {
 		return Response.json({ error: 'No subscription to manage' }, { status: 400 });
 	}
@@ -138,10 +147,20 @@ export async function handleStripeWebhook(env: Env, req: Request): Promise<Respo
 						stripe_customer_id: customerId,
 						...(subId ? { stripe_subscription_id: subId } : {})
 					});
+					// Belt-and-suspenders: flip the tier NOW by re-retrieving the
+					// subscription instead of waiting for subscription.updated /
+					// invoice.paid — a narrow webhook event list would otherwise
+					// leave a paying user on 'free' until the next lifecycle event.
+					// A retrieve failure here is transient (Stripe 5xx/network) and
+					// falls through to the 500-retry path below.
+					if (subId) {
+						await syncSubscription(env, await retrieveSubscription(env, subId));
+					}
 				}
 				break;
 			}
 
+			case 'customer.subscription.created':
 			case 'customer.subscription.updated':
 			case 'customer.subscription.deleted': {
 				await syncSubscription(env, event.data.object as StripeSubscription);
@@ -163,8 +182,16 @@ export async function handleStripeWebhook(env: Env, req: Request): Promise<Respo
 				break;
 		}
 	} catch (e) {
-		// Log but 200 so Stripe doesn't retry-attack a transient DB error.
 		console.error('[stripe/webhook] handler error:', event.type, e instanceof Error ? e.message : e);
+		// Infrastructure failures (Supabase down, Stripe unreachable/5xx) must
+		// answer 500 so Stripe retries with backoff — that retry schedule is the
+		// recovery path for a dropped tier update. Benign logic errors stay 200
+		// so Stripe doesn't hammer a permanent failure.
+		const retriable =
+			e instanceof SupabaseRestError || (e instanceof StripeError && e.status >= 500);
+		if (retriable) {
+			return Response.json({ error: 'transient infrastructure failure' }, { status: 500 });
+		}
 	}
 
 	return Response.json({ received: true });
