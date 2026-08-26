@@ -18,23 +18,12 @@
 import { positions, alertRules, totals, type Position, type AlertRule } from './portfolio';
 
 export interface LandingSection<T> {
-	id: 'ticker' | 'showcase' | 'alertDemo' | 'totals' | 'pricing';
+	id: 'showcase' | 'alertDemo' | 'totals' | 'pricing';
 	source: 'mock' | 'live';
 	surface: 'NONE' | 'BFF' | 'GW';
 	failover: 'mock' | 'BFF' | 'GW' | 'none';
 	data: T;
 }
-
-/** Scrolling ticker items (Marquee). Mock today (tags reflect that); a
- * future live wire would fetch via GW /quotes/batch and re-tag
- * { source: 'live', surface: 'GW', failover: 'mock' } — demo rows stand in on error. */
-export const ticker: LandingSection<{ symbol: string; change: number }[]> = {
-	id: 'ticker',
-	source: 'mock',
-	surface: 'NONE',
-	failover: 'none',
-	data: positions.map((p) => ({ symbol: p.symbol, change: p.dayPct }))
-};
 
 /** Showcase portfolio (PositionsTable / WatchlistCard mock scenes). */
 export const showcase: LandingSection<Position[]> = {
