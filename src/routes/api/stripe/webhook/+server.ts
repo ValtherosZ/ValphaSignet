@@ -43,15 +43,32 @@ export const POST: RequestHandler = async (event) => {
 			case 'checkout.session.completed': {
 				const cs = received.data.object as Stripe.Checkout.Session;
 				const userId = cs.client_reference_id || cs.metadata?.userId;
-				if (userId && cs.customer) {
+				// typeof guards: the SDK types these as string | object | null
+				// (object when expanded) — String(obj) would store "[object Object]".
+				const customerId =
+					typeof cs.customer === 'string' ? cs.customer : cs.customer?.id ?? null;
+				const subId =
+					typeof cs.subscription === 'string' ? cs.subscription : cs.subscription?.id ?? null;
+				if (userId && customerId) {
 					await setUser(userId, {
-						stripe_customer_id: String(cs.customer),
-						...(cs.subscription ? { stripe_subscription_id: String(cs.subscription) } : {}),
+						stripe_customer_id: customerId,
+						...(subId ? { stripe_subscription_id: subId } : {}),
 					});
+					// Belt-and-suspenders: flip the tier NOW by re-retrieving the
+					// subscription instead of waiting for subscription.updated /
+					// invoice.paid — a narrow webhook event list would otherwise
+					// leave a paying user on 'free' until the next lifecycle event.
+					if (subId) {
+						const sub = await getStripe()
+							.subscriptions.retrieve(subId)
+							.catch(() => null);
+						if (sub) await syncSubscription(sub);
+					}
 				}
 				break;
 			}
 
+			case 'customer.subscription.created':
 			case 'customer.subscription.updated':
 			case 'customer.subscription.deleted': {
 				const sub = received.data.object as Stripe.Subscription;
@@ -76,8 +93,13 @@ export const POST: RequestHandler = async (event) => {
 				break;
 		}
 	} catch (e: any) {
-		// Log but 200 so Stripe doesn't retry-attack a transient DB error.
 		console.error('[stripe/webhook] handler error:', received.type, e?.message || e);
+		// Storage failure → 500 so Stripe retries with backoff; that retry
+		// schedule is the recovery path for a dropped tier update. Benign logic
+		// errors stay 200 so Stripe doesn't hammer a permanent failure.
+		if (e instanceof ProfileSyncError) {
+			return Response.json({ error: 'transient storage failure' }, { status: 500 });
+		}
 	}
 
 	return Response.json({ received: true });
@@ -92,10 +114,11 @@ async function syncSubscription(sub: Stripe.Subscription): Promise<void> {
 	const tier = status === 'active' || status === 'trialing' ? tierFromSubscription(sub) : 'free';
 
 	// Resolve the user via the stored customer id.
-	const { data: row } = await profiles()
+	const { data: row, error: rowError } = await profiles()
 		.select('user_id')
 		.eq('stripe_customer_id', customerId)
 		.maybeSingle();
+	if (rowError) throw new ProfileSyncError(rowError.message);
 	if (!row?.user_id) {
 			// Fallback: use subscription metadata userId (set at checkout via
 			// subscription_data.metadata) — needed when checkout.session.completed
@@ -104,7 +127,7 @@ async function syncSubscription(sub: Stripe.Subscription): Promise<void> {
 			if (!metaUserId) return;
 			await setUser(metaUserId, {
 				stripe_customer_id: customerId,
-				stripe_subscription_id: sub.id,
+				stripe_subscription_id: status === 'canceled' ? null : sub.id,
 				subscription_status: tier,
 			});
 			return;
@@ -125,7 +148,10 @@ function tierFromSubscription(sub: Stripe.Subscription): 'premium' | 'investor' 
 	return priceIdToTier(priceId) ?? 'free';
 }
 
-/** Patch a user_profiles row. */
+/** Patch a user_profiles row. Throws on storage failure (webhook → 500 → Stripe retries). */
+class ProfileSyncError extends Error {}
+
 async function setUser(userId: string, patch: Record<string, unknown>): Promise<void> {
-	await profiles().update(patch).eq('user_id', userId);
+	const { error } = await profiles().update(patch).eq('user_id', userId);
+	if (error) throw new ProfileSyncError(error.message);
 }

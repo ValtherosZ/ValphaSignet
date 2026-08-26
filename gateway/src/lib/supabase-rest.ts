@@ -54,19 +54,30 @@ export interface NotificationInsert {
 	insight?: string | null;
 }
 
-/** Generic PostgREST request — returns parsed JSON or null on error. */
+/**
+ * Thrown by `rest({ strict: true })` when a request fails at the
+ * infrastructure level (network error, timeout, or HTTP ≥ 500). Callers that
+ * must distinguish "no data" from "storage down" catch this — e.g. the Stripe
+ * webhook answers 500 so Stripe retries with backoff instead of silently
+ * dropping a tier update.
+ */
+export class SupabaseRestError extends Error {}
+
+/** Generic PostgREST request — returns parsed JSON, or null on error. */
 async function rest<T>(
 	env: Env,
 	method: string,
 	path: string,
 	body?: unknown,
-	query?: Record<string, string>
+	query?: Record<string, string>,
+	opts?: { strict?: boolean }
 ): Promise<T | null> {
 	const url = new URL(`${env.SUPABASE_URL}/rest/v1/${path}`);
 	if (query) for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
 
+	let res: Response;
 	try {
-		const res = await fetch(url.toString(), {
+		res = await fetch(url.toString(), {
 			method,
 			headers: {
 				apikey: env.SUPABASE_SERVICE_KEY,
@@ -77,16 +88,32 @@ async function rest<T>(
 			body: body ? JSON.stringify(body) : undefined,
 			signal: AbortSignal.timeout(REST_TIMEOUT_MS)
 		});
-		if (!res.ok) {
-			console.error(`[supabase-rest] ${method} ${path} → ${res.status}: ${await res.text()}`);
-			return null;
-		}
-		const text = await res.text();
-		return text ? (JSON.parse(text) as T) : null;
 	} catch (e) {
 		console.error(`[supabase-rest] ${method} ${path} threw:`, e);
+		if (opts?.strict) throw new SupabaseRestError(`${method} ${path} failed: ${(e as Error).message}`);
 		return null;
 	}
+	if (!res.ok) {
+		const detail = await res.text().catch(() => '');
+		console.error(`[supabase-rest] ${method} ${path} → ${res.status}: ${detail}`);
+		if (opts?.strict && res.status >= 500) {
+			throw new SupabaseRestError(`${method} ${path} → ${res.status}`);
+		}
+		return null;
+	}
+	const text = await res.text();
+	return text ? (JSON.parse(text) as T) : null;
+}
+
+/** Like `rest()` but throws `SupabaseRestError` on network/5xx failures. */
+async function restStrict<T>(
+	env: Env,
+	method: string,
+	path: string,
+	body?: unknown,
+	query?: Record<string, string>
+): Promise<T | null> {
+	return rest<T>(env, method, path, body, query, { strict: true });
 }
 
 /**
@@ -331,7 +358,7 @@ export async function getUserSubscriptionStatus(env: Env, userId: string): Promi
 
 /** Fetch a user's Stripe customer id (null if they've never subscribed). */
 export async function getUserStripeCustomer(env: Env, userId: string): Promise<string | null> {
-	const res = await rest<{ stripe_customer_id: string | null }[]>(env, 'GET', 'user_profiles', undefined, {
+	const res = await restStrict<{ stripe_customer_id: string | null }[]>(env, 'GET', 'user_profiles', undefined, {
 		user_id: `eq.${userId}`,
 		select: 'stripe_customer_id'
 	});
@@ -340,14 +367,14 @@ export async function getUserStripeCustomer(env: Env, userId: string): Promise<s
 
 /** Resolve a user_id by Stripe customer id (indexed lookup). */
 export async function findUserIdByStripeCustomer(env: Env, customerId: string): Promise<string | null> {
-	const res = await rest<{ user_id: string }[]>(env, 'GET', 'user_profiles', undefined, {
+	const res = await restStrict<{ user_id: string }[]>(env, 'GET', 'user_profiles', undefined, {
 		stripe_customer_id: `eq.${customerId}`,
 		select: 'user_id'
 	});
 	return res?.[0]?.user_id ?? null;
 }
 
-/** Patch a user_profiles row (Stripe lifecycle sync). */
+/** Patch a user_profiles row (Stripe lifecycle sync). Throws on infra failure. */
 export async function updateUserProfile(
 	env: Env,
 	userId: string,
@@ -357,7 +384,7 @@ export async function updateUserProfile(
 		stripe_subscription_id: string | null;
 	}>
 ): Promise<void> {
-	await rest(env, 'PATCH', `user_profiles?user_id=eq.${encodeURIComponent(userId)}`, patch);
+	await restStrict(env, 'PATCH', `user_profiles?user_id=eq.${encodeURIComponent(userId)}`, patch);
 }
 
 // ─── Edge-writes: watchlist CRUD (mirrors src/lib/db/watchlist.ts) ──────────
