@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { fade, fly } from 'svelte/transition';
 	import { UserButton } from 'svelte-clerk';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { browser } from '$app/environment';
@@ -72,6 +73,13 @@
 				document.body.style.overflow = '';
 			};
 		}
+	});
+
+	// Close the mobile drawer after ANY navigation — without this the new page
+	// loaded behind the still-open drawer and required a manual dismiss.
+	$effect(() => {
+		void page.url.pathname;
+		sidebarOpen = false;
 	});
 
 	// Initialize i18n from the persisted cookie on mount. Cookie-only — no SSR
@@ -194,10 +202,14 @@
 			<button
 				type="button"
 				class="absolute inset-0 bg-black/50"
+				transition:fade={{ duration: 150 }}
 				onclick={() => (sidebarOpen = false)}
 				aria-label="Close menu"
 			></button>
-			<aside class="absolute left-0 top-0 h-full w-64 border-r border-sidebar-border bg-sidebar shadow-xl">
+			<aside
+				class="absolute left-0 top-0 h-full w-64 border-r border-sidebar-border bg-sidebar shadow-xl"
+				transition:fly={{ x: -264, duration: 200, opacity: 1 }}
+			>
 				{@render sidebarContent()}
 			</aside>
 		</div>
@@ -227,9 +239,16 @@
 		<NewTradeDialog />
 		</header>
 
-		<main class="mx-auto w-full max-w-[1600px] flex-1 overflow-x-hidden p-4 md:p-6">
-			{@render children?.()}
-		</main>
+	<main class="mx-auto w-full max-w-[1600px] flex-1 overflow-x-hidden p-4 md:p-6">
+		<!-- Route crossfade: the outgoing page swaps instantly (no out-transition
+		     → no double-layout jank), the incoming one fades in fast so page
+		     changes read as one motion instead of a hard cut. -->
+		{#key page.url.pathname}
+			<div in:fade={{ duration: 120 }}>
+				{@render children?.()}
+			</div>
+		{/key}
+	</main>
 	</div>
 
 	<Dialog.Root bind:open={paletteOpen}>
