@@ -7,8 +7,7 @@
 	import Pricing from '$lib/components/marketing/Pricing.svelte';
 	import CloseCta from '$lib/components/marketing/CloseCta.svelte';
 	import Footer from '$lib/components/marketing/Footer.svelte';
-	import Marquee from '$lib/components/magic/Marquee.svelte';
-	import { ticker } from '$lib/data/landing';
+	import ProductShot from '$lib/components/marketing/ProductShot.svelte';
 	import {
 		landingTheme,
 		initLandingTheme,
@@ -44,8 +43,8 @@
 	});
 	const theme = $derived(mounted ? $landingTheme : data.theme);
 
-	// Ticker items come from the landing content graph (landing.ts) — mock
-	// data today; a future live wire would re-tag it surface GW, failover mock.
+	// ProductShot renders the real app screenshot (public/og-landing.png) —
+	// one full-breath section where the ticker strip used to scroll.
 </script>
 
 <svelte:head>
@@ -81,9 +80,7 @@
 		<Nav />
 		<main id="main-content">
 			<Hero />
-			<div class="relative z-10 border-y border-hairline bg-surface/40 py-3">
-				<Marquee items={ticker.data} />
-			</div>
+			<ProductShot />
 			<Spine />
 			<Pricing />
 			<CloseCta />
