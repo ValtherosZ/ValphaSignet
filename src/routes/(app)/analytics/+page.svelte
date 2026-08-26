@@ -342,26 +342,28 @@
 					<CardDescription>vs SPY over {rangeLabel}</CardDescription>
 				</CardHeader>
 				<CardContent class="pt-0">
-					<dl class="grid grid-cols-3 gap-2 text-sm">
-						<div>
-							<dt class="text-xs text-muted-foreground">Portfolio</dt>
-							<dd class="min-w-0 truncate font-medium tabular-nums {hasReturn ? colorFor(scoped.totalReturnPct) : 'text-muted-foreground'}">
-								{hasReturn ? signedPct(scoped.totalReturnPct) : '—'}
-							</dd>
-						</div>
-						<div>
-							<dt class="text-xs text-muted-foreground">SPY</dt>
-							<dd class="min-w-0 truncate font-medium tabular-nums {scoped.benchmarkReturn === null ? 'text-muted-foreground' : colorFor(scoped.benchmarkReturn)}">
-								{signedPct(scoped.benchmarkReturn)}
-							</dd>
-						</div>
-						<div>
-							<dt class="text-xs text-muted-foreground">Alpha</dt>
-							<dd class="min-w-0 truncate font-medium tabular-nums {scoped.alpha === null ? 'text-muted-foreground' : colorFor(scoped.alpha)}">
-								{signedPct(scoped.alpha)}
-							</dd>
-						</div>
-					</dl>
+					{#if scoped.benchmarkReturn === null}
+						<p class="py-4 text-center text-sm text-muted-foreground">
+							Benchmark data unavailable right now.
+						</p>
+					{:else}
+						<dl class="grid grid-cols-3 gap-2 font-mono text-sm tabular-nums">
+							<div>
+								<dt class="font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Portfolio</dt>
+								<dd class="min-w-0 truncate font-medium {hasReturn ? colorFor(scoped.totalReturnPct) : 'text-muted-foreground'}">
+									{hasReturn ? signedPct(scoped.totalReturnPct) : '—'}
+								</dd>
+							</div>
+							<div>
+								<dt class="font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground">SPY</dt>
+								<dd class="min-w-0 truncate font-medium {colorFor(scoped.benchmarkReturn)}">{signedPct(scoped.benchmarkReturn)}</dd>
+							</div>
+							<div>
+								<dt class="font-sans text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Alpha</dt>
+								<dd class="min-w-0 truncate font-medium {scoped.alpha === null ? 'text-muted-foreground' : colorFor(scoped.alpha)}">{signedPct(scoped.alpha)}</dd>
+							</div>
+						</dl>
+					{/if}
 				</CardContent>
 			</Card>
 
@@ -403,9 +405,12 @@
 							</div>
 						</dl>
 					{:else}
-						<p class="py-4 text-center text-sm text-muted-foreground">
-							Close a trade to see win rate, profit factor, and expectancy.
-						</p>
+						<div class="flex flex-col items-center gap-2 py-4 text-center">
+							<p class="text-sm text-muted-foreground">
+								Close a trade to see win rate, profit factor, and expectancy.
+							</p>
+							<Button variant="outline" size="sm" href="/dashboard">Go to Holdings</Button>
+						</div>
 					{/if}
 				</CardContent>
 			</Card>

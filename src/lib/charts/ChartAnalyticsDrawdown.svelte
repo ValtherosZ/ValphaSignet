@@ -1,12 +1,10 @@
 <script lang="ts">
-	import { AreaChart } from 'layerchart';
-	import * as Chart from '$lib/components/ui/chart';
+	import LightweightChart from '$lib/charts/LightweightChart.svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import type { DatedValue } from '$lib/analytics/types';
+	import type { ChartDataPoint } from '$lib/actions/chart';
 	import { lang, locale } from '$lib/i18n';
-
-	type SeriesKey = 'max' | 'current';
 
 	let {
 		series = [],
@@ -18,38 +16,41 @@
 
 	// "max" = worst observed drawdown this range; "current" = the latest point
 	// (still-underwater or recovered). Toggling shows each prominently.
-	let activeKey = $state<SeriesKey>('max');
+	let activeKey = $state<'max' | 'current'>('max');
 
-	const chartConfig = {
-		drawdown: { label: 'Drawdown', color: 'var(--chart-4)' }
-	} satisfies Chart.ChartConfig;
-
-	const chartData = $derived(
+	const chartData = $derived<ChartDataPoint[]>(
 		series
 			.filter((p) => Number.isFinite(p.value))
-			.map((p) => ({ date: p.date, drawdown: p.value * 100 }))
+			.map((p) => ({ time: p.date.toISOString(), value: p.value * 100 }))
 	);
-	const allFlat = $derived(chartData.length > 0 && chartData.every((p) => p.drawdown === chartData[0].drawdown));
+	const allFlat = $derived(chartData.length > 0 && chartData.every((p) => p.value === chartData[0].value));
 
 	const maxDrawdownPct = $derived.by(() => {
 		if (series.length === 0) return 0;
 		let min = 0;
 		for (const p of series) if (p.value < min) min = p.value;
-		return min;
+		return min * 100;
 	});
 
-	const currentDrawdownPct = $derived(series.length > 0 ? series[series.length - 1].value : 0);
+	const currentDrawdownPct = $derived(series.length > 0 ? series[series.length - 1].value * 100 : 0);
 
 	function pct(n: number): string {
-		return `${(n * 100).toFixed(2)}%`;
+		return `${n.toFixed(2)}%`;
 	}
 
-	function fmtDate(value: unknown): string {
-		const d = new Date(value as string | number | Date);
-		return Number.isNaN(d.getTime())
-			? String(value)
-			: d.toLocaleDateString(locale($lang), { month: 'short', day: 'numeric', year: 'numeric' });
-	}
+	// Pin the price axis to the full underwater band so a shallow range doesn't
+	// visually exaggerate small dips.
+	const RED = '#ef4444';
+	const seriesOptions = {
+		lineColor: RED,
+		color: RED,
+		topColor: 'rgba(239, 68, 68, 0.22)',
+		bottomColor: 'rgba(239, 68, 68, 0)',
+		priceFormat: { type: 'custom' as const, formatter: (v: number) => `${v.toFixed(2)}%`, minMove: 0.01 },
+		autoscaleInfoProvider: () => ({
+			priceRange: { minValue: -100, maxValue: 0 }
+		})
+	};
 </script>
 
 <Card class="py-4 sm:py-0">
@@ -89,21 +90,19 @@
 		{#if loading}
 			<Skeleton class="aspect-auto h-[180px] w-full" />
 		{:else if chartData.length < 2 || allFlat}
-			<div class="flex h-[180px] items-center justify-center text-center text-sm text-muted-foreground">
-				No drawdown to display for this range.
+			<div class="flex h-[180px] flex-col items-center justify-center gap-1 text-center text-sm text-muted-foreground">
+				<p>No drawdown to display for this range.</p>
+				{#if allFlat && chartData.length >= 2}
+					<p class="text-xs">Your equity hasn't dipped below its high-water mark — nice.</p>
+				{/if}
 			</div>
 		{:else}
-			<Chart.Container config={chartConfig} class="aspect-auto h-[180px] w-full">
-				<AreaChart
-					data={chartData}
-					x="date"
-					series={[{ key: 'drawdown', label: 'Drawdown', color: 'var(--color-drawdown)' }]}
-				>
-					{#snippet tooltip()}
-						<Chart.Tooltip labelFormatter={(v) => fmtDate(v)} />
-					{/snippet}
-				</AreaChart>
-			</Chart.Container>
+			<LightweightChart
+				type="area"
+				data={chartData}
+				{seriesOptions}
+				height={180}
+			/>
 		{/if}
 	</CardContent>
 </Card>

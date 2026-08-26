@@ -7,6 +7,13 @@
 
 	type ChartType = 'area' | 'line' | 'candlestick' | 'histogram';
 
+	/** Crosshair readout payload (values under the cursor). */
+	export interface CrosshairPoint {
+		time: string;
+		value?: number;
+		overlayValue?: number;
+	}
+
 	interface Props {
 		data?: ChartDataPoint[];
 		type?: ChartType;
@@ -19,6 +26,14 @@
 		valuePrefix?: string;
 		markers?: ChartMarker[];
 		getBuffer?: () => ChartDataPoint[];
+		/** Second series (line) on an invisible own price scale — e.g. SPY over equity. */
+		overlay?: ChartDataPoint[];
+		overlayColor?: string;
+		overlayWidth?: number;
+		/** Fires with the values under the crosshair (null when it leaves). */
+		onCrosshair?: (point: CrosshairPoint | null) => void;
+		/** Escape hatch: deep-merged over the computed theme series options. */
+		seriesOptions?: Record<string, unknown>;
 	}
 
 	let {
@@ -32,7 +47,12 @@
 		className = '',
 		valuePrefix = '',
 		markers = [],
-		getBuffer
+		getBuffer,
+		overlay,
+		overlayColor,
+		overlayWidth = 1,
+		onCrosshair,
+		seriesOptions: seriesOptionsOverride
 	}: Props = $props();
 
 	let containerEl = $state<HTMLDivElement | null>(null);
@@ -110,10 +130,23 @@
 	const params = $derived<ChartActionParams>({
 		type,
 		data,
-		seriesOptions: seriesOptions(),
+		seriesOptions: { ...seriesOptions(), ...(seriesOptionsOverride ?? {}) },
 		chartOptions: { layout: themeLayout(), grid: themeGrid(), ...themeFrame() },
 		markers,
-		getBuffer
+		getBuffer,
+		overlay: overlay
+			? {
+					data: overlay,
+					options: {
+						lineWidth: overlayWidth,
+						color: overlayColor ?? lc('--lc-overlay', '#f59e0b'),
+						lineColor: overlayColor ?? lc('--lc-overlay', '#f59e0b'),
+						lastValueVisible: false,
+						priceLineVisible: false
+					}
+				}
+			: undefined,
+		onCrosshair
 	});
 
 	const resolvedHeight = $derived(typeof height === 'number' ? `${height}px` : height);
