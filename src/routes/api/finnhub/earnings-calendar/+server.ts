@@ -2,11 +2,11 @@ import type { RequestHandler } from '@sveltejs/kit';
 import type { EarningsCalendarItem } from '$lib/queries/calendar';
 import { env } from '$env/dynamic/private';
 
-const CACHE_TTL = 60 * 60_000;
-// Finnhub's calendar call runs ~2s uncached; edge-cache the JSON so the CDN
-// serves repeat/cross-user hits instantly and revalidates in the background.
-// Failures stay no-store so a transient Finnhub outage isn't cached.
-const EDGE_CACHE = 'public, s-maxage=3600, stale-while-revalidate=86400';
+// Upcoming earnings dates for a given window change at most a few times a
+// day (companies confirm/reschedule) — cache long so month navigation is
+// served warm: 6h in-memory, 6h CDN with 24h stale-while-revalidate.
+const CACHE_TTL = 6 * 60 * 60_000;
+const EDGE_CACHE = 'public, s-maxage=21600, stale-while-revalidate=86400';
 const NO_STORE = 'no-store';
 
 interface CacheEntry {
@@ -20,6 +20,9 @@ interface FinnhubEarningsItem {
 	symbol?: unknown;
 	hour?: unknown;
 	eps?: unknown;
+	/** Upcoming events carry the estimate here; `eps` only populates for
+	 *  already-reported (past) events. */
+	epsEstimated?: unknown;
 }
 
 function normalize(raw: unknown): EarningsCalendarItem[] {
@@ -40,7 +43,12 @@ function normalize(raw: unknown): EarningsCalendarItem[] {
 		if (seen.has(dedupKey)) continue;
 		seen.add(dedupKey);
 		const hour = typeof it.hour === 'string' ? it.hour : '';
-		const eps = typeof it.eps === 'number' && Number.isFinite(it.eps) ? it.eps : null;
+		const eps =
+			(typeof it.epsEstimated === 'number' && Number.isFinite(it.epsEstimated)
+				? it.epsEstimated
+				: typeof it.eps === 'number' && Number.isFinite(it.eps)
+					? it.eps
+					: null);
 		out.push({
 			symbol,
 			name: '',

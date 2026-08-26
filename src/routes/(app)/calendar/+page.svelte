@@ -73,6 +73,13 @@
 
 	const earningsQuery = createQuery(() => earningsCalendarQueryOptions(from, to));
 
+	// Month switch: the previous grid stays visible (placeholderData) while the
+	// new window fetches. Surface that wait — dim the grid + hint — instead of
+	// a silently frozen old month.
+	const switchingMonth = $derived(
+		earningsQuery.isPlaceholderData || (earningsQuery.isFetching && !earningsQuery.isPending)
+	);
+
 	const holdingsSymbols = $derived(
 		new Set((portfolio.data?.positions ?? []).map((p) => p.symbol))
 	);
@@ -153,15 +160,27 @@
 						</p>
 					</CardContent>
 				</Card>
-			{:else}
-			<EarningsMonthGrid
-				items={earningsQuery.data ?? []}
-				{cursor}
-				held={holdingsSymbols}
-				economicEvents={ecoQuery.data ?? []}
-				onselectday={openDay}
-			/>
-			{/if}
+		{:else}
+			<div
+				class="relative transition-opacity {switchingMonth ? 'pointer-events-none opacity-50' : ''}"
+				aria-busy={switchingMonth}
+			>
+				{#if switchingMonth}
+					<div class="absolute inset-x-0 top-0 z-10 flex justify-center">
+						<span class="rounded-full bg-background/80 px-3 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur">
+							Loading {format(cursor, 'MMMM yyyy')}…
+						</span>
+					</div>
+				{/if}
+				<EarningsMonthGrid
+					items={earningsQuery.data ?? []}
+					{cursor}
+					held={holdingsSymbols}
+					economicEvents={ecoQuery.data ?? []}
+					onselectday={openDay}
+				/>
+			</div>
+		{/if}
 		</TabsContent>
 
 		<!-- List view -->
