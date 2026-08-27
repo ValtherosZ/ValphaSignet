@@ -3,6 +3,7 @@
 	import { polar, pie, radialArc } from '@tanstack/charts/polar';
 	import { Chart as ChartTanStack } from '@tanstack/charts/svelte';
 	import { tooltip } from '@tanstack/charts/tooltip';
+	import { CHART_MOTION_SVG, ENTER_STAGGER } from '$lib/charts/motion';
 	import { resolveCssVar } from '$lib/charts/theme-colors.svelte';
 	import * as Chart from '$lib/components/ui/chart';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -74,7 +75,8 @@
 							key: 'key',
 							fill: 'fill',
 							innerRadius: (ctx) => ctx.radius * 0.62,
-							cornerRadius: 4
+							cornerRadius: 4,
+							motion: { ...ENTER_STAGGER, transition: { type: 'tween', duration: 600, easing: 'ease-out' } }
 						})
 					]
 				})
@@ -99,7 +101,7 @@
 	{:else}
 		<div class="relative" style="height: {height}px" bind:this={containerEl}>
 			<Chart.Container config={chartConfig} class="h-full w-full">
-				<ChartTanStack {definition} {height} ariaLabel="Analyst recommendations" />
+				<ChartTanStack {definition} {height} renderSvg={CHART_MOTION_SVG} ariaLabel="Analyst recommendations" />
 			</Chart.Container>
 			<div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
 				<span class="text-2xl font-semibold tabular-nums">{data.total}</span>
