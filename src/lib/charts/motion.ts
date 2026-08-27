@@ -1,5 +1,5 @@
 import { motion, stagger } from '@tanstack/charts/motion';
-import type { ChartMotionTiming } from '@tanstack/charts';
+import type { ChartMotionTiming, ChartSvgRenderer } from '@tanstack/charts';
 
 /**
  * Shared TanStack Charts motion config — Phase 1 entrance polish.
@@ -11,12 +11,18 @@ import type { ChartMotionTiming } from '@tanstack/charts';
  * to true — aligned with DESIGN.md's Motion rules).
  */
 
-/** Renderer attach: `<Chart renderSvg={CHART_MOTION_SVG} />`. */
+/**
+ * Renderer attach: `<Chart renderSvg={CHART_MOTION_SVG} />`.
+ * The factory returns the generic-erased UniversalChartRenderer; every chart
+ * infers its own scene generics for `renderSvg`, so cast once here (runtime
+ * handles all scenes).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const CHART_MOTION_SVG = motion({
 	initial: true,
 	transition: { type: 'tween', duration: 450, easing: 'ease-out' },
 	respectReducedMotion: true
-});
+}) as unknown as ChartSvgRenderer<any, any, any>;
 
 /** Delay timing that composes into per-mark motion via object spread. */
 export const ENTER_STAGGER = stagger({ each: 80, phase: 'enter' });
