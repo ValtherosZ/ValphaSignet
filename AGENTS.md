@@ -52,6 +52,19 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
 - **Quotes**: browser → Worker directly (the legacy-named `fetchEngineQuotes` helper via `VITE_WORKER_URL`, JWT bearer). Circuit breaker (3 failures → 2-min pause).
 - **Portfolio**: SSR-prefetched in `dashboard/+page.server.ts` (`/api/assets` embeds quotes). `usePortfolioWithQuotes` merges embedded + live quotes.
 - **Charts**: lightweight-charts v5 (candlestick via `chartAction`), layerchart/shadcn (line/bar/radial), custom SVG sparklines. `toUnix` handles both date-only + ISO.
+- **StockChart** (`src/lib/charts/StockChart.svelte`) — the stock page's single chart card:
+  ```
+  StockChart.svelte
+  ├── Card (shadcn)
+  │   ├── ChartHeader — Symbol (StockLogo + Live badge), Price (WS `useLiveTrades.lastPrice`,
+  │   │                 fallback last close), Change (vs prev close, teal/red)
+  │   ├── ChartToolbar — Button (ranges, `bind:range`), Tabs (candles/area/line),
+  │   │                  DropdownMenu (volume pane + live updates toggles)
+  │   └── LightweightChart — Candlestick (or area/line) + Volume (lower pane:
+  │                          v5 pane index 1, 4:1 stretch, per-point up/down
+  │                          colors via `candlesToVolume`)
+  ```
+  Volume plumbing lives in `chartAction` (`volume` param) and passes through the `LightweightChart` wrapper (`volume`/`volumeOptions` props). Trade markers unchanged (`markers-overlay`).
 - **Tick table**: vanilla custom element `<vsl-tick-table>` (virtualized, client-sortable).
 - **Atomic trades**: `close_position` + `open_or_merge_position` Postgres RPCs (migration 012). Code falls back to multi-step if RPC unavailable.
 
