@@ -36,6 +36,23 @@ Two surfaces, each with its own token set: `dashboard-theme` (app) and `landing-
 - **Cards:** dashboard — `rounded-xl`, `border border-gray-200`, `shadow-sm` max. Landing — `.glass-card` (`backdrop-filter: blur(20px)`, `--ls-card`), with a `translateY(-10px)` hover lift. (Glassmorphism is intentionally scoped to the landing only.)
 - **Table:** No card wrapper, clean rows with `border-b border-gray-100`
 
+## Charts
+- **Two-engine rule:** financial time-series (candles, equity, drawdown) use lightweight-charts v5 via `LightweightChart.svelte`/`chartAction` — transparent bg, themed via `--lc-*` tokens from the scoped container. Categorical/donut/radial charts (sector, allocation, recommendations) use layerchart + the shadcn `ui/chart` container. Never the reverse.
+- **Naming:** chart components live in `src/lib/charts/` prefixed `Chart*` (ChartAnalyticsEquity, ChartAllocationDonut, ChartWatchlistBars).
+- **Palette:** slices/series pull `var(--chart-N)` by position; overlays that denote "benchmark" are always amber `#f59e0b`; drawdown/underwater always red `#ef4444` with the price axis pinned to the full −100…0 band. Up/down roles match the landing (`--lc-up/down` ≡ `--ls-status-positive/negative`: teal `#14b8a6`, red `#ef4444`).
+- **Equity vs benchmark:** benchmark draws on its own invisible price scale (base 100) — compare shapes, crosshair readout carries exact values.
+- **Allocation:** asset class is derived client-side by symbol heuristic (`*-USD` → crypto, curated ETF list → ETFs, else stock) — holdings carry no asset-class field. Donut center shows invested total; legend lists weight %.
+- **Sparklines:** hand-rolled SVG (`Sparkline.svelte`) — no chart lib, no axes.
+- **Landing mocks:** marketing charts are static SVG (zero runtime deps); each has a live dashboard counterpart and must stay visually consistent with it.
+- **Reference composition** — the stock page chart card:
+  ```
+  StockChart.svelte
+  ├── Card (shadcn)
+  │   ├── ChartHeader — Symbol / Price / Change
+  │   ├── ChartToolbar — Button / Tabs / DropdownMenu
+  │   └── LightweightChart — Candlestick + Volume (lower pane)
+  ```
+
 ## Motion
 - **Entry:** `fadeInUp` — opacity 0→1, y 20→0, duration 0.5s, `whileInView`
 - **No:** Infinite loop animations on decorative elements, bounce/elastic easing, hover scale >1.03
@@ -46,6 +63,7 @@ Two surfaces, each with its own token set: `dashboard-theme` (app) and `landing-
 - **No:** Nested cards (card inside card).
 - **Mock data:** landing mock scenes (showcase portfolio, alert demo, chart overlays) are allowed and centralized in `src/lib/data/landing.ts` (provenance-tagged mock/live/surface/failover) — never scatter hardcoded demo values inside components.
 - **Accent-edge cards:** the dashboard NotificationCard uses a 3px left accent border by design (severity coding); avoid it elsewhere.
+- **Landing↔dashboard parity:** every landing feature section (Watch/Detect/Explain/Deliver/Review/Control) must have a live dashboard implementation; charts share color roles across both surfaces.
 
 ## Landing Page Register
 - **Mode:** Brand (not product UI)

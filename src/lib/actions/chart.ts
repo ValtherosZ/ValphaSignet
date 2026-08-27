@@ -51,6 +51,15 @@ export interface ChartActionParams {
 		options?: Record<string, unknown>;
 	};
 	/**
+	 * Volume histogram on a lower pane (pane index 1, ~20% of the chart
+	 * height via stretch factors). Bars are colored per-point (up/down) by
+	 * the caller — e.g. `candlesToVolume`.
+	 */
+	volume?: {
+		data: ChartDataPoint[];
+		options?: Record<string, unknown>;
+	};
+	/**
 	 * Crosshair readout hook: fires on every crosshair move with the values
 	 * under the cursor (null when it leaves the chart).
 	 */
@@ -80,6 +89,7 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 	let chart: IChartApi | null = null;
 	let series: AnySeries | null = null;
 	let overlaySeries: AnySeries | null = null;
+	let volumeSeries: AnySeries | null = null;
 	let observer: ResizeObserver | null = null;
 	let rafId = 0;
 	let disposed = false;
@@ -89,6 +99,7 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 	let lastType: ChartType | undefined;
 	let lastInputData: ChartDataPoint[] | undefined;
 	let lastOverlayData: ChartDataPoint[] | undefined;
+	let lastVolumeData: ChartDataPoint[] | undefined;
 
 	function ensureSeries(type: ChartType) {
 		if (!chart) return;
@@ -125,6 +136,43 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 			overlaySeries = null;
 			lastOverlayData = undefined;
 		}
+	}
+
+	/** Create/remove the volume histogram pane to match current.volume. */
+	function ensureVolume() {
+		if (!chart) return;
+		const want = current.volume;
+		if (want && want.data.length > 0) {
+			if (!volumeSeries) {
+				const volumeOpts = {
+					priceFormat: { type: 'volume' as const },
+					lastValueVisible: false,
+					priceLineVisible: false,
+					...(want.options ?? {})
+				};
+				// paneIndex 1 = lower pane (v5 panes API).
+				volumeSeries = chart.addSeries(HistogramSeries, volumeOpts as never, 1) as AnySeries;
+				lastVolumeData = undefined;
+				// 4:1 stretch ≈ 80% price / 20% volume.
+				const panes = chart.panes();
+				if (panes.length > 1) {
+					panes[0].setStretchFactor(4);
+					panes[1].setStretchFactor(1);
+				}
+			} else {
+				volumeSeries.applyOptions((want.options ?? {}) as never);
+			}
+		} else if (volumeSeries) {
+			chart.removeSeries(volumeSeries);
+			volumeSeries = null;
+			lastVolumeData = undefined;
+		}
+	}
+
+	function applyVolumeData() {
+		if (!volumeSeries || !current.volume || current.volume.data === lastVolumeData) return;
+		lastVolumeData = current.volume.data;
+		volumeSeries.setData(mapData(current.volume.data) as never);
 	}
 
 	function applyData() {
@@ -186,8 +234,10 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 		});
 		ensureSeries(current.type);
 		ensureOverlay();
+		ensureVolume();
 		applyData();
 		applyOverlayData();
+		applyVolumeData();
 		built = true;
 		if (current.getBuffer) startLoop();
 		subscribeCrosshair();
@@ -241,9 +291,11 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 		chart?.applyOptions((current.chartOptions ?? {}) as never);
 		ensureSeries(current.type);
 		ensureOverlay();
+		ensureVolume();
 		series?.applyOptions((current.seriesOptions ?? {}) as never);
 		applyData();
 		applyOverlayData();
+		applyVolumeData();
 		if (current.getBuffer) startLoop();
 		else stopLoop();
 		syncOverlay();
@@ -260,6 +312,7 @@ export function chartAction(node: HTMLElement, params: ChartActionParams) {
 		chart = null;
 		series = null;
 		overlaySeries = null;
+		volumeSeries = null;
 	}
 
 	create();

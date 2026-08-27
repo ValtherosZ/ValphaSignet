@@ -26,10 +26,13 @@
 		valuePrefix?: string;
 		markers?: ChartMarker[];
 		getBuffer?: () => ChartDataPoint[];
-		/** Second series (line) on an invisible own price scale — e.g. SPY over equity. */
-		overlay?: ChartDataPoint[];
-		overlayColor?: string;
-		overlayWidth?: number;
+	/** Second series (line) on an invisible own price scale — e.g. SPY over equity. */
+	overlay?: ChartDataPoint[];
+	overlayColor?: string;
+	overlayWidth?: number;
+	/** Volume histogram on a lower pane (bars colored per-point by the caller). */
+	volume?: ChartDataPoint[];
+	volumeOptions?: Record<string, unknown>;
 		/** Fires with the values under the crosshair (null when it leaves). */
 		onCrosshair?: (point: CrosshairPoint | null) => void;
 		/** Escape hatch: deep-merged over the computed theme series options. */
@@ -51,6 +54,8 @@
 		overlay,
 		overlayColor,
 		overlayWidth = 1,
+		volume,
+		volumeOptions,
 		onCrosshair,
 		seriesOptions: seriesOptionsOverride
 	}: Props = $props();
@@ -144,6 +149,12 @@
 						lastValueVisible: false,
 						priceLineVisible: false
 					}
+				}
+			: undefined,
+		volume: volume
+			? {
+					data: volume,
+					options: volumeOptions
 				}
 			: undefined,
 		onCrosshair
