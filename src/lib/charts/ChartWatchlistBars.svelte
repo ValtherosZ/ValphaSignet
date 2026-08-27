@@ -81,7 +81,7 @@
 	<CardContent class="px-2 pt-4 sm:px-6 sm:pt-6">
 		{#if loading}
 			<Skeleton class="aspect-auto h-[280px] w-full" />
-		{:else if barData.length < 2 || isFlat}
+		{:else if barData.length < 1 || isFlat}
 			<div class="flex h-[280px] flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground">
 				<p>
 					{trackedCount === 0
