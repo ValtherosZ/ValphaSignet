@@ -1,17 +1,13 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { historyQueryOptions, candlesToCandles } from '$lib/queries/history';
+	import { historyQueryOptions, candlesToCandles, candlesToVolume } from '$lib/queries/history';
 	import { symbolNewsQueryOptions, secFilingsQueryOptions } from '$lib/queries/news';
-	import PriceHistoryChart from '$lib/charts/PriceHistoryChart.svelte';
-	import LivePriceChart from '$lib/charts/LivePriceChart.svelte';
-	import LightweightChart from '$lib/charts/LightweightChart.svelte';
+	import StockChart from '$lib/charts/StockChart.svelte';
 	import type { ChartMarker } from '$lib/charts/markers-overlay';
-	import { useLiveTrades } from '$lib/live/use-live-trades.svelte';
 	import { tradesBySymbolQueryOptions } from '$lib/queries/trades';
-import { useAuth } from '$lib/auth/clerk.svelte';
+	import { useAuth } from '$lib/auth/clerk.svelte';
 	import NewsList from '$lib/components/NewsList.svelte';
-	import { Button } from '$lib/components/ui/button';
 	import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { Tabs, TabsList, TabsTrigger, TabsContent } from '$lib/components/ui/tabs';
@@ -21,7 +17,6 @@ import { useAuth } from '$lib/auth/clerk.svelte';
 	import { setTickLocale } from '$lib/vanilla/tick-table';
 	import type { TickTableElement } from '$lib/vanilla/tick-table';
 	import { lang, locale } from '$lib/i18n';
-	import StockLogo from '$lib/components/StockLogo.svelte';
 	import { isCryptoSymbol } from '$lib/config/crypto';
 
 	$effect(() => setTickLocale(locale($lang)));
@@ -51,12 +46,15 @@ import { useAuth } from '$lib/auth/clerk.svelte';
 	const symbol = $derived(page.params.symbol ?? '');
 	const isCrypto = $derived(isCryptoSymbol(symbol));
 	const auth = useAuth();
-	const live = useLiveTrades(() => symbol);
 	const candleQuery = createQuery(() => ({
 		...historyQueryOptions(symbol, range),
 		initialData: range === '1y' && data.initialHistory?.length ? data.initialHistory : undefined,
 	}));
 	const candleData = $derived(candleQuery.data ? candlesToCandles(candleQuery.data) : []);
+	// Volume bars for the StockChart lower pane (up/down tinted).
+	const volumeData = $derived(
+		candlesToVolume(candleQuery.data ?? [], 'rgba(16, 185, 129, 0.5)', 'rgba(148, 163, 184, 0.5)')
+	);
 	const newsQuery = createQuery(() => ({
 		...symbolNewsQueryOptions(symbol),
 		initialData: data.initialSymbolNews,
@@ -107,58 +105,15 @@ import { useAuth } from '$lib/auth/clerk.svelte';
 </svelte:head>
 
 <div use:hotkeys={stockHotkeys} class="space-y-6">
-	<div class="flex flex-wrap items-center justify-between gap-4">
-		<div class="flex items-center gap-3">
-			<StockLogo {symbol} size="lg" />
-			<div>
-				<h1 class="text-2xl font-semibold">{symbol}</h1>
-				<p class="text-sm text-muted-foreground">{isCrypto ? 'Crypto Detail' : 'Stock Detail'}</p>
-			</div>
-		</div>
-		<div class="flex flex-wrap gap-2">
-			{#each RANGES as r}
-				<Button variant={range === r ? 'default' : 'outline'} size="sm" onclick={() => (range = r)}>
-					{r.toUpperCase()}
-				</Button>
-			{/each}
-		</div>
-	</div>
-
-	<Card>
-		<CardHeader>
-			<CardTitle>Live Price</CardTitle>
-			<CardDescription>Real-time trades via WebSocket</CardDescription>
-		</CardHeader>
-		<CardContent>
-			<LivePriceChart {symbol} height={180} />
-		</CardContent>
-	</Card>
-
-	<PriceHistoryChart
-		symbol={symbol}
-		{range}
-		height={300}
-		title="Price History"
-		description={range}
+	<StockChart
+		{symbol}
+		candles={candleData}
+		volumes={volumeData}
+		bind:range
+		ranges={RANGES}
+		markers={markers}
+		loading={candleQuery.isPending}
 	/>
-
-	<Card>
-		<CardHeader>
-			<CardTitle>Candlestick</CardTitle>
-			<CardDescription>{range} OHLC price action</CardDescription>
-		</CardHeader>
-		<CardContent>
-			{#if candleQuery.isPending}
-				<Skeleton class="h-[400px] w-full" />
-			{:else if !candleData.length}
-				<div class="flex h-[400px] items-center justify-center text-sm text-muted-foreground">
-					No data available
-				</div>
-		{:else}
-			<LightweightChart type="candlestick" data={candleData} height={400} valuePrefix="$" markers={markers} getBuffer={() => live.drainCandle()} />
-		{/if}
-	</CardContent>
-</Card>
 
 <Card>
 	<CardHeader>
