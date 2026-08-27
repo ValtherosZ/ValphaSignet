@@ -64,8 +64,9 @@
 				}),
 				rect(data, {
 					id: 'body',
-					x1: (d: CandleRow) => d.date.getTime(),
-					x2: (d: CandleRow) => d.date.getTime() + BODY_MS,
+					// Dates, not ms — temporal scales require Date channel values.
+					x1: (d: CandleRow) => d.date,
+					x2: (d: CandleRow) => new Date(d.date.getTime() + BODY_MS),
 					y1: 'open',
 					y2: 'close',
 					key: (d: CandleRow) => d.date.getTime(),
