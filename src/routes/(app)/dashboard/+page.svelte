@@ -19,6 +19,7 @@
 	import ExportButton from '$lib/components/ExportButton.svelte';
 	import { toCsv, downloadCsv, type CsvColumn } from '$lib/export/csv';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
+	import { countUp } from '$lib/actions/count-up';
 	import { untrack } from 'svelte';
 
 	const auth = useAuth();
@@ -147,7 +148,12 @@
 		<Card>
 			<CardHeader class="pb-2">
 				<CardDescription>Cash + open P&amp;L</CardDescription>
-				<CardTitle class="text-2xl">{currency(portfolio.totalValue)}</CardTitle>
+				<CardTitle class="text-2xl">
+					<!-- svelte-ignore a11y_static_events_interactions -->
+					<span use:countUp={{ value: portfolio.totalValue, format: currency, duration: 0.9 }}>
+						{currency(portfolio.totalValue)}
+					</span>
+				</CardTitle>
 			</CardHeader>
 		</Card>
 		<Card>
@@ -167,18 +173,28 @@
 				</p>
 			</CardHeader>
 		</Card>
-			<Card>
-				<CardHeader class="pb-2">
-					<CardDescription>Cost basis</CardDescription>
-					<CardTitle class="text-2xl">{currency(portfolio.totalCost)}</CardTitle>
-				</CardHeader>
-			</Card>
-			<Card>
-				<CardHeader class="pb-2">
-					<CardDescription>Cash</CardDescription>
-					<CardTitle class="text-2xl">{currency(portfolio.cash)}</CardTitle>
-				</CardHeader>
-			</Card>
+		<Card>
+			<CardHeader class="pb-2">
+				<CardDescription>Cost basis</CardDescription>
+				<CardTitle class="text-2xl">
+					<!-- svelte-ignore a11y_static_events_interactions -->
+					<span use:countUp={{ value: portfolio.totalCost, format: currency, duration: 0.9 }}>
+						{currency(portfolio.totalCost)}
+					</span>
+				</CardTitle>
+			</CardHeader>
+		</Card>
+		<Card>
+			<CardHeader class="pb-2">
+				<CardDescription>Cash</CardDescription>
+				<CardTitle class="text-2xl">
+					<!-- svelte-ignore a11y_static_events_interactions -->
+					<span use:countUp={{ value: portfolio.cash, format: currency, duration: 0.9 }}>
+						{currency(portfolio.cash)}
+					</span>
+				</CardTitle>
+			</CardHeader>
+		</Card>
 		</div>
 
 		<!-- Allocation (landing 01 Watch parity) -->

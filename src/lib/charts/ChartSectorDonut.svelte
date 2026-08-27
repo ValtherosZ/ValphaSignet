@@ -3,6 +3,7 @@
 	import { polar, pie, radialArc } from '@tanstack/charts/polar';
 	import { Chart } from '@tanstack/charts/svelte';
 	import { tooltip } from '@tanstack/charts/tooltip';
+	import { CHART_MOTION_SVG, ENTER_STAGGER } from '$lib/charts/motion';
 
 	interface SectorDatum {
 		sector: string;
@@ -53,7 +54,8 @@
 							key: 'key',
 							fill: 'fill',
 							innerRadius: (ctx) => ctx.radius * INNER_RATIO,
-							cornerRadius: 4
+							cornerRadius: 4,
+							motion: { ...ENTER_STAGGER, transition: { type: 'tween', duration: 600, easing: 'ease-out' } }
 						})
 					]
 				})
@@ -77,7 +79,7 @@
 		</div>
 	{:else}
 		<div class="relative" style="height: {height}px">
-			<Chart {definition} {height} ariaLabel="Sector performance donut" />
+			<Chart {definition} {height} renderSvg={CHART_MOTION_SVG} ariaLabel="Sector performance donut" />
 			<div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
 				<span class="text-2xl font-semibold tabular-nums">{positiveCount}/{sectors.length}</span>
 				<span class="text-xs text-muted-foreground">sectors ▲</span>
