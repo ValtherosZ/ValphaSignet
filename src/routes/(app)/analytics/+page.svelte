@@ -6,12 +6,14 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { Badge } from '$lib/components/ui/badge';
 	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
 	import ResetDataDialog from '$lib/components/ResetDataDialog.svelte';
 	import AnalyticsHero from '$lib/components/AnalyticsHero.svelte';
 	import AnalyticsKpiStrip from '$lib/components/AnalyticsKpiStrip.svelte';
 	import TradesTable from '$lib/components/TradesTable.svelte';
 	import ChartAnalyticsEquity from '$lib/charts/ChartAnalyticsEquity.svelte';
+	import ChartReviewGrowth from '$lib/charts/ChartReviewGrowth.svelte';
 	import ChartAnalyticsDrawdown from '$lib/charts/ChartAnalyticsDrawdown.svelte';
 	import ChartWatchlistBars from '$lib/charts/ChartWatchlistBars.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
@@ -170,7 +172,10 @@
 	<!-- Page header (title + overflow menu only — range selector lives in hero) -->
 	<div class="flex items-center justify-between">
 		<div>
-			<h1 class="text-2xl font-semibold">{$t('page.analytics.title')}</h1>
+			<div class="flex items-center gap-2">
+				<h1 class="text-2xl font-semibold">{$t('page.analytics.title')}</h1>
+				<Badge variant="outline" class="text-muted-foreground">Investor plan</Badge>
+			</div>
 			<p class="text-sm text-muted-foreground">{$t('page.analytics.subtitle')}</p>
 		</div>
 		<DropdownMenu.Root>
@@ -278,16 +283,36 @@
 					hint: 'Annualized growth',
 					valueClass: scoped.cagr === null ? 'text-muted-foreground' : colorFor(scoped.cagr)
 				},
-				{
-					key: 'profitFactor',
-					label: $t('kpi.profitFactor'),
-					value: hasTrades ? ratio(scoped.tradeStats.profitFactor) : '—',
-					sparkline: pfSpark,
-					trend: hasTrades ? (scoped.tradeStats.profitFactor >= 1.5 ? 'up' : scoped.tradeStats.profitFactor < 1 ? 'down' : 'flat') : 'muted',
-					hint: 'Gross win / loss',
-					valueClass: hasTrades ? '' : 'text-muted-foreground'
-				}
-			]}
+			{
+				key: 'profitFactor',
+				label: $t('kpi.profitFactor'),
+				value: hasTrades ? ratio(scoped.tradeStats.profitFactor) : '—',
+				sparkline: pfSpark,
+				trend: hasTrades ? (scoped.tradeStats.profitFactor >= 1.5 ? 'up' : scoped.tradeStats.profitFactor < 1 ? 'down' : 'flat') : 'muted',
+				hint: 'Gross win / loss',
+				valueClass: hasTrades ? '' : 'text-muted-foreground'
+			},
+			{
+				key: 'vsBenchmark',
+				label: $t('kpi.vsBenchmark'),
+				value: scoped.alpha === null ? '—' : `${scoped.alpha >= 0 ? '+' : ''}${(scoped.alpha * 100).toFixed(1)} pp`,
+				sparkline: [],
+				trend: scoped.alpha === null ? 'muted' : scoped.alpha >= 0 ? 'up' : 'down',
+				hint: scoped.benchmarkReturn === null
+					? 'Benchmark unavailable'
+					: `Benchmark ${signedPct(scoped.benchmarkReturn)}`,
+				valueClass: scoped.alpha === null ? 'text-muted-foreground' : colorFor(scoped.alpha)
+			},
+			{
+				key: 'avgHold',
+				label: $t('kpi.avgHold'),
+				value: '—',
+				sparkline: [],
+				trend: 'muted',
+				hint: 'Closed positions',
+				valueClass: 'text-muted-foreground'
+			}
+		]}
 		/>
 
 		<!-- CLOSED TRADES: the fills behind the range's numbers -->
@@ -304,6 +329,21 @@
 					showSearch={false}
 					emptyMessage="No closed trades in this range."
 				/>
+			</CardContent>
+		</Card>
+
+		<!-- Growth of 100 (landing 05 Review parity): indexed shape view -->
+		<Card>
+			<CardContent class="pb-2 pt-4">
+				{#if chartMounted}
+					<ChartReviewGrowth
+						equity={equityChartSlice}
+						benchmark={benchmarkSlice}
+						rangeLabel={rangeLabel}
+					/>
+				{:else}
+					<Skeleton class="h-[300px] w-full" />
+				{/if}
 			</CardContent>
 		</Card>
 
@@ -415,5 +455,67 @@
 				</CardContent>
 			</Card>
 		</div>
+
+		<!-- Trade history · last 5 fills (landing 05 Review parity — closed
+		     fills only: the ledger has no Buy rows) -->
+		<Card>
+			<CardHeader class="pb-2">
+				<div class="flex flex-wrap items-baseline justify-between gap-3">
+					<CardTitle>Trade history · last 5 fills</CardTitle>
+					<span class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+						{rangeLabel}
+					</span>
+				</div>
+			</CardHeader>
+			<CardContent class="pt-0">
+				{#if scopedTrades.length === 0}
+					<p class="py-6 text-center text-sm text-muted-foreground">
+						No closed fills in this range.
+					</p>
+				{:else}
+					<div class="overflow-x-auto">
+						<table class="w-full text-left text-sm">
+							<thead>
+								<tr class="border-b text-xs uppercase tracking-wider text-muted-foreground">
+									<th class="py-2.5 pr-3 font-normal">Filled</th>
+									<th class="hidden px-3 py-2.5 font-normal sm:table-cell">Side</th>
+									<th class="px-3 py-2.5 font-normal">Symbol</th>
+									<th class="hidden px-3 py-2.5 text-right font-normal sm:table-cell">Qty</th>
+									<th class="px-3 py-2.5 text-right font-normal">Price</th>
+									<th class="py-2.5 pl-3 text-right font-normal">Realised</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each scopedTrades.slice(0, 5) as trade (trade.closed_at + trade.symbol)}
+									<tr class="border-b last:border-0">
+										<td class="py-3 pr-3 tabular-nums text-muted-foreground">
+											{new Date(trade.closed_at).toLocaleDateString(locale($lang), { month: 'short', day: 'numeric' })}
+											<span class="text-xs">
+												{new Date(trade.closed_at).toLocaleTimeString(locale($lang), { hour: '2-digit', minute: '2-digit', hour12: false })}
+											</span>
+										</td>
+										<td class="hidden px-3 py-3 sm:table-cell">
+											<span class="text-xs uppercase tracking-wider text-muted-foreground">Sell</span>
+										</td>
+										<td class="px-3 py-3 font-medium tabular-nums">{trade.symbol}</td>
+										<td class="hidden px-3 py-3 text-right tabular-nums text-muted-foreground sm:table-cell">
+											{trade.quantity ?? '—'}
+										</td>
+										<td class="px-3 py-3 text-right tabular-nums text-muted-foreground">
+											{trade.exit_price != null ? currency(trade.exit_price) : '—'}
+										</td>
+										<td class="py-3 pl-3 text-right tabular-nums {trade.pnl >= 0 ? 'text-emerald-500' : 'text-red-500'}">
+											{trade.pnl != null
+												? `${trade.pnl >= 0 ? '+' : '-'}${currency(Math.abs(trade.pnl))}`
+												: '—'}
+										</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				{/if}
+			</CardContent>
+		</Card>
 	{/if}
 </div>

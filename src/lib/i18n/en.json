@@ -17,7 +17,7 @@
   "section.system": "System",
   "brand.tagline": "Pro Trading",
   "page.analytics.title": "Analytics",
-  "page.analytics.subtitle": "Performance, risk, and benchmark-relative returns",
+  "page.analytics.subtitle": "A record you can learn something from.",
   "page.analytics.empty.title": "No performance history yet",
   "page.analytics.empty.body": "Add a deposit or close a trade to start building the equity curve that powers these metrics.",
   "page.analytics.empty.cta": "Go to Wallet",
@@ -160,5 +160,7 @@
   "landing.pricing.row.support": "Priority support",
   "landing.shot.eyebrow": "The product",
   "landing.shot.title": "The whole picture. One screen.",
-  "landing.shot.sub": "Holdings, live quotes, alerts and analytics — everything you own, in one calm dashboard."
+  "landing.shot.sub": "Holdings, live quotes, alerts and analytics — everything you own, in one calm dashboard.",
+  "kpi.vsBenchmark": "vs S&P 500",
+  "kpi.avgHold": "Avg hold"
 }
