@@ -1,6 +1,11 @@
 <script lang="ts">
-	import { BarChart } from 'layerchart';
+	import { defineChart, barY } from '@tanstack/charts';
+	import { Chart as TanStackChart } from '@tanstack/charts/svelte';
+	import { tooltip } from '@tanstack/charts/tooltip';
+	import { scaleLinear } from '@tanstack/charts/scales/linear';
+	import { scaleBand } from '@tanstack/charts/scales/band';
 	import * as Chart from '$lib/components/ui/chart';
+	import { resolveCssVar } from '$lib/charts/theme-colors.svelte';
 	import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
@@ -52,13 +57,6 @@
 		return Number.isNaN(d.getTime())
 			? String(value)
 			: d.toLocaleDateString(locale($lang), { month: 'short', day: 'numeric' });
-	}
-
-	function fmtFull(value: unknown): string {
-		const d = new Date(value as string | number | Date);
-		return Number.isNaN(d.getTime())
-			? String(value)
-			: d.toLocaleDateString(locale($lang), { month: 'long', day: 'numeric', year: 'numeric' });
 	}
 
 	// Two toggleable series — per-week deltas rendered as horizontal bars.
@@ -115,6 +113,37 @@
 			maximumFractionDigits: 0
 		})}`;
 	}
+
+	// --- TanStack bar definition -------------------------------------------
+	// SVG fill attributes don't resolve CSS vars; resolve the active series
+	// color from the scoped Chart.Container (--color-<key>), like the
+	// candlestick trial resolves its theme tokens.
+	let chartHost = $state<HTMLDivElement | null>(null);
+	const activeFill = $derived.by(() => {
+		void chartHost;
+		const fallback = activeChart === 'deposits' ? '#10b981' : '#f59e0b';
+		return resolveCssVar(`--color-${activeChart}`, fallback, chartHost);
+	});
+
+	const BAR_HEIGHT = 250;
+
+	const definition = $derived(
+		defineChart({
+			marks: [
+				barY(daily, {
+					id: activeChart,
+					x: 'date',
+					y: activeChart,
+					key: (d: DayBucket) => d.date.getTime(),
+					fill: activeFill,
+					inset: 0.2
+				})
+			],
+			x: { scale: () => scaleBand<Date>(), format: fmtMonth },
+			y: { scale: scaleLinear, grid: true },
+			tooltip
+		})
+	);
 </script>
 
 <Card class="py-4 sm:py-0">
@@ -170,25 +199,9 @@
 				<Button href="/wallet" size="sm">Go to Wallet</Button>
 			</div>
 		{:else}
-			<div use:motionReveal>
+			<div use:motionReveal bind:this={chartHost}>
 				<Chart.Container config={chartConfig} class="aspect-auto h-[250px] w-full">
-				<BarChart
-					data={daily}
-					x="date"
-					series={[
-							{
-								key: activeChart,
-								label: chartConfig[activeChart].label,
-								color: 'var(--color-' + activeChart + ')'
-							}
-						]}
-						bandPadding={0.2}
-						props={{ xAxis: { format: fmtMonth } }}
-					>
-						{#snippet tooltip()}
-							<Chart.Tooltip labelFormatter={fmtFull} />
-						{/snippet}
-					</BarChart>
+					<TanStackChart {definition} height={BAR_HEIGHT} ariaLabel="Daily account growth" />
 				</Chart.Container>
 			</div>
 
