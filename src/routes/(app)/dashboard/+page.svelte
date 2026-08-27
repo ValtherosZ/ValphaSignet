@@ -1,5 +1,6 @@
 <script lang="ts">
 	import RecommendationsRadial from '$lib/charts/RecommendationsRadial.svelte';
+	import ChartAllocationDonut from '$lib/charts/ChartAllocationDonut.svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import HoldingsTable from '$lib/components/HoldingsTable.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -58,6 +59,33 @@
 	const currency = (n: number) =>
 		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
 	const signedPercent = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
+
+	// --- Allocation (Stocks / ETFs / Crypto) --------------------------------
+	// Holdings carry no asset-class field, so classify by symbol: `-USD`
+	// suffix (Yahoo convention) → crypto, a curated ETF list → ETFs, else
+	// stock. Mirrors the landing page's "01 Watch" allocation panel.
+	const ETF_SYMBOLS = new Set([
+		'VOO', 'SPY', 'QQQ', 'VTI', 'VEA', 'VWO', 'IWM', 'EFA', 'AGG', 'BND',
+		'VT', 'VXUS', 'SCHD', 'VO', 'IVV', 'IWB', 'IJR', 'VUG', 'VTV', 'ARKK',
+		'XLF', 'XLE', 'XLK', 'XLV', 'GLD', 'SLV'
+	]);
+
+	function classifyAsset(symbol: string): 'Stocks' | 'ETFs' | 'Crypto' {
+		const s = symbol.toUpperCase();
+		if (s.endsWith('-USD')) return 'Crypto';
+		if (ETF_SYMBOLS.has(s)) return 'ETFs';
+		return 'Stocks';
+	}
+
+	const allocationSlices = $derived.by(() => {
+		const totals: Record<'Stocks' | 'ETFs' | 'Crypto', number> = { Stocks: 0, ETFs: 0, Crypto: 0 };
+		for (const h of portfolio.holdings) totals[classifyAsset(h.symbol)] += h.value;
+		const total = Object.values(totals).reduce((a, b) => a + b, 0);
+		if (total <= 0) return [];
+		return (Object.entries(totals) as ['Stocks' | 'ETFs' | 'Crypto', number][])
+			.filter(([, v]) => v > 0)
+			.map(([label, v]) => ({ label, weight: (v / total) * 100 }));
+	});
 
 	function exportHoldingsCsv(): void {
 		const cols: CsvColumn<Holding>[] = [
@@ -152,6 +180,24 @@
 				</CardHeader>
 			</Card>
 		</div>
+
+		<!-- Allocation (landing 01 Watch parity) -->
+		{#if allocationSlices.length > 0}
+			<Card>
+				<CardHeader>
+					<CardTitle>Allocation</CardTitle>
+					<CardDescription>Stocks, ETFs and crypto — treated as the same kind of row</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<ChartAllocationDonut
+						slices={allocationSlices}
+						centerValue={currency(portfolio.holdingsValue)}
+						centerLabel="invested"
+						height={220}
+					/>
+				</CardContent>
+			</Card>
+		{/if}
 
 		<!-- Holdings -->
 		<Card>
