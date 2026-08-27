@@ -1,6 +1,9 @@
 <script lang="ts">
-	import * as Chart from '$lib/components/ui/chart';
-	import { Area, AreaChart, LinearGradient } from 'layerchart';
+	import { defineChart, areaY, d3Curve } from '@tanstack/charts';
+	import { Chart } from '@tanstack/charts/svelte';
+	import { tooltip } from '@tanstack/charts/tooltip';
+	import { scaleLinear } from '@tanstack/charts/scales/linear';
+	import { resolveCssVar } from '$lib/charts/theme-colors.svelte';
 	import { scaleUtc } from 'd3-scale';
 	import { curveCatmullRom } from 'd3-shape';
 	import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '$lib/components/ui/card';
@@ -56,12 +59,7 @@
 	const isUp = changePct >= 0;
 
 	// Same chart stack as the watchlist card: UTC time scale + max-flow curve.
-	const timeScale = scaleUtc();
-	const curve = curveCatmullRom.alpha(1);
-
-	const chartConfig = {
-		price: { label: 'Price', color: 'var(--ls-action-primary)' }
-	} satisfies Chart.ChartConfig;
+	const curve = d3Curve(curveCatmullRom.alpha(1));
 
 	function fmtPrice(v?: number): string {
 		return v == null
@@ -74,11 +72,34 @@
 	function fmtMonth(v: unknown): string {
 		return v instanceof Date ? v.toLocaleDateString('en-US', { month: 'short' }) : String(v);
 	}
-	function fmtFull(v: unknown): string {
-		return v instanceof Date
-			? v.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-			: String(v);
-	}
+
+	// TanStack area — SVG fills can't resolve CSS vars, so the landing action
+	// color resolves from the scoped container.
+	let containerEl = $state<HTMLDivElement | null>(null);
+	const strokeColor = $derived.by(() => {
+		void containerEl;
+		return resolveCssVar('--ls-action-primary', '#14b8a6', containerEl);
+	});
+
+	const definition = $derived(
+		defineChart({
+			marks: [
+				areaY(series, {
+					id: 'price',
+					x: 'date',
+					y: 'price',
+					key: (d: { date: Date; price: number }) => d.date.getTime(),
+					curve,
+					stroke: strokeColor,
+					fill: strokeColor,
+					fillOpacity: 0.4
+				})
+			],
+			x: { scale: scaleUtc, nice: true, format: fmtMonth },
+			y: { scale: scaleLinear, format: () => '' },
+			tooltip
+		})
+	);
 
 	// layerchart measures DOM geometry — client-only, skeleton during SSR
 	// (same guard the watchlist and analytics pages use).
@@ -104,44 +125,11 @@
 				<div class="flex h-[200px] items-center justify-center text-center text-sm text-muted-foreground">
 					Not enough price history.
 				</div>
-			{:else}
-				<Chart.Container config={chartConfig} class="aspect-auto h-[200px] w-full">
-					<AreaChart
-						data={series}
-						x="date"
-						xScale={timeScale}
-						yPadding={[0, 25]}
-						series={[{ key: 'price', label: 'Price', color: 'var(--color-price)' }]}
-						seriesLayout="stack"
-						props={{ xAxis: { format: fmtMonth }, yAxis: { format: () => '' } }}
-					>
-						{#snippet tooltip()}
-							<Chart.Tooltip indicator="dot" labelFormatter={fmtFull} />
-						{/snippet}
-						{#snippet marks({ context })}
-							{#each context.series.visibleSeries as s (s.key)}
-								{@const color = s.color ?? ''}
-								<LinearGradient
-									stops={[color, `color-mix(in lch, ${color} 10%, transparent)`]}
-									vertical
-								>
-									{#snippet children({ gradient })}
-										<Area
-											seriesKey={s.key}
-											curve={curve}
-											fillOpacity={0.4}
-											line={{ class: 'stroke-1' }}
-											motion="tween"
-											{...s.props}
-											fill={gradient}
-										/>
-									{/snippet}
-								</LinearGradient>
-							{/each}
-						{/snippet}
-					</AreaChart>
-				</Chart.Container>
-			{/if}
+		{:else}
+			<div bind:this={containerEl} class="aspect-auto h-[200px] w-full">
+				<Chart {definition} height={200} ariaLabel="NVDA 1-year illustrative price chart" />
+			</div>
+		{/if}
 		</CardContent>
 		<CardFooter>
 			<div class="flex items-center gap-2 text-sm leading-none font-medium">

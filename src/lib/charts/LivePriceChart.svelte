@@ -1,6 +1,10 @@
 <script lang="ts">
-	import { LineChart } from 'layerchart';
-	import * as Chart from '$lib/components/ui/chart';
+	import { defineChart, lineY } from '@tanstack/charts';
+	import { Chart } from '@tanstack/charts/svelte';
+	import { tooltip } from '@tanstack/charts/tooltip';
+	import { scaleLinear } from '@tanstack/charts/scales/linear';
+	import { scaleUtc } from 'd3-scale';
+	import { resolveCssVar } from '$lib/charts/theme-colors.svelte';
 	import { Alert, AlertTitle, AlertDescription } from '$lib/components/ui/alert';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { useLiveTrades } from '$lib/live/use-live-trades.svelte';
@@ -19,12 +23,35 @@
 	const live = useLiveTrades(() => symbol);
 	const ws = useWsAlert(() => live.status);
 
-	const chartConfig = {
-		value: { label: 'Price', color: 'var(--chart-1)' }
-	} satisfies Chart.ChartConfig;
+	let containerEl = $state<HTMLDivElement | null>(null);
 
-	const chartData = $derived(
-		live.points.map((p) => ({ time: new Date(p.time), value: p.price }))
+	// SVG stroke attributes don't resolve CSS vars — resolve at the container.
+	const strokeColor = $derived.by(() => {
+		void containerEl;
+		return resolveCssVar('--chart-1', '#10b981', containerEl);
+	});
+
+	const chartData = $derived(live.points.map((p) => ({ time: new Date(p.time), value: p.price })));
+
+	// The definition is $derived, so each 250ms points flush produces a new
+	// definition and the runtime performs a keyed reconcile (documented
+	// update path) — same streaming shape as the charts-lab trial.
+	const definition = $derived(
+		defineChart({
+			marks: [
+				lineY(chartData, {
+					id: 'price',
+					x: 'time',
+					y: 'value',
+					key: (d: { time: Date; value: number }) => d.time.getTime(),
+					stroke: strokeColor,
+					strokeWidth: 2
+				})
+			],
+			x: { scale: scaleUtc, nice: true },
+			y: { scale: scaleLinear, grid: true },
+			tooltip
+		})
 	);
 
 	const statusColor = $derived(
@@ -103,17 +130,8 @@
 			{/if}
 		</div>
 	{:else}
-		<Chart.Container config={chartConfig} class="aspect-auto w-full" style="height: {height}px">
-			<LineChart
-				data={chartData}
-				x="time"
-				y="value"
-				series={[{ key: 'value', label: 'Price', color: 'var(--color-value)' }]}
-			>
-				{#snippet tooltip()}
-					<Chart.Tooltip />
-				{/snippet}
-			</LineChart>
-		</Chart.Container>
+		<div bind:this={containerEl} class="aspect-auto w-full" style="height: {height}px">
+			<Chart {definition} {height} ariaLabel="Live price" />
+		</div>
 	{/if}
 </div>
