@@ -17,7 +17,7 @@
   "section.system": "ระบบ",
   "brand.tagline": "การเทรดระดับโปร",
   "page.analytics.title": "วิเคราะห์",
-  "page.analytics.subtitle": "ผลการดำเนินงาน ความเสี่ยง และผลตอบแทนเทียบกับ benchmark",
+  "page.analytics.subtitle": "A record you can learn something from.",
   "page.analytics.empty.title": "ยังไม่มีประวัติผลการดำเนินงาน",
   "page.analytics.empty.body": "เติมเงินหรือปิดการซื้อขายเพื่อเริ่มสร้างกราฟมูลค่าที่ใช้คำนวณเมทริกเหล่านี้",
   "page.analytics.empty.cta": "ไปยังกระเป๋าเงิน",
@@ -160,5 +160,7 @@
   "landing.pricing.row.support": "ซัพพอร์ตแบบพิเศษ",
   "landing.shot.eyebrow": "ตัวผลิตภัณฑ์",
   "landing.shot.title": "ภาพทั้งหมด ในหน้าเดียว",
-  "landing.shot.sub": "พอร์ต ราคาเรียลไทม์ แจ้งเตือน และการวิเคราะห์ — ทุกอย่างที่คุณถืออยู่ ในหน้าจอเดียว"
+  "landing.shot.sub": "พอร์ต ราคาเรียลไทม์ แจ้งเตือน และการวิเคราะห์ — ทุกอย่างที่คุณถืออยู่ ในหน้าจอเดียว",
+  "kpi.vsBenchmark": "vs S&P 500",
+  "kpi.avgHold": "Avg hold"
 }
