@@ -209,8 +209,9 @@
 				nice: true,
 				axis: {
 					line: false,
-					ticks: { spacing: 80, size: 0 },
-					tickLabels: {
+					ticks: {
+						spacing: 80,
+						size: 0,
 						format: (v: number | string | Date) =>
 							new Date(v).toLocaleDateString('en-US', { month: 'short' })
 					}
