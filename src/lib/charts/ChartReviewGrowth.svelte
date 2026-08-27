@@ -97,9 +97,10 @@
 		if (worstDd >= 0) return null;
 		return {
 			dd: worstDd,
-			fromMs: growth[worstPeakIdx].date.getTime(),
-			toMs: growth[worstTroughIdx].date.getTime(),
-			labelXMs: growth[worstTroughIdx].date.getTime(),
+			// Dates, not ms — temporal scales require Date channel values.
+			from: growth[worstPeakIdx].date,
+			to: growth[worstTroughIdx].date,
+			labelX: growth[worstTroughIdx].date,
 			labelY: yDomain.max - (yDomain.max - yDomain.min) * 0.06
 		};
 	});
@@ -107,7 +108,7 @@
 	// Gridline numbers: tiny labels at the left edge of each rule.
 	const gridlineLabels = $derived(
 		gridlines.map((v) => ({
-			x: growth[0]?.date.getTime() ?? 0,
+			x: growth[0]?.date ?? new Date(0),
 			y: v,
 			label: String(Math.round(v))
 		}))
@@ -123,8 +124,8 @@
 							rect(
 								[
 									{
-										x1: ddWindow.fromMs,
-										x2: ddWindow.toMs,
+										x1: ddWindow.from,
+										x2: ddWindow.to,
 										y1: yDomain.min,
 										y2: yDomain.max
 									}
@@ -142,7 +143,7 @@
 							text(
 								[
 									{
-										x: ddWindow.labelXMs,
+										x: ddWindow.labelX,
 										y: ddWindow.labelY,
 										label: `Max drawdown ${pct(ddWindow.dd)}`
 									}
