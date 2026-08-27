@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { PieChart } from 'layerchart';
-	import * as Chart from '$lib/components/ui/chart';
+	import { defineChart } from '@tanstack/charts';
+	import { polar, pie, radialArc } from '@tanstack/charts/polar';
+	import { Chart } from '@tanstack/charts/svelte';
+	import { tooltip } from '@tanstack/charts/tooltip';
 
 	interface SectorDatum {
 		sector: string;
@@ -23,21 +25,12 @@
 	const slug = (s: string): string =>
 		s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-	// One config entry per sector, in input order — colors are per-slice
-	// (gain/loss), so the config keys are generated rather than static.
-	const chartConfig = $derived.by(() => {
-		const cfg: Record<string, { label: string; color: string }> = {};
-		for (const s of sectors) {
-			cfg[slug(s.sector)] = {
-				label: s.sector,
-				color: s.avgChangePercent >= 0 ? GAIN : LOSS
-			};
-		}
-		return cfg satisfies Chart.ChartConfig;
-	});
-
 	// Arc size = |change| so a -3% sector doesn't dwarf a +3% one by magnitude
 	// alone; the color carries the sign, the tooltip/legend carry the value.
+	// Donut parity: inner radius 62%, ~0.015 rad gaps, 4px rounded corners.
+	const INNER_RATIO = 0.62;
+	const GAP_ANGLE = 0.015;
+
 	const donutData = $derived(
 		sectors.map((s) => ({
 			key: slug(s.sector),
@@ -48,6 +41,27 @@
 		}))
 	);
 
+	const definition = $derived(
+		defineChart({
+			marks: [
+				polar({
+					marks: [
+						radialArc(pie(donutData, { value: 'value', gapAngle: GAP_ANGLE }), {
+							id: 'sectors',
+							startAngle: 'startAngle',
+							endAngle: 'endAngle',
+							key: 'key',
+							fill: 'fill',
+							innerRadius: (ctx) => ctx.radius * INNER_RATIO,
+							cornerRadius: 4
+						})
+					]
+				})
+			],
+			tooltip
+		})
+	);
+
 	const positiveCount = $derived(sectors.filter((s) => s.avgChangePercent >= 0).length);
 
 	const fmt = (v: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
@@ -55,27 +69,15 @@
 
 <div class="w-full {className}">
 	{#if donutData.length === 0}
-		<div class="flex items-center justify-center text-sm text-muted-foreground" style="min-height: {height}px">
+		<div
+			class="flex items-center justify-center text-sm text-muted-foreground"
+			style="min-height: {height}px"
+		>
 			No sector data available.
 		</div>
 	{:else}
 		<div class="relative" style="height: {height}px">
-			<Chart.Container config={chartConfig} class="h-full w-full">
-				<PieChart
-					data={donutData}
-					key="key"
-					label="label"
-					value="value"
-					c="fill"
-					innerRadius={0.62}
-					padAngle={0.015}
-					cornerRadius={4}
-				>
-					{#snippet tooltip()}
-						<Chart.Tooltip />
-					{/snippet}
-				</PieChart>
-			</Chart.Container>
+			<Chart {definition} {height} ariaLabel="Sector performance donut" />
 			<div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
 				<span class="text-2xl font-semibold tabular-nums">{positiveCount}/{sectors.length}</span>
 				<span class="text-xs text-muted-foreground">sectors ▲</span>
