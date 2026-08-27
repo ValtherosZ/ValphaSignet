@@ -51,7 +51,7 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
 - **Queries**: TanStack Svelte Query. `createAuthQuery` prefixes keys with `['auth', userId]`. SSR prefetch via `useHydrate(data.queryClientState)`.
 - **Quotes**: browser → Worker directly (the legacy-named `fetchEngineQuotes` helper via `VITE_WORKER_URL`, JWT bearer). Circuit breaker (3 failures → 2-min pause).
 - **Portfolio**: SSR-prefetched in `dashboard/+page.server.ts` (`/api/assets` embeds quotes). `usePortfolioWithQuotes` merges embedded + live quotes.
-- **Charts**: lightweight-charts v5 (candlestick via `chartAction`), layerchart/shadcn (line/bar/radial), custom SVG sparklines. `toUnix` handles both date-only + ISO.
+- **Charts**: lightweight-charts v5 for financial time-series (candlestick via `chartAction`, panes, WS streaming); **@tanstack/charts** (exact-pinned, pre-1.0) for donuts/bars/lines/areas via `defineChart` + marks (`pie`/`radialArc`, `barY`, `lineY`, `areaY`). SVG mark attrs can't resolve CSS vars — use `resolveCssVar` at the scoped container. Custom SVG sparklines. `toUnix` handles both date-only + ISO.
 - **StockChart** (`src/lib/charts/StockChart.svelte`) — the stock page's single chart card:
   ```
   StockChart.svelte

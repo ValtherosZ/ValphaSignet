@@ -16,8 +16,11 @@
 	import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Input } from '$lib/components/ui/input';
 	import { Skeleton } from '$lib/components/ui/skeleton';
-	import * as Chart from '$lib/components/ui/chart';
-	import { Area, AreaChart, LinearGradient } from 'layerchart';
+	import { defineChart, areaY, d3Curve } from '@tanstack/charts';
+	import { Chart as ChartTanStack } from '@tanstack/charts/svelte';
+	import { tooltip } from '@tanstack/charts/tooltip';
+	import { scaleLinear } from '@tanstack/charts/scales/linear';
+	import { resolveCssVar } from '$lib/charts/theme-colors.svelte';
 	import { scaleUtc } from 'd3-scale';
 	import { curveCatmullRom } from 'd3-shape';
 	import { motionReveal } from '$lib/actions/motion-reveal';
@@ -34,8 +37,6 @@
 
 	let { data } = $props();
 	untrack(() => useHydrate(data.queryClientState));
-
-	const timeScale = scaleUtc();
 
 	const auth = useAuth();
 	const watchlist = useWatchlist();
@@ -240,11 +241,6 @@
 	function fmtMonth(v: unknown): string {
 		return v instanceof Date ? v.toLocaleDateString(locale($lang), { month: 'short', day: 'numeric' }) : String(v);
 	}
-	function fmtFull(v: unknown): string {
-		return v instanceof Date
-			? v.toLocaleDateString(locale($lang), { month: 'long', day: 'numeric' })
-			: String(v);
-	}
 	function rangePct(q?: Quote): number {
 		if (!q || !q.high || !q.low || q.high === q.low) return 50;
 		return Math.max(0, Math.min(100, ((q.price - q.low) / (q.high - q.low)) * 100));
@@ -269,8 +265,59 @@
 		mutations.setNote(symbol, noteDrafts[symbol] ?? '');
 	}
 
-	const gradientConfig = { price: { label: 'Price', color: 'var(--chart-1)' } } satisfies Chart.ChartConfig;
-	const axesConfig = { index: { label: 'Index', color: 'var(--chart-2)' } } satisfies Chart.ChartConfig;
+	// --- TanStack area definitions (selected symbol + watchlist average) ----
+	// Replaces the layerchart AreaChart pair. SVG fills can't resolve CSS
+	// vars, so stroke/fill resolve from the scoped container; the gradient
+	// becomes a flat translucent fill (parity: fillOpacity 0.4, Catmull-Rom).
+	let chartHost = $state<HTMLDivElement | null>(null);
+	const priceColor = $derived.by(() => {
+		void chartHost;
+		return resolveCssVar('--chart-1', '#10b981', chartHost);
+	});
+	const indexColor = $derived.by(() => {
+		void chartHost;
+		return resolveCssVar('--chart-2', '#f59e0b', chartHost);
+	});
+
+	const selectedDef = $derived(
+		defineChart({
+			marks: [
+				areaY(selected6m, {
+					id: 'price',
+					x: 'date',
+					y: 'price',
+					key: (d: { date: Date; price: number }) => d.date.getTime(),
+					curve: d3Curve(curveCatmullRom),
+					stroke: priceColor,
+					fill: priceColor,
+					fillOpacity: 0.4
+				})
+			],
+			x: { scale: scaleUtc, nice: true, format: fmtMonth },
+			y: { scale: scaleLinear, format: () => '' },
+			tooltip
+		})
+	);
+
+	const indexDef = $derived(
+		defineChart({
+			marks: [
+				areaY(indexSeries, {
+					id: 'index',
+					x: 'date',
+					y: 'index',
+					key: (d: { date: Date; index: number }) => d.date.getTime(),
+					curve: d3Curve(curveCatmullRom),
+					stroke: indexColor,
+					fill: indexColor,
+					fillOpacity: 0.4
+				})
+			],
+			x: { scale: scaleUtc, nice: true, format: fmtMonth },
+			y: { scale: scaleLinear, format: () => '' },
+			tooltip
+		})
+	);
 </script>
 <svelte:head>
 	<title>{$t('page.watchlist.title')} — ValphaSignet</title>
@@ -387,43 +434,10 @@
 						Not enough price history yet for {selectedSymbol ?? 'this symbol'}.
 					</div>
 					{:else}
-						<Chart.Container config={gradientConfig} class="aspect-auto h-[200px] w-full">
-							<AreaChart
-								data={selected6m}
-									x="date"
-									xScale={timeScale}
-									yPadding={[0, 25]}
-									series={[{ key: 'price', label: 'Price', color: 'var(--color-price)' }]}
-									seriesLayout="stack"
-									props={{ xAxis: { format: fmtMonth }, yAxis: { format: () => '' } }}
-								>
-									{#snippet tooltip()}
-										<Chart.Tooltip indicator="dot" labelFormatter={fmtFull} />
-									{/snippet}
-									{#snippet marks({ context })}
-										{#each context.series.visibleSeries as s (s.key)}
-											{@const color = s.color ?? ''}
-											<LinearGradient
-												stops={[color, `color-mix(in lch, ${color} 10%, transparent)`]}
-												vertical
-											>
-												{#snippet children({ gradient })}
-													<Area
-														seriesKey={s.key}
-														curve={curveCatmullRom}
-														fillOpacity={0.4}
-														line={{ class: 'stroke-1' }}
-														motion="tween"
-														{...s.props}
-														fill={gradient}
-													/>
-												{/snippet}
-											</LinearGradient>
-										{/each}
-									{/snippet}
-								</AreaChart>
-							</Chart.Container>
-						{/if}
+					<div bind:this={chartHost} class="aspect-auto h-[200px] w-full">
+						<ChartTanStack definition={selectedDef} height={200} ariaLabel="Selected symbol price history" />
+					</div>
+				{/if}
 					</CardContent>
 					<CardFooter>
 						<div class="flex items-center gap-2 text-sm leading-none font-medium">
@@ -448,29 +462,10 @@
 							Not enough price history yet.
 						</div>
 						{:else}
-							<Chart.Container config={axesConfig} class="aspect-auto h-[200px] w-full">
-								<AreaChart
-									data={indexSeries}
-									x="date"
-									xScale={timeScale}
-									series={[{ key: 'index', label: 'Index', color: 'var(--color-index)' }]}
-									seriesLayout="stack"
-									props={{
-										area: {
-											curve: curveCatmullRom,
-											fillOpacity: 0.4,
-											line: { class: 'stroke-1' },
-											motion: 'tween'
-										},
-										xAxis: { format: fmtMonth }
-									}}
-								>
-									{#snippet tooltip()}
-										<Chart.Tooltip indicator="dot" labelFormatter={fmtFull} />
-									{/snippet}
-								</AreaChart>
-							</Chart.Container>
-						{/if}
+						<div class="aspect-auto h-[200px] w-full">
+							<ChartTanStack definition={indexDef} height={200} ariaLabel="Watchlist average index" />
+						</div>
+					{/if}
 					</CardContent>
 				</Card>
 			</div>

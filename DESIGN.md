@@ -37,7 +37,8 @@ Two surfaces, each with its own token set: `dashboard-theme` (app) and `landing-
 - **Table:** No card wrapper, clean rows with `border-b border-gray-100`
 
 ## Charts
-- **Two-engine rule:** financial time-series (candles, equity, drawdown) use lightweight-charts v5 via `LightweightChart.svelte`/`chartAction` — transparent bg, themed via `--lc-*` tokens from the scoped container. Categorical/donut/radial charts (sector, allocation, recommendations) use layerchart + the shadcn `ui/chart` container. Never the reverse.
+- **Two-engine rule:** financial time-series (candles, equity, drawdown) use lightweight-charts v5 via `LightweightChart.svelte`/`chartAction` — transparent bg, themed via `--lc-*` tokens from the scoped container. Everything else (donuts, bars, lines, areas) uses **@tanstack/charts** (`defineChart` + marks) with the shadcn `ui/chart` container where CSS-var theming is needed. Never the reverse.
+- **TanStack specifics:** `@tanstack/charts` is exact-pinned and pre-1.0 — API churn risk on upgrades. SVG mark attributes don't resolve CSS `var()`: resolve colors at the scoped container via `resolveCssVar` (see `TanStackCandlestick`, `ShadcnLineChart`). Donuts = `pie()` transform + `polar` `radialArc` (62% inner radius, 0.015 rad gaps, 4px corners); streaming updates rely on `$derived` definitions + keyed reconcile.
 - **Naming:** chart components live in `src/lib/charts/` prefixed `Chart*` (ChartAnalyticsEquity, ChartAllocationDonut, ChartWatchlistBars).
 - **Palette:** slices/series pull `var(--chart-N)` by position; overlays that denote "benchmark" are always amber `#f59e0b`; drawdown/underwater always red `#ef4444` with the price axis pinned to the full −100…0 band. Up/down roles match the landing (`--lc-up/down` ≡ `--ls-status-positive/negative`: teal `#14b8a6`, red `#ef4444`).
 - **Equity vs benchmark:** benchmark draws on its own invisible price scale (base 100) — compare shapes, crosshair readout carries exact values.
