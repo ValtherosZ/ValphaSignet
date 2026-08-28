@@ -1,0 +1,61 @@
+/**
+ * `GET /analyst-insight?symbol=AAPL&ctx=...` — AI read on analyst ratings
+ * via OpenRouter (Nemotron → gpt-oss fallback chain).
+ *
+ * The BFF assembles the context (latest + prior-month consensus, and the
+ * day's close stats when the market is closed) and passes it urlencoded in
+ * `ctx` — the gateway stays a stateless AI caller. Cached per symbol per
+ * UTC day in D1.
+ */
+import type { Env } from '../env';
+import { getCachedInsight, cacheInsight } from '../lib/ai-cache';
+import { callOpenRouter } from '../lib/openrouter';
+
+const TTL_SECS = 86400;
+
+export async function handleAnalystInsight(env: Env, search: URLSearchParams): Promise<Response> {
+	const symbol = (search.get('symbol') || '').toUpperCase().trim();
+	if (!/^[A-Z0-9.-]{1,10}$/.test(symbol)) {
+		return Response.json({ insight: null, symbol: '' });
+	}
+	const ctx = (search.get('ctx') || '').slice(0, 1200);
+
+	const today = new Date().toISOString().slice(0, 10);
+	const cacheKey = `analyst:${symbol}:${today}`;
+
+	const cached = await getCachedInsight(env, cacheKey, 'openrouter', TTL_SECS).catch(() => null);
+	if (cached) {
+		return Response.json({ insight: cached.insight, symbol });
+	}
+
+	const systemPrompt = `You are a financial analyst. In 1-2 sentences, summarize the analyst-rating picture for this stock, highlighting what changed month-over-month and (if day stats are given) how today's close relates. Hedged language, no preamble, max 60 words.`;
+
+	let insight: string | null = null;
+	try {
+		const res = await callOpenRouter(env, {
+			systemPrompt,
+			userPrompt: `Symbol: ${symbol}. Context: ${ctx || 'no rating data available'}`,
+			maxTokens: 160,
+			temperature: 0.3,
+			xTitle: 'valphasignet-analyst-insight'
+		});
+		// callOpenRouter returns the parsed completion; extract text defensively.
+		const raw =
+			typeof res === 'string'
+				? res
+				: ((res as { content?: string; response?: string } | null)?.content ??
+					(res as { response?: string } | null)?.response ??
+					null);
+		insight = typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+	} catch (e) {
+		console.error(`[analyst-insight] AI failed for ${symbol}:`, e);
+	}
+
+	if (insight) {
+		if (insight.length > 400) insight = insight.slice(0, 397) + '...';
+		await cacheInsight(env, cacheKey, 'openrouter', insight).catch(() => {});
+		console.log(`[analyst-insight] generated for ${symbol}: ${insight.slice(0, 60)}...`);
+	}
+
+	return Response.json({ insight, symbol });
+}

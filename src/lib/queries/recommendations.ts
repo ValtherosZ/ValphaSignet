@@ -11,6 +11,8 @@ export interface RecommendationBuckets {
 	sell: number;
 	strongSell: number;
 	total: number;
+	/** Monthly consensus trend (oldest→newest), score on the 1–5 scale. */
+	trend?: { period: string; score: number; total: number }[];
 }
 
 export async function loadRecommendations(
