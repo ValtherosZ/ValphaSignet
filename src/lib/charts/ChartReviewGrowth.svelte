@@ -4,7 +4,7 @@
 	import { tooltip } from '@tanstack/charts/tooltip';
 	import { scaleLinear } from '@tanstack/charts/scales/linear';
 	import { resolveCssVar } from '$lib/charts/theme-colors.svelte';
-	import { scaleUtc, scaleLinear as d3ScaleLinear } from 'd3-scale';
+	import { scaleUtc } from 'd3-scale';
 	import type { DatedValue } from '$lib/analytics/types';
 
 	let {
@@ -53,27 +53,47 @@
 		growthBm.length >= 2 ? growthBm[growthBm.length - 1].value / growthBm[0].value - 1 : null
 	);
 
-	// Y domain across both series, padded 4% — also used to span the
-	// drawdown window rect so it aligns with the plot exactly.
-	const yDomain = $derived.by(() => {
-		if (!hasData) return { min: 90, max: 110 };
-		let min = Infinity;
-		let max = -Infinity;
+	// Raw extent across both series — gridlines are chosen from this, the
+	// domain then aligns to them (landing grammar: even spacing, round values).
+	const dataExtent = $derived.by(() => {
+		if (!hasData) return null;
+		let lo = Infinity;
+		let hi = -Infinity;
 		for (const s of [growth, growthBm]) {
 			for (const p of s) {
-				if (p.value < min) min = p.value;
-				if (p.value > max) max = p.value;
+				if (p.value < lo) lo = p.value;
+				if (p.value > hi) hi = p.value;
 			}
 		}
-		const pad = Math.max((max - min) * 0.04, 0.5);
-		return { min: min - pad, max: max + pad };
+		if (!Number.isFinite(lo) || !Number.isFinite(hi)) return null;
+		return { lo, hi };
 	});
 
-	// Landing look: exactly ~3 nice gridlines (100/110/120-style) drawn as
-	// ruleY marks — the default y axis is hidden entirely.
+	// Landing look: round-value gridlines (100/110/120-style) — multiples of
+	// a nice step covering the data; 100 is always on a line when in range,
+	// and each label is its line's exact value.
 	const gridlines = $derived.by((): number[] => {
-		if (!hasData) return [];
-		return d3ScaleLinear().domain([yDomain.min, yDomain.max]).ticks(3);
+		const ext = dataExtent;
+		if (!ext) return [];
+		const span = ext.hi - ext.lo || 1;
+		const step = span <= 15 ? 5 : span <= 40 ? 10 : 25;
+		const out: number[] = [];
+		for (let v = Math.floor(ext.lo / step) * step; v <= Math.ceil(ext.hi / step) * step; v += step) {
+			out.push(v);
+		}
+		return out;
+	});
+
+	// Y domain stretched to the outer gridlines ± half a step so the lines
+	// sit evenly (like the landing's 100/110/120 spacing). Also used to span
+	// the drawdown window rect so it aligns with the plot exactly.
+	const yDomain = $derived.by(() => {
+		if (gridlines.length === 0) return { min: 90, max: 110 };
+		const step = gridlines.length > 1 ? gridlines[1] - gridlines[0] : 10;
+		return {
+			min: gridlines[0] - step / 2,
+			max: gridlines[gridlines.length - 1] + step / 2
+		};
 	});
 
 	// Max-drawdown window on the indexed curve: running peak index and the
@@ -105,14 +125,29 @@
 		};
 	});
 
-	// Gridline numbers: tiny labels at the left edge of each rule.
+	// Gridline numbers: tiny labels at the left edge of each rule — the
+	// exact line value (round by construction, no Math.round mismatch).
 	const gridlineLabels = $derived(
 		gridlines.map((v) => ({
 			x: growth[0]?.date ?? new Date(0),
 			y: v,
-			label: String(Math.round(v))
+			label: String(v)
 		}))
 	);
+
+	// Landing header detail: the actual date window, e.g. "2 Jan — 14 Aug 2026".
+	const dateRange = $derived.by(() => {
+		if (!hasData) return '';
+		const dayMonth = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short' });
+		const dayMonthYear = new Intl.DateTimeFormat('en-US', {
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric'
+		});
+		const first = growth[0].date;
+		const last = growth[growth.length - 1].date;
+		return `${dayMonth.format(first)} — ${dayMonthYear.format(last)}`;
+	});
 
 	const definition = $derived(
 		defineChart({
@@ -244,7 +279,7 @@
 		<!-- Header: range label + live legend chips (landing 05 Review parity) -->
 		<div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
 			<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-				Growth of 100{rangeLabel ? ' · ' + rangeLabel : ''}
+				Growth of 100{dateRange ? ' · ' + dateRange : rangeLabel ? ' · ' + rangeLabel : ''}
 			</p>
 			<div class="flex items-center gap-5">
 				<span class="flex items-center gap-2 text-xs text-muted-foreground">
