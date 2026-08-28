@@ -234,22 +234,25 @@
 		</Card>
 	{/if}
 
-	<!-- Sector Performance -->
-	<SectorPerformance />
+	<!-- Analyst Recommendations (left) | Sector Performance (right) -->
+	<div class="grid gap-4 lg:grid-cols-2">
+		<!-- Analyst Recommendations -->
+		<Card>
+			<CardHeader>
+				<CardTitle>Analyst Recommendations</CardTitle>
+				<CardDescription>Latest ratings from Finnhub for {selectedSymbol}</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<div class="mx-auto mb-4 max-w-sm">
+					<SymbolSearch onselect={(r) => { userPicked = true; selectedSymbol = r.symbol; }} />
+				</div>
+				<RecommendationsRadial symbol={selectedSymbol} height={300} />
+			</CardContent>
+		</Card>
 
-	<!-- Analyst Recommendations -->
-	<Card>
-		<CardHeader>
-			<CardTitle>Analyst Recommendations</CardTitle>
-			<CardDescription>Latest ratings from Finnhub for {selectedSymbol}</CardDescription>
-		</CardHeader>
-		<CardContent>
-			<div class="mx-auto mb-4 max-w-sm">
-				<SymbolSearch onselect={(r) => { userPicked = true; selectedSymbol = r.symbol; }} />
-			</div>
-			<RecommendationsRadial symbol={selectedSymbol} height={300} />
-		</CardContent>
-	</Card>
+		<!-- Sector Performance -->
+		<SectorPerformance />
+	</div>
 
 	<!-- Market News -->
 	<Card>

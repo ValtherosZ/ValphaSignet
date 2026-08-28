@@ -4,6 +4,7 @@
 	import { RATING_COLORS } from '$lib/charts/palette';
 	import { recommendationsQueryOptions } from '$lib/queries/recommendations';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import StockLogo from '$lib/components/StockLogo.svelte';
 
 	interface Props {
 		symbol: string;
@@ -73,7 +74,8 @@
 	{:else}
 		<!-- Header: consensus chip + meta (landing grammar) -->
 		<div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-			<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+			<p class="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+				<StockLogo {symbol} size="sm" />
 				Consensus · {symbol}
 			</p>
 			<div class="flex items-center gap-4 text-xs text-muted-foreground">
