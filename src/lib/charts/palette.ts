@@ -11,8 +11,9 @@
 /** Allocation donut/bars: Stocks · ETFs · Crypto. */
 export const ALLOCATION_COLORS = ['#14b8a6', '#f59e0b', '#0ea5e9'] as const;
 
-/** Sector day-change: gain / loss (matches lightweight-charts up/down). */
-export const SECTOR_GAIN = '#10b981';
+/** Sector day-change: gain / loss — mirrors the theme's RGB --lc-up/--lc-down
+ *  tokens exactly (same teal/red as the candlesticks). */
+export const SECTOR_GAIN = '#14b8a6';
 export const SECTOR_LOSS = '#ef4444';
 
 /** Analyst ratings: Strong Buy → Strong Sell. */

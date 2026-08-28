@@ -3,7 +3,7 @@
 	import { polar, pie, radialArc } from '@tanstack/charts/polar';
 	import { Chart } from '@tanstack/charts/svelte';
 	import { tooltip } from '@tanstack/charts/tooltip';
-	import { resolveCssVar } from '$lib/charts/theme-colors.svelte';
+	import { SECTOR_GAIN, SECTOR_LOSS } from '$lib/charts/palette';
 
 	interface SectorDatum {
 		sector: string;
@@ -20,20 +20,12 @@
 		className?: string;
 	} = $props();
 
-	let containerEl = $state<HTMLDivElement | null>(null);
-
-	// SVG fill ATTRIBUTES can't resolve CSS var() and the browser rejects
-	// the theme's oklch tokens in that context (renders black). The --lc-*
-	// tokens are the theme's RGB-encoded chart palette (globals.css) — same
-	// teal/red as the candlesticks, hex so attributes accept them.
-	const GAIN = $derived.by(() => {
-		void containerEl;
-		return resolveCssVar('--lc-up', '#14b8a6', containerEl);
-	});
-	const LOSS = $derived.by(() => {
-		void containerEl;
-		return resolveCssVar('--lc-down', '#ef4444', containerEl);
-	});
+	// Literal hex (palette.ts) — mirrors the theme's RGB --lc-up/--lc-down
+	// tokens exactly, same teal/red as the candlesticks. Runtime resolution
+	// (CSS vars or oklch) repeatedly produced black arcs in SVG fill
+	// attributes; literals are deterministic everywhere.
+	const GAIN = SECTOR_GAIN;
+	const LOSS = SECTOR_LOSS;
 
 	const slug = (s: string): string =>
 		s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -80,7 +72,7 @@
 	const fmt = (v: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 </script>
 
-<div bind:this={containerEl} class="w-full {className}">
+<div class="w-full {className}">
 	{#if donutData.length === 0}
 		<div
 			class="flex items-center justify-center text-sm text-muted-foreground"
