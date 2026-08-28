@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
-	import ChartConsensusTrend from '$lib/charts/ChartConsensusTrend.svelte';
+	import ChartIntradayHour from '$lib/charts/ChartIntradayHour.svelte';
 	import { RATING_COLORS } from '$lib/charts/palette';
 	import { recommendationsQueryOptions } from '$lib/queries/recommendations';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -84,7 +84,7 @@
 			</div>
 		</div>
 
-		<ChartConsensusTrend trend={data.trend ?? []} height={160} />
+		<ChartIntradayHour {symbol} height={170} />
 
 		<!-- AI take (OpenRouter, premium) -->
 		{#if insightQuery.data?.insight}
