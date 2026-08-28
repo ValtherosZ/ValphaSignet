@@ -139,6 +139,39 @@ async function fetchPopular(count: number): Promise<ScreenerResult[]> {
 	});
 }
 
+export interface DayImbalanceRow extends ScreenerResult {
+	/** changePercent × relVolume — direction × conviction for the day. */
+	score: number;
+}
+
+/**
+ * Today's imbalance ranking: scan the liquid universe (volume-sorted
+ * POPULAR_FILTER set), score each row as dayChange% × relativeVolume(10d)
+ * server-side, sort, and return the top `count` for the requested side.
+ * Buy side = strongest positive conviction days; sell side = most negative.
+ * Cached briefly — after the close, stale-while-revalidate pins that
+ * session's ranking until the next trading day.
+ */
+async function fetchDayImbalance(
+	side: 'buy' | 'sell',
+	count: number
+): Promise<DayImbalanceRow[]> {
+	return withCache(`__day-imbalance__${side}__${count}`, async () => {
+		const body = makeBody({
+			sort: { sortBy: 'volume', sortOrder: 'desc' },
+			range: [0, 150],
+			filter: POPULAR_FILTER
+		});
+		const rows = (await tvScan(body))
+			.map(parseRow)
+			.filter((r) => r.relVolume != null && r.relVolume > 0 && Number.isFinite(r.changePercent))
+			.map((r) => ({ ...r, score: r.changePercent * (r.relVolume as number) }))
+			.filter((r) => (side === 'buy' ? r.score > 0 : r.score < 0))
+			.sort((a, b) => (side === 'buy' ? b.score - a.score : a.score - b.score));
+		return rows.slice(0, count);
+	});
+}
+
 interface EarningsResult {
 	symbol: string;
 	name: string;
@@ -221,6 +254,13 @@ export const GET: RequestHandler = async ({ url }) => {
 		}
 		if (mode === 'movers') return Response.json(await fetchMovers(limit));
 		if (mode === 'popular') return Response.json({ results: await fetchPopular(limit) });
+		if (mode === 'day-imbalance') {
+			const side = url.searchParams.get('side') === 'sell' ? 'sell' : 'buy';
+			return Response.json(
+				{ side, results: await fetchDayImbalance(side, Math.max(limit, 20)) },
+				{ headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' } }
+			);
+		}
 		if (mode === 'earnings') {
 			const from = url.searchParams.get('from') || new Date().toISOString().split('T')[0];
 			const to = url.searchParams.get('to') || new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];

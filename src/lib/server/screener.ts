@@ -9,6 +9,9 @@ export const COLUMNS = [
 	'price_earnings_ttm', 'price_book_fq', 'dividends_yield_current',
 	'RSI', 'change', 'sector', 'industry', 'Perf.W',
 	'price_52_week_high', 'price_52_week_low',
+	// Day-scoped: today's volume vs the 10-day average — the activity half
+	// of the day-imbalance score (direction half is `change`).
+	'relative_volume_10d_calc',
 ];
 
 export interface ScreenerResult {
@@ -28,6 +31,8 @@ export interface ScreenerResult {
 	weekPerf: number | null;
 	high52: number | null;
 	low52: number | null;
+	/** Today's volume ÷ 10-day average volume (day-scoped, ≥ 0). */
+	relVolume: number | null;
 }
 
 export interface SectorAggregate {
@@ -94,6 +99,7 @@ export function parseRow(row: any): ScreenerResult {
 		weekPerf: d[12] ?? null,
 		high52: d[13] ?? null,
 		low52: d[14] ?? null,
+		relVolume: d[15] ?? null,
 	};
 }
 
