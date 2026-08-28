@@ -88,7 +88,10 @@ export interface OHLCVCandle {
 
 function cleanCandles(
 	timestamps: number[],
-	q: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[]; volume?: (number | null)[] }
+	q: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[]; volume?: (number | null)[] },
+	/** Intraday rows keep the TIME component — date-only would collapse
+	 *  every hourly candle of a session onto one x position. */
+	intraday = false
 ): OHLCVCandle[] {
 	let lastVol = 0;
 	const out: OHLCVCandle[] = [];
@@ -101,7 +104,9 @@ function cleanCandles(
 		const c = q.close?.[i] ?? null;
 		if (![o, h, l, c].every((v) => typeof v === 'number' && Number.isFinite(v)) || (c as number) <= 0) continue;
 		out.push({
-			date: new Date(timestamps[i] * 1000).toISOString().split('T')[0],
+			date: intraday
+				? new Date(timestamps[i] * 1000).toISOString()
+				: new Date(timestamps[i] * 1000).toISOString().split('T')[0],
 			open: o as number,
 			high: h as number,
 			low: l as number,
@@ -153,7 +158,7 @@ export async function fetchYahooHistory(
 
 	const timestamps: number[] = result.timestamp || [];
 	const q = result.indicators?.quote?.[0] || {};
-	return cleanCandles(timestamps, q);
+	return cleanCandles(timestamps, q, ['5m', '15m', '30m', '60m', '1h'].includes(interval));
 }
 
 interface YahooChartMeta {
