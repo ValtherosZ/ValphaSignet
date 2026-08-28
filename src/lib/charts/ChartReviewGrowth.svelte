@@ -4,7 +4,6 @@
 	import { tooltip } from '@tanstack/charts/tooltip';
 	import { scaleLinear } from '@tanstack/charts/scales/linear';
 	import { resolveCssVar } from '$lib/charts/theme-colors.svelte';
-	import { CHART_MOTION_SVG, LINE_DRAW, FADE_FAST, delayed } from '$lib/charts/motion';
 	import { scaleUtc, scaleLinear as d3ScaleLinear } from 'd3-scale';
 	import type { DatedValue } from '$lib/analytics/types';
 
@@ -138,8 +137,7 @@
 									y1: 'y1',
 									y2: 'y2',
 									fill: colors.benchmark,
-									fillOpacity: 0.06,
-									motion: delayed(800)
+									fillOpacity: 0.06
 								}
 							),
 							text(
@@ -159,8 +157,7 @@
 									fontWeight: 500,
 									anchor: 'start',
 									dx: 8,
-									fill: colors.ddRed,
-									motion: delayed(900)
+									fill: colors.ddRed
 								}
 							)
 						]
@@ -173,8 +170,7 @@
 						y: 'y',
 						stroke: colors.hairline,
 						strokeWidth: 1,
-						strokeOpacity: 0.7,
-						motion: FADE_FAST
+						strokeOpacity: 0.7
 					}
 				),
 				text(gridlineLabels, {
@@ -185,8 +181,7 @@
 					fontSize: 10,
 					fill: colors.benchmark,
 					anchor: 'end',
-					dx: -6,
-					motion: FADE_FAST
+					dx: -6
 				}),
 				...(growthBm.length >= 2
 					? [
@@ -197,8 +192,7 @@
 								key: (d: { date: Date; value: number }) => d.date.getTime(),
 								stroke: colors.benchmark,
 								strokeWidth: 1.25,
-								strokeDasharray: '4 3',
-								motion: delayed(350, 600)
+								strokeDasharray: '4 3'
 							})
 						]
 					: []),
@@ -208,8 +202,7 @@
 					y: 'value',
 					key: (d: { date: Date; value: number }) => d.date.getTime(),
 					stroke: colors.portfolio,
-					strokeWidth: 1.75,
-					motion: LINE_DRAW
+					strokeWidth: 1.75
 				})
 			],
 			x: {
@@ -267,6 +260,6 @@
 			</div>
 		</div>
 
-		<Chart {definition} {height} renderSvg={CHART_MOTION_SVG} ariaLabel="Growth of 100 versus benchmark" />
+		<Chart {definition} {height} ariaLabel="Growth of 100 versus benchmark" />
 	{/if}
 </div>

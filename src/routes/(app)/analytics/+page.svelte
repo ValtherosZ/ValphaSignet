@@ -247,46 +247,38 @@
 		<!-- KPI STRIP: 5 compact cards with sparklines -->
 		<AnalyticsKpiStrip
 			cards={[
-			{
-				key: 'sharpe',
-				label: 'Sharpe',
-				value: ratio(scoped.sharpe),
-				numeric: scoped.sharpe != null && Number.isFinite(scoped.sharpe) ? scoped.sharpe : null,
-				format: (v: number) => v.toFixed(2),
-				sparkline: sharpeSpark,
+				{
+					key: 'sharpe',
+					label: 'Sharpe',
+					value: ratio(scoped.sharpe),
+					sparkline: sharpeSpark,
 					trend: scoped.sharpe === null ? 'muted' : scoped.sharpe >= 1 ? 'up' : scoped.sharpe < 0 ? 'down' : 'flat',
 					hint: 'Annualized',
 					valueClass: scoped.sharpe === null ? 'text-muted-foreground' : colorFor(scoped.sharpe)
 				},
-			{
-				key: 'winRate',
-				label: 'Win Rate',
-				value: hasTrades ? pct(scoped.tradeStats.winRate, 1) : '—',
-				numeric: hasTrades ? scoped.tradeStats.winRate : null,
-				format: (v: number) => `${(v * 100).toFixed(1)}%`,
-				sparkline: winRateSpark,
+				{
+					key: 'winRate',
+					label: 'Win Rate',
+					value: hasTrades ? pct(scoped.tradeStats.winRate, 1) : '—',
+					sparkline: winRateSpark,
 					trend: hasTrades ? (scoped.tradeStats.winRate >= 0.5 ? 'up' : 'down') : 'muted',
 					hint: hasTrades ? `${scoped.tradeStats.wins}W / ${scoped.tradeStats.losses}L` : 'No closed trades',
 					valueClass: hasTrades ? '' : 'text-muted-foreground'
 				},
-			{
-				key: 'maxDD',
-				label: 'Max Drawdown',
-				value: pct(scoped.maxDrawdown.maxDrawdown),
-				numeric: scoped.maxDrawdown.maxDrawdown,
-				format: (v: number) => `${(v * 100).toFixed(2)}%`,
-				sparkline: ddSpark,
+				{
+					key: 'maxDD',
+					label: 'Max Drawdown',
+					value: pct(scoped.maxDrawdown.maxDrawdown),
+					sparkline: ddSpark,
 					trend: scoped.maxDrawdown.maxDrawdown < -0.1 ? 'down' : scoped.maxDrawdown.maxDrawdown < 0 ? 'flat' : 'muted',
 					hint: 'Peak to trough',
 					valueClass: scoped.maxDrawdown.maxDrawdown < 0 ? 'text-red-500' : 'text-muted-foreground'
 				},
-			{
-				key: 'cagr',
-				label: 'CAGR',
-				value: pct(scoped.cagr),
-				numeric: scoped.cagr,
-				format: (v: number) => `${(v * 100).toFixed(2)}%`,
-				sparkline: cagrSpark,
+				{
+					key: 'cagr',
+					label: 'CAGR',
+					value: pct(scoped.cagr),
+					sparkline: cagrSpark,
 					trend: scoped.cagr === null ? 'muted' : scoped.cagr >= 0.1 ? 'up' : scoped.cagr < 0 ? 'down' : 'flat',
 					hint: 'Annualized growth',
 					valueClass: scoped.cagr === null ? 'text-muted-foreground' : colorFor(scoped.cagr)
@@ -295,11 +287,6 @@
 				key: 'profitFactor',
 				label: $t('kpi.profitFactor'),
 				value: hasTrades ? ratio(scoped.tradeStats.profitFactor) : '—',
-				numeric:
-					hasTrades && Number.isFinite(scoped.tradeStats.profitFactor)
-						? scoped.tradeStats.profitFactor
-						: null,
-				format: (v: number) => v.toFixed(2),
 				sparkline: pfSpark,
 				trend: hasTrades ? (scoped.tradeStats.profitFactor >= 1.5 ? 'up' : scoped.tradeStats.profitFactor < 1 ? 'down' : 'flat') : 'muted',
 				hint: 'Gross win / loss',

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Sparkline from '$lib/components/Sparkline.svelte';
-	import { countUp } from '$lib/actions/count-up';
 
 	interface KpiCard {
 		/** Stable key for {#each}. */
@@ -20,9 +19,6 @@
 		hint?: string;
 		/** Override color of the main value (default = foreground). */
 		valueClass?: string;
-		/** When set with `format`, the value counts up on load via the countUp action. */
-		numeric?: number | null;
-		format?: (v: number) => string;
 	}
 
 	let { cards }: { cards: KpiCard[] } = $props();
@@ -57,14 +53,7 @@
 			</div>
 
 			<span class="mt-1 text-xl font-bold tabular-nums sm:text-2xl {c.valueClass ?? ''}">
-				{#if c.numeric != null && c.format}
-					<!-- svelte-ignore a11y_static_events_interactions -->
-					<span
-						use:countUp={{ value: c.numeric, format: c.format, duration: 0.9 }}
-					>{c.value}</span>
-				{:else}
-					{c.value}
-				{/if}
+				{c.value}
 			</span>
 
 			{#if c.hint}
