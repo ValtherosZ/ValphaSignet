@@ -97,3 +97,23 @@ export async function getNews(symbol: string): Promise<any[]> {
     return []
   }
 }
+
+/**
+ * General market news (no symbol) via the search endpoint — the only Yahoo
+ * surface that serves broad headlines. Every item carries a real article
+ * thumbnail (`thumbnail.resolutions`), unlike Finnhub's Reuters feed which
+ * only provides the source logo. Never throws; `[]` on any failure.
+ */
+export async function getMarketNews(limit = 15): Promise<any[]> {
+  try {
+    const data = await yfFetch("/v1/finance/search", {
+      q: "stock market",
+      newsCount: String(Math.min(Math.max(limit, 1), 20)),
+      quotesCount: "0",
+      enableFuzzyQuery: "false",
+    })
+    return data?.news ?? []
+  } catch {
+    return []
+  }
+}
