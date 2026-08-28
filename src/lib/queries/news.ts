@@ -3,8 +3,10 @@ import { queryKeys } from '$lib/queries/keys';
 import { POLL } from '$lib/config/polling';
 import {
 	normalizeFinnhub,
+	normalizeYahoo,
+	normalizeFMP,
 	normalizeSEC,
-	mergeSymbolNews,
+	dedupeNews,
 	type UnifiedNewsItem,
 } from '$lib/api/news';
 
@@ -38,11 +40,23 @@ export async function loadMarketNews(
 ): Promise<UnifiedNewsItem[]> {
 	// Injected fetchFn stays: SSR loads pass SvelteKit's fetch for cookie
 	// forwarding + request dedup — the SDK browser transport would bypass it.
-	const res = await fetchFn(`/api/market-news?limit=${limit}`);
-	if (!res.ok) throw new Error('Failed to load market news');
-	const data: unknown = await res.json();
-	if (!Array.isArray(data)) return [];
-	return normalizeMarketNewsResponse(data);
+	// Blend: Yahoo-first so its photo version wins the dedupe when the same
+	// story runs on both wires (Finnhub/Reuters items only carry a logo).
+	const [fhRes, yfRes] = await Promise.all([
+		fetchFn(`/api/market-news?limit=${limit}`).catch(() => null),
+		fetchFn(`/api/yf/market-news?limit=${limit}`).catch(() => null)
+	]);
+	const finnhub = fhRes?.ok ? normalizeMarketNewsResponse(await fhRes.json()) : [];
+	const yahoo = yfRes?.ok
+		? ((await yfRes.json()) as unknown[]).map((n) =>
+				normalizeYahoo(n as Parameters<typeof normalizeYahoo>[0])
+			)
+		: [];
+	const merged = dedupeNews([...yahoo, ...finnhub]);
+	if (merged.length === 0 && !fhRes?.ok && !yfRes?.ok) {
+		throw new Error('Failed to load market news');
+	}
+	return merged.slice(0, limit);
 }
 
 export async function loadSymbolNews(
@@ -55,9 +69,31 @@ export async function loadSymbolNews(
 	]);
 	const yfOk = !!yfRes?.ok;
 	const fmpOk = !!fmpRes?.ok;
-	const yf = yfOk ? ((await yfRes!.json()) as unknown[]) : [];
-	const fmp = fmpOk ? ((await fmpRes!.json()) as unknown[]) : [];
-	const merged = mergeSymbolNews(yf, fmp);
+	const yfRaw = yfOk ? ((await yfRes!.json()) as Record<string, unknown>[]) : [];
+	// `/api/yf/news` returns Finnhub company-news shape when the Worker path
+	// hits (headline/source/url/image) but Yahoo shape on its direct fallback
+	// (title/publisher/link/thumbnail). Detect per item and normalize with the
+	// matching mapper — feeding Finnhub items into normalizeYahoo produced
+	// blank titles + a bogus "Yahoo Finance" source.
+	const yf = yfRaw.map((n) =>
+		typeof n.headline === 'string'
+			? normalizeFinnhub({
+					headline: (n.headline as string) || '',
+					source: (n.source as string) || '',
+					url: (n.url as string) || '',
+					image: (n.image as string) || '',
+					datetime: (n.datetime as number) || 0,
+					summary: (n.summary as string) || '',
+					related: (n.related as string) || ''
+				})
+			: normalizeYahoo(n as Parameters<typeof normalizeYahoo>[0])
+	);
+	const fmp = fmpOk
+		? ((await fmpRes!.json()) as Record<string, unknown>[]).map((n) =>
+				normalizeFMP(n as Parameters<typeof normalizeFMP>[0])
+			)
+		: [];
+	const merged = dedupeNews([...yf, ...fmp]);
 	if (merged.length === 0 && !yfOk && !fmpOk) {
 		throw new Error(`Failed to load news for ${symbol}`);
 	}

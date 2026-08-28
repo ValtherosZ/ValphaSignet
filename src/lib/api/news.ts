@@ -64,13 +64,18 @@ function secFilingUrl(cik: string, accession: string, doc: string): string {
 	return `https://www.sec.gov/Archives/edgar/data/${cikInt}/${accNoDashes}/${doc}`;
 }
 
+/** Finnhub's Reuters feed only ships the source logo as `image` — treat
+ *  those as "no image" so the list shows the neutral icon, not a repeated
+ *  publisher logo where an article photo is expected. */
+const FINNHUB_LOGO_RE = /^https?:\/\/static\d*\.finnhub\.io\/file\/finnhub\/logo\//;
+
 export function normalizeFinnhub(item: FinnhubItem): UnifiedNewsItem {
 	return {
 		id: item.url || `${item.headline}-${item.datetime}`,
 		title: item.headline,
 		source: item.source,
 		url: item.url,
-		image: item.image || null,
+		image: item.image && !FINNHUB_LOGO_RE.test(item.image) ? item.image : null,
 		publishedAt: item.datetime * 1000,
 		summary: item.summary || null,
 		relatedSymbols: item.related ? item.related.split(',').map((s) => s.trim()).filter(Boolean) : [],
