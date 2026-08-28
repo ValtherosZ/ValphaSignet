@@ -55,8 +55,8 @@ export async function handleHistory(
 	}
 	// Whitelist range/interval — they're D1 PK components, so unrestricted
 	// values would let an attacker bloat storage with arbitrary combos.
-	const ALLOWED_RANGES = new Set(['1mo', '3mo', '6mo', '1y', '2y', '5y', 'ytd', 'max']);
-	const ALLOWED_INTERVALS = new Set(['1d', '1wk', '1mo']);
+	const ALLOWED_RANGES = new Set(['1d', '5d', '1mo', '3mo', '6mo', '1y', '2y', '5y', 'ytd', 'max']);
+	const ALLOWED_INTERVALS = new Set(['1d', '1wk', '1mo', '60m', '30m', '15m', '5m']);
 	const range = ALLOWED_RANGES.has(search.get('range') || '') ? search.get('range')! : '1y';
 	const interval = ALLOWED_INTERVALS.has(search.get('interval') || '') ? search.get('interval')! : '1d';
 	const key = historyKey(sym, range, interval);
