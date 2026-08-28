@@ -96,8 +96,7 @@
 				scale: scalePoint,
 				axis: {
 					line: false,
-					ticks: { size: 0 },
-					tickLabels: { format: (v: string) => v }
+					ticks: { size: 0, format: (v: string) => v }
 				}
 			},
 			y: { scale: scaleLinear, grid: false, axis: false },
