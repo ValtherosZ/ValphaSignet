@@ -21,9 +21,10 @@
 	} = $props();
 
 	// Literal hex (palette.ts) — mirrors the theme's RGB --lc-up/--lc-down
-	// tokens exactly, same teal/red as the candlesticks. Runtime resolution
-	// (CSS vars or oklch) repeatedly produced black arcs in SVG fill
-	// attributes; literals are deterministic everywhere.
+	// tokens exactly, same teal/red as the candlesticks. A string `fill` option
+	// is a CONSTANT in @tanstack/charts, so per-arc colors use the function
+	// accessor (d) => d.fill; hex literals avoid SVG attributes' var()/oklch
+	// limits.
 	const GAIN = SECTOR_GAIN;
 	const LOSS = SECTOR_LOSS;
 
@@ -56,7 +57,7 @@
 							startAngle: 'startAngle',
 							endAngle: 'endAngle',
 							key: 'key',
-							fill: 'fill',
+							fill: (d) => d.fill,
 							innerRadius: (ctx) => ctx.radius * INNER_RATIO,
 							cornerRadius: 4
 						})

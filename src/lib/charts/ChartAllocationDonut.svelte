@@ -32,9 +32,11 @@
 	const slug = (s: string): string =>
 		s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-	// Fixed hex from palette.ts — the theme's oklch --chart-N tokens render
-	// black in SVG fill attributes, and literal hex is deterministic.
-	// Teal = --lc-up, amber ≈ --accent, sky for the crypto third class.
+	// Per-datum hex from palette.ts. @tanstack/charts resolves a string `fill`
+	// option as a CONSTANT color, not a field reference — per-arc colors require
+	// the function accessor (d) => d.fill below. Hex literals (not oklch/CSS-var
+	// tokens) because SVG presentation attributes can't resolve var()/oklch.
+	// Theme-exact --chart-1/2/3: teal-400, golden amber, teal-600.
 	const sliceData = $derived(
 		slices.map((s, i) => ({
 			...s,
@@ -54,7 +56,7 @@
 							startAngle: 'startAngle',
 							endAngle: 'endAngle',
 							key: 'key',
-							fill: 'fill',
+							fill: (d) => d.fill,
 							innerRadius: (ctx) => ctx.radius * INNER_RATIO,
 							cornerRadius: 4
 						})
