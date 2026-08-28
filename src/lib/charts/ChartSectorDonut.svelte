@@ -22,16 +22,17 @@
 
 	let containerEl = $state<HTMLDivElement | null>(null);
 
-	// SVG fill ATTRIBUTES can't resolve CSS var() — resolve the gain/loss
-	// tokens at the scoped container (raw var() strings render black).
-	// Fallbacks mirror globals.css (--chart-1 teal / --chart-5 red, oklch).
+	// SVG fill ATTRIBUTES can't resolve CSS var() and the browser rejects
+	// the theme's oklch tokens in that context (renders black). The --lc-*
+	// tokens are the theme's RGB-encoded chart palette (globals.css) — same
+	// teal/red as the candlesticks, hex so attributes accept them.
 	const GAIN = $derived.by(() => {
 		void containerEl;
-		return resolveCssVar('--chart-1', 'oklch(0.69 0.12 184)', containerEl);
+		return resolveCssVar('--lc-up', '#14b8a6', containerEl);
 	});
 	const LOSS = $derived.by(() => {
 		void containerEl;
-		return resolveCssVar('--chart-5', 'oklch(0.62 0.22 25)', containerEl);
+		return resolveCssVar('--lc-down', '#ef4444', containerEl);
 	});
 
 	const slug = (s: string): string =>
