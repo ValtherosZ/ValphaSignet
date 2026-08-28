@@ -1,15 +1,21 @@
 /**
  * Fixed hex palette for chart components.
  *
- * SVG presentation attributes can't resolve CSS `var()` (renders black), and
- * oklch tokens from globals.css add browser-support variables when set as
- * attributes. These literal hexes are deterministic everywhere — DOM styles
- * and SVG attributes alike — and stay close to the brand palette
- * (DESIGN.md: teal #14b8a6, amber, red #ef4444).
+ * Two @tanstack/charts / SVG gotchas:
+ * 1. A string `fill` mark option is a CONSTANT color, not a field reference —
+ *    per-datum colors must use a function accessor: `fill: (d) => d.fill`.
+ *    Passing the field name as a string sets every arc to that invalid color
+ *    (e.g. fill="fill"), which browsers render as black.
+ * 2. SVG presentation attributes can't resolve CSS `var()` or oklch tokens,
+ *    so colors must be literal hex.
+ *
+ * Hexes stay theme-exact: --chart-1/2/3 and --lc-up/--lc-down from
+ * globals.css (DESIGN.md: teal #14b8a6, golden amber #ffaa00, red #ef4444).
  */
 
-/** Allocation donut/bars: Stocks · ETFs · Crypto. */
-export const ALLOCATION_COLORS = ['#14b8a6', '#f59e0b', '#0ea5e9'] as const;
+/** Allocation donut/bars: Stocks · ETFs · Crypto. Theme-exact --chart-1/2/3:
+ *  teal-400, golden amber #FFAA00 (oklch(0.80 0.16 75)), teal-600. */
+export const ALLOCATION_COLORS = ['#14b8a6', '#ffaa00', '#0d9488'] as const;
 
 /** Sector day-change: gain / loss — mirrors the theme's RGB --lc-up/--lc-down
  *  tokens exactly (same teal/red as the candlesticks). */
