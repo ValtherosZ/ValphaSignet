@@ -3,6 +3,7 @@
 	import { polar, pie, radialArc } from '@tanstack/charts/polar';
 	import { Chart } from '@tanstack/charts/svelte';
 	import { tooltip } from '@tanstack/charts/tooltip';
+	import { resolveCssVar } from '$lib/charts/theme-colors.svelte';
 
 	interface SectorDatum {
 		sector: string;
@@ -19,8 +20,19 @@
 		className?: string;
 	} = $props();
 
-	const GAIN = 'var(--chart-1)';
-	const LOSS = 'var(--chart-5)';
+	let containerEl = $state<HTMLDivElement | null>(null);
+
+	// SVG fill ATTRIBUTES can't resolve CSS var() — resolve the gain/loss
+	// tokens at the scoped container (raw var() strings render black).
+	// Fallbacks mirror globals.css (--chart-1 teal / --chart-5 red, oklch).
+	const GAIN = $derived.by(() => {
+		void containerEl;
+		return resolveCssVar('--chart-1', 'oklch(0.69 0.12 184)', containerEl);
+	});
+	const LOSS = $derived.by(() => {
+		void containerEl;
+		return resolveCssVar('--chart-5', 'oklch(0.62 0.22 25)', containerEl);
+	});
 
 	const slug = (s: string): string =>
 		s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -67,7 +79,7 @@
 	const fmt = (v: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 </script>
 
-<div class="w-full {className}">
+<div bind:this={containerEl} class="w-full {className}">
 	{#if donutData.length === 0}
 		<div
 			class="flex items-center justify-center text-sm text-muted-foreground"

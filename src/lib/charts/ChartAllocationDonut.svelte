@@ -3,6 +3,7 @@
 	import { polar, pie, radialArc } from '@tanstack/charts/polar';
 	import { Chart } from '@tanstack/charts/svelte';
 	import { tooltip } from '@tanstack/charts/tooltip';
+	import { resolveCssVar } from '$lib/charts/theme-colors.svelte';
 
 	interface AllocationSlice {
 		label: string;
@@ -23,21 +24,39 @@
 		className?: string;
 	} = $props();
 
+	let containerEl = $state<HTMLDivElement | null>(null);
+
 	// Donut parity with the previous layerchart version: inner radius 62%,
-	// ~0.015 rad slice gaps, 4px rounded corners, chart-N palette by position.
+	// ~0.015 rad slices gaps, 4px rounded corners, chart-N palette by position.
 	const INNER_RATIO = 0.62;
 	const GAP_ANGLE = 0.015;
+
+	// Fallbacks mirror the --chart-N tokens in globals.css (oklch).
+	const CHART_FALLBACKS = [
+		'oklch(0.69 0.12 184)',
+		'oklch(0.80 0.16 75)',
+		'oklch(0.6 0.1 184)',
+		'oklch(0.78 0.15 70)',
+		'oklch(0.62 0.22 25)'
+	];
 
 	const slug = (s: string): string =>
 		s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-	const sliceData = $derived(
-		slices.map((s, i) => ({
-			...s,
-			key: slug(s.label),
-			fill: `var(--chart-${(i % 5) + 1})`
-		}))
-	);
+	// SVG fill ATTRIBUTES can't resolve CSS var() — resolve the chart-N
+	// palette to concrete colors at the scoped container (same approach as
+	// RecommendationsRadial); raw var() strings render black.
+	const sliceData = $derived.by(() => {
+		void containerEl;
+		return slices.map((s, i) => {
+			const n = (i % 5) + 1;
+			return {
+				...s,
+				key: slug(s.label),
+				fill: resolveCssVar(`--chart-${n}`, CHART_FALLBACKS[n - 1], containerEl)
+			};
+		});
+	});
 
 	// pie() allocates weights into angle intervals; radialArc draws them.
 	const definition = $derived(
@@ -64,7 +83,7 @@
 	const fmt = (v: number): string => `${v.toFixed(1)}%`;
 </script>
 
-<div class="w-full {className}">
+<div bind:this={containerEl} class="w-full {className}">
 	{#if sliceData.length === 0}
 		<div
 			class="flex items-center justify-center text-sm text-muted-foreground"
