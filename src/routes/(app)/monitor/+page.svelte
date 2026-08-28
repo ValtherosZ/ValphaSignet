@@ -8,8 +8,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import ChartImbalanceCurve from '$lib/charts/ChartImbalanceCurve.svelte';
-	import { CHROME } from '$lib/charts/palette';
 	import { dayImbalanceQueryOptions } from '$lib/queries/day-imbalance';
+	import StockLogo from '$lib/components/StockLogo.svelte';
 
 	let side = $state<'buy' | 'sell'>('buy');
 
@@ -63,10 +63,9 @@
 				<div class="mt-4 space-y-1.5">
 					{#each rows.slice(0, 5) as r (r.symbol)}
 						<div class="flex items-center gap-2 text-xs">
-							<span
-								class="size-2.5 shrink-0 rounded-[2px]"
-								style="background: {side === 'buy' ? CHROME.line : CHROME.negative}"
-							></span>
+							<span class="flex h-5 w-5 shrink-0 items-center justify-center">
+								<StockLogo symbol={r.symbol} size="xs" />
+							</span>
 							<span class="w-16 shrink-0 font-medium">{r.symbol}</span>
 							<span class="w-20 shrink-0 text-muted-foreground tabular-nums">
 								{fmtPct(r.changePercent)}

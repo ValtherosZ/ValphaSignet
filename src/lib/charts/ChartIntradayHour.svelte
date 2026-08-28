@@ -143,14 +143,21 @@
 			],
 			x: {
 				scale: scaleUtc,
-				nice: true,
+				// Hug the session — nicening pulls edge ticks that duplicate hour
+				// labels once thinned inside a half-width card.
+				nice: false,
 				axis: {
 					line: false,
 					ticks: {
-						spacing: 80,
+						spacing: 110,
 						size: 0,
+						// Market timezone, not the browser's — the US session reads
+						// 9 AM…4 PM everywhere.
 						format: (v: number | string | Date) =>
-							new Date(v).toLocaleTimeString('en-US', { hour: 'numeric' })
+							new Date(v).toLocaleTimeString('en-US', {
+								hour: 'numeric',
+								timeZone: 'America/New_York'
+							})
 					}
 				}
 			},
