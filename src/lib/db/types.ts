@@ -46,33 +46,6 @@ export interface Strategy {
   created_at: string
 }
 
-export interface FundamentalData {
-  id: string
-  symbol: string
-  price: number | null
-  pe_ratio: number | null
-  forward_pe: number | null
-  peg_ratio: number | null
-  eps: number | null
-  market_cap: number | null
-  dividend_yield: number | null
-  rsi_14: number | null
-  macd_line: number | null
-  macd_signal: number | null
-  macd_histogram: number | null
-  beta: number | null
-  volatility_30d: number | null
-  volume: number | null
-  avg_volume: number | null
-  fifty_two_week_high: number | null
-  fifty_two_week_low: number | null
-  health_score: number | null
-  health_status: HealthStatus | null
-  sector: string | null
-  industry: string | null
-  recorded_at: string
-}
-
 export interface PriceHistory {
   id: string
   symbol: string
@@ -142,14 +115,6 @@ export interface WalletSettings {
   updated_at: string
 }
 
-export interface HealthScoreBreakdown {
-  total: number
-  volatility: { score: number; weight: number; label: string }
-  valuation: { score: number; weight: number; label: string }
-  momentum: { score: number; weight: number; label: string }
-  status: HealthStatus
-}
-
 export interface BalanceEntry {
   id: string
   user_id: string
@@ -209,7 +174,6 @@ export interface Database {
       watchlist: { Row: WatchlistRow; Insert: Omit<WatchlistRow, "id" | "added_at">; Update: Partial<Omit<WatchlistRow, "id">>; Relationships: [] }
       closed_trades: { Row: ClosedTrade; Insert: Omit<ClosedTrade, "id" | "closed_at">; Update: Partial<Omit<ClosedTrade, "id">>; Relationships: [] }
       strategies: { Row: Strategy; Insert: Omit<Strategy, "id" | "created_at">; Update: Partial<Omit<Strategy, "id" | "created_at">>; Relationships: [] }
-      fundamental_data: { Row: FundamentalData; Insert: Omit<FundamentalData, "id" | "recorded_at">; Update: Partial<Omit<FundamentalData, "id" | "recorded_at">>; Relationships: [] }
       price_history: { Row: PriceHistory; Insert: Omit<PriceHistory, "id" | "recorded_at">; Update: Partial<Omit<PriceHistory, "id" | "recorded_at">>; Relationships: [] }
       alert_rules: { Row: AlertRule; Insert: Omit<AlertRule, "id" | "created_at" | "updated_at" | "trigger_count">; Update: Partial<Omit<AlertRule, "id" | "created_at">>; Relationships: [] }
       notifications: { Row: Notification; Insert: Omit<Notification, "id" | "created_at">; Update: Partial<Omit<Notification, "id" | "created_at">>; Relationships: [] }

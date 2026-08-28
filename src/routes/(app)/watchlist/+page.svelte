@@ -46,9 +46,14 @@
 	const items = $derived(watchlist.data ?? []);
 	const symbols = $derived(items.map((r) => r.symbol));
 
-	// Tier gate: null limit = unlimited (investor).
+	// Tier gate: null limit = unlimited (investor). Suppressed while the
+	// subscription query is pending/errored — the ?? 3 free fallback must
+	// never gate a paid tier mid-load ("Plan limit reached" flash).
+	const tierReady = $derived(!subscription.isPending && !subscription.isError);
 	const watchLimit = $derived(subscription.data?.limits?.watchlist ?? 3);
-	const atWatchLimit = $derived(watchLimit !== null && items.length >= watchLimit);
+	const atWatchLimit = $derived(
+		tierReady && watchLimit !== null && items.length >= watchLimit
+	);
 
 	function addToWatchlist(symbol: string, name?: string | null): void {
 		if (atWatchLimit) {

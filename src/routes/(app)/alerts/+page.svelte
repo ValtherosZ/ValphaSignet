@@ -46,9 +46,12 @@
 	const triggeredCount = $derived(allRules.reduce((s, r) => s + (r.trigger_count ?? 0), 0));
 
 	// Limits from /api/subscription (null = unlimited) — works for premium's
-	// 5-rule cap too, not just the free 3.
+	// 5-rule cap too, not just the free 3. Suppressed while the subscription
+	// query is pending/errored — the ?? 3 fallback must never gate a paid
+	// tier mid-load ("Plan limit reached" flash).
+	const tierReady = $derived(!subscription.isPending && !subscription.isError);
 	const ruleLimit = $derived(subscription.data?.limits?.alertRules ?? 3);
-	const atLimit = $derived(ruleLimit !== null && allRules.length >= ruleLimit);
+	const atLimit = $derived(tierReady && ruleLimit !== null && allRules.length >= ruleLimit);
 
 	const METRIC_LABEL: Record<AlertMetric, string> = {
 		price: 'Price',
