@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { defineChart, lineY, ruleY, text } from '@tanstack/charts';
+	import { defineChart, lineY, ruleY, text, dot } from '@tanstack/charts';
 	import { Chart } from '@tanstack/charts/svelte';
 	import { tooltip } from '@tanstack/charts/tooltip';
 	import { scaleLinear } from '@tanstack/charts/scales/linear';
@@ -35,34 +35,67 @@
 
 	const hasData = $derived(points.length >= 2);
 
-	// Y domain on the 1–5 consensus scale, padded; gridlines at 1/3/5 only
-	// (landing grammar — three hairlines, tiny left numbers, nothing else).
-	const yDomain = $derived.by(() => {
-		if (!hasData) return { min: 1, max: 5 };
-		let min = Infinity;
-		let max = -Infinity;
+	// Round integer gridlines on the 1–5 score scale (Growth-of-100
+	// grammar): cover the data, always at least three lines, clamped to the
+	// valid scale. Labels are each line's exact value.
+	const gridlines = $derived.by((): number[] => {
+		if (!hasData) return [3, 4, 5];
+		let lo = Infinity;
+		let hi = -Infinity;
 		for (const p of points) {
-			if (p.score < min) min = p.score;
-			if (p.score > max) max = p.score;
+			if (p.score < lo) lo = p.score;
+			if (p.score > hi) hi = p.score;
 		}
-		return { min: Math.max(1, min - 0.25), max: Math.min(5, max + 0.25) };
+		let first = Math.max(1, Math.floor(lo));
+		let last = Math.min(5, Math.ceil(hi));
+		// At least three lines for the landing's even-spaced look.
+		while (last - first < 2) {
+			if (first > 1) first -= 1;
+			else if (last < 5) last += 1;
+			else break;
+		}
+		const out: number[] = [];
+		for (let v = first; v <= last; v++) out.push(v);
+		return out;
 	});
 
-	const GRIDLINES = [1, 3, 5] as const;
+	// Even spacing: domain = outer gridlines ± half a step.
+	const yDomain = $derived.by(() => {
+		if (gridlines.length === 0) return { min: 2.5, max: 5.5 };
+		return { min: gridlines[0] - 0.5, max: gridlines[gridlines.length - 1] + 0.5 };
+	});
 
 	const gridlineLabels = $derived(
-		GRIDLINES.map((v) => ({
+		gridlines.map((v) => ({
 			x: points[0]?.date ?? new Date(0),
 			y: v,
 			label: String(v)
 		}))
 	);
 
+	// Latest point: dot + score label (the end-of-line reading).
+	const latest = $derived(hasData ? points[points.length - 1] : null);
+
+	// Peak annotation (the "Max drawdown −18.6%" equivalent): highest score
+	// and its month, colored by month-over-month direction.
+	const peak = $derived.by(() => {
+		if (!hasData) return null;
+		let best = points[0];
+		for (const p of points) if (p.score > best.score) best = p;
+		const momDelta = points[points.length - 1].score - points[points.length - 2].score;
+		return {
+			point: best,
+			momDelta,
+			color: momDelta >= 0 ? CHROME.line : CHROME.negative,
+			text: `Peak ${best.score.toFixed(2)} · ${best.date.toLocaleDateString('en-US', { month: 'short' })}`
+		};
+	});
+
 	const definition = $derived(
 		defineChart({
 			marks: [
 				ruleY(
-					GRIDLINES.map((v) => ({ y: v })),
+					gridlines.map((v) => ({ y: v })),
 					{
 						id: 'gridlines',
 						y: 'y',
@@ -81,6 +114,30 @@
 					anchor: 'end',
 					dx: -6
 				}),
+				...(peak
+					? [
+							text(
+								[
+									{
+										x: peak.point.date,
+										y: yDomain.max - (yDomain.max - yDomain.min) * 0.08,
+										label: peak.text
+									}
+								],
+								{
+									id: 'peak-label',
+									x: 'x',
+									y: 'y',
+									text: 'label',
+									fontSize: 10,
+									fontWeight: 500,
+									anchor: 'start',
+									dx: 8,
+									fill: peak.color
+								}
+							)
+						]
+					: []),
 				lineY(points, {
 					id: 'consensus',
 					x: 'date',
@@ -88,7 +145,38 @@
 					key: (d: { date: Date; score: number; total: number }) => d.date.getTime(),
 					stroke: CHROME.line,
 					strokeWidth: 1.75
-				})
+				}),
+				...(latest
+					? [
+							dot([latest], {
+								id: 'latest',
+								x: 'date',
+								y: 'score',
+								r: 3.5,
+								fill: CHROME.line
+							}),
+							text(
+								[
+									{
+										x: latest.date,
+										y: latest.score,
+										label: latest.score.toFixed(1)
+									}
+								],
+								{
+									id: 'latest-label',
+									x: 'x',
+									y: 'y',
+									text: 'label',
+									fontSize: 10,
+									fontWeight: 500,
+									anchor: 'start',
+									dx: 10,
+									fill: CHROME.line
+								}
+							)
+						]
+					: [])
 			],
 			x: {
 				scale: scaleUtc,
