@@ -22,6 +22,21 @@ export interface RecommendationResponse {
 	sell: number;
 	strongSell: number;
 	total: number;
+	/** Monthly consensus trend (oldest→newest), score on the 1–5 scale. */
+	trend?: { period: string; score: number; total: number }[];
+}
+
+/** Weighted consensus score: Strong Sell=1 … Strong Buy=5. */
+function consensusScore(b: {
+	strongBuy: number;
+	buy: number;
+	hold: number;
+	sell: number;
+	strongSell: number;
+}): number | null {
+	const total = b.strongBuy + b.buy + b.hold + b.sell + b.strongSell;
+	if (total <= 0) return null;
+	return (5 * b.strongBuy + 4 * b.buy + 3 * b.hold + 2 * b.sell + 1 * b.strongSell) / total;
 }
 
 function normalize(symbol: string, raw: unknown): RecommendationResponse | null {
@@ -33,6 +48,29 @@ function normalize(symbol: string, raw: unknown): RecommendationResponse | null 
 	const hold = Number(latest.hold) || 0;
 	const sell = Number(latest.sell) || 0;
 	const strongSell = Number(latest.strongSell) || 0;
+
+	// Monthly trend — the same upstream array, one score per period,
+	// oldest→newest so time scales render left→right.
+	const trend = (raw as Record<string, unknown>[])
+		.map((m) => ({
+			period: typeof m.period === 'string' ? m.period : '',
+			score: consensusScore({
+				strongBuy: Number(m.strongBuy) || 0,
+				buy: Number(m.buy) || 0,
+				hold: Number(m.hold) || 0,
+				sell: Number(m.sell) || 0,
+				strongSell: Number(m.strongSell) || 0
+			}),
+			total:
+				(Number(m.strongBuy) || 0) +
+				(Number(m.buy) || 0) +
+				(Number(m.hold) || 0) +
+				(Number(m.sell) || 0) +
+				(Number(m.strongSell) || 0)
+		}))
+		.filter((m): m is { period: string; score: number; total: number } => m.period !== '' && m.score !== null)
+		.reverse();
+
 	return {
 		symbol: symbol.toUpperCase(),
 		period: typeof latest.period === 'string' ? latest.period : null,
@@ -42,6 +80,7 @@ function normalize(symbol: string, raw: unknown): RecommendationResponse | null 
 		sell,
 		strongSell,
 		total: strongBuy + buy + hold + sell + strongSell,
+		trend
 	};
 }
 
@@ -54,7 +93,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	// 1. In-process cache — hot path, no I/O.
 	const hit = cache.get(symbol);
 	if (hit && Date.now() - hit.ts < CACHE_TTL) {
-		return Response.json(hit.data ?? { symbol, total: 0, strongBuy: 0, buy: 0, hold: 0, sell: 0, strongSell: 0, period: null }, { status: 200, headers: hit.data ? CACHE_OK : CACHE_ERR });
+		return Response.json(hit.data ?? { symbol, total: 0, strongBuy: 0, buy: 0, hold: 0, sell: 0, strongSell: 0, period: null, trend: [] }, { status: 200, headers: hit.data ? CACHE_OK : CACHE_ERR });
 	}
 
 	// 2. Provider.
@@ -72,7 +111,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	cache.set(symbol, { data, ts: Date.now() });
 
 	if (!data) {
-		return Response.json({ symbol, total: 0, strongBuy: 0, buy: 0, hold: 0, sell: 0, strongSell: 0, period: null });
+		return Response.json({ symbol, total: 0, strongBuy: 0, buy: 0, hold: 0, sell: 0, strongSell: 0, period: null, trend: [] });
 	}
 	return Response.json(data, { headers: CACHE_OK });
 };

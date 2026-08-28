@@ -1,13 +1,9 @@
 <script lang="ts">
-	import { defineChart } from '@tanstack/charts';
-	import { polar, pie, radialArc } from '@tanstack/charts/polar';
-	import { Chart as ChartTanStack } from '@tanstack/charts/svelte';
-	import { tooltip } from '@tanstack/charts/tooltip';
-	import { resolveCssVar } from '$lib/charts/theme-colors.svelte';
-	import * as Chart from '$lib/components/ui/chart';
-	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { recommendationsQueryOptions, type RecommendationBuckets } from '$lib/queries/recommendations';
+	import ChartConsensusTrend from '$lib/charts/ChartConsensusTrend.svelte';
+	import { RATING_COLORS } from '$lib/charts/palette';
+	import { recommendationsQueryOptions } from '$lib/queries/recommendations';
+	import { Skeleton } from '$lib/components/ui/skeleton';
 
 	interface Props {
 		symbol: string;
@@ -19,72 +15,50 @@
 
 	const query = createQuery(() => recommendationsQueryOptions(symbol));
 
+	// AI take via OpenRouter (premium-gated BFF; 403 yields null insight).
+	const insightQuery = createQuery(() => ({
+		queryKey: ['analyst-insight', symbol],
+		queryFn: async (): Promise<{ insight: string | null }> => {
+			const res = await fetch(`/api/analyst-insight?symbol=${encodeURIComponent(symbol)}`);
+			if (!res.ok) return { insight: null };
+			return res.json();
+		},
+		staleTime: 24 * 60 * 60_000,
+		retry: 0
+	}));
+
 	type BucketKey = 'strongBuy' | 'buy' | 'hold' | 'sell' | 'strongSell';
 
-	const FALLBACKS: Record<BucketKey, string> = {
-		strongBuy: '#10b981',
-		buy: '#f59e0b',
-		hold: '#6366f1',
-		sell: '#e11d48',
-		strongSell: '#ef4444'
-	};
-
-	const BUCKETS: { key: BucketKey; label: string; color: string; chartVar: string }[] = [
-		{ key: 'strongBuy', label: 'Strong Buy', color: 'var(--color-strongBuy)', chartVar: '--chart-1' },
-		{ key: 'buy', label: 'Buy', color: 'var(--color-buy)', chartVar: '--chart-2' },
-		{ key: 'hold', label: 'Hold', color: 'var(--color-hold)', chartVar: '--chart-3' },
-		{ key: 'sell', label: 'Sell', color: 'var(--color-sell)', chartVar: '--chart-4' },
-		{ key: 'strongSell', label: 'Strong Sell', color: 'var(--color-strongSell)', chartVar: '--chart-5' }
+	const BUCKETS: { key: BucketKey; label: string; color: string }[] = [
+		{ key: 'strongBuy', label: 'Strong Buy', color: RATING_COLORS[0] },
+		{ key: 'buy', label: 'Buy', color: RATING_COLORS[1] },
+		{ key: 'hold', label: 'Hold', color: RATING_COLORS[2] },
+		{ key: 'sell', label: 'Sell', color: RATING_COLORS[3] },
+		{ key: 'strongSell', label: 'Strong Sell', color: RATING_COLORS[4] }
 	];
-
-	const chartConfig = {
-		strongBuy: { label: 'Strong Buy', color: 'var(--chart-1)' },
-		buy: { label: 'Buy', color: 'var(--chart-2)' },
-		hold: { label: 'Hold', color: 'var(--chart-3)' },
-		sell: { label: 'Sell', color: 'var(--chart-4)' },
-		strongSell: { label: 'Strong Sell', color: 'var(--chart-5)' }
-	} satisfies Chart.ChartConfig;
 
 	const data = $derived(query.data);
 
-	let containerEl = $state<HTMLDivElement | null>(null);
-
-	// Donut data — SVG fill attributes can't resolve CSS vars, so bucket
-	// colors resolve from the scoped container's --chart-N tokens.
-	const donutData = $derived.by(() => {
-		void containerEl;
-		if (!data) return [];
-		return BUCKETS.map((b) => ({
-			key: b.key,
-			label: b.label,
-			value: data[b.key],
-			fill: resolveCssVar(b.chartVar, FALLBACKS[b.key], containerEl)
-		}));
+	const consensus = $derived.by(() => {
+		if (!data || data.total <= 0) return null;
+		const score =
+			(5 * data.strongBuy + 4 * data.buy + 3 * data.hold + 2 * data.sell + 1 * data.strongSell) /
+			data.total;
+		const label =
+			score >= 4.5
+				? 'Strong Buy'
+				: score >= 3.5
+					? 'Buy'
+					: score >= 2.5
+						? 'Hold'
+						: score >= 1.5
+							? 'Sell'
+							: 'Strong Sell';
+		return { score, label };
 	});
-
-	const definition = $derived(
-		defineChart({
-			marks: [
-				polar({
-					marks: [
-						radialArc(pie(donutData, { value: 'value', gapAngle: 0.015 }), {
-							id: 'recommendations',
-							startAngle: 'startAngle',
-							endAngle: 'endAngle',
-							key: 'key',
-							fill: 'fill',
-							innerRadius: (ctx) => ctx.radius * 0.62,
-							cornerRadius: 4
-						})
-					]
-				})
-			],
-			tooltip
-		})
-	);
 </script>
 
-	<div class="w-full {className}">
+<div class="w-full {className}">
 	{#if query.isPending}
 		<Skeleton class="w-full" style="height: {height}px" />
 	{:else if query.isError}
@@ -92,35 +66,49 @@
 			<p>Couldn't load recommendations for {symbol}.</p>
 			<button type="button" class="underline" onclick={() => query.refetch()}>Retry</button>
 		</div>
-	{:else if !data || data.total === 0 || donutData.every((d) => !d.value)}
+	{:else if !data || data.total === 0}
 		<div class="flex items-center justify-center text-center text-sm text-muted-foreground" style="min-height: {height}px">
 			No analyst recommendations for {symbol}.
 		</div>
 	{:else}
-		<div class="relative" style="height: {height}px" bind:this={containerEl}>
-			<Chart.Container config={chartConfig} class="h-full w-full">
-				<ChartTanStack {definition} {height} ariaLabel="Analyst recommendations" />
-			</Chart.Container>
-			<div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-				<span class="text-2xl font-semibold tabular-nums">{data.total}</span>
-				<span class="text-xs text-muted-foreground">analysts</span>
-				{#if data.period}
-					<span class="mt-0.5 text-[10px] text-muted-foreground">{data.period}</span>
+		<!-- Header: consensus chip + meta (landing grammar) -->
+		<div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+			<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+				Consensus · {symbol}
+			</p>
+			<div class="flex items-center gap-4 text-xs text-muted-foreground">
+				{#if consensus}
+					<span class="font-medium text-foreground">{consensus.label} · {consensus.score.toFixed(1)}/5</span>
 				{/if}
+				<span>{data.total} analysts{data.period ? ` · ${data.period}` : ''}</span>
 			</div>
 		</div>
 
-		<!-- Legend -->
-		<div class="mt-4 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
+		<ChartConsensusTrend trend={data.trend ?? []} height={160} />
+
+		<!-- AI take (OpenRouter, premium) -->
+		{#if insightQuery.data?.insight}
+			<div class="mt-3 rounded-lg border bg-muted/30 px-4 py-3">
+				<p class="text-sm leading-relaxed">{insightQuery.data.insight}</p>
+				<p class="mt-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+					AI take · OpenRouter · interpretive, not advice
+				</p>
+			</div>
+		{/if}
+
+		<!-- Rating rows (hex bars — pure HTML) -->
+		<div class="mt-4 space-y-1.5">
 			{#each BUCKETS as b (b.key)}
+				{@const count = data[b.key]}
+				{@const pct = data.total ? Math.round((count / data.total) * 100) : 0}
 				<div class="flex items-center gap-2 text-xs">
 					<span class="size-2.5 shrink-0 rounded-[2px]" style="background: {b.color}"></span>
-					<span class="text-muted-foreground">{b.label}</span>
-					<span class="ml-auto font-medium tabular-nums">
-						{data[b.key]}
-						<span class="text-muted-foreground">
-							({data.total ? Math.round((data[b.key] / data.total) * 100) : 0}%)
-						</span>
+					<span class="w-20 shrink-0 text-muted-foreground">{b.label}</span>
+					<div class="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+						<div class="h-full rounded-full" style="width: {pct}%; background: {b.color}"></div>
+					</div>
+					<span class="w-16 shrink-0 text-right font-medium tabular-nums">
+						{count} <span class="text-muted-foreground">({pct}%)</span>
 					</span>
 				</div>
 			{/each}
