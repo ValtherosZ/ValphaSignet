@@ -74,8 +74,10 @@
 	{:else}
 		<!-- Header: consensus chip + meta (landing grammar) -->
 		<div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-			<p class="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-				<StockLogo {symbol} size="sm" />
+			<p class="flex items-center gap-2.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+				<span class="flex shrink-0 items-center" aria-hidden="true">
+					<StockLogo {symbol} size="sm" />
+				</span>
 				Consensus · {symbol}
 			</p>
 			<div class="flex items-center gap-4 text-xs text-muted-foreground">
