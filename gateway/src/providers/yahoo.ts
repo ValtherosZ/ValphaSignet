@@ -248,3 +248,45 @@ export async function fetchYahooQuotes(
 	}
 	return out;
 }
+
+/**
+ * General market news via Yahoo's search endpoint — the only Yahoo surface
+ * serving broad (non-symbol) headlines, and unlike Finnhub's Reuters feed
+ * every item carries a real article thumbnail (`thumbnail.resolutions`).
+ * Routed through the Worker because Cloudflare egress reaches Yahoo where
+ * some datacenter IPs (e.g. Vercel serverless) get challenged. Returns []
+ * on any failure — the BFF falls back to its direct fetch.
+ */
+export async function fetchYahooMarketNews(limit: number): Promise<unknown[]> {
+	let crumb = '';
+	let cookie = '';
+	try {
+		const c = await getCrumb(undefined);
+		crumb = c.crumb;
+		cookie = c.cookie;
+	} catch {
+		/* proceed without crumb */
+	}
+
+	const url = new URL(`${YF_BASE}/v1/finance/search`);
+	url.searchParams.set('q', 'stock market');
+	url.searchParams.set('newsCount', String(Math.min(Math.max(limit, 1), 20)));
+	url.searchParams.set('quotesCount', '0');
+	if (crumb) url.searchParams.set('crumb', crumb);
+
+	try {
+		const res = await fetch(url.toString(), {
+			signal: AbortSignal.timeout(8000),
+			headers: {
+				'User-Agent':
+					'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+				...(cookie ? { Cookie: cookie } : {})
+			}
+		});
+		if (!res.ok) return [];
+		const data: any = await res.json();
+		return Array.isArray(data?.news) ? data.news : [];
+	} catch {
+		return [];
+	}
+}

@@ -168,3 +168,24 @@ export async function getWorkerSymbolNews(symbol: string): Promise<unknown[] | n
 		return null;
 	}
 }
+
+/**
+ * General market news from the gateway's Yahoo route (Worker egress reaches
+ * Yahoo where Vercel serverless IPs get challenged). Returns `null` when the
+ * Worker is unconfigured/unreachable so the caller can fall back to a direct
+ * Yahoo fetch; `[]` when Yahoo itself served no items.
+ */
+export async function getWorkerYahooMarketNews(limit: number): Promise<unknown[] | null> {
+	if (!workerConfigured()) return null;
+	try {
+		const res = await fetch(`${workerUrl()}/news-yahoo?limit=${limit}`, {
+			headers: { Authorization: `Bearer ${INTERNAL_SECRET}` },
+			signal: AbortSignal.timeout(8_000)
+		});
+		if (!res.ok) return null;
+		const json = await res.json();
+		return Array.isArray(json) ? json : null;
+	} catch {
+		return null;
+	}
+}

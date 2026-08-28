@@ -33,6 +33,7 @@ import { handleHistory, warmHistory } from './routes/history';
 import { handleEconomicCalendar } from './routes/economic-calendar';
 import { handleNews } from './routes/news';
 import { handleSymbolNews } from './routes/symbol-news';
+import { handleYahooMarketNews } from './routes/yahoo-market-news';
 import { handleSectors } from './routes/sectors';
 import { handleWarm } from './routes/warm';
 import { handleWsQuotes } from './routes/ws-quotes';
@@ -178,6 +179,7 @@ app.get('/history/:symbol', requireAuth, (c) =>
 );
 app.get('/news', requireAuth, (c) => handleNews(c.env, new URL(c.req.url).searchParams));
 app.get('/news/:symbol', requireAuth, (c) => handleSymbolNews(c.env, c.req.param('symbol')));
+app.get('/news-yahoo', requireAuth, (c) => handleYahooMarketNews(c.env, new URL(c.req.url).searchParams));
 app.get('/sectors', requireAuth, (c) => handleSectors(c.env));
 app.get('/economic-calendar', requireAuth, (c) =>
 	handleEconomicCalendar(c.env, new URL(c.req.url).searchParams)
