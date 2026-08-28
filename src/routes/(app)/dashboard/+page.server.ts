@@ -10,48 +10,52 @@ import type { PortfolioResponse } from '$lib/queries/portfolio.svelte';
  * it forwards cookies + dedupes with the client. The api-client SDK's bff()
  * uses global fetch and is browser-only by design.
  * Cap the SSR portfolio prefetch so a slow gateway never blocks first byte.
- * 5000ms: warm BFF is 200-300ms, but a Hobby cold start (function boot +
- * Supabase roundtrips) can exceed the old 2500ms — aborting there wasted the
- * prefetch and forced a full client-side refetch on every cold page load. */
-const PORTFOLIO_PREFETCH_TIMEOUT_MS = 5000;
+ * 2000ms: warm BFF is 200-300ms. A Hobby cold start (function boot + Supabase
+ * roundtrips) can blow past that — aborting hands off to the client query,
+ * which refetches in the background while the page paints its skeleton.
+ * A visible skeleton at ~2s beats a frozen click for up to 5s. */
+const PORTFOLIO_PREFETCH_TIMEOUT_MS = 2000;
 
 export const load: PageServerLoad = async ({ fetch, locals }) => {
 	const queryClient = makeQueryClient();
-	try {
-		const opts = marketNewsQueryOptions(6);
-		await queryClient.prefetchQuery({
-			queryKey: opts.queryKey,
-			queryFn: () => loadMarketNews(6, fetch),
-			staleTime: opts.staleTime
-		});
-	} catch {
-		// server fetch failed — the client query will retry from scratch
-	}
 
-	// SSR-prefetch the portfolio. `/api/assets` already embeds last-known
-	// quotes (it races getWorkerQuotes against an 800ms cap), so this single
-	// prefetch lands BOTH the holdings and their prices in the initial HTML.
-	// The dashboard renders with data on first paint instead of waiting for a
-	// post-hydration portfolio fetch + quote fetch waterfall. The key mirrors
-	// `usePortfolio` exactly: `['auth', userId, 'portfolio', 'assets']`.
+	// News and portfolio prefetch in PARALLEL — the page load waits for
+	// max(news, portfolio), not their sum.
 	const userId = locals.auth?.()?.userId;
-	if (userId) {
-		try {
-			await queryClient.prefetchQuery({
-				queryKey: ['auth', userId, ...queryKeys.portfolio.assets()],
-				queryFn: async () => {
-					const res = await fetch('/api/assets', {
-						signal: AbortSignal.timeout(PORTFOLIO_PREFETCH_TIMEOUT_MS)
-					});
-					if (!res.ok) throw new Error(`portfolio fetch ${res.status}`);
-					return (await res.json()) as PortfolioResponse;
-				},
-				staleTime: 30_000
-			});
-		} catch {
-			// server fetch failed or timed out — the client query retries
-		}
-	}
+	await Promise.all([
+		queryClient
+			.prefetchQuery({
+				queryKey: marketNewsQueryOptions(6).queryKey,
+				queryFn: () => loadMarketNews(6, fetch),
+				staleTime: marketNewsQueryOptions(6).staleTime
+			})
+			.catch(() => {
+				// server fetch failed — the client query will retry from scratch
+			}),
+		// SSR-prefetch the portfolio. `/api/assets` already embeds last-known
+		// quotes (it races getWorkerQuotes against an 800ms cap), so this single
+		// prefetch lands BOTH the holdings and their prices in the initial HTML.
+		// The dashboard renders with data on first paint instead of waiting for a
+		// post-hydration portfolio fetch + quote fetch waterfall. The key mirrors
+		// `usePortfolio` exactly: `['auth', userId, 'portfolio', 'assets']`.
+		userId
+			? queryClient
+					.prefetchQuery({
+						queryKey: ['auth', userId, ...queryKeys.portfolio.assets()],
+						queryFn: async () => {
+							const res = await fetch('/api/assets', {
+								signal: AbortSignal.timeout(PORTFOLIO_PREFETCH_TIMEOUT_MS)
+							});
+							if (!res.ok) throw new Error(`portfolio fetch ${res.status}`);
+							return (await res.json()) as PortfolioResponse;
+						},
+						staleTime: 30_000
+					})
+					.catch(() => {
+						// server fetch failed or timed out — the client query retries
+					})
+			: Promise.resolve()
+	]);
 
 	return { queryClientState: dehydrate(queryClient) };
 };
