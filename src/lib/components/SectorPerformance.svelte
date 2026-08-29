@@ -25,7 +25,7 @@
 	);
 </script>
 
-<Card>
+<Card class="transition-shadow hover:shadow-md">
 	<CardHeader class="items-center pb-0">
 		<CardTitle>Sector Performance</CardTitle>
 		<CardDescription>Top 6 sectors &middot; daily change</CardDescription>
