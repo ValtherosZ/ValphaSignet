@@ -36,8 +36,6 @@
 	import X from '@lucide/svelte/icons/x';
 	import { hotkeys } from '$lib/actions/keymap';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import HowItWorksDialog from '$lib/components/HowItWorksDialog.svelte';
-	import CircleHelp from '@lucide/svelte/icons/circle-help';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import { goto } from '$app/navigation';
 
@@ -45,18 +43,6 @@
 	const auth = useAuth();
 	let sidebarOpen = $state(false);
 	let paletteOpen = $state(false);
-	let helpOpen = $state(false);
-
-	// First visit: auto-open the How-it-works dialog once per browser.
-	$effect(() => {
-		if (!browser) return;
-		try {
-			if (!localStorage.getItem('howitworks-seen')) {
-				localStorage.setItem('howitworks-seen', '1');
-				helpOpen = true;
-			}
-		} catch {}
-	});
 
 	// Lock body scroll when the mobile sidebar is open to prevent scroll
 	// chaining (sidebar + page scrolling together on mobile).
@@ -247,14 +233,6 @@
 				<Menu class="h-5 w-5" />
 			</Button>
 		<div class="flex-1"></div>
-		<Button
-			variant="ghost"
-			size="icon"
-			onclick={() => (helpOpen = true)}
-			aria-label="How it works"
-		>
-			<CircleHelp class="h-5 w-5" />
-		</Button>
 		<NotificationsDropdown />
 		<a href="/pricing" data-sveltekit-preload-data="hover">
 			<Button size="sm" class="gap-1.5">
@@ -269,8 +247,6 @@
 		{@render children?.()}
 	</main>
 	</div>
-
-	<HowItWorksDialog bind:open={helpOpen} />
 
 	<Dialog.Root bind:open={paletteOpen}>
 		<Dialog.Content class="top-1/4 max-w-lg translate-y-0 overflow-hidden p-0" showCloseButton={false}>
