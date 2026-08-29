@@ -3,12 +3,15 @@
 	import type { ChartMarker } from '$lib/charts/markers-overlay';
 	import { useLiveTrades } from '$lib/live/use-live-trades.svelte';
 	import StockLogo from '$lib/components/StockLogo.svelte';
+	import { useWatchlist } from '$lib/queries/watchlist.svelte';
+	import { useWatchlistMutations } from '$lib/queries/watchlist.svelte';
 	import { Card, CardContent, CardHeader } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { Tabs, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import Star from '@lucide/svelte/icons/star';
 	import { lang, locale } from '$lib/i18n';
 	import type { ChartDataPoint } from '$lib/actions/chart';
 
@@ -27,14 +30,26 @@
 		symbol: string;
 		/** OHLC candles for the selected range (the page owns the query). */
 		candles: ChartDataPoint[];
-		/** Volume bars, colored per-point up/down (e.g. `candlesToVolume`). */
-		volumes?: ChartDataPoint[];
-		range?: string;
-		ranges?: readonly string[];
-		markers?: ChartMarker[];
-		loading?: boolean;
-		height?: number;
-	} = $props();
+	/** Volume bars, colored per-point up/down (e.g. `candlesToVolume`). */
+	volumes?: ChartDataPoint[];
+	range?: string;
+	ranges?: readonly string[];
+	markers?: ChartMarker[];
+	loading?: boolean;
+	height?: number;
+} = $props();
+
+	// Track toggle: add/remove this symbol from the user's watchlist. The
+	// shared mutations surface success/limit/error toasts themselves.
+	const watchlist = useWatchlist();
+	const watchlistMutations = useWatchlistMutations();
+	const tracked = $derived(
+		(watchlist.data ?? []).some((r) => r.symbol.toUpperCase() === symbol.toUpperCase())
+	);
+	function toggleTrack(): void {
+		if (tracked) watchlistMutations.remove(symbol);
+		else watchlistMutations.add(symbol);
+	}
 
 	const live = useLiveTrades(() => symbol);
 
@@ -74,6 +89,17 @@
 			<div>
 				<div class="flex items-baseline gap-2">
 					<h2 class="text-2xl font-semibold">{symbol}</h2>
+					<button
+						type="button"
+						onclick={toggleTrack}
+						aria-pressed={tracked}
+						title={tracked ? 'Remove from watchlist' : 'Track in watchlist'}
+						class="rounded-md p-1 transition-colors hover:bg-accent"
+					>
+						<Star
+							class="h-5 w-5 {tracked ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground'}"
+						/>
+					</button>
 					{#if live.status === 'open'}
 						<span
 							class="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-500"

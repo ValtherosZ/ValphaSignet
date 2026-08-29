@@ -183,7 +183,7 @@
 
 		<!-- Allocation (landing 01 Watch parity) -->
 		{#if allocationSlices.length > 0}
-			<Card>
+			<Card class="transition-shadow hover:shadow-md">
 				<CardHeader>
 					<CardTitle>Allocation</CardTitle>
 					<CardDescription>Stocks, ETFs and crypto — treated as the same kind of row</CardDescription>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { browser } from '$app/environment';
+	import { animate } from 'motion';
 	import { defineChart } from '@tanstack/charts';
 	import { polar, pie, radialArc } from '@tanstack/charts/polar';
 	import { Chart } from '@tanstack/charts/svelte';
@@ -45,13 +47,32 @@
 		}))
 	);
 
+	// Sweep-in: arcs grow from 0° on first mount via a Motion tween — the
+	// pie input is the final data with values scaled by the tween progress.
+	// Reduced-motion users jump straight to the full donut. Runs once;
+	// later refetches swap values without re-sweeping.
+	const reduce = browser && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	let sweep = $state(reduce ? 1 : 0);
+	let sweepPlayed = false;
+	$effect(() => {
+		if (reduce || sweepPlayed || sliceData.length === 0) return;
+		sweepPlayed = true;
+		animate(0, 1, {
+			duration: 0.9,
+			ease: [0.22, 1, 0.36, 1],
+			onUpdate: (v) => (sweep = v)
+		});
+	});
+
+	const pieData = $derived(sliceData.map((d) => ({ ...d, weight: d.weight * sweep })));
+
 	// pie() allocates weights into angle intervals; radialArc draws them.
 	const definition = $derived(
 		defineChart({
 			marks: [
 				polar({
 					marks: [
-						radialArc(pie(sliceData, { value: 'weight', gapAngle: GAP_ANGLE }), {
+						radialArc(pie(pieData, { value: 'weight', gapAngle: GAP_ANGLE }), {
 							id: 'allocation',
 							startAngle: 'startAngle',
 							endAngle: 'endAngle',
@@ -90,7 +111,7 @@
 		<!-- Legend -->
 		<div class="mt-4 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
 			{#each sliceData as d (d.key)}
-				<div class="flex items-center gap-2 text-xs">
+				<div class="-mx-1 flex items-center gap-2 rounded-md px-1 text-xs transition-colors hover:bg-accent/50">
 					<span class="size-2.5 shrink-0 rounded-[2px]" style="background: {d.fill}"></span>
 					<span class="truncate text-muted-foreground">{d.label}</span>
 					<span class="ml-auto font-medium tabular-nums">{fmt(d.weight)}</span>
