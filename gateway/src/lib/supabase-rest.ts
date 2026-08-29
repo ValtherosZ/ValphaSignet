@@ -374,7 +374,17 @@ export async function findUserIdByStripeCustomer(env: Env, customerId: string): 
 	return res?.[0]?.user_id ?? null;
 }
 
-/** Patch a user_profiles row (Stripe lifecycle sync). Throws on infra failure. */
+/** Fetch a user's cached profile email ('' when never synced). */
+export async function getUserProfileEmail(env: Env, userId: string): Promise<string> {
+	const res = await rest<{ email: string | null }[]>(env, 'GET', 'user_profiles', undefined, {
+		user_id: `eq.${userId}`,
+		select: 'email'
+	});
+	return res?.[0]?.email ?? '';
+}
+
+/** Patch a user_profiles row (Stripe lifecycle sync + Clerk email sync).
+ *  Throws on infra failure. */
 export async function updateUserProfile(
 	env: Env,
 	userId: string,
@@ -382,6 +392,7 @@ export async function updateUserProfile(
 		subscription_status: string;
 		stripe_customer_id: string | null;
 		stripe_subscription_id: string | null;
+		email: string;
 	}>
 ): Promise<void> {
 	await restStrict(env, 'PATCH', `user_profiles?user_id=eq.${encodeURIComponent(userId)}`, patch);

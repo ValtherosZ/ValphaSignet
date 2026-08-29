@@ -15,13 +15,15 @@
 import type { Env, QuoteBatchResponse } from '../env';
 import {
 	getUserSubscriptionStatus,
+	getUserProfileEmail,
 	getSymbolTrades,
 	getWalletSettings,
 	getActiveAssets,
 	getClosedTrades,
 	getStrategies,
 	getBalanceEntries,
-	getNotificationPreferences
+	getNotificationPreferences,
+	updateUserProfile
 } from '../lib/supabase-rest';
 import { tierLimits } from '../lib/tiers';
 import { handleQuotesBatch } from './quotes';
@@ -32,9 +34,47 @@ type ExecCtx = { waitUntil(promise: Promise<unknown>): void };
 /** Mirrors the BFF's EMBEDDED_QUOTES_TIMEOUT — quotes are best-effort. */
 const EMBEDDED_QUOTES_TIMEOUT = 800;
 
+/**
+ * Keep user_profiles.email synced with Clerk. Only fires when the cached
+ * email is empty (first sync per user; module-cached per isolate), so the
+ * hot path stays Supabase-only. The email column is the only handle admin
+ * grants/lookups have — it was historically inserted as "" and never
+ * updated, so email-keyed grants silently matched zero rows.
+ */
+const clerkEmailCache = new Map<string, string>();
+
+async function syncProfileEmailFromClerk(env: Env, userId: string): Promise<void> {
+	if (!env.CLERK_SECRET_KEY) return;
+	try {
+		const res = await fetch(`https://api.clerk.com/v1/users/${encodeURIComponent(userId)}`, {
+			headers: { Authorization: `Bearer ${env.CLERK_SECRET_KEY}` },
+			signal: AbortSignal.timeout(3000)
+		});
+		if (!res.ok) return;
+		const user: any = await res.json();
+		const email =
+			user.email_addresses?.find((e: any) => e.id === user.primary_email_address_id)
+				?.email_address ?? user.email_addresses?.[0]?.email_address;
+		if (email) {
+			clerkEmailCache.set(userId, email);
+			await updateUserProfile(env, userId, { email }).catch(() => {});
+		}
+	} catch {
+		/* best-effort */
+	}
+}
+
 /** `GET /subscription` — current tier + its numeric limits. */
 export async function handleSubscription(env: Env, userId: string): Promise<Response> {
 	const status = await getUserSubscriptionStatus(env, userId).catch(() => 'free');
+	// First-sync backfill: empty cached email → Clerk lookup → write-back.
+	if (
+		!clerkEmailCache.has(userId) &&
+		env.CLERK_SECRET_KEY &&
+		(await getUserProfileEmail(env, userId).catch(() => '')) === ''
+	) {
+		await syncProfileEmailFromClerk(env, userId);
+	}
 	return Response.json({
 		status,
 		limits: tierLimits(status)
