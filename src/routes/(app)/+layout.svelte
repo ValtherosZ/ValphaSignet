@@ -47,6 +47,17 @@
 	let paletteOpen = $state(false);
 	let helpOpen = $state(false);
 
+	// First visit: auto-open the How-it-works dialog once per browser.
+	$effect(() => {
+		if (!browser) return;
+		try {
+			if (!localStorage.getItem('howitworks-seen')) {
+				localStorage.setItem('howitworks-seen', '1');
+				helpOpen = true;
+			}
+		} catch {}
+	});
+
 	// Lock body scroll when the mobile sidebar is open to prevent scroll
 	// chaining (sidebar + page scrolling together on mobile).
 	// Warm the portfolio data (Option C): the dashboard's heaviest payload
