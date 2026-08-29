@@ -252,7 +252,6 @@
 			size="icon"
 			onclick={() => (helpOpen = true)}
 			aria-label="How it works"
-			title="How it works"
 		>
 			<CircleHelp class="h-5 w-5" />
 		</Button>
