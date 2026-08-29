@@ -50,8 +50,10 @@
 <Dialog.Root bind:open>
 	<Dialog.Content class="max-w-xl">
 		<Dialog.Header>
-			<Dialog.Title>How ValphaSignet works</Dialog.Title>
-			<Dialog.Description>The whole product on one screen.</Dialog.Description>
+			<Dialog.Title>The whole picture. One screen.</Dialog.Title>
+			<Dialog.Description>
+				Holdings, live quotes, alerts and analytics — everything you own, in one calm dashboard.
+			</Dialog.Description>
 		</Dialog.Header>
 
 		<div class="overflow-hidden rounded-lg border shadow-sm">
