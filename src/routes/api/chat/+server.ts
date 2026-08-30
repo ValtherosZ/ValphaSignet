@@ -74,9 +74,15 @@ export const POST: RequestHandler = async (event) => {
 	const system = await buildSystemPrompt(userId);
 	// `event.request.signal` aborts upstream generation when the client
 	// disconnects or hits the stop button.
-	const stream = await model.stream([{ role: 'system', content: system }, ...parsed.messages], {
-		signal: event.request.signal
-	});
+	let stream;
+	try {
+		stream = await model.stream([{ role: 'system', content: system }, ...parsed.messages], {
+			signal: event.request.signal
+		});
+	} catch (e) {
+		console.error('[chat] gateway stream init failed:', e instanceof Error ? e.message : e);
+		return Response.json({ error: 'AI chat is temporarily unavailable — try again.' }, { status: 502 });
+	}
 
 	const encoder = new TextEncoder();
 	const sse = new ReadableStream<Uint8Array>({

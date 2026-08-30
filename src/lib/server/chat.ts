@@ -19,7 +19,7 @@ import { getActiveAssets } from '$lib/db/assets';
 import { getWatchlist } from '$lib/db/watchlist';
 
 export const AI_CHAT_MODEL = 'inclusionai/ling-3.0-flash-fin';
-const AI_GATEWAY_BASE_URL = 'https://ai-gateway.vercel.sh/v1/openai';
+const AI_GATEWAY_BASE_URL = 'https://ai-gateway.vercel.sh/v1';
 
 const MAX_POSITIONS_IN_PROMPT = 20;
 const MAX_WATCHLIST_IN_PROMPT = 15;
@@ -37,10 +37,11 @@ export function buildChatModel(): ChatOpenAI {
 		temperature: 0.3,
 		maxTokens: 800,
 		timeout: 30_000,
-		// Ling 3.0 Flash is a reasoning-capable model — bound the chain-of-thought
-		// budget so it can't consume the answer's max_tokens (same defense as the
-		// gateway's `openrouter.ts` reasoning budget). Ignored if unsupported.
-		modelKwargs: { reasoning: { effort: 'low', max_tokens: 400 } },
+		// Ling 3.0 Flash is a reasoning-capable model — cap the chain-of-thought
+		// depth so it can't eat the answer's max_tokens (same defense as the
+		// gateway's `openrouter.ts` reasoning budget). NOTE: the gateway rejects
+		// `effort` + `max_tokens` together — effort alone is the valid form.
+		modelKwargs: { reasoning: { effort: 'low' } },
 		configuration: { baseURL: AI_GATEWAY_BASE_URL }
 	});
 }
