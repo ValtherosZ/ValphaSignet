@@ -149,11 +149,3 @@ export function dedupeNews(items: UnifiedNewsItem[]): UnifiedNewsItem[] {
 	}
 	return result.sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
 }
-
-export function mergeSymbolNews(yahoo: unknown[], fmp: unknown[]): UnifiedNewsItem[] {
-	const merged = [
-		...(yahoo as YahooNewsItem[]).map(normalizeYahoo),
-		...(fmp as FMPNewsItem[]).map(normalizeFMP),
-	];
-	return dedupeNews(merged);
-}
