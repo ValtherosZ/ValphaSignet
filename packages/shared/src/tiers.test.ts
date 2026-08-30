@@ -1,12 +1,36 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TIER_LIMITS, tierLimits, limitReachedMessage } from './tiers.ts';
+import { TIER_LIMITS, tierLimits, limitReachedMessage, aiQuotaReachedMessage } from './tiers.ts';
 import { priceIdToTier } from './tiers.ts';
 
 test('tierLimits returns the exact matrix for each status', () => {
-	assert.deepEqual(tierLimits('free'), { positions: 5, watchlist: 3, alertRules: 3 });
-	assert.deepEqual(tierLimits('premium'), { positions: 10, watchlist: 10, alertRules: 5 });
-	assert.deepEqual(tierLimits('investor'), { positions: null, watchlist: null, alertRules: null });
+	assert.deepEqual(tierLimits('free'), {
+		positions: 5,
+		watchlist: 3,
+		alertRules: 3,
+		aiChat: 5,
+		aiFinancialAnalysis: 3,
+		aiPortfolioAnalysis: 1,
+		aiNewsAnalysis: 5
+	});
+	assert.deepEqual(tierLimits('premium'), {
+		positions: 10,
+		watchlist: 10,
+		alertRules: 5,
+		aiChat: 20,
+		aiFinancialAnalysis: 20,
+		aiPortfolioAnalysis: 5,
+		aiNewsAnalysis: 30
+	});
+	assert.deepEqual(tierLimits('investor'), {
+		positions: null,
+		watchlist: null,
+		alertRules: null,
+		aiChat: null,
+		aiFinancialAnalysis: 50,
+		aiPortfolioAnalysis: 20,
+		aiNewsAnalysis: 100
+	});
 });
 
 test('tierLimits maps unknown/missing status to free', () => {
@@ -20,6 +44,16 @@ test('limitReachedMessage contains the count and the Upgrade hook the client mat
 		const msg = limitReachedMessage(kind, 7);
 		assert.ok(msg.includes('7'), `count missing: ${msg}`);
 		assert.ok(msg.includes('Upgrade'), `"Upgrade" hook missing (limit-utils string-matches it): ${msg}`);
+	}
+});
+
+test('aiQuotaReachedMessage carries the daily reset semantics and Upgrade hook', () => {
+	for (const kind of ['aiChat', 'aiFinancialAnalysis', 'aiPortfolioAnalysis', 'aiNewsAnalysis'] as const) {
+		const msg = aiQuotaReachedMessage(kind, 5);
+		assert.ok(msg.includes('5'), `count missing: ${msg}`);
+		assert.ok(msg.includes('Upgrade'), `"Upgrade" hook missing: ${msg}`);
+		assert.ok(msg.includes('today'), `daily window not communicated: ${msg}`);
+		assert.ok(msg.includes('resets'), `reset semantics missing: ${msg}`);
 	}
 });
 

@@ -66,6 +66,7 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
   ```
   Volume plumbing lives in `chartAction` (`volume` param) and passes through the `LightweightChart` wrapper (`volume`/`volumeOptions` props). Trade markers unchanged (`markers-overlay`).
 - **Tick table**: vanilla custom element `<vsl-tick-table>` (virtualized, client-sortable).
+- **AI Chat** (`/chat` → `api/chat`): SvelteKit route streams from **Vercel AI Gateway** (OpenAI-compatible, `AI_GATEWAY_API_KEY`) with model `inclusionai/ling-3.0-flash-fin` (free, finance-tuned, text-only). Portfolio-aware system prompt embeds `getActiveAssets` + `getWatchlist`. Daily quotas per tier via `ai_usage_daily` (migration 021, atomic `claim_ai_usage` RPC; limits live in `packages/shared/src/tiers.ts` `aiChat/aiFinancialAnalysis/aiPortfolioAnalysis/aiNewsAnalysis`). History is client-side localStorage (`vsl-chat-${userId}`, last 50) — quota can't be bypassed by clearing it. Worker OpenRouter insight pipeline is unchanged.
 - **Atomic trades**: `close_position` + `open_or_merge_position` Postgres RPCs (migration 012). Code falls back to multi-step if RPC unavailable.
 
 ## Critical env vars (Vercel Production)
@@ -76,6 +77,7 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
 | `PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_live_...` — ClerkJS bootstrap |
 | `PUBLIC_CLERK_PROXY_URL` | `https://valphasignet-gateway.napath8899.workers.dev/clerk-api` — routes ClerkJS through the Worker |
 | `INTERNAL_API_SECRET` | BFF→gateway auth (cron, warm, admin) |
+| `AI_GATEWAY_API_KEY` | Vercel AI Gateway key for `/api/chat` (Ling 3.0 Flash Fin) |
 
 ## Gotchas
 - **`vercel.json` `rewrites` is INCOMPATIBLE** with `"framework":"sveltekit"` — corrupts the route manifest → 500 on all routes. Use a SvelteKit route or the absolute Worker URL instead.
