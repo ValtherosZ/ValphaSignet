@@ -53,10 +53,10 @@
 			.map(([ms, price]) => ({ date: new Date(ms), price }));
 	});
 
-	const first = series[0]?.price ?? 0;
-	const last = series[series.length - 1]?.price ?? 0;
-	const changePct = first > 0 ? ((last - first) / first) * 100 : 0;
-	const isUp = changePct >= 0;
+	const first = $derived(series[0]?.price ?? 0);
+	const last = $derived(series[series.length - 1]?.price ?? 0);
+	const changePct = $derived(first > 0 ? ((last - first) / first) * 100 : 0);
+	const isUp = $derived(changePct >= 0);
 
 	// Same chart stack as the watchlist card: UTC time scale + max-flow curve.
 	const curve = d3Curve(curveCatmullRom.alpha(1));
