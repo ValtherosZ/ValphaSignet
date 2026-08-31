@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { fade, fly } from 'svelte/transition';
+	import { untrack } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Avatar, AvatarFallback } from '$lib/components/ui/avatar';
@@ -76,10 +77,18 @@
 	}
 
 	// Re-clamp on resize so the bubble can never end up off-screen.
+	// `pos` is read untracked — this effect would otherwise read+write the same
+	// $state into an infinite loop (clamp() always returns a fresh object,
+	// which re-triggers the effect). Assigning only when a coordinate actually
+	// changed keeps it converging.
 	$effect(() => {
 		void vw;
 		void vh;
-		if (vw > 0 && vh > 0 && pos) pos = clamp(pos);
+		if (vw <= 0 || vh <= 0) return;
+		const p = untrack(() => pos);
+		if (!p) return;
+		const c = clamp(p);
+		if (c.x !== p.x || c.y !== p.y) pos = c;
 	});
 
 	function onPointerDown(e: PointerEvent) {
