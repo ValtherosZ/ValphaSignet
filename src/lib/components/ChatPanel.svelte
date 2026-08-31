@@ -35,9 +35,11 @@
 		onquota?: (remaining: number | null | undefined) => void;
 		/** Fired when the daily quota is exhausted (429) — the shell swaps to the upgrade takeover. */
 		onexhausted?: (info: { message: string; resetAt?: string }) => void;
+		/** Fired when the lifetime ฿ budget is exhausted (402) — the shell swaps to the budget card. */
+		onbudget?: (info: { spentThb: number; budgetThb: number }) => void;
 	}
 
-	let { onquota, onexhausted }: Props = $props();
+	let { onquota, onexhausted, onbudget }: Props = $props();
 
 	const HISTORY_CAP = 50;
 	const API_HISTORY = 12; // matches the route's zod cap
@@ -55,6 +57,24 @@
 
 	let loadedFor: string | null = null;
 	let abortCtl: AbortController | null = null;
+
+	// Burst cooldown (seconds) — client feel for the server's 10/min gate,
+	// plus a gentle 6s gap after every send so the composer can't be spammed.
+	let cooldown = $state(0);
+	let cooldownTimer: ReturnType<typeof setInterval> | null = null;
+
+	function startCooldown(sec: number) {
+		cooldown = Math.max(1, Math.round(sec));
+		if (cooldownTimer) clearInterval(cooldownTimer);
+		cooldownTimer = setInterval(() => {
+			cooldown = cooldown - 1;
+			if (cooldown <= 0) {
+				if (cooldownTimer) clearInterval(cooldownTimer);
+				cooldownTimer = null;
+				cooldown = 0;
+			}
+		}, 1000);
+	}
 
 	// Report quota changes up to the shell (FAB badge / header badge).
 	$effect(() => {
@@ -131,7 +151,7 @@
 
 	async function send(text: string) {
 		const content = text.trim();
-		if (!content || streaming || quotaBlocked) return;
+		if (!content || streaming || quotaBlocked || cooldown > 0) return;
 		error = null;
 
 		const userMsg: ChatMessage = { id: crypto.randomUUID(), role: 'user', content };
@@ -161,13 +181,33 @@
 			});
 
 			if (res.status === 429) {
-				const d = (await res.json().catch(() => ({}))) as { error?: string; resetAt?: string };
+				const d = (await res.json().catch(() => ({}))) as {
+					type?: string;
+					error?: string;
+					retryAfterSec?: number;
+					resetAt?: string;
+				};
 				messages = messages.filter((m) => m.id !== userMsg.id && m.id !== aiMsg.id);
 				input = content; // give the draft back
-				error = d.error ?? $t('chat.quotaExhausted');
+				if (d.type === 'rate') {
+					// Burst throttle — inline countdown, NOT the pricing takeover.
+					error = $t('chat.rate.tooFast', { n: d.retryAfterSec ?? 60 });
+					startCooldown(d.retryAfterSec ?? 60);
+				} else {
+					error = d.error ?? $t('chat.quotaExhausted');
+					quotaBlocked = true;
+					remaining = 0;
+					onexhausted?.({ message: d.error ?? error, resetAt: d.resetAt });
+				}
+				return;
+			}
+			if (res.status === 402) {
+				const d = (await res.json().catch(() => ({}))) as { spentThb?: number; budgetThb?: number };
+				messages = messages.filter((m) => m.id !== userMsg.id && m.id !== aiMsg.id);
+				input = content;
 				quotaBlocked = true;
 				remaining = 0;
-				onexhausted?.({ message: d.error ?? error, resetAt: d.resetAt });
+				onbudget?.({ spentThb: d.spentThb ?? 0, budgetThb: d.budgetThb ?? 0 });
 				return;
 			}
 			if (!res.ok || !res.body) {
@@ -214,6 +254,7 @@
 		} finally {
 			streaming = false;
 			abortCtl = null;
+			if (cooldown === 0) startCooldown(6); // anti-spam gap after every exchange
 			persist();
 		}
 	}
@@ -311,7 +352,7 @@
 	{#if messages.length === 0 && !quotaBlocked && !streaming}
 		<div class="flex flex-wrap gap-1.5 px-3 pb-2">
 			{#each quickReplies as q (q)}
-				<Button variant="outline" size="sm" class="h-7 rounded-full px-2.5 text-xs" onclick={() => send(q)}>{q}</Button>
+				<Button variant="outline" size="sm" class="h-7 rounded-full px-2.5 text-xs" disabled={cooldown > 0} onclick={() => send(q)}>{q}</Button>
 			{/each}
 		</div>
 	{/if}
@@ -321,17 +362,27 @@
 			bind:value={input}
 			onkeydown={onKeydown}
 			rows={1}
-			placeholder={$t('chat.placeholder')}
+			placeholder={cooldown > 0 ? $t('chat.rate.tooFast', { n: cooldown }) : $t('chat.placeholder')}
 			class="max-h-28 min-h-10 flex-1 resize-none field-sizing-content text-sm"
-			disabled={quotaBlocked}
+			disabled={quotaBlocked || cooldown > 0}
 		></Textarea>
 		{#if streaming}
 			<Button variant="destructive" size="icon" class="size-10 shrink-0" onclick={() => abortCtl?.abort()} title={$t('chat.stop')}>
 				<SquareIcon class="size-4" />
 			</Button>
 		{:else}
-			<Button size="icon" class="size-10 shrink-0" onclick={() => send(input)} disabled={!input.trim() || quotaBlocked} title={$t('chat.send')}>
-				<SendIcon class="size-4" />
+			<Button
+				size="icon"
+				class="size-10 shrink-0"
+				onclick={() => send(input)}
+				disabled={!input.trim() || quotaBlocked || cooldown > 0}
+				title={cooldown > 0 ? $t('chat.rate.tooFast', { n: cooldown }) : $t('chat.send')}
+			>
+				{#if cooldown > 0}
+					<span class="text-xs font-semibold">{cooldown}</span>
+				{:else}
+					<SendIcon class="size-4" />
+				{/if}
 			</Button>
 		{/if}
 	</div>

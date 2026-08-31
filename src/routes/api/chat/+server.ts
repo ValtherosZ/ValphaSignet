@@ -23,10 +23,13 @@ export const POST: RequestHandler = async (event) => {
 		return Response.json({ error: 'AI chat is not configured yet — set AI_GATEWAY_API_KEY.' }, { status: 503 });
 	}
 
-	// --- Quota gate (before any model tokens are spent) ----------------------
+	// --- Quota gates (before any model tokens are spent) ----------------------
+	// Order: BUDGET (lifetime ฿, 402) → RATE (per-minute burst, 429 rate) →
+	// DAILY (per-day quota, 429 daily). Each error shape is distinct — the
+	// client renders four different UI states.
 	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
-	const { tierLimits, aiQuotaReachedMessage } = await import('$shared/tiers');
-	const { claimAiUsage } = await import('$lib/db/ai-usage');
+	const { tierLimits, aiQuotaReachedMessage, aiBudgetReachedMessage, thbToUsd, AI_RATE_PER_MIN } = await import('$shared/tiers');
+	const { claimAiUsage, getBudgetStatus, claimRate, recordAiUsage } = await import('$lib/db/ai-usage');
 
 	let status: string;
 	try {
@@ -36,12 +39,41 @@ export const POST: RequestHandler = async (event) => {
 		console.error('[chat] tier lookup failed:', e instanceof Error ? e.message : e);
 		return Response.json({ error: 'AI chat is temporarily unavailable — try again.' }, { status: 503 });
 	}
-	const limit = tierLimits(status).aiChat;
+	const limits = tierLimits(status);
+
+	// 1) Lifetime spend budget (cost accrues only on paid models — ฿0 today).
+	const budgetUsd = limits.aiBudgetThb === null ? null : thbToUsd(limits.aiBudgetThb);
+	const budget = await getBudgetStatus(userId, budgetUsd);
+	if (budget.exceeded) {
+		const spentThb = Math.round(budget.costUsd * 35 * 100) / 100;
+		return Response.json(
+			{
+				type: 'budget',
+				error: aiBudgetReachedMessage(spentThb, limits.aiBudgetThb ?? 0),
+				spentThb,
+				budgetThb: limits.aiBudgetThb ?? 0
+			},
+			{ status: 402 }
+		);
+	}
+
+	// 2) Burst throttle — requests per rolling minute.
+	const rate = await claimRate(userId, 'aiChat', AI_RATE_PER_MIN, 60);
+	if (!rate.allowed) {
+		return Response.json(
+			{ type: 'rate', error: 'too_fast', retryAfterSec: rate.retryAfterSec },
+			{ status: 429 }
+		);
+	}
+
+	// 3) Daily message quota.
+	const limit = limits.aiChat;
 	const claim = await claimAiUsage(userId, 'aiChat', limit);
 	if (!claim.allowed) {
 		const resetAt = new Date(new Date(`${claim.day}T00:00:00Z`).getTime() + 24 * 3600_000).toISOString();
 		return Response.json(
 			{
+				type: 'daily',
 				error: aiQuotaReachedMessage('aiChat', limit ?? 0),
 				remaining: 0,
 				resetAt
@@ -89,14 +121,30 @@ export const POST: RequestHandler = async (event) => {
 		async start(controller) {
 			const send = (obj: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
 			let streamed = false;
+			let outChars = 0;
+			// Real usage from the provider rides the final chunk (LangChain
+			// aggregates usage_metadata) — fall back to a chars/4 estimate.
+			let usage: { input_tokens?: number; output_tokens?: number } | null = null;
 			try {
 				for await (const chunk of stream) {
 					const c: unknown = chunk.content;
 					const text = typeof c === 'string' ? c : Array.isArray(c) ? c.join('') : '';
+					const meta = (chunk as { usage_metadata?: { input_tokens?: number; output_tokens?: number } }).usage_metadata;
+					if (meta) usage = meta;
 					if (text) {
 						streamed = true;
+						outChars += text.length;
 						send({ delta: text });
 					}
+				}
+				// Ledger write (fire-and-forget semantics inside the helper) —
+				// happens only after the stream finished so aborted requests
+				// don't record half-unknown usage.
+				if (!event.request.signal.aborted) {
+					const promptChars = system.length + parsed.messages.reduce((a, m) => a + m.content.length, 0);
+					const inTok = usage?.input_tokens ?? Math.ceil(promptChars / 4);
+					const outTok = usage?.output_tokens ?? Math.ceil(outChars / 4);
+					void recordAiUsage(userId, 'aiChat', inTok, outTok, 0);
 				}
 				if (!streamed) send({ error: 'The model returned an empty answer — try again.' });
 				send({ done: true, remaining: claim.remaining });

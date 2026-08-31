@@ -39,6 +39,8 @@
 	let remaining = $state<number | null | undefined>(undefined);
 	/** Set on 429 — the panel body swaps to the upgrade takeover until closed. */
 	let exhausted = $state<{ message: string; resetAt?: string } | null>(null);
+	/** Set on 402 — lifetime ฿ budget exhausted; shows the budget card (no reset promise). */
+	let budget = $state<{ spentThb: number; budgetThb: number } | null>(null);
 
 	let vw = $state(0);
 	let vh = $state(0);
@@ -136,8 +138,9 @@
 			return;
 		}
 		if (!pos) pos = defaultPos();
-		// Re-arm the takeover — it only shows again on the next 429.
+		// Re-arm the takeovers — they only show again on the next 402/429.
 		exhausted = null;
+		budget = null;
 		// "Start a new chat every time" preference → wipe the transcript on open.
 		if (readChatPrefs(auth.userId).freshEachOpen) chatHistoryVersion.update((v) => v + 1);
 		open = true;
@@ -205,7 +208,30 @@
 				<XIcon class="size-4" />
 			</Button>
 		</div>
-		{#if exhausted}
+		{#if budget}
+			<!-- Lifetime ฿ budget exhausted — upsell card (NO reset promise) -->
+			<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+				<div class="flex size-12 items-center justify-center rounded-full bg-destructive/10">
+					<CrownIcon class="size-6 text-destructive" />
+				</div>
+				<p class="font-semibold">{$t('chat.budget.title')}</p>
+				<p class="text-2xl font-bold tracking-tight">฿{budget.spentThb.toFixed(2)}<span class="text-base font-normal text-muted-foreground"> / ฿{budget.budgetThb.toFixed(2)}</span></p>
+				<p class="text-sm text-muted-foreground">{$t('chat.budget.body')}</p>
+				<Button
+					class="mt-1 w-full rounded-full"
+					onclick={() => {
+						budget = null;
+						open = false;
+						void goto('/pricing');
+					}}
+				>
+					<CrownIcon class="size-4" />{$t('chat.upgrade')}
+				</Button>
+				<button class="text-xs text-muted-foreground underline underline-offset-2" onclick={() => (open = false)}>
+					{$t('chat.limit.later')}
+				</button>
+			</div>
+		{:else if exhausted}
 			<!-- Daily limit reached — upsell takeover -->
 			<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
 				<div class="flex size-12 items-center justify-center rounded-full bg-destructive/10">
@@ -233,7 +259,11 @@
 				</button>
 			</div>
 		{:else}
-			<ChatPanel onquota={(r) => (remaining = r)} onexhausted={(info) => (exhausted = info)} />
+			<ChatPanel
+				onquota={(r) => (remaining = r)}
+				onexhausted={(info) => (exhausted = info)}
+				onbudget={(info) => (budget = info)}
+			/>
 		{/if}
 	</div>
 {/if}

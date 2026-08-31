@@ -34,11 +34,25 @@
 	let chatLoaded = $state(false);
 	let chatCleared = $state(false);
 
+	// Lifetime AI usage (from GET /api/usage — display-only, fails soft)
+	interface UsageData {
+		messages: number;
+		promptTokens: number;
+		completionTokens: number;
+		spentThb: number;
+		budgetThb: number | null;
+	}
+	let usage = $state<UsageData | null>(null);
+
 	$effect(() => {
 		const uid = auth.userId;
 		if (!uid || chatLoaded) return;
 		chatLoaded = true;
 		chatMode = readChatPrefs(uid).freshEachOpen ? 'fresh' : 'history';
+		void fetch('/api/usage')
+			.then((r) => (r.ok ? r.json() : null))
+			.then((d) => (usage = d))
+			.catch(() => {});
 	});
 
 	function setChatMode(mode: 'history' | 'fresh') {
@@ -164,6 +178,28 @@
 			<CardDescription>{$t('settings.chat.subtitle')}</CardDescription>
 		</CardHeader>
 		<CardContent class="space-y-4">
+			{#if usage}
+				<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+					<span class="text-muted-foreground">{$t('settings.chat.usage')}</span>
+					<span class="font-medium">
+						{$t('settings.chat.usage.value', {
+							messages: usage.messages,
+							tokens: usage.promptTokens + usage.completionTokens
+						})}
+					</span>
+				</div>
+				{#if usage.budgetThb !== null}
+					<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+						<span class="text-muted-foreground">{$t('settings.chat.budget')}</span>
+						<span class="font-medium">฿{usage.spentThb.toFixed(2)} / ฿{usage.budgetThb.toFixed(2)}</span>
+					</div>
+				{:else}
+					<div class="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2 text-sm">
+						<span class="text-muted-foreground">{$t('settings.chat.budget')}</span>
+						<span class="font-medium">{$t('chat.unlimited')}</span>
+					</div>
+				{/if}
+			{/if}
 			<div class="space-y-2">
 				<p class="text-sm font-medium">{$t('settings.chat.mode')}</p>
 				<div class="flex flex-wrap gap-2">

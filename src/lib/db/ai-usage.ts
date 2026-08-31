@@ -54,3 +54,109 @@ export async function claimAiUsage(userId: string | undefined, feature: AiFeatur
     return { allowed: true, used: 0, remaining: Math.max(0, limit - 1), day, degraded: true }
   }
 }
+
+export interface AiBudgetStatus {
+  /** Lifetime spend in USD across all AI features. */
+  costUsd: number
+  exceeded: boolean
+  /** true when the tier has no budget (unlimited). */
+  unlimited: boolean
+  degraded?: boolean
+}
+
+/**
+ * Lifetime spend status for a user across ALL AI features, compared against
+ * the tier budget (already converted to USD by the caller via thbToUsd).
+ * NULL budget = unlimited fast path. Fails OPEN (infra gaps must never blank
+ * out the feature — same philosophy as claimAiUsage).
+ */
+export async function getBudgetStatus(userId: string | undefined, budgetUsd: number | null): Promise<AiBudgetStatus> {
+  const uid = requireUserId(userId)
+  if (budgetUsd === null) {
+    return { costUsd: 0, exceeded: false, unlimited: true }
+  }
+  try {
+    const { data, error } = await supabaseAdmin.rpc("ai_budget_status", {
+      p_user_id: uid,
+      p_budget_usd: budgetUsd,
+    })
+    if (error) throw error
+    const r = Array.isArray(data) ? data[0] : data
+    return {
+      costUsd: Number(r?.costUsd ?? 0),
+      exceeded: !!r?.exceeded,
+      unlimited: false,
+    }
+  } catch (e) {
+    console.error(`[ai-usage] budget check failed (fail-open):`, e instanceof Error ? e.message : e)
+    return { costUsd: 0, exceeded: false, unlimited: false, degraded: true }
+  }
+}
+
+/**
+ * Record one completed AI request into the lifetime ledger (migration 022).
+ * Fire-and-forget by contract: callers MUST NOT await failure paths — a
+ * ledger hiccup must never break the feature. (Await it when the stream is
+ * already wrapping up; it's a single upsert.)
+ */
+export async function recordAiUsage(
+  userId: string | undefined,
+  feature: AiFeature,
+  promptTokens: number,
+  completionTokens: number,
+  costUsd = 0
+): Promise<void> {
+  const uid = requireUserId(userId)
+  try {
+    const { error } = await supabaseAdmin.rpc("record_ai_usage", {
+      p_user_id: uid,
+      p_feature: feature,
+      p_prompt_tokens: Math.max(0, Math.round(promptTokens)),
+      p_completion_tokens: Math.max(0, Math.round(completionTokens)),
+      p_cost_usd: costUsd,
+    })
+    if (error) throw error
+  } catch (e) {
+    console.error(`[ai-usage] record failed (ledger gap) for ${feature}:`, e instanceof Error ? e.message : e)
+  }
+}
+
+export interface AiRateClaim {
+  allowed: boolean
+  /** Seconds until the current window resets (0 when allowed). */
+  retryAfterSec: number
+  degraded?: boolean
+}
+
+/**
+ * Short-window burst throttle (migration 022 claim_rate). Fails OPEN —
+ * this is a spam guard, not a monetization guard.
+ */
+export async function claimRate(
+  userId: string | undefined,
+  feature: AiFeature,
+  limit: number | null,
+  windowSeconds = 60
+): Promise<AiRateClaim> {
+  const uid = requireUserId(userId)
+  if (limit === null) {
+    return { allowed: true, retryAfterSec: 0 }
+  }
+  try {
+    const { data, error } = await supabaseAdmin.rpc("claim_rate", {
+      p_user_id: uid,
+      p_feature: feature,
+      p_limit: limit,
+      p_window_seconds: windowSeconds,
+    })
+    if (error) throw error
+    const r = Array.isArray(data) ? data[0] : data
+    if (!r?.allowed) {
+      return { allowed: false, retryAfterSec: Math.max(1, Number(r?.retryAfterSec ?? windowSeconds)) }
+    }
+    return { allowed: true, retryAfterSec: 0 }
+  } catch (e) {
+    console.error(`[ai-usage] rate claim failed (fail-open):`, e instanceof Error ? e.message : e)
+    return { allowed: true, retryAfterSec: 0, degraded: true }
+  }
+}

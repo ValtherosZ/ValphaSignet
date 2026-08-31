@@ -19,6 +19,8 @@ export interface TierLimitSet {
 	aiFinancialAnalysis: number | null;
 	aiPortfolioAnalysis: number | null;
 	aiNewsAnalysis: number | null;
+	/** Lifetime AI spend budget in THB (cost accrues only on paid models). null = unlimited. */
+	aiBudgetThb: number | null;
 }
 
 export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
@@ -29,7 +31,8 @@ export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
 		aiChat: 5,
 		aiFinancialAnalysis: 3,
 		aiPortfolioAnalysis: 1,
-		aiNewsAnalysis: 5
+		aiNewsAnalysis: 5,
+		aiBudgetThb: 50
 	},
 	premium: {
 		positions: 10,
@@ -38,7 +41,8 @@ export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
 		aiChat: 20,
 		aiFinancialAnalysis: 20,
 		aiPortfolioAnalysis: 5,
-		aiNewsAnalysis: 30
+		aiNewsAnalysis: 30,
+		aiBudgetThb: 200
 	},
 	investor: {
 		positions: null,
@@ -47,9 +51,24 @@ export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
 		aiChat: null,
 		aiFinancialAnalysis: 50,
 		aiPortfolioAnalysis: 20,
-		aiNewsAnalysis: 100
+		aiNewsAnalysis: 100,
+		aiBudgetThb: null
 	}
 };
+
+/** THB→USD conversion for the AI spend budget (hardcoded by decision — a live FX feed is overkill; update here when needed). */
+export const THB_PER_USD = 35;
+
+/** Short-window burst throttle for AI chat, requests per rolling minute (flat across tiers for now). */
+export const AI_RATE_PER_MIN = 10;
+
+/** USD↔THB helpers for the spend ledger (cost_usd stored, budget displayed in THB). */
+export function usdToThb(usd: number): number {
+	return usd * THB_PER_USD;
+}
+export function thbToUsd(thb: number): number {
+	return thb / THB_PER_USD;
+}
 
 /** Limits for a subscription status (unknown/missing statuses → free). */
 export function tierLimits(status: string | null | undefined): TierLimitSet {
@@ -63,7 +82,8 @@ const KIND_NOUN: Record<keyof TierLimitSet, string> = {
 	aiChat: 'AI chat messages',
 	aiFinancialAnalysis: 'AI financial analyses',
 	aiPortfolioAnalysis: 'AI portfolio analyses',
-	aiNewsAnalysis: 'AI news analyses'
+	aiNewsAnalysis: 'AI news analyses',
+	aiBudgetThb: 'THB of AI credit'
 };
 
 /**
@@ -81,6 +101,14 @@ export function limitReachedMessage(kind: keyof TierLimitSet, limit: number): st
  */
 export function aiQuotaReachedMessage(kind: keyof TierLimitSet, limit: number): string {
 	return `You've used all ${limit} ${KIND_NOUN[kind]} for today. Upgrade for more — your limit resets tomorrow.`;
+}
+
+/**
+ * The budget-exhausted 402 message — lifetime spend, NO reset promise.
+ * The client renders its own localized card; this carries the numbers.
+ */
+export function aiBudgetReachedMessage(spentThb: number, budgetThb: number): string {
+	return `You've used ฿${spentThb.toFixed(2)} of your ฿${budgetThb.toFixed(2)} AI credit. Upgrade for more.`;
 }
 
 /** The four live Stripe price ids, one per tier x cadence. */

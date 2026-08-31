@@ -1,6 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TIER_LIMITS, tierLimits, limitReachedMessage, aiQuotaReachedMessage } from './tiers.ts';
+import {
+	TIER_LIMITS,
+	tierLimits,
+	limitReachedMessage,
+	aiQuotaReachedMessage,
+	aiBudgetReachedMessage,
+	THB_PER_USD,
+	AI_RATE_PER_MIN,
+	usdToThb,
+	thbToUsd
+} from './tiers.ts';
 import { priceIdToTier } from './tiers.ts';
 
 test('tierLimits returns the exact matrix for each status', () => {
@@ -11,7 +21,8 @@ test('tierLimits returns the exact matrix for each status', () => {
 		aiChat: 5,
 		aiFinancialAnalysis: 3,
 		aiPortfolioAnalysis: 1,
-		aiNewsAnalysis: 5
+		aiNewsAnalysis: 5,
+		aiBudgetThb: 50
 	});
 	assert.deepEqual(tierLimits('premium'), {
 		positions: 10,
@@ -20,7 +31,8 @@ test('tierLimits returns the exact matrix for each status', () => {
 		aiChat: 20,
 		aiFinancialAnalysis: 20,
 		aiPortfolioAnalysis: 5,
-		aiNewsAnalysis: 30
+		aiNewsAnalysis: 30,
+		aiBudgetThb: 200
 	});
 	assert.deepEqual(tierLimits('investor'), {
 		positions: null,
@@ -29,7 +41,8 @@ test('tierLimits returns the exact matrix for each status', () => {
 		aiChat: null,
 		aiFinancialAnalysis: 50,
 		aiPortfolioAnalysis: 20,
-		aiNewsAnalysis: 100
+		aiNewsAnalysis: 100,
+		aiBudgetThb: null
 	});
 });
 
@@ -55,6 +68,21 @@ test('aiQuotaReachedMessage carries the daily reset semantics and Upgrade hook',
 		assert.ok(msg.includes('today'), `daily window not communicated: ${msg}`);
 		assert.ok(msg.includes('resets'), `reset semantics missing: ${msg}`);
 	}
+});
+
+test('aiBudgetReachedMessage carries the THB figures and Upgrade hook, no reset promise', () => {
+	const msg = aiBudgetReachedMessage(50, 50);
+	assert.ok(msg.includes('50.00'), `THB figures missing: ${msg}`);
+	assert.ok(msg.includes('Upgrade'), `"Upgrade" hook missing: ${msg}`);
+	assert.ok(!msg.toLowerCase().includes('resets'), `must not promise a reset (lifetime budget): ${msg}`);
+});
+
+test('THB↔USD helpers round-trip at the configured rate', () => {
+	assert.equal(THB_PER_USD, 35);
+	assert.equal(typeof AI_RATE_PER_MIN, 'number');
+	assert.ok(AI_RATE_PER_MIN > 0);
+	assert.equal(usdToThb(1), 35);
+	assert.equal(Math.round(thbToUsd(usdToThb(1.23)) * 100) / 100, 1.23);
 });
 
 test('priceIdToTier maps each live price id', () => {
