@@ -64,9 +64,20 @@ async function syncProfileEmailFromClerk(env: Env, userId: string): Promise<void
 	}
 }
 
-/** `GET /subscription` — current tier + its numeric limits. */
+/** `GET /subscription` — current tier + its numeric limits.
+ *
+ * Supabase failures surface as 502 (NOT a silent 'free'): the client's
+ * withFallback then engages the BFF, so a gateway-side Supabase hiccup can
+ * never downgrade a paying user's tier. (Discovered live: a rotated key
+ * silently returned 'free' for every user for hours.) */
 export async function handleSubscription(env: Env, userId: string): Promise<Response> {
-	const status = await getUserSubscriptionStatus(env, userId).catch(() => 'free');
+	let status: string;
+	try {
+		status = await getUserSubscriptionStatus(env, userId);
+	} catch (e) {
+		console.error('[subscription] Supabase read failed — 502 so client falls back to BFF:', e instanceof Error ? e.message : e);
+		return Response.json({ error: 'subscription_unavailable' }, { status: 502 });
+	}
 	// First-sync backfill: empty cached email → Clerk lookup → write-back.
 	if (
 		!clerkEmailCache.has(userId) &&
