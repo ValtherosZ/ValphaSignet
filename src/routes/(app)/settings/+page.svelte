@@ -22,10 +22,36 @@
 	import CreditCard from '@lucide/svelte/icons/credit-card';
 	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import Loader2 from '@lucide/svelte/icons/loader-2';
+	import Sparkles from '@lucide/svelte/icons/sparkles';
+	import { readChatPrefs, saveChatPrefs, clearChatHistory } from '$lib/chat/chat-store';
 
 	const subscription = useSubscription();
 	const auth = useAuth();
 	const qc = useQueryClient();
+
+	// --- AI Chat widget preferences (localStorage per user) ------------------
+	let chatMode = $state<'history' | 'fresh'>('history');
+	let chatLoaded = $state(false);
+	let chatCleared = $state(false);
+
+	$effect(() => {
+		const uid = auth.userId;
+		if (!uid || chatLoaded) return;
+		chatLoaded = true;
+		chatMode = readChatPrefs(uid).freshEachOpen ? 'fresh' : 'history';
+	});
+
+	function setChatMode(mode: 'history' | 'fresh') {
+		chatMode = mode;
+		const uid = auth.userId;
+		if (uid) saveChatPrefs(uid, { freshEachOpen: mode === 'fresh' });
+	}
+
+	function onClearChatHistory() {
+		clearChatHistory(auth.userId);
+		chatCleared = true;
+		setTimeout(() => (chatCleared = false), 2500);
+	}
 
 	const status = $derived(subscription.data?.status ?? 'free');
 	const planLabel = $derived(status.charAt(0).toUpperCase() + status.slice(1));
@@ -125,6 +151,47 @@
 			<!-- ENGLISH-ONLY MODE: language toggle hidden (user decision).
 			     Dictionaries + switcher remain dormant in the codebase. -->
 			<!-- <LanguageSwitcher /> -->
+		</CardContent>
+	</Card>
+
+	<!-- AI Chat widget preferences -->
+	<Card>
+		<CardHeader>
+			<CardTitle class="flex items-center gap-2">
+				<Sparkles class="size-4" />
+				{$t('chat.title')}
+			</CardTitle>
+			<CardDescription>{$t('settings.chat.subtitle')}</CardDescription>
+		</CardHeader>
+		<CardContent class="space-y-4">
+			<div class="space-y-2">
+				<p class="text-sm font-medium">{$t('settings.chat.mode')}</p>
+				<div class="flex flex-wrap gap-2">
+					<Button
+						variant={chatMode === 'history' ? 'default' : 'outline'}
+						size="sm"
+						class="rounded-full"
+						onclick={() => setChatMode('history')}
+					>
+						{$t('settings.chat.mode.history')}
+					</Button>
+					<Button
+						variant={chatMode === 'fresh' ? 'default' : 'outline'}
+						size="sm"
+						class="rounded-full"
+						onclick={() => setChatMode('fresh')}
+					>
+						{$t('settings.chat.mode.fresh')}
+					</Button>
+				</div>
+			</div>
+			<Separator />
+			<div class="flex items-center justify-between gap-3">
+				<p class="text-sm text-muted-foreground">{$t('settings.chat.clearHint')}</p>
+				<Button variant="outline" size="sm" onclick={onClearChatHistory}>
+					{chatCleared ? $t('settings.chat.cleared') : $t('settings.chat.clear')}
+				</Button>
+			</div>
 		</CardContent>
 	</Card>
 

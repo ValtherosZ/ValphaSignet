@@ -29,7 +29,6 @@
 	import BellRing from '@lucide/svelte/icons/bell-ring';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import Newspaper from '@lucide/svelte/icons/newspaper';
-	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Settings from '@lucide/svelte/icons/settings';
 	import Crown from '@lucide/svelte/icons/crown';
 	import Menu from '@lucide/svelte/icons/menu';
@@ -38,6 +37,7 @@
 	import { hotkeys } from '$lib/actions/keymap';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
+	import ChatWidget from '$lib/components/ChatWidget.svelte';
 	import { goto } from '$app/navigation';
 
 	let { children } = $props();
@@ -112,7 +112,6 @@
 		{ titleKey: 'nav.alerts', to: '/alerts', icon: TriangleAlert, section: 'main' },
 		{ titleKey: 'nav.calendar', to: '/calendar', icon: Calendar, section: 'tools' },
 		{ titleKey: 'nav.calculator', to: '/calculator', icon: Calculator, section: 'tools' },
-		{ titleKey: 'nav.chat', to: '/chat', icon: MessageCircle, section: 'tools' },
 		{ titleKey: 'nav.news', to: '/news', icon: Newspaper, section: 'tools' },
 		{ titleKey: 'nav.notifications', to: '/notifications', icon: BellRing, section: 'tools' },
 		{ titleKey: 'nav.settings', to: '/settings', icon: Settings, section: 'system' }
@@ -283,4 +282,7 @@
 			</div>
 		</Dialog.Content>
 	</Dialog.Root>
+
+	<!-- Floating AI Chat — draggable bubble on every app page -->
+	<ChatWidget />
 </div>
