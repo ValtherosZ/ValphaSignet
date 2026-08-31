@@ -38,6 +38,8 @@ export interface Env {
 	OPENROUTER_API_KEY: string;
 	/** Resend API key — for email alert delivery. */
 	RESEND_API_KEY: string;
+	/** Verified Resend sender identity, e.g. "ValphaSignet Alerts <onboarding@resend.dev>" — must match a domain verified in Resend. */
+	ALERT_EMAIL_FROM?: string;
 	/** Clerk secret key — for resolving user email addresses. */
 	CLERK_SECRET_KEY: string;
 	/** Stripe secret key (live) — checkout/portal/webhook REST calls. */

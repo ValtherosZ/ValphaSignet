@@ -11,7 +11,14 @@ import type { Env } from '../env';
 
 const RESEND_URL = 'https://api.resend.com/emails';
 const CLERK_API = 'https://api.clerk.com/v1/users';
-const FROM = 'ValphaSignet Alerts <noreply@valphasignet.xyz>';
+/**
+ * Sender identity must match a domain verified in Resend. `noreply@valphasignet.xyz`
+ * is rejected while that domain is unverified (Resend 403 — and the fallback
+ * `onboarding@resend.dev` only delivers to the Resend account owner), so it's
+ * read from env — the same source the Vercel BFF uses (`src/lib/email.ts`).
+ */
+const DEFAULT_FROM = 'ValphaSignet Alerts <onboarding@resend.dev>';
+const emailFrom = (env: Env): string => env.ALERT_EMAIL_FROM || DEFAULT_FROM;
 const SITE_URL = 'https://valphasignet.xyz';
 const TIMEOUT_MS = 10_000;
 
@@ -133,7 +140,7 @@ export async function sendAlertEmail(env: Env, data: AlertEmailData): Promise<bo
 				'Content-Type': 'application/json',
 			},
 			body: JSON.stringify({
-				from: FROM,
+				from: emailFrom(env),
 				to: data.to,
 				subject: data.title,
 				html,
@@ -175,7 +182,7 @@ export async function sendEconomicEmail(env: Env, data: EconomicEmailData): Prom
 				'Content-Type': 'application/json',
 			},
 			body: JSON.stringify({
-				from: FROM,
+				from: emailFrom(env),
 				to: data.to,
 				subject: `${data.impact} Impact: ${data.currency} ${data.title}`,
 				html,
