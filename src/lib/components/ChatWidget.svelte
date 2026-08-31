@@ -3,15 +3,12 @@
 	import { untrack } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
-	import { Avatar, AvatarFallback } from '$lib/components/ui/avatar';
 	import ChatPanel from '$lib/components/ChatPanel.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { t } from '$lib/i18n';
 	import { readChatPrefs, clearChatHistory, chatHistoryVersion } from '$lib/chat/chat-store';
-	import MessageCircleIcon from '@lucide/svelte/icons/message-circle';
 	import XIcon from '@lucide/svelte/icons/x';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
-	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import CrownIcon from '@lucide/svelte/icons/crown';
 	import { goto } from '$app/navigation';
 
@@ -181,9 +178,7 @@
 		aria-label={$t('chat.title')}
 	>
 		<div class="flex items-center gap-2 border-b p-2.5">
-			<Avatar class="size-8 shrink-0 border">
-				<AvatarFallback class="bg-primary/10"><SparklesIcon class="size-4 text-primary" /></AvatarFallback>
-			</Avatar>
+			<img src="/logo-square.png" alt="" class="size-8 shrink-0 rounded-full object-cover" />
 			<div class="min-w-0 flex-1">
 				<p class="truncate text-sm font-semibold leading-tight">{$t('chat.title')}</p>
 				<p class="truncate text-[11px] text-muted-foreground">{$t('chat.subtitle')}</p>
@@ -271,7 +266,7 @@
 <!-- Draggable circular FAB -->
 <button
 	type="button"
-	class="fixed z-50 flex touch-none select-none items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-shadow hover:shadow-xl {dragging
+	class="fixed z-50 flex touch-none select-none items-center justify-center overflow-hidden rounded-full bg-primary shadow-lg transition-shadow hover:shadow-xl {dragging
 		? 'cursor-grabbing'
 		: 'cursor-grab'} {open ? 'rotate-90' : 'hover:scale-105'}"
 	class:transition-all={!dragging}
@@ -286,7 +281,7 @@
 	{#if open}
 		<XIcon class="size-6" />
 	{:else}
-		<MessageCircleIcon class="size-6" />
+		<img src="/logo-square.png" alt="" class="size-full object-cover" />
 	{/if}
 	{#if badgeVisible && !open}
 		<span class="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-white shadow">

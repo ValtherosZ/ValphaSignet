@@ -41,6 +41,9 @@ importers:
       '@tanstack/charts':
         specifier: 0.14.0
         version: 0.14.0(lit@3.3.3)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(svelte@5.56.9)
+      '@tanstack/markdown':
+        specifier: ^0.0.13
+        version: 0.0.13(react@19.2.5)
       '@tanstack/pacer':
         specifier: ^0.21.1
         version: 0.21.1
@@ -2016,6 +2019,17 @@ packages:
 
   '@tanstack/form-core@1.33.1':
     resolution: {integrity: sha512-iSxLQIAz9vu+mo3Tnzlzo/I/5DC3L/jrQ1oc0ybXNbOJpeNGc4iKx/R3tp5d/Ra9y7JqONQBXiYtgz8/305yZA==}
+
+  '@tanstack/markdown@0.0.13':
+    resolution: {integrity: sha512-ZSQP2ulBvlPzdpZeRheBJnaELo7e4ET/D/XrfgweHyqhhLMN5vUJJAUl7ufSRd7GlfO/vwdzjKPh0E0JwqJkDA==}
+    peerDependencies:
+      octane: '>=0.1.12'
+      react: '>=18'
+    peerDependenciesMeta:
+      octane:
+        optional: true
+      react:
+        optional: true
 
   '@tanstack/pacer-lite@0.1.1':
     resolution: {integrity: sha512-y/xtNPNt/YeyoVxE/JCx+T7yjEzpezmbb+toK8DDD1P4m7Kzs5YR956+7OKexG3f8aXgC3rLZl7b1V+yNUSy5w==}
@@ -5933,6 +5947,10 @@ snapshots:
       '@tanstack/devtools-event-client': 0.4.4
       '@tanstack/pacer-lite': 0.1.1
       '@tanstack/store': 0.11.0
+
+  '@tanstack/markdown@0.0.13(react@19.2.5)':
+    optionalDependencies:
+      react: 19.2.5
 
   '@tanstack/pacer-lite@0.1.1': {}
 

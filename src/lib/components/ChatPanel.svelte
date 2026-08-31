@@ -5,6 +5,7 @@
 	import { Textarea } from '$lib/components/ui/textarea';
 	import { Avatar, AvatarFallback } from '$lib/components/ui/avatar';
 	import ScrollArea from '$lib/components/ui/scroll-area/scroll-area.svelte';
+	import ChatMarkdown from '$lib/components/ChatMarkdown.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { t } from '$lib/i18n';
 	import { chatHistoryVersion, historyKey } from '$lib/chat/chat-store';
@@ -12,7 +13,6 @@
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import ThumbsUpIcon from '@lucide/svelte/icons/thumbs-up';
 	import ThumbsDownIcon from '@lucide/svelte/icons/thumbs-down';
-	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import CrownIcon from '@lucide/svelte/icons/crown';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 
@@ -297,9 +297,7 @@
 		<div class="space-y-3 p-3">
 			{#if messages.length === 0}
 				<div class="flex flex-col items-center justify-center gap-2 py-10 text-center">
-					<div class="flex size-11 items-center justify-center rounded-full bg-primary/10">
-						<SparklesIcon class="size-5 text-primary" />
-					</div>
+					<img src="/logo-square.png" alt="" class="size-11 rounded-xl object-contain" />
 					<p class="text-sm font-medium">{$t('chat.empty.title')}</p>
 					<p class="max-w-[280px] text-xs text-muted-foreground">{$t('chat.empty.body')}</p>
 				</div>
@@ -308,17 +306,20 @@
 			{#each messages as m (m.id)}
 				<div class="flex gap-2 {m.role === 'user' ? 'justify-end' : 'justify-start'}">
 					{#if m.role === 'assistant'}
-						<Avatar class="size-7 shrink-0 border">
-							<AvatarFallback class="bg-primary/10"><SparklesIcon class="size-3.5 text-primary" /></AvatarFallback>
-						</Avatar>
+						<img src="/logo-square.png" alt="" class="size-7 shrink-0 rounded-full object-cover" />
 					{/if}
 					<div class="max-w-[82%] space-y-1">
 						<div
-							class="rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap {m.role === 'user'
-								? 'rounded-br-sm bg-primary text-primary-foreground'
+							class="rounded-2xl px-3 py-2 text-sm {m.role === 'user'
+								? 'rounded-br-sm bg-primary text-primary-foreground whitespace-pre-wrap'
 								: 'rounded-bl-sm bg-muted'}"
 						>
-							{m.content}{#if streaming && m.id === messages[messages.length - 1]?.id && !m.content}<span
+							{#if m.role === 'assistant'}
+								<ChatMarkdown text={m.content} />
+							{:else}
+								{m.content}
+							{/if}
+							{#if streaming && m.id === messages[messages.length - 1]?.id && !m.content}<span
 									class="inline-flex gap-1 py-1.5 align-middle"
 								>
 									<span class="size-1.5 animate-bounce rounded-full bg-muted-foreground/60"></span>

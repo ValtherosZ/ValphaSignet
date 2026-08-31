@@ -27,6 +27,7 @@
 		"@sentry/sveltekit": "^10.70.0",
 		"@supabase/supabase-js": "^2.105.1",
 		"@tanstack/charts": "0.14.0",
+		"@tanstack/markdown": "^0.0.13",
 		"@tanstack/pacer": "^0.21.1",
 		"@tanstack/svelte-form": "^1.33.1",
 		"@tanstack/svelte-query": "^6.1.34",

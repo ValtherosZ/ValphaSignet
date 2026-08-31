@@ -103,7 +103,8 @@ export const POST: RequestHandler = async (event) => {
 
 	// --- Portfolio-aware stream ----------------------------------------------
 	const model = buildChatModel();
-	const system = await buildSystemPrompt(userId);
+	const lang = (event.cookies.get('language') || 'en') as 'en' | 'th';
+	const system = await buildSystemPrompt(userId, { tier: status, lang });
 	// `event.request.signal` aborts upstream generation when the client
 	// disconnects or hits the stop button.
 	let stream;
