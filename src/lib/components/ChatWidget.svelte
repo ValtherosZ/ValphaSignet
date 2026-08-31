@@ -266,7 +266,7 @@
 <!-- Draggable circular FAB -->
 <button
 	type="button"
-	class="fixed z-50 flex touch-none select-none items-center justify-center overflow-hidden rounded-full bg-primary shadow-lg transition-shadow hover:shadow-xl {dragging
+	class="fixed z-50 flex touch-none select-none items-center justify-center overflow-hidden rounded-full border bg-card shadow-lg transition-shadow hover:shadow-xl {dragging
 		? 'cursor-grabbing'
 		: 'cursor-grab'} {open ? 'rotate-90' : 'hover:scale-105'}"
 	class:transition-all={!dragging}
@@ -279,9 +279,9 @@
 	aria-label={$t(open ? 'chat.stop' : 'chat.title')}
 >
 	{#if open}
-		<XIcon class="size-6" />
+		<XIcon class="size-6 text-foreground" />
 	{:else}
-		<img src="/logo-square.png" alt="" class="size-full object-cover" />
+		<img src="/logo-square.png" alt="" class="size-[62%] object-contain" />
 	{/if}
 	{#if badgeVisible && !open}
 		<span class="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-white shadow">

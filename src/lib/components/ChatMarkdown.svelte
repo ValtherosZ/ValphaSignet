@@ -71,14 +71,15 @@
 		font-weight: 600;
 	}
 	.chat-md :global(code) {
-		background: color-mix(in srgb, var(--primary) 10%, transparent);
+		background: color-mix(in srgb, var(--primary) 14%, transparent);
 		border-radius: 0.25rem;
 		padding: 0.05rem 0.3rem;
 		font-size: 0.8125rem;
 		font-family: var(--font-mono, ui-monospace, monospace);
 	}
 	.chat-md :global(pre) {
-		background: var(--muted);
+		background: color-mix(in srgb, var(--foreground) 5%, transparent);
+		border: 1px solid var(--border);
 		border-radius: 0.5rem;
 		padding: 0.6rem 0.75rem;
 		overflow-x: auto;
@@ -102,7 +103,7 @@
 		text-align: left;
 	}
 	.chat-md :global(th) {
-		background: var(--muted);
+		background: color-mix(in srgb, var(--foreground) 6%, transparent);
 		font-weight: 600;
 	}
 	.chat-md :global(a) {
@@ -111,10 +112,10 @@
 		text-underline-offset: 2px;
 	}
 	.chat-md :global(blockquote) {
-		border-left: 3px solid var(--border);
+		border-left: 3px solid var(--primary);
 		padding-left: 0.6rem;
 		margin: 0.4rem 0;
-		color: var(--muted-foreground);
+		color: color-mix(in srgb, var(--muted-foreground) 55%, var(--foreground));
 	}
 	.chat-md :global(hr) {
 		border: 0;

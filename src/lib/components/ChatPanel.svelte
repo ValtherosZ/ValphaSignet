@@ -297,7 +297,7 @@
 		<div class="space-y-3 p-3">
 			{#if messages.length === 0}
 				<div class="flex flex-col items-center justify-center gap-2 py-10 text-center">
-					<img src="/logo-square.png" alt="" class="size-11 rounded-xl object-contain" />
+					<img src="/logo-square.png" alt="" class="size-11 rounded-xl border bg-card object-contain p-1" />
 					<p class="text-sm font-medium">{$t('chat.empty.title')}</p>
 					<p class="max-w-[280px] text-xs text-muted-foreground">{$t('chat.empty.body')}</p>
 				</div>
@@ -306,7 +306,7 @@
 			{#each messages as m (m.id)}
 				<div class="flex gap-2 {m.role === 'user' ? 'justify-end' : 'justify-start'}">
 					{#if m.role === 'assistant'}
-						<img src="/logo-square.png" alt="" class="size-7 shrink-0 rounded-full object-cover" />
+						<img src="/logo-square.png" alt="" class="size-7 shrink-0 rounded-full border bg-card object-contain p-0.5" />
 					{/if}
 					<div class="max-w-[82%] space-y-1">
 						<div
