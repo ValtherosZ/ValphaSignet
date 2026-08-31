@@ -50,6 +50,8 @@
   "chat.budget.title": "AI credit used up",
   "chat.budget.body": "Need more? Upgrade to Premium for a bigger AI budget.",
   "chat.rate.tooFast": "Too fast — wait {n}s",
+  "chat.aiBusy.title": "AI is taking a short break — all free models are busy. Try again in a minute.",
+  "chat.aiBusy.retry": "Try again",
   "chat.limit.title": "Daily limit reached",
   "chat.limit.reset": "Your limit resets at {time}.",
   "chat.limit.later": "Maybe later",

@@ -53,6 +53,10 @@
 	let quotaBlocked = $state(false);
 	/** undefined = not known yet; null = unlimited; n = remaining today. */
 	let remaining = $state<number | null | undefined>(undefined);
+	/** Set when the whole fallback chain was throttled (503 ai_busy) — shows the retry card. */
+	let aiBusy = $state(false);
+	/** Draft of the last failed send — the retry button resends it verbatim. */
+	let lastFailed = $state<string | null>(null);
 	let scrollRoot = $state<HTMLDivElement | null>(null);
 
 	let loadedFor: string | null = null;
@@ -153,6 +157,8 @@
 		const content = text.trim();
 		if (!content || streaming || quotaBlocked || cooldown > 0) return;
 		error = null;
+		aiBusy = false;
+		lastFailed = content;
 
 		const userMsg: ChatMessage = { id: crypto.randomUUID(), role: 'user', content };
 		const aiMsg: ChatMessage = { id: crypto.randomUUID(), role: 'assistant', content: '' };
@@ -180,6 +186,18 @@
 				signal: ctrl.signal
 			});
 
+			if (res.status === 503) {
+				const d = (await res.json().catch(() => ({}))) as { type?: string };
+				messages = messages.filter((m) => m.id !== userMsg.id && m.id !== aiMsg.id);
+				input = content; // give the draft back — retry resends it verbatim
+				if (d.type === 'ai_busy') {
+					aiBusy = true;
+					error = $t('chat.aiBusy.title');
+				} else {
+					error = $t('chat.errorGeneric');
+				}
+				return;
+			}
 			if (res.status === 429) {
 				const d = (await res.json().catch(() => ({}))) as {
 					type?: string;
@@ -237,6 +255,7 @@
 					if (evt.delta) ai.content += evt.delta;
 					if (evt.done) {
 						remaining = evt.remaining ?? null;
+						lastFailed = null;
 					}
 					if (evt.error) {
 						error = evt.error;
@@ -337,7 +356,27 @@
 		</div>
 	</ScrollArea>
 
-	{#if error}
+	{#if aiBusy && lastFailed !== null}
+		<div class="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-600 dark:text-amber-400">
+			<CircleAlertIcon class="size-3.5 shrink-0" />
+			<span class="flex-1">{error}</span>
+			<Button
+				variant="outline"
+				size="sm"
+				class="h-6 rounded-full px-2.5 text-[11px]"
+				onclick={() => {
+					const draft = lastFailed;
+					aiBusy = false;
+					lastFailed = null;
+					if (draft) void send(draft);
+				}}
+			>
+				{$t('chat.aiBusy.retry')}
+			</Button>
+		</div>
+	{/if}
+
+	{#if error && !aiBusy}
 		<div class="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive">
 			<CircleAlertIcon class="size-3.5 shrink-0" />
 			<span class="flex-1">{error}</span>

@@ -41,7 +41,24 @@ export function buildChatModel(): ChatOpenAI {
 		// depth so it can't eat the answer's max_tokens (same defense as the
 		// gateway's `openrouter.ts` reasoning budget). NOTE: the gateway rejects
 		// `effort` + `max_tokens` together — effort alone is the valid form.
-		modelKwargs: { reasoning: { effort: 'low' } },
+		modelKwargs: {
+			reasoning: { effort: 'low' },
+			// Free-model fallback chain (gateway-level failover — verified at
+			// /docs/ai-gateway/models-and-providers/model-fallbacks). Every model
+			// here is $0/token with its OWN throttle bucket, so when the primary
+			// hits Vercel's free-tier RPM cap the gateway silently retries down
+			// this list and the user never sees an error:
+			//   ② ling-fin-free — same provider, separate free pool (~1.7s/answer)
+			//   ③ minimax-m2.7-free — fastest measured fallback (~1.2s)
+			//   ④ laguna-s-2.1-free — cross-provider emergency (75 tok/s)
+			//   ⑤ minimax-m3-free — strong but slow reasoning; last resort only
+			models: [
+				'inclusionai/ling-3.0-flash-fin-free',
+				'minimax/minimax-m2.7-free',
+				'poolside/laguna-s-2.1-free',
+				'minimax/minimax-m3-free'
+			]
+		},
 		configuration: { baseURL: AI_GATEWAY_BASE_URL }
 	});
 }

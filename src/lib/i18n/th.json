@@ -50,6 +50,8 @@
   "chat.budget.title": "เครดิต AI หมดแล้ว",
   "chat.budget.body": "ต้องการเพิ่ม? อัปเกรดเป็น Premium เพื่อรับงบ AI ที่มากขึ้น",
   "chat.rate.tooFast": "ถี่เกินไป — รอ {n} วิ",
+  "chat.aiBusy.title": "AI กำลังพักสั้น ๆ — โมเดลฟรียุ่งหมด ลองอีกครั้งในอีกสักครู่",
+  "chat.aiBusy.retry": "ลองอีกครั้ง",
   "chat.limit.title": "ครบโควตารายวันแล้ว",
   "chat.limit.reset": "โควตาจะรีเซ็ตเวลา {time}",
   "chat.limit.later": "ไว้ทีหลัง",

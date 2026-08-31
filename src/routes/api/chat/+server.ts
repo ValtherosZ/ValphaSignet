@@ -112,8 +112,14 @@ export const POST: RequestHandler = async (event) => {
 			signal: event.request.signal
 		});
 	} catch (e) {
-		console.error('[chat] gateway stream init failed:', e instanceof Error ? e.message : e);
-		return Response.json({ error: 'AI chat is temporarily unavailable — try again.' }, { status: 502 });
+		// All fallback models failed (typically: gateway free-tier RPM throttle
+		// on every model in the chain). Structured ai_busy → the client shows a
+		// friendly "try again" card instead of a generic error.
+		console.error('[chat] gateway stream init failed (full fallback chain):', e instanceof Error ? e.message : e);
+		return Response.json(
+			{ type: 'ai_busy', error: 'AI is taking a short break — try again in a minute.', retryAfterSec: 60 },
+			{ status: 503 }
+		);
 	}
 
 	const encoder = new TextEncoder();
@@ -122,6 +128,7 @@ export const POST: RequestHandler = async (event) => {
 			const send = (obj: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
 			let streamed = false;
 			let outChars = 0;
+			let servedModel = '';
 			// Real usage from the provider rides the final chunk (LangChain
 			// aggregates usage_metadata) — fall back to a chars/4 estimate.
 			let usage: { input_tokens?: number; output_tokens?: number } | null = null;
@@ -131,6 +138,11 @@ export const POST: RequestHandler = async (event) => {
 					const text = typeof c === 'string' ? c : Array.isArray(c) ? c.join('') : '';
 					const meta = (chunk as { usage_metadata?: { input_tokens?: number; output_tokens?: number } }).usage_metadata;
 					if (meta) usage = meta;
+					// Which model actually served this request? (fallback chains can
+					// silently swap — this makes that observable in vercel logs)
+					const rm = (chunk as { response_metadata?: { model_name?: string; model?: string } }).response_metadata;
+					const mName = rm?.model_name ?? rm?.model;
+					if (typeof mName === 'string' && mName) servedModel = mName;
 					if (text) {
 						streamed = true;
 						outChars += text.length;
@@ -145,6 +157,7 @@ export const POST: RequestHandler = async (event) => {
 					const inTok = usage?.input_tokens ?? Math.ceil(promptChars / 4);
 					const outTok = usage?.output_tokens ?? Math.ceil(outChars / 4);
 					void recordAiUsage(userId, 'aiChat', inTok, outTok, 0);
+					if (servedModel) console.log('[chat] served by:', servedModel);
 				}
 				if (!streamed) send({ error: 'The model returned an empty answer — try again.' });
 				send({ done: true, remaining: claim.remaining });
