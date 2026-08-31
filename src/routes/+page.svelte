@@ -7,7 +7,6 @@
 	import Pricing from '$lib/components/marketing/Pricing.svelte';
 	import CloseCta from '$lib/components/marketing/CloseCta.svelte';
 	import Footer from '$lib/components/marketing/Footer.svelte';
-	import ProductShot from '$lib/components/marketing/ProductShot.svelte';
 	import {
 		landingTheme,
 		initLandingTheme,
@@ -42,9 +41,6 @@
 		mounted = true;
 	});
 	const theme = $derived(mounted ? $landingTheme : data.theme);
-
-	// ProductShot renders the real app screenshot (public/og-landing.png) —
-	// one full-breath section where the ticker strip used to scroll.
 </script>
 
 <svelte:head>
@@ -80,7 +76,6 @@
 		<Nav />
 		<main id="main-content">
 			<Hero />
-			<ProductShot />
 			<Spine />
 			<Pricing />
 			<CloseCta />
