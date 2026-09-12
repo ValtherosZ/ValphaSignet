@@ -166,7 +166,7 @@ const STYLE_CSS = `
 .vsl-tt-clear.show { display: inline-flex; }
 .vsl-tt-clear:hover { background: var(--accent); color: var(--foreground); }
 
-.vsl-tt-scroll { max-height: clamp(320px, 50vh, 560px); overflow: auto; }
+.vsl-tt-scroll { max-height: clamp(320px, 50vh, 560px); overflow: auto; overflow-anchor: none; }
 .vsl-tt { width: 100%; border-collapse: separate; border-spacing: 0; }
 .vsl-tt-thead { position: sticky; top: 0; z-index: 1; background: var(--card, var(--background)); box-shadow: inset 0 -1px 0 var(--border); }
 .vsl-tt-th {
@@ -677,9 +677,9 @@ export class TickTableElement extends HTMLElementBase {
 		if (!tbody || !scroll) return;
 
 		const rows = this._computeRows();
-		tbody.replaceChildren();
 
 		if (rows.length === 0) {
+			tbody.replaceChildren();
 			const tr = document.createElement('tr');
 			const td = document.createElement('td');
 			td.className = 'vsl-tt-empty';
@@ -692,12 +692,18 @@ export class TickTableElement extends HTMLElementBase {
 			return;
 		}
 
+		// READ ALL GEOMETRY BEFORE CLEARING THE DOM. Reading clientHeight /
+		// scrollTop after `replaceChildren()` forces a reflow against an EMPTY
+		// tbody — the browser clamps scrollTop to 0 and the table snaps back
+		// to the top on every scroll event (the "table won't scroll" bug).
 		const rowH = this._measureRowH();
 		const viewH = scroll.clientHeight || 400;
+		const scrollTop = scroll.scrollTop;
 		const total = rows.length;
-		const start = Math.max(0, Math.floor(scroll.scrollTop / rowH) - OVERSCAN);
+		const start = Math.max(0, Math.floor(scrollTop / rowH) - OVERSCAN);
 		const end = Math.min(total, start + Math.ceil(viewH / rowH) + OVERSCAN * 2);
 
+		tbody.replaceChildren();
 		if (start > 0) tbody.appendChild(this._spacer(start * rowH));
 		const frag = document.createDocumentFragment();
 		for (let i = start; i < end; i++) frag.appendChild(this._buildRow(rows[i]));
