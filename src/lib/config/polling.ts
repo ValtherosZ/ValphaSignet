@@ -7,6 +7,7 @@
 export const POLL = {
   quotesOpen: 30_000, // quote refetch while market is open
   quotesClosed: 300_000, // 5 min when closed
+  quotesFallback: 12_000, // market open but the live WS stream is down (degraded mode)
   portfolio: 60_000,
   indices: 60_000,
   news: 300_000, // 5 min — matches Finnhub cache

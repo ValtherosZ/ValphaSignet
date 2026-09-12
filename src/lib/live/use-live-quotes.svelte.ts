@@ -17,7 +17,7 @@
  */
 import { useAuth } from '$lib/auth/clerk.svelte';
 import { isMarketOpen } from '$lib/market-hours';
-import type { LiveStatus } from './use-live-trades.svelte';
+import { liveStatusRef, type LiveStatus } from './live-status';
 
 const FLUSH_MS = 250;
 const RECONNECT_MAX_MS = 15_000;
@@ -43,6 +43,14 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 	let status = $state<LiveStatus>('idle');
 	let lastTradeAt = $state<number | null>(null);
 
+	// Every local transition is mirrored into the shared non-reactive box so
+	// the quotes query's poll cadence (portfolio.svelte.ts) can react to the
+	// stream's health without a reactive dependency on this hook.
+	const setStatus = (next: LiveStatus): void => {
+		status = next;
+		liveStatusRef.status = next;
+	};
+
 	// Reactive market-hours flag. A 60s interval re-evaluates `isMarketOpen()`;
 	// when it flips, the stream `$effect` below tears down (close) or reconnects
 	// (open). Reads of `marketOpen` inside that effect are the reactive dep.
@@ -63,11 +71,11 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 		// No stream outside market hours, when signed out, or with no holdings.
 		// Prices are intentionally left intact (last-known marks).
 		if (!signedIn || !open || symbols.length === 0 || !workerUrl) {
-			status = 'idle';
+			setStatus('idle');
 			return;
 		}
 
-		status = 'connecting';
+		setStatus('connecting');
 
 		let socket: WebSocket | null = null;
 		let closed = false;
@@ -96,7 +104,7 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 			const token = await auth.getToken();
 			if (closed) return;
 			if (!token) {
-				status = 'closed';
+				setStatus('closed');
 				scheduleReconnect();
 				return;
 			}
@@ -118,10 +126,10 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 				} catch {
 					return;
 				}
-				if (msg.type === 'status' && msg.status) {
-					status = msg.status;
-					return;
-				}
+			if (msg.type === 'status' && msg.status) {
+				setStatus(msg.status);
+				return;
+			}
 				if (msg.type === 'trade' && typeof msg.price === 'number' && msg.symbol) {
 					buffer.set(msg.symbol.toUpperCase(), {
 						price: msg.price,
@@ -133,7 +141,7 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 			ws.onclose = () => {
 				if (closed) return;
 				flush();
-				status = 'closed';
+				setStatus('closed');
 				scheduleReconnect();
 			};
 
@@ -150,7 +158,7 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 			if (closed) return;
 			// Don't fight a closed market — the 60s re-check handles re-open.
 			if (!isMarketOpen()) {
-				status = 'idle';
+				setStatus('idle');
 				return;
 			}
 			const delay = Math.min(RECONNECT_MAX_MS, 1000 * 2 ** attempts);
@@ -166,14 +174,13 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 			clearInterval(flushTimer);
 			if (socket) {
 				socket.onclose = null;
-				try {
-					socket.close();
-				} catch {
-					/* ignore */
-				}
+			try {
+				socket.close();
+			} catch {
+				/* ignore */
 			}
-			status = 'idle';
-		};
+		}
+		setStatus('idle');
 	});
 
 	return {

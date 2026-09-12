@@ -30,7 +30,10 @@ export interface LiveCandle {
 	[key: string]: unknown;
 }
 
-export type LiveStatus = 'idle' | 'connecting' | 'open' | 'closed';
+// Canonical definition lives in the leaf `live-status.ts`; re-exported here
+// for the existing importers (use-live-quotes, use-ws-alert).
+export type { LiveStatus } from './live-status';
+import type { LiveStatus } from './live-status';
 
 const MAX_POINTS = 200;
 const RECONNECT_MAX_MS = 15_000;

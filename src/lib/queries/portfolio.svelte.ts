@@ -1,11 +1,13 @@
 import { createQuery, type CreateQueryResult } from '@tanstack/svelte-query';
 import { createAuthQuery } from '$lib/queries/create-auth-query';
 import { queryKeys } from '$lib/queries/keys';
-import { quoteRefetchMs } from '$lib/market-hours';
+import { isMarketOpen } from '$lib/market-hours';
 import { POLL } from '$lib/config/polling';
 import { useAuth } from '$lib/auth/clerk.svelte';
 import { fetchEngineQuotes } from '$lib/engine-fetch';
 import { useLiveQuotes } from '$lib/live/use-live-quotes.svelte';
+import { liveStatusRef } from '$lib/live/live-status';
+import { untrack } from 'svelte';
 import type { Asset, ClosedTrade, Strategy } from '$lib/db/types';
 
 // ---- Wire types matching the SvelteKit BFF responses -----------------------
@@ -178,6 +180,22 @@ function recordFailure() {
 	}
 }
 
+/**
+ * Thrown by the quotes queryFn while the circuit breaker is open. MUST be an
+ * error (not a fake empty-success): returning `{}` used to overwrite good
+ * cached quote data with an empty map — wiping the dashboard to
+ * "Loading live prices…" with no error surfaced until a hard refresh reset
+ * the in-memory breaker. Throwing keeps the previous data via
+ * `placeholderData`, sets `quotesError` (→ QuoteErrorBanner + "last-known
+ * values" notice), and the custom `retry` skips burning attempts on it.
+ */
+class CircuitOpenError extends Error {
+	constructor() {
+		super('gateway circuit open — quote fetches paused, retrying after cooldown');
+		this.name = 'CircuitOpenError';
+	}
+}
+
 // ---- Global symbol registry -----------------------------------------------
 // Collects getters from ALL active useQuotes callers. Each caller's symbols
 // are computed inside createQuery's reactive callback (not in a separate
@@ -236,7 +254,7 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 			queryFn: async () => {
 				if (symbols.length === 0) return {};
 				if (!auth.isSignedIn) return {};
-				if (isCircuitOpen()) return {};
+				if (isCircuitOpen()) throw new CircuitOpenError();
 				const token = await auth.getToken();
 				if (!token) return {};
 				try {
@@ -252,9 +270,18 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 			staleTime: POLL.quotesOpen,
 			refetchInterval: () => {
 				if (isCircuitOpen()) return CIRCUIT_COOLDOWN_MS;
-				return quoteRefetchMs();
+				if (!isMarketOpen()) return POLL.quotesClosed;
+				// WS healthy → the stream covers tick-by-tick prices; the poll
+				// only refreshes prev-close/change context. WS degraded (down /
+				// connecting / idle) → tighten to the fallback cadence so prices
+				// still move without the stream.
+				return liveStatusRef.status === 'open' ? POLL.quotesOpen : POLL.quotesFallback;
 			},
-			retry: 2,
+			// Circuit-open is a deliberate cooldown, not a transient failure —
+			// don't burn retry attempts on it (the interval re-probes after the
+			// cooldown). Anything else retries like before (2 attempts).
+			retry: (failureCount: number, error: unknown) =>
+				!(error instanceof CircuitOpenError) && failureCount < 2,
 			placeholderData: (prev: QuotesResponse | undefined) => prev
 		};
 	});
@@ -287,6 +314,19 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	// tick-by-tick; `change`/`changePercent` are recomputed below from the
 	// last polled `previousClose`. Last-known prices are kept after the close.
 	const live = useLiveQuotes(() => actualSymbols);
+
+	// Rehydrate on stream drop: when the WS goes open → closed (network blip,
+	// gateway restart), trades missed during the gap are backfilled by ONE
+	// immediate REST refetch instead of waiting for the next poll tick.
+	// `live.status` is the only reactive read; the refetch runs untracked so
+	// its data update can't loop this effect.
+	let liveWasOpen = false;
+	$effect(() => {
+		const s = live.status;
+		const dropped = liveWasOpen && s === 'closed';
+		liveWasOpen = s === 'open';
+		if (dropped) untrack(() => void quotes.refetch());
+	});
 
 	const positions = $derived(portfolio.data?.positions ?? []);
 	// Merge embedded quotes (from BFF, best-effort) with live Worker quotes.
