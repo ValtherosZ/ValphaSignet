@@ -174,13 +174,14 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 			clearInterval(flushTimer);
 			if (socket) {
 				socket.onclose = null;
-			try {
-				socket.close();
-			} catch {
-				/* ignore */
+				try {
+					socket.close();
+				} catch {
+					/* ignore */
+				}
 			}
-		}
-		setStatus('idle');
+			setStatus('idle');
+		};
 	});
 
 	return {
