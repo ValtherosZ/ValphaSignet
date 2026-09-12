@@ -8,6 +8,7 @@ import { fetchEngineQuotes } from '$lib/engine-fetch';
 import { useLiveQuotes } from '$lib/live/use-live-quotes.svelte';
 import { liveStatusRef } from '$lib/live/live-status';
 import { untrack } from 'svelte';
+import { CircuitOpenError, QuotesAuthError, QuotesUnavailableError } from '$lib/queries/quote-errors';
 import type { Asset, ClosedTrade, Strategy } from '$lib/db/types';
 
 // ---- Wire types matching the SvelteKit BFF responses -----------------------
@@ -180,22 +181,6 @@ function recordFailure() {
 	}
 }
 
-/**
- * Thrown by the quotes queryFn while the circuit breaker is open. MUST be an
- * error (not a fake empty-success): returning `{}` used to overwrite good
- * cached quote data with an empty map — wiping the dashboard to
- * "Loading live prices…" with no error surfaced until a hard refresh reset
- * the in-memory breaker. Throwing keeps the previous data via
- * `placeholderData`, sets `quotesError` (→ QuoteErrorBanner + "last-known
- * values" notice), and the custom `retry` skips burning attempts on it.
- */
-class CircuitOpenError extends Error {
-	constructor() {
-		super('gateway circuit open — quote fetches paused, retrying after cooldown');
-		this.name = 'CircuitOpenError';
-	}
-}
-
 // ---- Global symbol registry -----------------------------------------------
 // Collects getters from ALL active useQuotes callers. Each caller's symbols
 // are computed inside createQuery's reactive callback (not in a separate
@@ -253,10 +238,14 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 			queryKey: queryKeys.quotes.bySymbols(symbols),
 			queryFn: async () => {
 				if (symbols.length === 0) return {};
+				// Defensive: refetch() bypasses `enabled`, so keep the signed-out
+				// guard here. The normal path never runs while signed out.
 				if (!auth.isSignedIn) return {};
 				if (isCircuitOpen()) throw new CircuitOpenError();
 				const token = await auth.getToken();
-				if (!token) return {};
+				// Signed in but tokenless (Clerk still loading / mint failed):
+				// surface it, don't cache an empty map as success.
+				if (!token) throw new QuotesAuthError();
 				try {
 					const result = await fetchEngineQuotes(symbols, token);
 					recordSuccess();
@@ -266,7 +255,12 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 					throw err;
 				}
 			},
-			enabled: symbols.length > 0,
+			// Gate on auth too: without this, the query could run before Clerk
+			// reports the session (isSignedIn=false → empty result cached as
+			// success) — the original "Loading live prices…" freeze. Reading
+			// `auth.isSignedIn` here makes Svelte re-evaluate the options the
+			// moment Clerk resolves, starting the fetch properly.
+			enabled: symbols.length > 0 && auth.isSignedIn,
 			staleTime: POLL.quotesOpen,
 			refetchInterval: () => {
 				if (isCircuitOpen()) return CIRCUIT_COOLDOWN_MS;
@@ -277,11 +271,15 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 				// still move without the stream.
 				return liveStatusRef.status === 'open' ? POLL.quotesOpen : POLL.quotesFallback;
 			},
-			// Circuit-open is a deliberate cooldown, not a transient failure —
-			// don't burn retry attempts on it (the interval re-probes after the
-			// cooldown). Anything else retries like before (2 attempts).
+			// Deliberate failure states (circuit cooldown, authless, provider
+			// outage) must not burn retry attempts — the poll interval
+			// re-probes. Transient failures retry like before (2 attempts).
 			retry: (failureCount: number, error: unknown) =>
-				!(error instanceof CircuitOpenError) && failureCount < 2,
+				!(
+					error instanceof CircuitOpenError ||
+					error instanceof QuotesAuthError ||
+					error instanceof QuotesUnavailableError
+				) && failureCount < 2,
 			placeholderData: (prev: QuotesResponse | undefined) => prev
 		};
 	});

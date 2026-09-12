@@ -11,6 +11,7 @@
  * token via `useAuth().getToken()` (called at init) and pass it in here.
  */
 import type { Quote, QuotesResponse } from './queries/portfolio.svelte';
+import { QuotesUnavailableError } from './queries/quote-errors';
 import { worker, workerConfigured } from './api-client/index';
 
 /** Gateway quote wire shape (legacy type name retained for compatibility). */
@@ -64,6 +65,12 @@ export function engineBatchToQuotes(data: EngineBatchResponse): QuotesResponse {
  * Fetch batch quotes from the edge gateway (`${VITE_WORKER_URL}/quotes/batch`)
  * using a Clerk JWT bearer. Throws on non-2xx (or if the gateway isn't
  * configured) so TanStack `retry` / error states surface in the UI.
+ *
+ * Also throws `QuotesUnavailableError` when the gateway returns NONE of the
+ * requested symbols (no cache anywhere + provider failed) — an all-empty
+ * result cached as success is what froze the dashboard on "Loading live
+ * prices…" with no error. Partial results are still returned; only the
+ * missing symbols stay blank.
  */
 export async function fetchEngineQuotes(
 	symbols: string[],
@@ -77,7 +84,11 @@ export async function fetchEngineQuotes(
 		token,
 		{ timeoutMs: 8000 }
 	);
-	return engineBatchToQuotes(batch);
+	const quotes = engineBatchToQuotes(batch);
+	if (Object.keys(quotes).length === 0 && (batch.missing?.length ?? 0) > 0) {
+		throw new QuotesUnavailableError(batch.missing);
+	}
+	return quotes;
 }
 
 /** Gateway `GET /sectors` response (sector performance aggregates). */

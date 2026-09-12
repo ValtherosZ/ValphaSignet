@@ -55,6 +55,11 @@ export async function handleQuotesBatch(
 	const now = Date.now();
 	const fresh = new Map<string, CachedQuote>();
 	const stale = new Map<string, CachedQuote>();
+	// Last-resort tier: rows older than the stale-grace window. Kept (not
+	// dropped) so a failed provider fetch can still serve a last-known price
+	// instead of reporting the symbol missing — a Finnhub outage on a weekend
+	// must never blank the dashboard when ANY cached row exists.
+	const expired = new Map<string, CachedQuote>();
 
 	// ----- L1: Cache API (per symbol, parallel) — skipped for large batches ---
 	if (requested.length <= BATCH_L1_LIMIT) {
@@ -80,6 +85,8 @@ export async function handleQuotesBatch(
 				l1Backfill.push(q);
 			} else if (now - ts < STALE_GRACE_MS) {
 				stale.set(q.symbol, q);
+			} else {
+				expired.set(q.symbol, q);
 			}
 		}
 		// Non-blocking write-through to L1.
@@ -105,10 +112,12 @@ export async function handleQuotesBatch(
 		const fetched: CachedQuote[] = [];
 		for (const q of finnhubResults.values()) {
 			fresh.set(q.symbol, q);
+			expired.delete(q.symbol);
 			fetched.push(q);
 		}
 		for (const q of yahooResults.values()) {
 			fresh.set(q.symbol, q);
+			expired.delete(q.symbol);
 			fetched.push(q);
 		}
 
@@ -121,6 +130,12 @@ export async function handleQuotesBatch(
 				])
 			);
 		}
+	}
+
+	// Provider-failed symbols that still have an expired cached row: serve it
+	// as stale (client renders a last-known indicator) instead of missing.
+	for (const [sym, q] of expired) {
+		if (!fresh.has(sym) && !stale.has(sym)) stale.set(sym, q);
 	}
 
 	// ----- Build response (fresh wins over stale) ---------------------------
