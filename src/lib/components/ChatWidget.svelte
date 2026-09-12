@@ -17,12 +17,12 @@
 	 * mounted once in the (app) layout so it exists on every page.
 	 *
 	 * Drag: pointer capture on the FAB; <6px movement = click (toggle), more =
-	 * drag (viewport-clamped, snaps to the nearest left/right edge on drop).
+	 * drag (viewport-clamped, FREE placement — stays wherever it is dropped,
+	 * even while the panel is open; the panel re-anchors beside it live).
 	 * Position persists per user in localStorage and is re-clamped on resize.
 	 */
 	const SIZE = 56; // size-14
 	const EDGE = 12; // min distance from viewport edge
-	const SNAP_MARGIN = 16; // distance from edge after snapping
 	const PANEL_W = 380;
 	const PANEL_GAP = 12;
 
@@ -91,7 +91,8 @@
 	});
 
 	function onPointerDown(e: PointerEvent) {
-		if (open) return; // FAB acts as the close button while the panel is open
+		// Drag works whether the panel is open or closed — a <6px movement is
+		// still a click (toggles the panel), anything more moves the FAB.
 		if (!pos) pos = defaultPos();
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		dragStart = { px: e.clientX, py: e.clientY, x: pos.x, y: pos.y };
@@ -112,10 +113,8 @@
 		dragging = false;
 		if (!pos) return;
 		if (dragMoved) {
-			// Snap to the nearest left/right edge, keep the vertical position.
-			const centerX = pos.x + SIZE / 2;
-			const snappedX = centerX < window.innerWidth / 2 ? SNAP_MARGIN : window.innerWidth - SIZE - SNAP_MARGIN;
-			pos = clamp({ x: snappedX, y: pos.y });
+			// Free placement: stay exactly where dropped (on-screen clamp only).
+			pos = clamp({ x: pos.x, y: pos.y });
 			const uid = auth.userId;
 			if (uid) {
 				try {
