@@ -290,3 +290,46 @@ export async function fetchYahooMarketNews(limit: number): Promise<unknown[]> {
 		return [];
 	}
 }
+
+/**
+ * Per-symbol news via the same Yahoo search endpoint (`q=<symbol>`) — returns
+ * the raw Yahoo item shape (uuid/title/publisher/link/thumbnail/relatedTickers)
+ * with REAL article thumbnails, unlike Finnhub's company-news wire where
+ * Yahoo-syndicated items carry only the publisher logo as `image`. The BFF's
+ * client normalizer (`normalizeYahoo`) consumes this shape per item, so the
+ * response can mix shapes freely with the Finnhub fallback. Returns [] on any
+ * failure — `handleSymbolNews` then falls back to Finnhub company-news.
+ */
+export async function fetchYahooSymbolNews(symbol: string, limit: number): Promise<unknown[]> {
+	let crumb = '';
+	let cookie = '';
+	try {
+		const c = await getCrumb(undefined);
+		crumb = c.crumb;
+		cookie = c.cookie;
+	} catch {
+		/* proceed without crumb */
+	}
+
+	const url = new URL(`${YF_BASE}/v1/finance/search`);
+	url.searchParams.set('q', symbol.toUpperCase());
+	url.searchParams.set('newsCount', String(Math.min(Math.max(limit, 1), 20)));
+	url.searchParams.set('quotesCount', '0');
+	if (crumb) url.searchParams.set('crumb', crumb);
+
+	try {
+		const res = await fetch(url.toString(), {
+			signal: AbortSignal.timeout(8000),
+			headers: {
+				'User-Agent':
+					'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+				...(cookie ? { Cookie: cookie } : {})
+			}
+		});
+		if (!res.ok) return [];
+		const data: any = await res.json();
+		return Array.isArray(data?.news) ? data.news : [];
+	} catch {
+		return [];
+	}
+}

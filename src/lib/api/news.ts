@@ -64,10 +64,18 @@ function secFilingUrl(cik: string, accession: string, doc: string): string {
 	return `https://www.sec.gov/Archives/edgar/data/${cikInt}/${accNoDashes}/${doc}`;
 }
 
-/** Finnhub's Reuters feed only ships the source logo as `image` — treat
- *  those as "no image" so the list shows the neutral icon, not a repeated
- *  publisher logo where an article photo is expected. */
+/** Publisher-logo images (NOT article photos) — treated as "no image" so the
+ *  list shows the neutral icon instead of a repeated publisher logo where an
+ *  article photo is expected.
+ *  - Finnhub's Reuters feed ships the source logo as `image`
+ *  - Yahoo-syndicated items on Finnhub's company-news wire ship the Yahoo
+ *    Finance logo (`s.yimg.com/rz/.../yahoo_finance_logo...`) as `image` */
 const FINNHUB_LOGO_RE = /^https?:\/\/static\d*\.finnhub\.io\/file\/finnhub\/logo\//;
+const YAHOO_LOGO_RE = /^https?:\/\/s\.yimg\.com\/rz\//;
+
+function isPublisherLogo(url: string): boolean {
+	return FINNHUB_LOGO_RE.test(url) || YAHOO_LOGO_RE.test(url);
+}
 
 export function normalizeFinnhub(item: FinnhubItem): UnifiedNewsItem {
 	return {
@@ -75,7 +83,7 @@ export function normalizeFinnhub(item: FinnhubItem): UnifiedNewsItem {
 		title: item.headline,
 		source: item.source,
 		url: item.url,
-		image: item.image && !FINNHUB_LOGO_RE.test(item.image) ? item.image : null,
+		image: item.image && !isPublisherLogo(item.image) ? item.image : null,
 		publishedAt: item.datetime * 1000,
 		summary: item.summary || null,
 		relatedSymbols: item.related ? item.related.split(',').map((s) => s.trim()).filter(Boolean) : [],

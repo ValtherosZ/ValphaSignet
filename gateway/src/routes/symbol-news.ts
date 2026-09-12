@@ -7,6 +7,7 @@
  */
 import type { Env, NewsItem } from '../env';
 import { withBudget } from '../providers/finnhub';
+import { fetchYahooSymbolNews } from '../providers/yahoo';
 
 const NEWS_TTL_SECS = 5 * 60;
 const FINNHUB_BASE = 'https://finnhub.io/api/v1';
@@ -29,6 +30,25 @@ export async function handleSymbolNews(env: Env, symbol: string): Promise<Respon
 		} catch {}
 	}
 
+	// Yahoo-first: real article thumbnails (Yahoo item shape). The BFF client
+	// (`loadSymbolNews`) detects the shape per item and normalizes with
+	// `normalizeYahoo`, which picks the thumbnail resolutions. No Finnhub
+	// budget consumed.
+	const yahoo = await fetchYahooSymbolNews(sym, 10);
+	if (yahoo.length > 0) {
+		await env.DB
+			.prepare(
+				`INSERT INTO cached_symbol_news (symbol, news_json, updated_at) VALUES (?, ?, ?)
+				ON CONFLICT(symbol) DO UPDATE SET news_json = excluded.news_json, updated_at = excluded.updated_at`
+			)
+			.bind(sym, JSON.stringify(yahoo), new Date().toISOString())
+			.run()
+			.catch(() => {});
+		return Response.json(yahoo);
+	}
+
+	// Fallback: Finnhub company-news (logo-only images for Yahoo-syndicated
+	// items — the client strips those and shows the neutral icon).
 	const today = new Date();
 	const from = new Date(today.getTime() - 3 * 24 * 60 * 60 * 1000);
 	const fmt = (d: Date) => d.toISOString().slice(0, 10);
