@@ -23,6 +23,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
+	import { limitOr } from '$lib/limit-utils';
 	import { lang, locale, t } from '$lib/i18n';
 
 	let { data } = $props();
@@ -47,10 +48,10 @@
 
 	// Limits from /api/subscription (null = unlimited) — works for premium's
 	// 5-rule cap too, not just the free 3. Suppressed while the subscription
-	// query is pending/errored — the ?? 3 fallback must never gate a paid
+	// query is pending/errored — the free fallback must never gate a paid
 	// tier mid-load ("Plan limit reached" flash).
 	const tierReady = $derived(!subscription.isPending && !subscription.isError);
-	const ruleLimit = $derived(subscription.data?.limits?.alertRules ?? 3);
+	const ruleLimit = $derived(limitOr(subscription.data?.limits?.alertRules, 3));
 	const atLimit = $derived(tierReady && ruleLimit !== null && allRules.length >= ruleLimit);
 
 	const METRIC_LABEL: Record<AlertMetric, string> = {

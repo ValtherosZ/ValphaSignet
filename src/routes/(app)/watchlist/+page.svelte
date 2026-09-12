@@ -9,7 +9,7 @@
 	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import UpgradePrompt from '$lib/components/UpgradePrompt.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-	import { limitToast } from '$lib/limit-utils';
+	import { limitToast, limitOr } from '$lib/limit-utils';
 	import { sparklinesQueryOptions } from '$lib/queries/sparklines';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
@@ -47,10 +47,10 @@
 	const symbols = $derived(items.map((r) => r.symbol));
 
 	// Tier gate: null limit = unlimited (investor). Suppressed while the
-	// subscription query is pending/errored — the ?? 3 free fallback must
+	// subscription query is pending/errored — the free fallback must
 	// never gate a paid tier mid-load ("Plan limit reached" flash).
 	const tierReady = $derived(!subscription.isPending && !subscription.isError);
-	const watchLimit = $derived(subscription.data?.limits?.watchlist ?? 3);
+	const watchLimit = $derived(limitOr(subscription.data?.limits?.watchlist, 3));
 	const atWatchLimit = $derived(
 		tierReady && watchLimit !== null && items.length >= watchLimit
 	);

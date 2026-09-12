@@ -20,3 +20,14 @@ export function limitToast(message: string): void {
 		}
 	});
 }
+
+/**
+ * Resolve a tier limit for the pre-emptive UI gates. The wire format uses
+ * `null` = UNLIMITED (investor) — `raw ?? fallback` is WRONG here because it
+ * collapses null to the free-tier number, silently re-limiting investor to
+ * free quotas. Default only when the data is genuinely missing (undefined:
+ * query still loading / response without limits).
+ */
+export function limitOr(raw: number | null | undefined, fallback: number): number | null {
+	return raw === undefined ? fallback : raw;
+}

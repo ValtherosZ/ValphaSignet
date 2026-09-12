@@ -21,7 +21,7 @@
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import { toast } from 'svelte-sonner';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
-	import { isLimitError, limitToast } from '$lib/limit-utils';
+	import { isLimitError, limitToast, limitOr } from '$lib/limit-utils';
 
 	let open = $state(false);
 
@@ -47,7 +47,7 @@
 	const heldSymbols = $derived(
 		new Set((portfolio.data?.positions ?? []).map((p) => p.symbol?.toUpperCase()).filter(Boolean))
 	);
-	const posLimit = $derived(subscription.data?.limits?.positions ?? 5);
+	const posLimit = $derived(limitOr(subscription.data?.limits?.positions, 5));
 	const isNewSymbol = $derived(!!symbol && !heldSymbols.has(symbol.toUpperCase()));
 	const atPosLimit = $derived(posLimit !== null && isNewSymbol && heldSymbols.size >= posLimit);
 
