@@ -7,7 +7,7 @@ const RESEND_API_KEY = env.RESEND_API_KEY || ""
 const FROM = env.ALERT_EMAIL_FROM || "ValphaSignet Alerts <onboarding@resend.dev>"
 // Public site origin — used for absolute links and the logo in emails (email
 // clients can't load relative URLs).
-const SITE_URL = (env.PUBLIC_SITE_URL || "https://valphasignet.xyz").replace(/\/$/, "")
+const SITE_URL = (env.PUBLIC_SITE_URL || "https://www.valphasignet.xyz").replace(/\/$/, "")
 
 type Severity = "info" | "warning" | "critical" | "danger"
 

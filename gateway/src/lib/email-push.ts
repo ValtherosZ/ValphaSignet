@@ -19,7 +19,7 @@ const CLERK_API = 'https://api.clerk.com/v1/users';
  */
 const DEFAULT_FROM = 'ValphaSignet Alerts <onboarding@resend.dev>';
 const emailFrom = (env: Env): string => env.ALERT_EMAIL_FROM || DEFAULT_FROM;
-const SITE_URL = 'https://valphasignet.xyz';
+const SITE_URL = 'https://www.valphasignet.xyz';
 const TIMEOUT_MS = 10_000;
 
 // ─── Clerk email lookup (cached per run) ─────────────────────
