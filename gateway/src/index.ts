@@ -53,6 +53,7 @@ import { handleAnalystInsight } from './routes/analyst-insight';
 import { handleAuthToken } from './routes/auth-token';
 import { handleTestLine } from './routes/test-line';
 import { handleTestLineAi } from './routes/test-line-ai';
+import { handleTestEmail } from './routes/test-email';
 import { handleAlertCheck } from './routes/alert-check';
 import { handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
 import { handleSubscription, handleTrades, handleAssets, handleNotificationPreferences } from './routes/user-data';
@@ -201,6 +202,14 @@ app.get('/logoid/:symbol', requireAuth, (c) => handleLogoid(c.env, c.req.param('
 	// `symbol=` (default NVDA), optional `userId=` to target one user.
 	app.get('/test-line-ai', requireAuth, (c) =>
 		handleTestLineAi(c.env, new URL(c.req.url).searchParams)
+	);
+
+	// --- Email delivery test (authed) ---
+	// Sends a sample alert email (with the new logo header) to a
+	// specified address (`?to=...`) or to all email-opted-in users.
+	// Behind requireAuth so it can't be triggered anonymously.
+	app.get('/test-email', requireAuth, (c) =>
+		handleTestEmail(c.env, new URL(c.req.url).searchParams)
 	);
 
 // User-scoped reads fronted by the Worker (no Vercel cold start). Auth via
