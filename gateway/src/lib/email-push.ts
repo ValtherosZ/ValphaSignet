@@ -215,7 +215,17 @@ function fmtPrice(n: number): string {
 }
 
 function fmtPercent(n: number): string {
-	return `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
+	return `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`
+}
+
+/** Brand header: square logo + wordmark, matching the web app navbar/sidebar. */
+function renderHeader(wordmarkColor: string = '#fff'): string {
+	return `<div style="padding:20px 24px;border-bottom:1px solid #1e293b">
+		<table cellpadding="0" cellspacing="0"><tr>
+			<td><img src="${SITE_URL}/logo-square.png" alt="" width="36" height="36" style="width:36px;height:36px;border-radius:9px;object-fit:cover;display:block"></td>
+			<td style="padding-left:10px"><span style="font-size:17px;font-weight:700;color:${wordmarkColor};vertical-align:middle">ValphaSignet</span></td>
+		</tr></table>
+	</div>`
 }
 
 function renderAlertHtml(a: AlertEmailData): string {
@@ -240,6 +250,7 @@ function renderAlertHtml(a: AlertEmailData): string {
 	<div style="padding:20px 24px;border-bottom:1px solid #1e293b">
 		<span style="font-size:17px;font-weight:700;color:#fff">ValphaSignet</span>
 	</div>
+	${renderHeader()}
 	<div style="padding:24px">
 		<div style="display:inline-block;background:${color}22;color:${color};font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:4px 10px;border-radius:6px;margin-bottom:16px">${a.title}</div>
 		<table style="width:100%;border-collapse:collapse"><tr>
@@ -283,6 +294,7 @@ function renderEconomicHtml(e: EconomicEmailData): string {
 	});
 
 	return `<div style="font-family:Inter,system-ui,Arial,sans-serif;max-width:520px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0">
+	${renderHeader('#0f172a')}
 	<div style="background:${color};padding:20px 24px">
 		<div style="display:flex;justify-content:space-between;align-items:center">
 			<span style="color:#fff;font-size:13px;font-weight:600">${e.impact} Impact</span>
