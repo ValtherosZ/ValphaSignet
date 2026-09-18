@@ -8,6 +8,7 @@
 import type { Env, NewsItem } from '../env';
 import { withBudget } from '../providers/finnhub';
 import { fetchYahooSymbolNews } from '../providers/yahoo';
+import { kvGet, kvPut } from '../lib/kv-cache';
 
 const NEWS_TTL_SECS = 5 * 60;
 const FINNHUB_BASE = 'https://finnhub.io/api/v1';
@@ -17,6 +18,13 @@ export async function handleSymbolNews(env: Env, symbol: string): Promise<Respon
 	if (!/^[A-Z0-9.-]{1,10}$/.test(sym)) {
 		return Response.json([]);
 	}
+
+	// API_CACHE front layer — skips both the D1 read and the provider fetch
+	// for hot symbols (same pattern as /news).
+	const kvKey = `news-s:${sym}`;
+	const kvCached = await kvGet<unknown[]>(env, kvKey);
+	if (kvCached) return Response.json(kvCached);
+
 	const cutoff = new Date(Date.now() - NEWS_TTL_SECS * 1000).toISOString();
 
 	const cached = await env.DB
@@ -26,7 +34,9 @@ export async function handleSymbolNews(env: Env, symbol: string): Promise<Respon
 		.catch(() => null);
 	if (cached) {
 		try {
-			return Response.json(JSON.parse(cached.news_json));
+			const parsed = JSON.parse(cached.news_json);
+			await kvPut(env, kvKey, parsed, NEWS_TTL_SECS).catch(() => {});
+			return Response.json(parsed);
 		} catch {}
 	}
 
@@ -44,6 +54,7 @@ export async function handleSymbolNews(env: Env, symbol: string): Promise<Respon
 			.bind(sym, JSON.stringify(yahoo), new Date().toISOString())
 			.run()
 			.catch(() => {});
+		await kvPut(env, kvKey, yahoo, NEWS_TTL_SECS).catch(() => {});
 		return Response.json(yahoo);
 	}
 
@@ -94,6 +105,7 @@ export async function handleSymbolNews(env: Env, symbol: string): Promise<Respon
 		.bind(sym, JSON.stringify(items), new Date().toISOString())
 		.run()
 		.catch(() => {});
+	await kvPut(env, kvKey, items, NEWS_TTL_SECS).catch(() => {});
 
 	return Response.json(items);
 }

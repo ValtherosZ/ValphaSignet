@@ -243,6 +243,28 @@ export async function getWorkerEarningsCalendar(
 	}
 }
 
+/** SEC filing from the gateway (API_CACHE 1h — skips the 6MB CIK download). */
+export async function getWorkerFilings(
+	symbol: string,
+	form?: string,
+	limit = 10
+): Promise<unknown[] | null> {
+	if (!workerConfigured()) return null;
+	try {
+		const params = new URLSearchParams({ limit: String(limit) });
+		if (form) params.set('form', form);
+		const res = await fetch(
+			`${workerUrl()}/filings/${encodeURIComponent(symbol)}?${params}`,
+			{ headers: { Authorization: `Bearer ${INTERNAL_SECRET}` }, signal: AbortSignal.timeout(10_000) }
+		);
+		if (!res.ok) return null;
+		const json = await res.json();
+		return Array.isArray(json) ? json : null;
+	} catch {
+		return null;
+	}
+}
+
 /**
  * General market news from the gateway's Yahoo route (Worker egress reaches
  * Yahoo where Vercel serverless IPs get challenged). Returns `null` when the

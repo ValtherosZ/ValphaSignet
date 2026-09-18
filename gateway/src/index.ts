@@ -48,6 +48,7 @@ import {
 } from './routes/alert-rules';
 import { handleDailyInsight } from './routes/daily-insight';
 import { handleLogoid } from './routes/logoid';
+import { handleFilings } from './routes/filings';
 import { handleRecommendations } from './routes/recommendations';
 import { handleEarningsCalendar } from './routes/earnings-calendar';
 import { handleEarningsInsight } from './routes/earnings-insight';
@@ -192,6 +193,7 @@ app.get('/daily-insight', requireAuth, (c) => handleDailyInsight(c.env));
 app.get('/logoid/:symbol', requireAuth, (c) => handleLogoid(c.env, c.req.param('symbol')));
 		app.get('/recommendations/:symbol', requireAuth, (c) => handleRecommendations(c.env, c.req.param('symbol')));
 	app.get('/earnings-calendar', requireAuth, (c) => handleEarningsCalendar(c.env, new URL(c.req.url).searchParams));
+	app.get('/filings/:symbol', requireAuth, (c) => handleFilings(c.env, c.req.param('symbol'), new URL(c.req.url).searchParams));
 	app.get('/earnings-insight', requireAuth, (c) => handleEarningsInsight(c.env, new URL(c.req.url).searchParams));
 	app.get('/analyst-insight', requireAuth, (c) => handleAnalystInsight(c.env, new URL(c.req.url).searchParams));
 

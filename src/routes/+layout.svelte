@@ -23,7 +23,7 @@
 	);
 </script>
 
-<ClerkProvider proxyUrl={clerkProxyUrl}>
+<ClerkProvider proxyUrl={clerkProxyUrl} telemetry={false}>
 	<QueryClientProvider client={queryClient}>
 		<AuthCacheGuard />
 		<div data-sveltekit-preload-data="hover">

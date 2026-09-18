@@ -13,12 +13,13 @@ import type { Env } from '../env';
 import { isMarketOpen } from '../market-hours';
 import { cacheGet, cachePut } from '../cache';
 import { fetchYahooHistory } from '../providers/yahoo';
+import { kvGet, kvPut } from '../lib/kv-cache';
 
 const TTL_OPEN_SECS = 15 * 60;
 const TTL_CLOSED_SECS = 60 * 60;
 
 /** Edge cache window for repeated identical history polls (s). */
-const EDGE_MAX_AGE = 3;
+const EDGE_MAX_AGE = 60;
 const EDGE_CACHE_HEADERS = {
 	'cache-control': `public, s-maxage=${EDGE_MAX_AGE}, stale-while-revalidate=${EDGE_MAX_AGE * 4}`
 };
@@ -62,6 +63,13 @@ export async function handleHistory(
 	const key = historyKey(sym, range, interval);
 	const ttl = historyTtl();
 
+	// --- L0: API_CACHE KV (global, best-effort) ---
+	// Front-runs L1/L2 so cold regions skip the D1 read entirely; TTL mirrors
+	// the D1 freshness window.
+	const kvKey = `hist:${sym}:${range}:${interval}`;
+	const kvCached = await kvGet<unknown[]>(env, kvKey);
+	if (kvCached) return Response.json(kvCached, { headers: EDGE_CACHE_HEADERS });
+
 	// --- L1: Cache API ---
 	const l1 = await cacheGet<unknown[]>(key);
 	if (l1) return Response.json(l1, { headers: EDGE_CACHE_HEADERS });
@@ -79,7 +87,10 @@ export async function handleHistory(
 	if (dbRow) {
 		try {
 			const candles = JSON.parse(dbRow.candles);
-			ctx.waitUntil(cachePut(key, candles, ttl).catch(() => {}));
+			ctx.waitUntil(Promise.all([
+				cachePut(key, candles, ttl).catch(() => {}),
+				kvPut(env, kvKey, candles, ttl).catch(() => {})
+			]));
 			return Response.json(candles, { headers: EDGE_CACHE_HEADERS });
 		} catch {}
 	}
@@ -91,6 +102,7 @@ export async function handleHistory(
 			ctx.waitUntil(
 				Promise.all([
 					cachePut(key, candles, ttl).catch(() => {}),
+					kvPut(env, kvKey, candles, ttl).catch(() => {}),
 					env.DB
 						.prepare(
 							`INSERT INTO cached_history (symbol, range, interval, candles, updated_at)
