@@ -13,12 +13,14 @@ import type { RequestHandler } from '@sveltejs/kit';
  * DSN embedded in the envelope's first line (the SDK includes it), not from
  * client-controlled URL params.
  *
- * `csrf = false`: the Sentry SDK POSTs with `Content-Type: text/plain`, which
- * SvelteKit's built-in CSRF guard rejects with 403. Safe to disable here —
- * the envelope + host allowlist above is the actual gate.
+ * NOTE on CSRF: the Sentry SDK POSTs envelopes as `text/plain`, which
+ * SvelteKit's built-in CSRF guard rejects (403) — and `csrf = false` is a
+ * page-only option, NOT valid on +server.ts. Instead, the client init
+ * (hooks.client.ts) rewrites the request content-type to
+ * `application/x-sentry-envelope` via `transportOptions.fetchFunction`,
+ * which the guard doesn't classify as a form submission. Same-origin +
+ * the host allowlist above remain the actual gates.
  */
-export const csrf = false;
-
 export const POST: RequestHandler = async ({ request }) => {
 	const envelope = await request.text();
 

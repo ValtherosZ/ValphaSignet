@@ -15,6 +15,18 @@ if (browser && dsn) {
 		// Relay through our own origin: the enforcing CSP connect-src doesn't
 		// allow *.ingest.sentry.io, and ad-blockers block it at the network
 		// level. See /api/sentry-tunnel.
-		tunnel: '/api/sentry-tunnel'
+		tunnel: '/api/sentry-tunnel',
+		// SvelteKit's CSRF guard rejects form-content-type POSTs (text/plain
+		// included — what the SDK sends). Rewrite the envelope request to a
+		// neutral content-type so the tunnel POST passes; `csrf = false` is a
+		// page-only option and can't be set on a +server.ts route.
+		transportOptions: {
+			fetchFunction: (input: RequestInfo | URL, init?: RequestInit) => {
+				const req = input instanceof Request ? input : new Request(input, init);
+				const headers = new Headers(req.headers);
+				headers.set('content-type', 'application/x-sentry-envelope');
+				return fetch(new Request(req, { headers }));
+			}
+		}
 	});
 }
