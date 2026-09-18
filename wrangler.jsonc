@@ -25,6 +25,10 @@
 		{
 			"binding": "CLERK_CACHE",
 			"id": "a1532bd921b0460fbf454f1ea549a004"
+		},
+		{
+			"binding": "API_CACHE",
+			"id": "60476ff6e7d64117b72969e1c8dad6e4"
 		}
 	],
 

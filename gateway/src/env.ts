@@ -10,6 +10,8 @@ export interface Env {
 	DB: D1Database;
 	/** KV namespace for Clerk FAPI response caching (environment, client). */
 	CLERK_CACHE: KVNamespace;
+	/** Global API response cache (recommendations, news, logoids, insights). */
+	API_CACHE: KVNamespace;
 	/** Cloudflare Workers AI — Llama 3.1 for fast in-app/email insights. */
 	AI: Ai;
 	/** Global Finnhub rate-limit / concurrency gate (single-shard DO). */
@@ -85,6 +87,33 @@ export interface NewsItem {
 	related: string;
 }
 
+/** Weighted consensus score: Strong Sell=1 … Strong Buy=5. */
+export function consensusScore(b: {
+	strongBuy: number;
+	buy: number;
+	hold: number;
+	sell: number;
+	strongSell: number;
+}): number | null {
+	const total = b.strongBuy + b.buy + b.hold + b.sell + b.strongSell;
+	if (total <= 0) return null;
+	return (5 * b.strongBuy + 4 * b.buy + 3 * b.hold + 2 * b.sell + 1 * b.strongSell) / total;
+}
+
+/** Finnhub stock recommendation consensus (normalized). */
+export interface RecommendationResponse {
+	symbol: string;
+	period: string | null;
+	strongBuy: number;
+	buy: number;
+	hold: number;
+	sell: number;
+	strongSell: number;
+	total: number;
+	/** Monthly consensus trend (oldest→newest), score on the 1–5 scale. */
+	trend?: { period: string; score: number; total: number }[];
+}
+
 /** Aggregated sector performance (from TradingView top-150 scan). */
 export interface SectorAggregate {
 	sector: string;
@@ -93,6 +122,16 @@ export interface SectorAggregate {
 	totalMarketCap: number;
 	stockCount: number;
 	topStocks: { symbol: string; name: string; changePercent: number }[];
+}
+
+/** Upcoming earnings calendar item (Finnhub normalized). */
+export interface EarningsCalendarItem {
+	symbol: string;
+	name: string;
+	date: string;
+	time: 'BMO' | 'AMC' | null;
+	epsEstimated: number | null;
+	marketCap: number;
 }
 
 export interface WarmResult {

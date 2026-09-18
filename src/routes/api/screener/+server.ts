@@ -5,7 +5,7 @@ import {
 	type ScreenerResult, type SectorAggregate,
 } from '@/lib/server/screener';
 
-const CACHE_TTL = 60_000;
+const CACHE_TTL = 5 * 60_000;
 const cache = new Map<string, { data: any; ts: number }>();
 
 const EXCHANGES = ['NASDAQ', 'NYSE', 'AMEX', 'OTC'];
@@ -237,10 +237,10 @@ export const GET: RequestHandler = async ({ url }) => {
 		if (mode === 'sectors') {
 			const { sectors, fromCache, cacheAge } = await fetchSectorsCached();
 			if (sectors.length > 0) {
-				const isFresh = fromCache && cacheAge < 30 * 60_000;
+				const isFresh = fromCache && cacheAge < 5 * 60_000;
 				const cacheControl = isFresh
-					? 'public, s-maxage=60, stale-while-revalidate=300'
-					: 'public, s-maxage=30, stale-while-revalidate=60';
+					? 'public, s-maxage=300, stale-while-revalidate=600'
+					: 'public, s-maxage=60, stale-while-revalidate=300';
 				return Response.json(
 					{ sectors },
 					{ headers: { 'Cache-Control': cacheControl } }
@@ -249,7 +249,7 @@ export const GET: RequestHandler = async ({ url }) => {
 			const live = await fetchSectorsLive();
 			return Response.json(
 				{ sectors: live },
-				{ headers: { 'Cache-Control': live.length > 0 ? 'public, s-maxage=60' : 'no-store' } }
+				{ headers: { 'Cache-Control': live.length > 0 ? 'public, s-maxage=300' : 'no-store' } }
 			);
 		}
 		if (mode === 'movers') return Response.json(await fetchMovers(limit));

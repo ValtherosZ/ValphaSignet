@@ -54,6 +54,29 @@ export interface WorkerWarmResult {
 	error?: string;
 }
 
+/** Finnhub recommendation consensus (mirrors gateway `RecommendationResponse`). */
+export interface RecommendationResponse {
+	symbol: string;
+	period: string | null;
+	strongBuy: number;
+	buy: number;
+	hold: number;
+	sell: number;
+	strongSell: number;
+	total: number;
+	trend?: { period: string; score: number; total: number }[];
+}
+
+/** Upcoming earnings calendar item (mirrors gateway `EarningsCalendarItem`). */
+export interface EarningsCalendarItem {
+	symbol: string;
+	name: string;
+	date: string;
+	time: 'BMO' | 'AMC' | null;
+	epsEstimated: number | null;
+	marketCap: number;
+}
+
 export interface WorkerHistoryCandle {
 	date: string;
 	open: number;
@@ -164,6 +187,41 @@ export async function getWorkerSymbolNews(symbol: string): Promise<unknown[] | n
 		if (!res.ok) return null;
 		const json = await res.json();
 		return Array.isArray(json) ? json : null;
+	} catch {
+		return null;
+	}
+}
+
+/** Fetch recommendation consensus from the gateway (API_CACHE → Finnhub, budget-gated). */
+export async function getWorkerRecommendations(
+	symbol: string
+): Promise<RecommendationResponse | null> {
+	if (!workerConfigured()) return null;
+	try {
+		const res = await fetch(
+			`${workerUrl()}/recommendations/${encodeURIComponent(symbol)}`,
+			{ headers: { Authorization: `Bearer ${INTERNAL_SECRET}` }, signal: AbortSignal.timeout(8_000) }
+		);
+		if (!res.ok) return null;
+		return (await res.json()) as RecommendationResponse;
+	} catch {
+		return null;
+	}
+}
+
+/** Fetch earnings calendar from the gateway (API_CACHE → Finnhub, budget-gated). */
+export async function getWorkerEarningsCalendar(
+	from: string,
+	to: string
+): Promise<{ earnings: EarningsCalendarItem[] } | null> {
+	if (!workerConfigured()) return null;
+	try {
+		const res = await fetch(
+			`${workerUrl()}/earnings-calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+			{ headers: { Authorization: `Bearer ${INTERNAL_SECRET}` }, signal: AbortSignal.timeout(8_000) }
+		);
+		if (!res.ok) return null;
+		return (await res.json()) as { earnings: EarningsCalendarItem[] };
 	} catch {
 		return null;
 	}

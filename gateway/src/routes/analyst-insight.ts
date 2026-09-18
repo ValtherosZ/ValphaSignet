@@ -10,6 +10,7 @@
 import type { Env } from '../env';
 import { getCachedInsight, cacheInsight } from '../lib/ai-cache';
 import { callOpenRouter } from '../lib/openrouter';
+import { kvGet, kvPut } from '../lib/kv-cache';
 
 const TTL_SECS = 86400;
 
@@ -23,8 +24,14 @@ export async function handleAnalystInsight(env: Env, search: URLSearchParams): P
 	const today = new Date().toISOString().slice(0, 10);
 	const cacheKey = `analyst:${symbol}:${today}`;
 
+	// API_CACHE front layer (6h) in front of D1.
+	const kvKey = `analyst-kv:${symbol}:${today}`;
+	const kvInsight = await kvGet<string>(env, kvKey);
+	if (kvInsight) return Response.json({ insight: kvInsight, symbol });
+
 	const cached = await getCachedInsight(env, cacheKey, 'openrouter', TTL_SECS).catch(() => null);
 	if (cached) {
+		await kvPut(env, kvKey, cached.insight, 21600).catch(() => {});
 		return Response.json({ insight: cached.insight, symbol });
 	}
 
@@ -54,6 +61,7 @@ export async function handleAnalystInsight(env: Env, search: URLSearchParams): P
 	if (insight) {
 		if (insight.length > 400) insight = insight.slice(0, 397) + '...';
 		await cacheInsight(env, cacheKey, 'openrouter', insight).catch(() => {});
+		await kvPut(env, kvKey, insight, 21600).catch(() => {});
 		console.log(`[analyst-insight] generated for ${symbol}: ${insight.slice(0, 60)}...`);
 	}
 

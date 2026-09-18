@@ -9,6 +9,7 @@
  * logoids never change, so each symbol is looked up at most once.
  */
 import type { Env } from '../env';
+import { kvGet, kvPut } from '../lib/kv-cache';
 
 const TV_SCAN_URL = 'https://scanner.tradingview.com/america/scan';
 const TV_LOGO_BASE = 'https://s3-symbol-logo.tradingview.com';
@@ -53,6 +54,13 @@ export async function handleLogoid(env: Env, symbolRaw: string): Promise<Respons
 		return Response.json({ url: null, logoid: null });
 	}
 
+	// API_CACHE front layer — logoids are permanent; cache 30d.
+	const kvKey = `logoid:${symbol}`;
+	const cached = await kvGet<{ url: string | null; logoid: string | null }>(env, kvKey);
+	if (cached) {
+		return Response.json(cached, { headers: { 'Cache-Control': 'public, s-maxage=86400' } });
+	}
+
 	// --- Crypto resolution (before cache AND scanner) ---
 	// Strip quote-currency suffixes to get the base coin; a match in the
 	// curated map wins immediately (see CRYPTO_LOGOS docs above).
@@ -67,26 +75,31 @@ export async function handleLogoid(env: Env, symbolRaw: string): Promise<Respons
 			.bind(symbol, cryptoUrl, 'CRYPTO')
 			.run()
 			.catch(() => {});
-		return Response.json({ url: cryptoUrl, logoid: cryptoBase });
+		await kvPut(env, kvKey, { url: cryptoUrl, logoid: cryptoBase }, 2592000).catch(() => {});
+		return Response.json({ url: cryptoUrl, logoid: cryptoBase }, { headers: { 'Cache-Control': 'public, s-maxage=86400' } });
 	}
 
 	// --- D1 cache lookup (empty logoid = cached miss sentinel) ---
-	const cached = await env.DB
+	const d1Cached = await env.DB
 		.prepare('SELECT logoid FROM symbol_logoids WHERE symbol = ?')
 		.bind(symbol)
 		.first<{ logoid: string }>()
 		.catch(() => null);
 
-	if (cached) {
-		// Known-miss sentinel (empty string) — resolve without another
+	if (d1Cached) {
+		// Known-miss sentinel (empty logoid) — resolve without another
 		// TradingView round-trip.
-		if (!cached.logoid) return Response.json({ url: null, logoid: null });
+		if (!d1Cached.logoid) {
+			await kvPut(env, kvKey, { url: null, logoid: null }, 2592000).catch(() => {});
+			return Response.json({ url: null, logoid: null }, { headers: { 'Cache-Control': 'public, s-maxage=86400' } });
+		}
 		// Full urls (crypto / self-hosted) pass through; bare slugs are
 		// legacy TradingView logoids.
-		const url = /^(https?:\/\/|\/)/.test(cached.logoid)
-			? cached.logoid
-			: `${TV_LOGO_BASE}/${cached.logoid}.svg`;
-		return Response.json({ url, logoid: cached.logoid });
+		const url = /^(https?:\/\/|\/)/.test(d1Cached.logoid)
+			? d1Cached.logoid
+			: `${TV_LOGO_BASE}/${d1Cached.logoid}.svg`;
+		await kvPut(env, kvKey, { url, logoid: d1Cached.logoid }, 2592000).catch(() => {});
+		return Response.json({ url, logoid: d1Cached.logoid }, { headers: { 'Cache-Control': 'public, s-maxage=86400' } });
 	}
 
 	// --- TradingView scanner lookup (try each exchange) ---
@@ -133,5 +146,6 @@ export async function handleLogoid(env: Env, symbolRaw: string): Promise<Respons
 		.catch(() => {});
 
 	const url = logoid ? `${TV_LOGO_BASE}/${logoid}.svg` : null;
-	return Response.json({ url, logoid });
+	await kvPut(env, kvKey, { url, logoid }, 2592000).catch(() => {});
+	return Response.json({ url, logoid }, { headers: { 'Cache-Control': 'public, s-maxage=86400' } });
 }

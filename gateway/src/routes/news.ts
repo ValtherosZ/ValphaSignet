@@ -8,6 +8,7 @@
 import type { Env, NewsItem } from '../env';
 import { readCachedNews, upsertCachedNews, NEWS_CATEGORIES } from '../db';
 import { withBudget } from '../providers/finnhub';
+import { kvGet, kvPut } from '../lib/kv-cache';
 
 const NEWS_TTL_SECS = 5 * 60;
 const FINNHUB_BASE = 'https://finnhub.io/api/v1';
@@ -33,10 +34,17 @@ export async function handleNews(env: Env, search: URLSearchParams): Promise<Res
 	}
 	const limit = Math.min(parseInt(search.get('limit') || '15') || 15, 30);
 
+	// API_CACHE front layer (60s min TTL satisfied by NEWS_TTL_SECS).
+	const kvKey = `news:${category}:${limit}`;
+	const cached = await kvGet<NewsItem[]>(env, kvKey);
+	if (cached) return Response.json(cached.slice(0, limit));
+
 	const cutoff = new Date(Date.now() - NEWS_TTL_SECS * 1000).toISOString();
 	const persisted = await readCachedNews(env.DB, category, cutoff).catch(() => null);
 	if (persisted && persisted.length > 0) {
-		return Response.json(persisted.slice(0, limit));
+		const sliced = persisted.slice(0, limit);
+		await kvPut(env, kvKey, sliced, NEWS_TTL_SECS).catch(() => {});
+		return Response.json(sliced);
 	}
 
 	if (!env.FINNHUB_API_KEY) {
@@ -68,6 +76,7 @@ export async function handleNews(env: Env, search: URLSearchParams): Promise<Res
 		return Response.json({ error: 'news unavailable' }, { status: 502 });
 	}
 
+	await kvPut(env, kvKey, items.slice(0, limit), NEWS_TTL_SECS).catch(() => {});
 	await upsertCachedNews(env.DB, category, items).catch(() => {});
 	return Response.json(items.slice(0, limit));
 }

@@ -1,6 +1,7 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import type { EarningsCalendarItem } from '$lib/queries/calendar';
 import { env } from '$env/dynamic/private';
+import { getWorkerEarningsCalendar, workerConfigured } from '$lib/server/worker';
 
 // Upcoming earnings dates for a given window change at most a few times a
 // day (companies confirm/reschedule) — cache long so month navigation is
@@ -21,7 +22,7 @@ interface FinnhubEarningsItem {
 	hour?: unknown;
 	eps?: unknown;
 	/** Upcoming events carry the estimate here; `eps` only populates for
-	 *  already-reported (past) events. */
+	 * already-reported (past) events. */
 	epsEstimated?: unknown;
 }
 
@@ -68,11 +69,23 @@ export const GET: RequestHandler = async ({ url }) => {
 		new Date(Date.now() + 30 * 86_400_000).toISOString().split('T')[0];
 	const key = `${from}:${to}`;
 
+	// 1. Worker gateway (API_CACHE → Finnhub, budget-gated).
+	if (workerConfigured()) {
+		const workerData = await getWorkerEarningsCalendar(from, to);
+		if (workerData) {
+			const hasData = workerData.earnings.length > 0;
+			return Response.json(workerData, { headers: hasData ? { 'Cache-Control': EDGE_CACHE } : { 'Cache-Control': NO_STORE } });
+		}
+		// Worker unreachable → fall through to direct path
+	}
+
+	// 2. In-process cache — hot path, no I/O.
 	const hit = cache.get(key);
 	if (hit && Date.now() - hit.ts < CACHE_TTL) {
 		return Response.json(hit.data, { headers: { 'Cache-Control': EDGE_CACHE } });
 	}
 
+	// 3. Provider.
 	const FINNHUB_KEY = env.FINNHUB_API_KEY || 'demo';
 	try {
 		const res = await fetch(

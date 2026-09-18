@@ -1,6 +1,7 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import { POLL } from '$lib/config/polling';
 import { env } from '$env/dynamic/private';
+import { getWorkerRecommendations, workerConfigured } from '$lib/server/worker';
 
 const CACHE_TTL = POLL.news;
 const CACHE_OK = { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' };
@@ -41,7 +42,6 @@ function consensusScore(b: {
 
 function normalize(symbol: string, raw: unknown): RecommendationResponse | null {
 	if (!Array.isArray(raw) || raw.length === 0) return null;
-	// Finnhub returns periods newest-first; take the most recent.
 	const latest = raw[0] as Record<string, unknown>;
 	const strongBuy = Number(latest.strongBuy) || 0;
 	const buy = Number(latest.buy) || 0;
@@ -49,8 +49,6 @@ function normalize(symbol: string, raw: unknown): RecommendationResponse | null 
 	const sell = Number(latest.sell) || 0;
 	const strongSell = Number(latest.strongSell) || 0;
 
-	// Monthly trend — the same upstream array, one score per period,
-	// oldest→newest so time scales render left→right.
 	const trend = (raw as Record<string, unknown>[])
 		.map((m) => ({
 			period: typeof m.period === 'string' ? m.period : '',
@@ -90,13 +88,25 @@ export const GET: RequestHandler = async ({ url }) => {
 		return Response.json({ error: 'Missing symbol' }, { status: 400 });
 	}
 
-	// 1. In-process cache — hot path, no I/O.
+	// 1. Worker gateway (API_CACHE → Finnhub, budget-gated).
+	if (workerConfigured()) {
+		const workerData = await getWorkerRecommendations(symbol);
+		if (workerData) {
+			if (workerData.total > 0) {
+				return Response.json(workerData, { headers: CACHE_OK });
+			}
+			return Response.json(workerData, { headers: CACHE_ERR });
+		}
+		// Worker unreachable → fall through to direct path
+	}
+
+	// 2. In-process cache — hot path, no I/O.
 	const hit = cache.get(symbol);
 	if (hit && Date.now() - hit.ts < CACHE_TTL) {
 		return Response.json(hit.data ?? { symbol, total: 0, strongBuy: 0, buy: 0, hold: 0, sell: 0, strongSell: 0, period: null, trend: [] }, { status: 200, headers: hit.data ? CACHE_OK : CACHE_ERR });
 	}
 
-	// 2. Provider.
+	// 3. Provider.
 	const FINNHUB_KEY = env.FINNHUB_API_KEY || 'demo';
 	const res = await fetch(
 		`https://finnhub.io/api/v1/stock/recommendation?symbol=${encodeURIComponent(symbol)}&token=${FINNHUB_KEY}`
