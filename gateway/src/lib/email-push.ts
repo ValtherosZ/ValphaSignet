@@ -45,7 +45,8 @@ export async function getUserEmail(env: Env, userId: string): Promise<string | n
 			email = primary?.email_address ?? null;
 		}
 	} catch (e) {
-		console.error(`[email-push] Clerk lookup failed for ${userId}:`, e);
+		// Mask the id in logs (PDPA log hygiene — docs/PDPA/data-inventory.md).
+		console.error(`[email-push] Clerk lookup failed for ${userId.slice(0, 10)}…:`, e);
 	}
 	emailCache.set(userId, email);
 	return email;

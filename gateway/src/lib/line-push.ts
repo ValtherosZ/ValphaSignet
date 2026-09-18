@@ -274,7 +274,8 @@ export async function sendLineAlert(env: Env, lineUserId: string, data: LineAler
 			signal: AbortSignal.timeout(5_000)
 		});
 		if (!res.ok) {
-			console.error(`[line-push] push to ${lineUserId} → ${res.status}: ${await res.text()}`);
+			// Mask the LINE id in logs (PDPA log hygiene).
+			console.error(`[line-push] push to ${String(lineUserId).slice(0, 8)}… → ${res.status}: ${await res.text()}`);
 			return false;
 		}
 		return true;

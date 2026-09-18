@@ -26,7 +26,7 @@ import {
 	isHistoryWarmWindow,
 	isDailyPruneWindow
 } from './lib/schedule';
-import { forbidden, rateLimited, clerkOnly } from './lib/http';
+import { forbidden, rateLimited, clerkOnly, internalOnly, adminOnly } from './lib/http';
 import { handleQuotesBatch } from './routes/quotes';
 import { handleCandles } from './routes/candles';
 import { handleHistory, warmHistory } from './routes/history';
@@ -56,6 +56,7 @@ import { handleAuthToken } from './routes/auth-token';
 import { handleTestLine } from './routes/test-line';
 import { handleTestLineAi } from './routes/test-line-ai';
 import { handleTestEmail } from './routes/test-email';
+import { handlePurgeUser } from './routes/purge-user';
 import { handleAlertCheck } from './routes/alert-check';
 import { handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
 import { handleSubscription, handleTrades, handleAssets, handleNotificationPreferences } from './routes/user-data';
@@ -194,27 +195,37 @@ app.get('/logoid/:symbol', requireAuth, (c) => handleLogoid(c.env, c.req.param('
 	app.get('/earnings-insight', requireAuth, (c) => handleEarningsInsight(c.env, new URL(c.req.url).searchParams));
 	app.get('/analyst-insight', requireAuth, (c) => handleAnalystInsight(c.env, new URL(c.req.url).searchParams));
 
-	// --- LINE delivery test (authed) ---
+	// --- LINE delivery test (admin) ---
 	// Sends sample Flex Bubble + economic + text messages to all LINE-linked
-	// users so you can verify the push pipeline end-to-end. Behind requireAuth
-	// (internal secret OR Clerk JWT) so it can't be triggered anonymously.
-	app.get('/test-line', requireAuth, (c) => handleTestLine(c.env));
+	// users so you can verify the push pipeline end-to-end. Admin-only
+	// (internal secret OR ADMIN_USER_IDS) — an ordinary signed-in user must
+	// not be able to push to every LINE-linked account.
+	app.get('/test-line', requireAuth, adminOnly, (c) => handleTestLine(c.env));
 
-	// --- LINE AI-insight test (authed) ---
+	// --- LINE AI-insight test (admin) ---
 	// Exercises the REAL alert-check AI path on demand: D1 quote → Finnhub
 	// news → Nemotron/OpenRouter insight → production LINE Flex bubble.
 	// `symbol=` (default NVDA), optional `userId=` to target one user.
-	app.get('/test-line-ai', requireAuth, (c) =>
+	app.get('/test-line-ai', requireAuth, adminOnly, (c) =>
 		handleTestLineAi(c.env, new URL(c.req.url).searchParams)
 	);
 
-	// --- Email delivery test (authed) ---
+	// --- Email delivery test (admin) ---
 	// Sends a sample alert email (with the new logo header) to a
 	// specified address (`?to=...`) or to all email-opted-in users.
-	// Behind requireAuth so it can't be triggered anonymously.
-	app.get('/test-email', requireAuth, (c) =>
+	app.get('/test-email', requireAuth, adminOnly, (c) =>
 		handleTestEmail(c.env, new URL(c.req.url).searchParams)
 	);
+
+	// --- Account deletion D1 purge (internal-only) ---
+	// Called by the BFF /api/account/delete flow with the shared secret.
+	app.post('/admin/purge-user', requireAuth, internalOnly, (c) =>
+		handlePurgeUser(c.env, c.req.raw)
+	);
+
+// User-data purge for account deletion (internal-only — the BFF calls this
+// with the shared secret during the /api/account/delete cascade).
+app.post('/admin/purge-user', requireAuth, internalOnly, (c) => handlePurgeUser(c.env, c.req.raw));
 
 // User-scoped reads fronted by the Worker (no Vercel cold start). Auth via
 // Clerk JWT → sub is the Supabase user_id. Writes stay on the Vercel BFF.

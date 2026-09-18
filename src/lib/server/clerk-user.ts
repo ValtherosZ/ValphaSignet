@@ -9,7 +9,8 @@ export async function getUserEmail(userId: string): Promise<string | null> {
 			user.emailAddresses[0];
 		return primary?.emailAddress || null;
 	} catch (e: any) {
-		console.error(`[clerk-user] lookup failed for ${userId}:`, e?.message || e);
+		// Mask the id in logs (PDPA log hygiene).
+		console.error(`[clerk-user] lookup failed for ${userId.slice(0, 10)}…:`, e?.message || e);
 		return null;
 	}
 }

@@ -15,7 +15,7 @@ import { recordPricesToSupabase } from './price-history';
 import { warmCrumb } from '../providers/yahoo';
 import { warmHistory } from '../routes/history';
 import { pruneD1 } from '../db';
-import { pruneNotifications } from './supabase-rest';
+import { pruneNotifications, pruneRetention } from './supabase-rest';
 
 /** Warm quotes + evaluate alerts as SIBLINGS (a warm rejection never skips alerts). */
 export function tickWarmAndAlerts(env: Env): Promise<void> {
@@ -54,6 +54,7 @@ export function tickWarmHistory(env: Env): Promise<unknown> {
 export function tickDailyPrune(env: Env): void {
 	void pruneD1(env.DB).catch((e) => console.error('[prune] failed:', e));
 	void pruneNotifications(env).catch((e) => console.error('[prune-notif] failed:', e));
+	void pruneRetention(env).catch((e) => console.error('[prune-retention] failed:', e));
 }
 
 /** Pre-market weekday warm: crumb first, then the full warm. */

@@ -30,6 +30,8 @@ export interface Env {
 	CLERK_AUTHORIZED_PARTY?: string;
 	/** Allowed browser origin for CORS (the deployed SvelteKit site). */
 	SITE_ORIGIN: string;
+	/** Comma-separated Clerk user ids allowed to call admin test routes (optional). */
+	ADMIN_USER_IDS?: string;
 	/** Supabase project URL (e.g. `https://<ref>.supabase.co`) — for alert-rule evaluation. */
 	SUPABASE_URL: string;
 	/** Supabase service-role key — bypasses RLS for server-side alert evaluation. */

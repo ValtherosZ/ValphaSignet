@@ -551,6 +551,17 @@ export async function pruneNotifications(env: Env): Promise<void> {
 	await rest(env, 'DELETE', `notifications?is_read=eq.false&created_at=lt.${cutoff(30)}`);
 }
 
+/**
+ * PDPA s.25 retention jobs (docs/PDPA/retention-schedule.md):
+ * email_logs 90d, ai_user_usage lifetime ledger 1y.
+ */
+export async function pruneRetention(env: Env): Promise<void> {
+	const cutoff = (days: number) =>
+		new Date(Date.now() - days * 86_400_000).toISOString();
+	await rest(env, 'DELETE', `email_logs?sent_at=lt.${cutoff(90)}`).catch(() => {});
+	await rest(env, 'DELETE', `ai_user_usage?last_used_at=lt.${cutoff(365)}`).catch(() => {});
+}
+
 // ─── Edge-reads: trades / equity (byte-compatible with the BFF routes) ─────
 
 /**

@@ -32,3 +32,30 @@ export const clerkOnly = createMiddleware<AppEnv>(async (c, next) => {
 	c.set('clerkSub', a.sub);
 	await next();
 });
+
+/**
+ * Internal-only guard for admin routes (BFF/cron with the shared secret) —
+ * a Clerk JWT must never trigger user-wide maintenance actions.
+ */
+export const internalOnly = createMiddleware<AppEnv>(async (c, next) => {
+	const a = c.get('auth');
+	if (!a || a.kind !== 'internal') return forbidden();
+	await next();
+});
+
+/**
+ * Admin guard for delivery-test routes (test-email/test-line/test-line-ai):
+ * internal callers pass; Clerk users must be listed in ADMIN_USER_IDS —
+ * otherwise any signed-in user could email every opted-in user.
+ */
+export const adminOnly = createMiddleware<AppEnv>(async (c, next) => {
+	const a = c.get('auth');
+	if (!a) return forbidden();
+	if (a.kind === 'internal') return next();
+	const admins = (c.env.ADMIN_USER_IDS || '')
+		.split(',')
+		.map((s) => s.trim())
+		.filter(Boolean);
+	if (admins.includes(a.sub)) return next();
+	return forbidden();
+});

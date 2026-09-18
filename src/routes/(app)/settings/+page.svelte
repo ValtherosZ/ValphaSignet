@@ -2,6 +2,7 @@
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Separator } from '$lib/components/ui/separator';
 	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import * as Alert from '$lib/components/ui/alert/index.js';
@@ -21,6 +22,7 @@
 	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import { readChatPrefs, saveChatPrefs, clearChatHistory } from '$lib/chat/chat-store';
 
 	const subscription = useSubscription();
@@ -63,6 +65,52 @@
 		clearChatHistory(auth.userId);
 		chatCleared = true;
 		setTimeout(() => (chatCleared = false), 2500);
+	}
+
+	// --- Data & privacy (PDPA) ------------------------------------------------
+	let exporting = $state(false);
+	let deleteArmed = $state(false);
+	let deleteConfirm = $state('');
+	let deleting = $state(false);
+
+	async function downloadMyData(): Promise<void> {
+		exporting = true;
+		try {
+			const res = await fetch('/api/account/export');
+			if (!res.ok) throw new Error('Export failed');
+			const blob = await res.blob();
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = `valphasignet-export-${new Date().toISOString().slice(0, 10)}.json`;
+			a.click();
+			URL.revokeObjectURL(url);
+			toast.success('Data export downloaded');
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : 'Export failed');
+		} finally {
+			exporting = false;
+		}
+	}
+
+	async function deleteMyAccount(): Promise<void> {
+		if (deleteConfirm !== 'DELETE') return;
+		deleting = true;
+		try {
+			const res = await fetch('/api/account/delete', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ confirm: 'DELETE' })
+			});
+			const json = await res.json().catch(() => null);
+			if (!res.ok) throw new Error(json?.error || 'Deletion failed — contact support');
+			toast.success('Account deleted');
+			// Clerk session dies with the user server-side — plain reload to /.
+			window.location.href = '/';
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : 'Deletion failed');
+			deleting = false;
+		}
 	}
 
 	const status = $derived(subscription.data?.status ?? 'free');
@@ -246,6 +294,76 @@
 					</Button>
 				{/snippet}
 			</SignOutButton>
+		</CardContent>
+	</Card>
+
+	<!-- Data & privacy (PDPA) -->
+	<Card>
+		<CardHeader>
+			<CardTitle class="flex items-center gap-2">
+				<ShieldCheck class="size-4" />
+				Data &amp; privacy
+			</CardTitle>
+			<CardDescription>
+				Your data rights under Thailand's PDPA — export everything or delete your account.
+			</CardDescription>
+		</CardHeader>
+		<CardContent class="space-y-4">
+			<div class="space-y-2">
+				<p class="text-sm text-muted-foreground">
+					Download a copy of all your data (portfolio, journal, alerts, logs) as a JSON file.
+				</p>
+				<Button variant="outline" class="w-full" onclick={downloadMyData} disabled={exporting}>
+					{#if exporting}
+						<Loader2 class="size-4 animate-spin" />
+					{/if}
+					Download my data
+				</Button>
+			</div>
+			<Separator />
+			<div class="space-y-2">
+				<p class="text-sm font-medium text-destructive">Delete my account</p>
+				<p class="text-xs text-muted-foreground">
+					Permanently deletes your account and ALL data — positions, journal, alerts, history.
+					An active subscription is cancelled immediately. This cannot be undone.
+				</p>
+				{#if deleteArmed}
+					<Input placeholder="Type DELETE to confirm" bind:value={deleteConfirm} />
+					<div class="flex gap-2">
+						<Button
+							variant="outline"
+							class="flex-1"
+							onclick={() => {
+								deleteArmed = false;
+								deleteConfirm = '';
+							}}
+							disabled={deleting}
+						>
+							Cancel
+						</Button>
+						<Button
+							variant="destructive"
+							class="flex-1"
+							onclick={deleteMyAccount}
+							disabled={deleting || deleteConfirm !== 'DELETE'}
+						>
+							{#if deleting}
+								<Loader2 class="size-4 animate-spin" />
+							{/if}
+							Delete forever
+						</Button>
+					</div>
+				{:else}
+					<Button variant="destructive" class="w-full" onclick={() => (deleteArmed = true)}>
+						Delete my account…
+					</Button>
+				{/if}
+			</div>
+			<Separator />
+			<p class="text-xs text-muted-foreground">
+				<a class="hover:underline" href="/privacy">Privacy Policy</a> ·
+				<a class="hover:underline" href="/terms">Terms of Service</a>
+			</p>
 		</CardContent>
 	</Card>
 

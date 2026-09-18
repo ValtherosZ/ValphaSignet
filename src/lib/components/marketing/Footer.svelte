@@ -103,7 +103,15 @@
 				ValphaSignet is a tracking and notification service, not a broker or an adviser, and nothing
 				here is investment advice.
 			</p>
-			<p class="num shrink-0 text-[0.75rem] text-ink-3">© 2026 ValphaSignet</p>
+			<div class="flex shrink-0 items-center gap-4">
+				<a href="/privacy" class="text-[0.75rem] text-ink-3 transition-colors hover:text-ink">
+					Privacy
+				</a>
+				<a href="/terms" class="text-[0.75rem] text-ink-3 transition-colors hover:text-ink">
+					Terms
+				</a>
+				<p class="num text-[0.75rem] text-ink-3">© 2026 ValphaSignet</p>
+			</div>
 		</div>
 	</div>
 </footer>

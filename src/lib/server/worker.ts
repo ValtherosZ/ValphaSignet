@@ -157,6 +157,22 @@ export async function workerRefresh(): Promise<WorkerWarmResult | null> {
 	}
 }
 
+/** Purge a user's rows from gateway D1 storage (account deletion flow). */
+export async function purgeWorkerUserData(userId: string): Promise<boolean> {
+	if (!workerConfigured()) return false;
+	try {
+		const res = await fetch(`${workerUrl()}/admin/purge-user`, {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${INTERNAL_SECRET}`, 'Content-Type': 'application/json' },
+			body: JSON.stringify({ userId }),
+			signal: AbortSignal.timeout(8_000)
+		});
+		return res.ok;
+	} catch {
+		return false;
+	}
+}
+
 /** Fetch cached OHLCV history from the gateway (L1 Cache → L2 D1 → L3 Yahoo). */
 export async function getWorkerHistory(
 	symbol: string,

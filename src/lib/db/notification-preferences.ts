@@ -47,6 +47,8 @@ export async function updateLineEnabled(userId: string, enabled: boolean): Promi
     .select()
     .single()
   if (error) throw error
+  const { logConsent } = await import("./consent-log")
+  await logConsent(userId, "line", enabled ? "grant" : "withdraw")
   return data
 }
 
@@ -103,6 +105,8 @@ export async function linkLineAccount(userId: string, lineUserId: string): Promi
     })
     .eq("user_id", userId)
   if (error) throw error
+  const { logConsent } = await import("./consent-log")
+  await logConsent(userId, "line", "grant")
 }
 
 /**
@@ -118,6 +122,8 @@ export async function unlinkLineAccount(userId: string): Promise<void> {
     })
     .eq("user_id", userId)
   if (error) throw error
+  const { logConsent } = await import("./consent-log")
+  await logConsent(userId, "line", "withdraw")
 }
 
 /**
@@ -149,6 +155,13 @@ export async function updateEmailPreferences(
     .select()
     .single()
   if (error) throw error
+  const { logConsent } = await import("./consent-log")
+  if (typeof patch.email_enabled === "boolean") {
+    await logConsent(userId, "email", patch.email_enabled ? "grant" : "withdraw")
+  }
+  if (typeof patch.email_digest_enabled === "boolean") {
+    await logConsent(userId, "email_digest", patch.email_digest_enabled ? "grant" : "withdraw")
+  }
   return data
 }
 
