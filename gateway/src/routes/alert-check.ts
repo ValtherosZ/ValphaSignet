@@ -220,13 +220,17 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		// Send LINE push — uses Nemotron (higher quality) if available, falls
 		// back to Llama's fastInsight. Nemotron runs here (not backgrounded)
 		// because LINE is the last step and we can afford to wait.
-		const lineUserId = lineUsers.get(rule.user_id);
-		if (lineUserId && rule.channels.includes('line')) {
-			// Tier gate: LINE delivery is premium+ — skip for free users (they
-			// still get in-app + email via the other blocks; no `continue` —
-			// the in-app insert + trigger bookkeeping below must still run).
-			const userTier = await getUserSubscriptionStatus(env, rule.user_id).catch(() => 'free');
-			if (userTier !== 'free') {
+		if (rule.channels.includes('line')) {
+			// Unlinked user → skip the LINE push only — never `continue`
+			// past this block: the in-app insert + trigger bookkeeping
+			// below must still run.
+			const lineUserId = lineUsers.get(rule.user_id);
+			const userTier = lineUserId
+				? await getUserSubscriptionStatus(env, rule.user_id).catch(() => 'free')
+				: 'free';
+			// Tier gate: LINE delivery is premium+ — free users still get
+			// in-app + email via the other blocks.
+			if (lineUserId && userTier !== 'free') {
 				let lineInsight = fastInsight;
 				let lineSources = sources;
 				let lineNewsCount = newsCount;
