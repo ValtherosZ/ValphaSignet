@@ -109,6 +109,21 @@
 	<!-- Breaking news banner (high-impact headlines only) -->
 	<BreakingNewsBanner />
 
+	<!-- Live prices paused (circuit breaker / token mint / provider failure).
+	     Previously these froze prices silently until a manual reload. -->
+	{#if portfolio.quotesError}
+		<div
+			class="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-600 dark:text-amber-400"
+			role="status"
+		>
+			<span class="inline-block size-2 shrink-0 animate-pulse rounded-full bg-amber-500"></span>
+			<span>
+				Live prices paused — reconnecting automatically. Data shown may be stale
+				(<span class="opacity-70">{portfolio.quotesError}</span>).
+			</span>
+		</div>
+	{/if}
+
 	<!-- Header -->
 	<div class="flex items-center justify-between">
 		<div>

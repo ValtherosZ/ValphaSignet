@@ -2,7 +2,10 @@
 // to call on both client and server. Handles EST/EDT automatically. Covers
 // weekends + regular session hours only — US market holidays are not yet modeled
 // (acceptable: a holiday just means we poll at the open cadence on a closed day).
-import { POLL } from "@/lib/config/polling"
+//
+// Crypto is EXCLUDED from market gating: pairs like `BTC-USD` trade 24/7, so
+// consumers (quotes polling) check hasCryptoSymbols() to keep refreshing
+// around the clock. Mirrors gateway/src/market-hours.ts isCryptoSymbol().
 
 export function isMarketOpen(at: Date = new Date()): boolean {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -25,7 +28,12 @@ export function isMarketOpen(at: Date = new Date()): boolean {
   return mins >= 9 * 60 + 30 && mins < 16 * 60 // 09:30 ≤ t < 16:00 ET
 }
 
-// Market-aware quote refetch interval (ms).
-export function quoteRefetchMs(): number {
-  return isMarketOpen() ? POLL.quotesOpen : POLL.quotesClosed
+/** Yahoo-style crypto pair (`BTC-USD`, `ETH-USDC`…) — trades 24/7. */
+export function isCryptoSymbol(symbol: string): boolean {
+  return /^[A-Z0-9]+-(USD|USDT|USDC|PERP)$/.test(symbol.toUpperCase())
+}
+
+/** True when the set contains at least one crypto pair (24/7 market). */
+export function hasCryptoSymbols(symbols: readonly string[]): boolean {
+  return symbols.some(isCryptoSymbol)
 }

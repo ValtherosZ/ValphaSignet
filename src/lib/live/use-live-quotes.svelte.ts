@@ -32,8 +32,19 @@ export interface LiveQuotes {
 	lastTradeAt: number | null;
 }
 
+/** Mirrors the gateway's MAX_WS_SYMBOLS (ws-quotes.ts) — over the cap the
+ * upgrade is rejected with 400, which would loop the reconnect backoff. */
+const MAX_WS_SYMBOLS = 25;
+
 function normalize(symbols: string[]): string[] {
-	return [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter((s) => s.length > 0))].sort();
+	const list = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter((s) => s.length > 0))].sort();
+	if (list.length > MAX_WS_SYMBOLS) {
+		console.warn(
+			`[live-quotes] ${list.length} symbols exceeds the WS cap (${MAX_WS_SYMBOLS}) — streaming the first ${MAX_WS_SYMBOLS}; the rest refresh via polling.`
+		);
+		return list.slice(0, MAX_WS_SYMBOLS);
+	}
+	return list;
 }
 
 export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {

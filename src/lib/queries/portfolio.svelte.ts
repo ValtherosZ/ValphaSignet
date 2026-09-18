@@ -1,7 +1,7 @@
 import { createQuery, type CreateQueryResult } from '@tanstack/svelte-query';
 import { createAuthQuery } from '$lib/queries/create-auth-query';
 import { queryKeys } from '$lib/queries/keys';
-import { isMarketOpen } from '$lib/market-hours';
+import { isMarketOpen, hasCryptoSymbols } from '$lib/market-hours';
 import { POLL } from '$lib/config/polling';
 import { useAuth } from '$lib/auth/clerk.svelte';
 import { fetchEngineQuotes } from '$lib/engine-fetch';
@@ -236,25 +236,38 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 		)].sort();
 		return {
 			queryKey: queryKeys.quotes.bySymbols(symbols),
-			queryFn: async () => {
-				if (symbols.length === 0) return {};
-				// Defensive: refetch() bypasses `enabled`, so keep the signed-out
-				// guard here. The normal path never runs while signed out.
-				if (!auth.isSignedIn) return {};
-				if (isCircuitOpen()) throw new CircuitOpenError();
-				const token = await auth.getToken();
-				// Signed in but tokenless (Clerk still loading / mint failed):
-				// surface it, don't cache an empty map as success.
-				if (!token) throw new QuotesAuthError();
-				try {
-					const result = await fetchEngineQuotes(symbols, token);
-					recordSuccess();
-					return result;
-				} catch (err) {
-					recordFailure();
-					throw err;
-				}
-			},
+		queryFn: async () => {
+			if (symbols.length === 0) return {};
+			// Defensive: refetch() bypasses `enabled`, so keep the signed-out
+			// guard here. The normal path never runs while signed out.
+			if (!auth.isSignedIn) return {};
+			if (isCircuitOpen()) throw new CircuitOpenError();
+			// Token mint failures (Clerk outage / network) must feed the circuit
+			// breaker so the poll backs off instead of hammering — previously a
+			// failed mint errored the query silently and prices froze until
+			// manual reload.
+			let token: string | null = null;
+			try {
+				token = await auth.getToken();
+			} catch {
+				recordFailure();
+				throw new QuotesAuthError();
+			}
+			// Signed in but tokenless (Clerk still loading / mint failed):
+			// surface it, don't cache an empty map as success.
+			if (!token) {
+				recordFailure();
+				throw new QuotesAuthError();
+			}
+			try {
+				const result = await fetchEngineQuotes(symbols, token);
+				recordSuccess();
+				return result;
+			} catch (err) {
+				recordFailure();
+				throw err;
+			}
+		},
 			// Gate on auth too: without this, the query could run before Clerk
 			// reports the session (isSignedIn=false → empty result cached as
 			// success) — the original "Loading live prices…" freeze. Reading
@@ -264,13 +277,20 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 			staleTime: POLL.quotesOpen,
 			refetchInterval: () => {
 				if (isCircuitOpen()) return CIRCUIT_COOLDOWN_MS;
-				if (!isMarketOpen()) return POLL.quotesClosed;
+				// Crypto trades 24/7 — whenever any held pair is crypto, keep the
+				// open cadence around the clock (the WS stream is stocks-only).
+				if (hasCryptoSymbols(symbols)) return POLL.quotesOpen;
+				// Stocks-only: relax to 30 min when the US session is closed —
+				// close-settlement + rollover still land, request volume drops 6×.
+				if (!isMarketOpen()) return POLL.quotesStocksClosed;
 				// WS healthy → the stream covers tick-by-tick prices; the poll
 				// only refreshes prev-close/change context. WS degraded (down /
 				// connecting / idle) → tighten to the fallback cadence so prices
 				// still move without the stream.
 				return liveStatusRef.status === 'open' ? POLL.quotesOpen : POLL.quotesFallback;
 			},
+			// Tab-switch refresh (overrides the global refetchOnWindowFocus:false).
+			refetchOnWindowFocus: true,
 			// Deliberate failure states (circuit cooldown, authless, provider
 			// outage) must not burn retry attempts — the poll interval
 			// re-probes. Transient failures retry like before (2 attempts).

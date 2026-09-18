@@ -6,7 +6,8 @@
 
 export const POLL = {
   quotesOpen: 30_000, // quote refetch while market is open
-  quotesClosed: 300_000, // 5 min when closed
+  quotesClosed: 300_000, // 5 min when closed (mixed/default)
+  quotesStocksClosed: 1_800_000, // 30 min — stocks-only portfolio when closed (crypto keeps quotesOpen 24/7)
   quotesFallback: 12_000, // market open but the live WS stream is down (degraded mode)
   portfolio: 60_000,
   indices: 60_000,

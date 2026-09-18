@@ -93,7 +93,7 @@ const CSP = [
 	"script-src 'self' 'unsafe-inline' https://clerk.valphasignet.xyz https://challenges.cloudflare.com https://*.protect.clerk.com",
 	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data: https://img.clerk.com https://s3-symbol-logo.tradingview.com",
-	"connect-src 'self' https://clerk.valphasignet.xyz https://valphasignet-gateway.napath8899.workers.dev https://*.protect.clerk.com",
+	"connect-src 'self' https://clerk.valphasignet.xyz https://valphasignet-gateway.napath8899.workers.dev wss://valphasignet-gateway.napath8899.workers.dev https://*.protect.clerk.com",
 	"font-src 'self' data:",
 	"frame-src https://clerk.valphasignet.xyz https://challenges.cloudflare.com https://*.protect.clerk.com",
 	"worker-src 'self' blob:",
