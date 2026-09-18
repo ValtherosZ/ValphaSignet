@@ -12,7 +12,13 @@ import type { RequestHandler } from '@sveltejs/kit';
  * endpoint must never act as an open proxy. The target is derived from the
  * DSN embedded in the envelope's first line (the SDK includes it), not from
  * client-controlled URL params.
+ *
+ * `csrf = false`: the Sentry SDK POSTs with `Content-Type: text/plain`, which
+ * SvelteKit's built-in CSRF guard rejects with 403. Safe to disable here —
+ * the envelope + host allowlist above is the actual gate.
  */
+export const csrf = false;
+
 export const POST: RequestHandler = async ({ request }) => {
 	const envelope = await request.text();
 
