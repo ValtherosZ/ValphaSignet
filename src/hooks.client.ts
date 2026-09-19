@@ -16,16 +16,16 @@ if (browser && dsn) {
 		// allow *.ingest.sentry.io, and ad-blockers block it at the network
 		// level. See /api/sentry-tunnel.
 		tunnel: '/api/sentry-tunnel',
-		// SvelteKit's CSRF guard rejects form-content-type POSTs (text/plain
-		// included — what the SDK sends). Rewrite the envelope request to a
-		// neutral content-type so the tunnel POST passes; `csrf = false` is a
-		// page-only option and can't be set on a +server.ts route.
+		// The SDK POSTs envelopes as plain string bodies, so the browser
+		// defaults the request to `text/plain` — which SvelteKit's built-in
+		// CSRF guard rejects with 403 (and `csrf = false` is a page-only
+		// option, not valid on +server.ts). Setting an explicit content-type
+		// via fetchOptions (spread last by makeFetchTransport) avoids the
+		// form-submission classification; same-origin + the tunnel's host
+		// allowlist remain the actual gates.
 		transportOptions: {
-			fetchFunction: (input: RequestInfo | URL, init?: RequestInit) => {
-				const req = input instanceof Request ? input : new Request(input, init);
-				const headers = new Headers(req.headers);
-				headers.set('content-type', 'application/x-sentry-envelope');
-				return fetch(new Request(req, { headers }));
+			fetchOptions: {
+				headers: { 'Content-Type': 'application/x-sentry-envelope' }
 			}
 		}
 	});
