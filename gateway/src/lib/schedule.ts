@@ -26,7 +26,10 @@ export function tickWarmAndAlerts(env: Env): Promise<void> {
 
 /** Keep Vercel functions warm (Hobby cold starts 8-10s). Bounded 8s, best-effort. */
 export function tickKeepVercelWarm(): Promise<unknown> {
-	const PATHS = ['/api/health', '/api/market-news?limit=5', '/api/assets', '/api/equity'];
+	// /api/screener is the heaviest user-facing BFF route (TradingView scan —
+	// can't move to the Worker, TV blocks CF IPs) so it's the one worth
+	// keeping warm. /api/equity was sunset in PR #74 and 403'd.
+	const PATHS = ['/api/health', '/api/market-news?limit=5', '/api/assets', '/api/screener?mode=sectors'];
 	return Promise.all(
 		PATHS.map(
 			(path) =>
