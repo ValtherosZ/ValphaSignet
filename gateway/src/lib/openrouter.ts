@@ -19,15 +19,22 @@
 import type { Env } from '../env';
 
 /**
- * Models tried in order. Primary is Nemotron (best quality for financial
- * news); fallback is gpt-oss-20b (OpenAI, different provider = outage hedge,
- * fast 3.6B-active MoE) so a primary deprecation or NVIDIA-route failure
- * doesn't blank out every AI insight. The previous Llama 3.1 8B :free
- * fallback was removed from OpenRouter (404s).
+ * Models tried in order. Primary is Nemotron 3 Super (structured_outputs +
+ * tools + response_format, best financial prose); fallback is Nemotron 3.5
+ * Lightning (newer gen, tools-capable) so a primary deprecation or
+ * NVIDIA-route failure doesn't blank out every AI insight.
+ *
+ * Deprecation history — free models churn constantly, verify against
+ * `GET https://openrouter.ai/api/v1/models` before changing:
+ *   - `meta-llama/llama-3.1-8b-instruct:free`   (removed, 404s)
+ *   - `nvidia/nemotron-nano-9b-v2:free`         (removed ~2026-09, 404s)
+ *   - `openai/gpt-oss-20b:free`                 (removed ~2026-09, 404s)
+ * The last two dying together left ZERO working models and every AI insight
+ * fell through to `structured_dead` (see `ai-metrics.ts`).
  */
-const OPENROUTER_MODELS = [
-	'nvidia/nemotron-nano-9b-v2:free',
-	'openai/gpt-oss-20b:free'
+export const OPENROUTER_MODELS = [
+	'nvidia/nemotron-3-super-120b-a12b:free',
+	'nvidia/nemotron-3.5-lightning:free'
 ];
 
 /**

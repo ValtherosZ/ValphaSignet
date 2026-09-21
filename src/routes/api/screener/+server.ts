@@ -183,19 +183,25 @@ interface EarningsResult {
 
 async function fetchEarnings(from: string, to: string): Promise<EarningsResult[]> {
 	return withCache(`__earnings__${from}:${to}`, async () => {
+		// `earnings_release_date` holds the LAST reported date for most large
+		// caps between seasons (confirmed: 2026-09 TV returned only past dates
+		// → the calendar rendered permanently empty). `earnings_release_next_date`
+		// carries the confirmed NEXT release — use it, falling back to the old
+		// column only when next is null (treat null as "not yet scheduled").
 		const body = makeBody({
 			columns: [
 				...COLUMNS,
 				'earnings_release_date',
 				'earnings_release_time',
 				'earnings_per_share_fq',
+				'earnings_release_next_date',
 			],
 			sort: { sortBy: 'market_cap_basic', sortOrder: 'desc' },
 			range: [0, 150],
 			filter: [
 				{ left: 'is_primary', operation: 'equal', right: true },
 				{ left: 'market_cap_basic', operation: 'egreater', right: 1e10 },
-				{ left: 'earnings_release_date', operation: 'nempty' },
+				{ left: 'earnings_release_next_date', operation: 'nempty' },
 			],
 		});
 
@@ -206,22 +212,27 @@ async function fetchEarnings(from: string, to: string): Promise<EarningsResult[]
 		const results: EarningsResult[] = [];
 		for (const row of rows) {
 			const d = row.d;
-			const earnTs = d[15] as number | null;
+			// Extra-column indexes (COLUMNS occupies 0-15 since
+			// relative_volume_10d_calc landed): 16 = release date (last),
+			// 17 = release time, 18 = EPS fq, 19 = NEXT release date.
+			const earnTs = d[19] as number | null;
 			if (!earnTs || earnTs < fromTs || earnTs > toTs) continue;
 
 			const dateStr = new Date(earnTs * 1000).toISOString().split('T')[0];
-			const earnTime = d[16] as number | null;
+			const earnTime = d[17] as number | null;
 
 			results.push({
 				symbol: row.s?.split(':')[1] || row.s,
 				name: (d[1] as string) || (d[0] as string) || row.s,
 				date: dateStr,
 				time: earnTime === 0 ? 'BMO' : earnTime === 1 ? 'AMC' : null,
-				epsEstimated: (d[17] as number | null) ?? null,
+				epsEstimated: (d[18] as number | null) ?? null,
 				marketCap: (d[4] as number | null) ?? 0,
 			});
 		}
 
+		// Calendar order (soonest first) — TV sorts by market cap, not date.
+		results.sort((a, b) => a.date.localeCompare(b.date));
 		return results;
 	});
 }

@@ -18,12 +18,45 @@ import { quoteTtlSeconds } from '../market-hours';
 import { fetchQuotes } from '../providers/finnhub';
 import { fetchYahooQuotes } from '../providers/yahoo';
 import { getHeldSymbols, getAlertRuleSymbols } from '../lib/supabase-rest';
+import { kvGet, kvPut, kvDelete } from '../lib/kv-cache';
 
 /** Fallback when the Supabase held-symbols query fails or returns nothing. */
 const FALLBACK_SYMBOLS = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA', 'META', 'TSLA', 'BRK.B'];
 
 /** Crypto symbols to keep warm 24/7 (Yahoo Finance, no budget DO). */
 const CRYPTO_WARM_SYMBOLS = ['BTC-USD', 'ETH-USD', 'SOL-USD', 'BNB-USD', 'XRP-USD', 'ADA-USD', 'DOGE-USD', 'AVAX-USD'];
+
+/**
+ * Poison-marker TTL for a symbol whose provider fetch keeps failing (e.g. a
+ * typo'd `APPL-USD` asset that matches `isCryptoSymbol` but isn't a real
+ * Yahoo pair — it would otherwise be retried EVERY warm run forever). While
+ * a marker is active the warm skips the symbol entirely; when it expires the
+ * symbol gets one retry, so a genuinely valid new listing self-heals.
+ */
+const WARM_FAIL_TTL_SECS = 6 * 60 * 60;
+const warmFailKey = (symbol: string) => `warm-fail/${symbol.toUpperCase()}`;
+
+/** Split `symbols` into [fetchable, skipped] by the active failure markers. */
+async function partitionByFailMarkers(env: Env, symbols: string[]): Promise<[string[], string[]]> {
+	const skip = new Set<string>();
+	await Promise.all(
+		symbols.map(async (s) => {
+			if ((await kvGet<number>(env, warmFailKey(s))) !== null) skip.add(s);
+		})
+	);
+	return [symbols.filter((s) => !skip.has(s)), [...skip]];
+}
+
+/** Mark failed symbols (retry later) and clear markers on success. */
+async function updateFailMarkers(env: Env, attempted: string[], got: Map<string, unknown>): Promise<void> {
+	await Promise.all(
+		attempted.map((s) =>
+			got.has(s)
+				? kvDelete(env, warmFailKey(s))
+				: kvPut(env, warmFailKey(s), Date.now(), WARM_FAIL_TTL_SECS)
+		)
+	);
+}
 
 /**
  * @param force bypass the market-hours gate (operator-triggered refresh from
@@ -55,15 +88,20 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 		const warmList = stockSymbols.length > 0 ? stockSymbols : FALLBACK_SYMBOLS;
 		const fresh = await readFreshQuotes(env.DB, warmList, cutoff).catch(() => []);
 		const freshSyms = new Set(fresh.map((q) => q.symbol));
-		const missing = stockSymbols.filter((s) => !freshSyms.has(s));
+		const stale = stockSymbols.filter((s) => !freshSyms.has(s));
+		const [fetchList, poisonSkipped] = await partitionByFailMarkers(env, stale);
 
 		freshCount += fresh.length;
-		if (missing.length > 0) {
-			const got = await fetchQuotes(env, missing, { acquireTimeoutMs: 5000, retries: 4, retryDelayMs: 800 });
+		if (poisonSkipped.length > 0) {
+			console.warn(`[warm] skipping ${poisonSkipped.length} poison-marked stock symbols:`, poisonSkipped);
+		}
+		if (fetchList.length > 0) {
+			const got = await fetchQuotes(env, fetchList, { acquireTimeoutMs: 5000, retries: 4, retryDelayMs: 800 });
 			for (const q of got.values()) toUpsert.push(q);
 			await Promise.all([...got.values()].map((q) => cachePut(quoteKey(q.symbol), q, ttl)));
 			freshCount += got.size;
-			failed += missing.length - got.size;
+			failed += fetchList.length - got.size;
+			await updateFailMarkers(env, fetchList, got);
 		}
 	}
 
@@ -77,15 +115,20 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 		const cryptoCutoff = new Date(Date.now() - cryptoTtl * 1000).toISOString();
 		const cryptoFresh = await readFreshQuotes(env.DB, cryptoSymbols, cryptoCutoff).catch(() => []);
 		const cryptoFreshSyms = new Set(cryptoFresh.map((q) => q.symbol));
-		const cryptoMissing = cryptoSymbols.filter((s) => !cryptoFreshSyms.has(s));
+		const cryptoStale = cryptoSymbols.filter((s) => !cryptoFreshSyms.has(s));
+		const [cryptoFetchList, cryptoPoisonSkipped] = await partitionByFailMarkers(env, cryptoStale);
 
 		freshCount += cryptoFresh.length;
-		if (cryptoMissing.length > 0) {
-			const got = await fetchYahooQuotes(env, cryptoMissing);
+		if (cryptoPoisonSkipped.length > 0) {
+			console.warn(`[warm] skipping ${cryptoPoisonSkipped.length} poison-marked crypto symbols:`, cryptoPoisonSkipped);
+		}
+		if (cryptoFetchList.length > 0) {
+			const got = await fetchYahooQuotes(env, cryptoFetchList);
 			for (const q of got.values()) toUpsert.push(q);
 			await Promise.all([...got.values()].map((q) => cachePut(quoteKey(q.symbol), q, cryptoTtl)));
 			freshCount += got.size;
-			failed += cryptoMissing.length - got.size;
+			failed += cryptoFetchList.length - got.size;
+			await updateFailMarkers(env, cryptoFetchList, got);
 		}
 	}
 

@@ -302,10 +302,29 @@ app.post('/admin/refresh', requireAuth, (c) => handleWarm(c.env, true));
 
 
 
-// Demand-warm throttle (per-isolate): gates the fetch-path warm so each
-// isolate triggers at most one warm per DEMAND_WARM_GAP_MS. See fetch().
+// Demand-warm throttle. Two layers:
+//   1. per-isolate in-memory gate (free, sub-ns) bounds how often THIS isolate
+//      even considers a warm — see fetch();
+//   2. a KV lock (API_CACHE, TTL = gap) dedupes ACROSS isolates. Previously the
+//      in-memory gate alone meant every concurrent isolate fired its own warm
+//      (observed: 12 runs in 97s) — wasted Yahoo fetches + D1 writes.
 let lastDemandWarmAt = 0;
 const DEMAND_WARM_GAP_MS = 120_000;
+const DEMAND_WARM_LOCK_KEY = 'demand-warm/lock';
+
+/** Try to acquire the cross-isolate demand-warm lock, then warm if won. */
+async function demandWarm(env: Env): Promise<void> {
+	try {
+		const locked = await env.API_CACHE.get(DEMAND_WARM_LOCK_KEY);
+		if (locked !== null) return; // another isolate warmed recently
+	} catch {
+		// KV blip — behave like the old per-isolate-only gate (warm anyway).
+	}
+	await env.API_CACHE.put(DEMAND_WARM_LOCK_KEY, '1', {
+		expirationTtl: Math.floor(DEMAND_WARM_GAP_MS / 1000)
+	}).catch(() => {});
+	await handleWarm(env).catch((e) => console.error('[demand-warm] failed:', e));
+}
 
 /**
  * Worker entry. Cron Triggers invoke `scheduled` (not `fetch`), so the
@@ -325,17 +344,18 @@ const DEMAND_WARM_GAP_MS = 120_000;
  */
 export default {
 	fetch: (req: Request, env: Env, ctx: ExecutionContext) => {
-		// Demand-warm: if this isolate hasn't triggered a warm in 2 min, fire
-		// one on the incoming request. handleWarm reads fresh quotes first and
-		// only fetches stale/missing symbols, so this is a near-no-op when the
-		// every-minute cron is healthy (everything fresh -> skips L3). It only
-		// does real work — and recovers freshness — when the Cloudflare cron
-		// trigger has stalled (observed periodically on the free plan). Cheap
-		// gate (a Date check); the warm itself is non-blocking via waitUntil.
+		// Demand-warm: if this isolate hasn't triggered a warm in 2 min, race
+		// for the cross-isolate KV lock and warm if won. handleWarm reads fresh
+		// quotes first and only fetches stale/missing symbols, so this is a
+		// near-no-op when the every-minute cron is healthy (everything fresh ->
+		// skips L3). It only does real work — and recovers freshness — when the
+		// Cloudflare cron trigger has stalled (observed periodically on the
+		// free plan). Cheap gate (a Date check); the lock check + warm are
+		// non-blocking via waitUntil.
 		const now = Date.now();
 		if (now - lastDemandWarmAt > DEMAND_WARM_GAP_MS) {
 			lastDemandWarmAt = now;
-			ctx.waitUntil(handleWarm(env).catch((e) => console.error('[demand-warm] failed:', e)));
+			ctx.waitUntil(demandWarm(env));
 		}
 		return app.fetch(req, env, ctx);
 	},

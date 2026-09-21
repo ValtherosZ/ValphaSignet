@@ -1,0 +1,27 @@
+# Cron-stall watchdog for the gateway (free-plan Cloudflare cron stalls
+# periodically — AGENTS.md "Gotchas"). Every 10 min this pings the Worker's
+# unauthenticated /healthz, which counts as fetch traffic and races the
+# demand-warm gate (`demandWarm` in gateway/src/index.ts) — so quote caches
+# self-heal even when the platform cron trigger is silent and no users are
+# generating traffic.
+#
+# GitHub free-tier caveat: scheduled workflows on the default branch may be
+# delayed a few minutes and auto-disabled after 60 days of repo inactivity
+# (any push resets the clock). CI runs count as activity.
+name: keep-warm
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping gateway healthz (triggers demand-warm)
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 \
+            https://valphasignet-gateway.napath8899.workers.dev/healthz)
+          echo "healthz -> $code"
+          [ "$code" = "200" ]

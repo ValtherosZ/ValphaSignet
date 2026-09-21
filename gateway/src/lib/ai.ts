@@ -12,14 +12,14 @@
  * (`callOpenRouter` + `extractReasoningText`), so insight generation cannot
  * regress. Sentiment/confidence are simply absent on the fallback path.
  *
- * Model chain (withFallbacks): Nemotron nano (primary, best financial prose)
- * → gpt-oss-20b (different provider, outage hedge) — same chain the legacy
- * client uses.
+ * Model chain (withFallbacks): Nemotron 3 Super (primary, jsonMode + prompt
+ * schema — supports response_format) → Nemotron 3.5 Lightning (tools-capable,
+ * functionCalling) — same chain the legacy client uses (OPENROUTER_MODELS).
  */
 import { ChatOpenAI } from '@langchain/openai';
 import { z } from 'zod';
 import type { Env } from '../env';
-import { callOpenRouter, extractReasoningText } from './openrouter';
+import { callOpenRouter, extractReasoningText, OPENROUTER_MODELS } from './openrouter';
 import { incrAiMetric, alertIfFallbackSpike } from './ai-metrics';
 
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
@@ -79,16 +79,26 @@ export async function structuredInsight(
 	// --- LangChain structured path -------------------------------------------
 	if (env.OPENROUTER_API_KEY) {
 		try {
-			const structured = (model: string) =>
+			// Model-dependent structured-output methods (free models churn — see
+			// OPENROUTER_MODELS in openrouter.ts for the deprecation ledger):
+			//   - nemotron-3-super: supports `response_format` → jsonMode is the
+			//     reliable path (jsonMode does NOT inject the schema into the
+			//     prompt, so the JSON shape is spelled out in the system message).
+			//   - nemotron-3.5-lightning: no response_format but tools-capable →
+			//     LangChain's default functionCalling method.
+			const jsonSystem = `${opts.system}\n\nRespond ONLY with a single JSON object with exactly these keys: "insight" (string, 20-30 words, hedged language), "sentiment" ("bullish", "bearish" or "neutral"), "confidence" (number 0-1). No markdown fences, no extra text.`;
+			const [primaryModel, fallbackModel] = OPENROUTER_MODELS;
+			const structured = (model: string, method?: 'jsonMode') =>
 				buildModel(env, model, opts).withStructuredOutput(InsightSchema, {
-					name: 'record_insight'
+					name: 'record_insight',
+					...(method ? { method } : {})
 				});
-			const chain = structured('nvidia/nemotron-nano-9b-v2:free').withFallbacks({
-				fallbacks: [structured('openai/gpt-oss-20b:free')]
+			const chain = structured(primaryModel, 'jsonMode').withFallbacks({
+				fallbacks: [structured(fallbackModel)]
 			});
 
 			const out = (await chain.invoke([
-				{ role: 'system', content: opts.system },
+				{ role: 'system', content: jsonSystem },
 				{ role: 'user', content: opts.user }
 			])) as Insight;
 
@@ -101,6 +111,8 @@ export async function structuredInsight(
 					confidence: typeof out.confidence === 'number' ? out.confidence : undefined
 				};
 			}
+			console.error('[ai] structured path returned no insight (both models empty) — falling back to legacy');
+			void incrAiMetric(env, 'structured_fallback').then(() => alertIfFallbackSpike(env));
 		} catch (e) {
 			console.error('[ai] structured path failed, falling back to legacy:', e instanceof Error ? e.message : e);
 			void incrAiMetric(env, 'structured_fallback').then(() => alertIfFallbackSpike(env));
