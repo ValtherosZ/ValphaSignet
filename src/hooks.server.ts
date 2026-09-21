@@ -1,7 +1,19 @@
-import { initCloudflareSentryHandle } from '@sentry/sveltekit';
+import * as Sentry from '@sentry/sveltekit';
 import { sequence } from '@sveltejs/kit/hooks';
 import { withClerkHandler } from 'svelte-clerk/server';
 import { env } from '$env/dynamic/private';
+
+// Server-side Sentry init MUST run at module load (before any request) —
+// @sentry/sveltekit's standard SvelteKit setup. Inert without PUBLIC_SENTRY_DSN.
+// Note: the previous `initCloudflareSentryHandle` from this package is built
+// for Workers runtimes; on Vercel/Node it resolved to a bare init()+resolve()
+// wrapper that captured NOTHING — server load/action errors were never reported.
+if (env.PUBLIC_SENTRY_DSN) {
+	Sentry.init({
+		dsn: env.PUBLIC_SENTRY_DSN,
+		tracesSampleRate: 0.1
+	});
+}
 
 // Redirect any *.vercel.app deployment URL to the custom domain so users
 // never see the raw Vercel deployment hostname in your address bar. Skips
@@ -137,8 +149,11 @@ const cspEnforce: import('@sveltejs/kit').Handle = async ({ event, resolve }) =>
 	return response;
 };
 
-// Sentry instruments errors for every downstream handler (inert until
-// PUBLIC_SENTRY_DSN is set in the environment).
-const sentryHandle = initCloudflareSentryHandle({ dsn: env.PUBLIC_SENTRY_DSN });
+// sentryHandle() wraps every request so spans/errors on the request path are
+// captured; handleErrorWithSentry catches load/action throws (the no-op
+// Cloudflare handle previously missed both). Inert without a DSN.
+const sentryHandle = Sentry.sentryHandle();
 
 export const handle = sequence(sentryHandle, redirectToCustomDomain, cors, cspEnforce, withClerkTiming);
+
+export const handleError = Sentry.handleErrorWithSentry();

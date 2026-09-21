@@ -52,11 +52,22 @@
 	});
 
 	// Report unexpected errors to the BFF so the exact message + stack lands
-	// in `vercel logs` (fire-and-forget, best-effort).
+	// in `vercel logs` (fire-and-forget, best-effort). Same error goes to
+	// Sentry (browser-initialized SDK relays via /api/sentry-tunnel) — Sentry
+	// dedupes/groups; the BFF POST stays as the ad-block-proof vercel-logs trail.
 	$effect(() => {
 		if (!browser) return;
 		const err = page.error;
 		if (!err || page.status === 404) return;
+		try {
+			import('@sentry/sveltekit').then((Sentry) => {
+				Sentry.captureException(err, {
+					extra: { path: page.url.pathname, status: page.status }
+				});
+			});
+		} catch {
+			/* SDK not initialized (no DSN) — best effort */
+		}
 		void fetch('/api/client-error', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },

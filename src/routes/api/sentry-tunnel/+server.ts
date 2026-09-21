@@ -8,10 +8,11 @@ import type { RequestHandler } from '@sveltejs/kit';
  * telemetry. With `tunnel: '/api/sentry-tunnel'` the SDK POSTs envelopes to
  * our own origin ('self' is CSP-allowed) and this endpoint forwards them.
  *
- * Security: only hosts ending in `.ingest.sentry.io` are forwarded — the
- * endpoint must never act as an open proxy. The target is derived from the
- * DSN embedded in the envelope's first line (the SDK includes it), not from
- * client-controlled URL params.
+ * Security: only Sentry ingest hosts are forwarded — the endpoint must
+ * never act as an open proxy. Both regions are allowed: the EU host ends
+ * `.ingest.sentry.io`, the US host ends `.ingest.us.sentry.io` (this app's
+ * DSN is US). The target is derived from the DSN embedded in the envelope's
+ * first line (the SDK includes it), not from client-controlled URL params.
  *
  * NOTE on CSRF: the Sentry SDK POSTs envelopes as `text/plain`, which
  * SvelteKit's built-in CSRF guard rejects (403) — and `csrf = false` is a
@@ -33,7 +34,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	} catch {
 		dsn = null;
 	}
-	if (!dsn || !dsn.hostname.endsWith('.ingest.sentry.io')) {
+	if (!dsn || !/\.ingest(\.us|\.eu)?\.sentry\.io$/.test(dsn.hostname)) {
 		return new Response('Invalid envelope', { status: 400 });
 	}
 
