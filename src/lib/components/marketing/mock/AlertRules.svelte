@@ -3,7 +3,7 @@
 	import Target from '@lucide/svelte/icons/target';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import Radio from '@lucide/svelte/icons/radio';
-	import StockLogo from '$lib/components/StockLogo.svelte';
+	import DemoLogo from './DemoLogo.svelte';
 
 	let { class: className = '' }: { class?: string } = $props();
 
@@ -39,7 +39,7 @@
 
 				<div class="min-w-0 flex-1">
 					<p class="flex items-baseline gap-2">
-						<StockLogo symbol={rule.symbol} size="xs" class="!mr-0 self-center" />
+						<DemoLogo symbol={rule.symbol} size="xs" class="!mr-0 self-center" />
 						<span class="num text-[0.8125rem] font-medium text-ink">{rule.symbol}</span>
 						<span class="num truncate text-[0.75rem] text-ink-2">{rule.condition}</span>
 					</p>

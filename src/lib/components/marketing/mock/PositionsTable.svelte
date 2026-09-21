@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { positions, totals } from '$lib/data/portfolio';
 	import Sparkline from './Sparkline.svelte';
-	import StockLogo from '$lib/components/StockLogo.svelte';
+	import DemoLogo from './DemoLogo.svelte';
 
 	let {
 		limit = positions.length,
@@ -64,7 +64,7 @@
 				<tr class="border-b border-hairline last:border-0">
 				<td class="px-2 py-2.5 sm:px-3">
 					<span class="flex items-center gap-1.5">
-						<StockLogo symbol={p.symbol} size="xs" />
+						<DemoLogo symbol={p.symbol} size="xs" />
 						<span class="num text-[0.8125rem] font-medium text-ink">{p.symbol}</span>
 					</span>
 					<span
