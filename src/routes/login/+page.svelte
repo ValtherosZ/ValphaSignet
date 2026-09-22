@@ -64,7 +64,7 @@
 		global app.html prefetch so non-login visitors never download it. -->
 	<link
 		rel="prefetch"
-		href="https://clerk.valphasignet.xyz/npm/@clerk/ui@1.10.0/dist/ui.browser.js"
+		href="https://clerk.valphasignet.xyz/npm/@clerk/ui@1.33.0/dist/ui.browser.js"
 		as="script"
 		crossorigin="anonymous"
 	/>
