@@ -11,6 +11,7 @@
  * passes Set-Cookie headers back so the browser's __client cookie stays fresh.
  */
 import type { Env } from '../env';
+import * as Sentry from '@sentry/cloudflare';
 import { cacheGet, cachePut } from '../cache';
 
 /** Derive the Clerk FAPI origin from the JWKS URL. */
@@ -111,7 +112,18 @@ export async function handleClerkProxy(env: Env, url: URL, request: Request): Pr
 			redirect: shouldFollowRedirects ? 'follow' : 'manual',
 			signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
 		});
-	} catch {
+	} catch (e) {
+		// Upstream Clerk FAPI unreachable / timed out. Was fully silent — a
+		// Clerk outage showed up only as mystery 502s. Log + capture with
+		// method/path context (path only, no query: FAPI queries can carry
+		// sign-in tickets/tokens). Delivery flushes via withSentry's normal
+		// response-completion on this fetch path.
+		console.error('[clerk-proxy] upstream unreachable:', e instanceof Error ? e.message : e, path);
+		Sentry.withScope((scope) => {
+			scope.setTag('route', 'clerk-proxy');
+			scope.setContext('upstream', { method, path });
+			Sentry.captureException(e);
+		});
 		return Response.json({ error: 'Clerk FAPI unreachable' }, { status: 502 });
 	}
 
