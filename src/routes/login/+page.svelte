@@ -21,6 +21,32 @@
 	// 1.5s window is what makes this safe where the eager goto was not:
 	// a transient handshake flicker flips isSignedIn false again and
 	// resets the clock before it ever fires.
+	//
+	// BOUNCE BREAKER: after OAuth, the fresh __session cookie may not be
+	// SSR-visible yet (the race the landing page documents) — the (app)
+	// server layout 307s back to /login and this guard re-fires, ping-ponging
+	// until a manual reload. From the SECOND bounce in a tab we hard-navigate
+	// (location.href = full SSR with settled cookies), breaking the race.
+	const BOUNCE_KEY = 'vs_auth_bounces';
+	const bounceCount = (): number => {
+		try {
+			return Number(sessionStorage.getItem(BOUNCE_KEY) ?? '0');
+		} catch {
+			return 0;
+		}
+	};
+	const setBounceCount = (n: number): void => {
+		try {
+			sessionStorage.setItem(BOUNCE_KEY, String(n));
+		} catch {
+			/* storage blocked — soft path only */
+		}
+	};
+	// A genuinely signed-out visit to /login resets the counter so the NEXT
+	// sign-in starts on the fast soft path.
+	$effect(() => {
+		if (auth.isLoaded && !auth.isSignedIn) setBounceCount(0);
+	});
 	$effect(() => {
 		if (!auth.isLoaded) return;
 		let since: number | null = null;
@@ -29,6 +55,14 @@
 				if (since === null) since = Date.now();
 				else if (Date.now() - since >= 1500) {
 					clearInterval(iv);
+					const bounces = bounceCount() + 1;
+					setBounceCount(bounces);
+					// Evidence net: counts the server-race occurrences.
+					reportDiagnostic('auth-bounce-race', `signed-in user landed on /login (bounce ${bounces})`);
+					if (bounces >= 2) {
+						window.location.href = '/dashboard';
+						return;
+					}
 					void goto('/dashboard', { replaceState: true });
 				}
 			} else {

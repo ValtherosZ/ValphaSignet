@@ -8,6 +8,7 @@
 	import { UserButton } from 'svelte-clerk';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { browser } from '$app/environment';
+	import { reportDiagnostic } from '$lib/diagnostics';
 	import { getQueryClient } from '$lib/queries/query-client';
 	import { Button } from '$lib/components/ui/button';
 	import { Separator } from '$lib/components/ui/separator';
@@ -44,6 +45,45 @@
 	const auth = useAuth();
 	let sidebarOpen = $state(false);
 	let paletteOpen = $state(false);
+
+	// ---- Auth boot guard ----------------------------------------------------
+	// The (app) group's server layout already 307s unauthenticated requests
+	// to /login — but the CLIENT had no equivalent for two slow-boot states:
+	//   1. clerk-js not loaded yet (isLoaded false, e.g. slow/blocked CDN):
+	//      the shell rendered with every query disabled — an INDEFINITE
+	//      skeleton, broken only by a manual reload (the reported bug). Now:
+	//      a minimal connecting shell, upgrading to a recovery card at 15s
+	//      (mirrors /login + /sso-callback) + reportDiagnostic so blocked
+	//      boots land in the [client-error] evidence net.
+	//   2. loaded but signed out (client-side sign-out / server-race landing):
+	//      explicit goto('/login') instead of waiting for the next navigation
+	//      to hit the server guard.
+	// `mounted` keeps the first client render identical to SSR (the server
+	// guard already proved this user authed) — the gate applies one tick
+	// after hydration, so there is no hydration mismatch.
+	let mounted = $state(false);
+	let bootTimedOut = $state(false);
+	$effect(() => {
+		mounted = true;
+	});
+	const showBootGate = $derived(
+		browser && mounted && !bootTimedOut && (!auth.isLoaded || !auth.isSignedIn)
+	);
+	$effect(() => {
+		if (!browser || auth.isLoaded) return;
+		const timer = setTimeout(() => {
+			if (!auth.isLoaded) {
+				bootTimedOut = true;
+				reportDiagnostic('clerk-load-failed', 'app-shell boot timeout: clerk-js not loaded within 15s');
+			}
+		}, 15_000);
+		return () => clearTimeout(timer);
+	});
+	$effect(() => {
+		if (browser && auth.isLoaded && !auth.isSignedIn) {
+			void goto('/login', { replaceState: true });
+		}
+	});
 
 	// Lock body scroll when the mobile sidebar is open to prevent scroll
 	// chaining (sidebar + page scrolling together on mobile).
@@ -194,6 +234,38 @@
 	</div>
 {/snippet}
 
+{#if bootTimedOut}
+	<!-- Recovery card: clerk-js never booted (extension block / DNS). Same
+	     guidance as /login's card — never strand the user on dead skeletons. -->
+	<div class="flex min-h-screen flex-col items-center justify-center gap-6 px-4 text-center">
+		<Logo size="md" linked={false} />
+		<div class="space-y-2">
+			<h1 class="text-2xl font-semibold tracking-tight">Couldn't reach the sign-in service</h1>
+			<p class="max-w-md text-sm text-muted-foreground">
+				The app is loaded but the authentication service didn't respond. This is usually an
+				ad-blocker/privacy extension or a DNS issue. Pause extensions for this site, or switch
+				DNS to <strong>1.1.1.1</strong> / <strong>8.8.8.8</strong>, then retry.
+			</p>
+		</div>
+		<button
+			type="button"
+			onclick={() => location.reload()}
+			class="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 items-center rounded-lg px-4 text-sm font-medium transition-colors"
+		>
+			Retry
+		</button>
+	</div>
+{:else if showBootGate}
+	<!-- Connecting shell: clerk-js still booting (or session landing after the
+	     OAuth race). Brief by design — upgrades to the real shell the moment
+	     auth resolves, or to the recovery card after 15s. -->
+	<div class="dashboard-theme flex min-h-screen flex-col items-center justify-center gap-4 bg-background text-foreground">
+		<Logo size="md" linked={false} />
+		<div class="h-1 w-24 overflow-hidden rounded-full bg-muted">
+			<div class="h-full w-1/3 animate-pulse rounded-full bg-primary"></div>
+		</div>
+	</div>
+{:else}
 <div use:hotkeys={hotkeyTable} class="dashboard-theme flex min-h-screen bg-background text-foreground">
 	<NotificationWatcher />
 	<BigMoveWatcher />
@@ -288,3 +360,4 @@
 	<!-- Floating AI Chat — draggable bubble on every app page -->
 	<ChatWidget />
 </div>
+{/if}
