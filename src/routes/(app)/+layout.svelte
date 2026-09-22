@@ -132,7 +132,7 @@
 	<div class="flex h-full flex-col">
 	<!-- Brand -->
 		<div class="flex items-center gap-2 px-4 py-3">
-			<Logo size="sm" showTagline linked={false} />
+			<Logo size="sm" showTagline linked={false} animate />
 			<Button
 				variant="ghost"
 				size="icon"

@@ -1,16 +1,20 @@
 <script lang="ts">
 	import { t } from '$lib/i18n';
+	import { logoEntrance, shouldPlayLogoIntro, markLogoIntroPlayed } from '$lib/actions/logo-entrance';
 
 	let {
 		size = 'md',
 		linked = true,
 		showTagline = false,
-		wordmarkClass = ''
+		wordmarkClass = '',
+		animate = false
 	}: {
 		size?: 'sm' | 'md' | 'lg';
 		linked?: boolean;
 		showTagline?: boolean;
 		wordmarkClass?: string;
+		/** Play the first-start entrance (once per tab session). */
+		animate?: boolean;
 	} = $props();
 
 	const sizes = {
@@ -20,6 +24,14 @@
 	} as const;
 
 	const s = $derived(sizes[size]);
+
+	// Session gate resolved once per instance (closure read — the prop is
+	// static per usage) so mark + wordmark animate together; the flag is then
+	// set on mount so remounts (nav, back-nav) render statically.
+	const playIntro = $derived.by(() => animate && shouldPlayLogoIntro());
+	$effect(() => {
+		if (playIntro) markLogoIntroPlayed();
+	});
 </script>
 
 {#snippet content()}
@@ -28,8 +40,12 @@
 			src="/logo-square.png"
 			alt=""
 			class="{s.img} object-contain transition-transform duration-300 hover:scale-110"
+			use:logoEntrance={{ enabled: playIntro, variant: 'mark' }}
 		/>
-		<div class="flex flex-col leading-tight {wordmarkClass}">
+		<div
+			class="flex flex-col leading-tight {wordmarkClass}"
+			use:logoEntrance={{ enabled: playIntro, variant: 'wordmark', delay: 80 }}
+		>
 			<span class="font-display {s.text} font-bold tracking-tight text-[var(--ls-text)]">
 				Valpha<span class="text-gradient-blue">Signet</span>
 			</span>
