@@ -8,9 +8,12 @@ import { env } from '$env/dynamic/private';
 // Note: the previous `initCloudflareSentryHandle` from this package is built
 // for Workers runtimes; on Vercel/Node it resolved to a bare init()+resolve()
 // wrapper that captured NOTHING — server load/action errors were never reported.
-if (env.PUBLIC_SENTRY_DSN) {
+// Public DSN with a build-independent fallback (see hooks.client.ts) —
+// runtime env (Vercel) wins when present.
+const FALLBACK_DSN = 'https://4396049cd23f4b19a532392742ef8d1c@o4512122939768832.ingest.us.sentry.io/4512122962182144';
+if (env.PUBLIC_SENTRY_DSN || FALLBACK_DSN) {
 	Sentry.init({
-		dsn: env.PUBLIC_SENTRY_DSN,
+		dsn: env.PUBLIC_SENTRY_DSN || FALLBACK_DSN,
 		tracesSampleRate: 0.1,
 		// Attribute events to the deploy (release) + Vercel stage. System
 		// vars Vercel injects per build — absent locally → dev fallback.

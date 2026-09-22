@@ -6,7 +6,12 @@
 import * as Sentry from '@sentry/sveltekit';
 import { browser } from '$app/environment';
 
-const dsn = import.meta.env.PUBLIC_SENTRY_DSN as string | undefined;
+// DSN is public by design (ships in the client bundle regardless; same value
+// as wrangler.jsonc + .env.production). Env var wins when the host injects
+// it — the fallback makes activation independent of build-env delivery,
+// which failed silently on Vercel across three builds.
+const FALLBACK_DSN = 'https://4396049cd23f4b19a532392742ef8d1c@o4512122939768832.ingest.us.sentry.io/4512122962182144';
+const dsn = import.meta.env.PUBLIC_SENTRY_DSN || FALLBACK_DSN;
 
 if (browser && dsn) {
 		Sentry.init({
