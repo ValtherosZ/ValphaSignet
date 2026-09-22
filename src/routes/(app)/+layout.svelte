@@ -262,7 +262,7 @@
 	<div class="dashboard-theme flex min-h-screen flex-col items-center justify-center gap-4 bg-background text-foreground">
 		<Logo size="md" linked={false} />
 		<div class="h-1 w-24 overflow-hidden rounded-full bg-muted">
-			<div class="h-full w-1/3 animate-pulse rounded-full bg-primary"></div>
+			<div class="vs-loading-bar h-full w-1/3 rounded-full bg-primary"></div>
 		</div>
 	</div>
 {:else}
@@ -361,3 +361,23 @@
 	<ChatWidget />
 </div>
 {/if}
+
+<style>
+	/* Indeterminate loader for the boot-gate connecting shell — the bar
+	   physically traverses the track (animate-pulse only fades in place and
+	   read as a frozen line). Client-side only by construction: the gate
+	   renders after the `mounted` flag flips post-hydration, so the animation
+	   starts with the element. Progress feedback, not decoration — kept on
+	   for prefers-reduced-motion (a static line looks broken). */
+	.vs-loading-bar {
+		animation: vs-loading-slide 1.1s ease-in-out infinite;
+	}
+	@keyframes vs-loading-slide {
+		from {
+			transform: translateX(-120%);
+		}
+		to {
+			transform: translateX(420%);
+		}
+	}
+</style>
