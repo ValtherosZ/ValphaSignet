@@ -26,13 +26,21 @@ export const POST: RequestHandler = async ({ request }) => {
 	try {
 		const raw = await request.text();
 		if (raw.length > MAX_BODY_BYTES) return new Response(null, { status: 413 });
-		const body = JSON.parse(raw) as { message?: string; stack?: string; location?: string };
+		const body = JSON.parse(raw) as {
+			message?: string;
+			stack?: string;
+			location?: string;
+			kind?: string;
+			detail?: string;
+		};
 		console.error(
 			'[client-error]',
 			JSON.stringify({
+				kind: typeof body.kind === 'string' ? body.kind.slice(0, 64) : undefined,
 				message: typeof body.message === 'string' ? body.message.slice(0, 500) : undefined,
 				stack: typeof body.stack === 'string' ? body.stack.slice(0, 2000) : undefined,
-				location: typeof body.location === 'string' ? body.location.slice(0, 300) : undefined
+				location: typeof body.location === 'string' ? body.location.slice(0, 300) : undefined,
+				detail: typeof body.detail === 'string' ? body.detail.slice(0, 300) : undefined
 			})
 		);
 	} catch {

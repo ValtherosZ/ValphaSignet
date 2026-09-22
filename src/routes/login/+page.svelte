@@ -3,6 +3,7 @@
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { goto } from '$app/navigation';
+	import { reportDiagnostic } from '$lib/diagnostics';
 
 	const auth = useAuth();
 
@@ -42,7 +43,12 @@
 	$effect(() => {
 		if (auth.isLoaded) return;
 		const timer = setTimeout(() => {
-			if (!auth.isLoaded) clerkFailed = true;
+			if (!auth.isLoaded) {
+				clerkFailed = true;
+				// Self-report — intermittent extension/DNS blocks were invisible
+				// server-side (the card only helped users who saw it).
+				reportDiagnostic('clerk-load-failed', 'clerk-js did not boot within 15s on /login');
+			}
 		}, 15000);
 		return () => clearTimeout(timer);
 	});
@@ -54,6 +60,14 @@
 
 <svelte:head>
 	<title>Sign in — ValphaSignet</title>
+	<!-- clerk/ui JS is only needed here (renders <SignIn>) — moved from the
+		global app.html prefetch so non-login visitors never download it. -->
+	<link
+		rel="prefetch"
+		href="https://clerk.valphasignet.xyz/npm/@clerk/ui@1.10.0/dist/ui.browser.js"
+		as="script"
+		crossorigin="anonymous"
+	/>
 </svelte:head>
 
 <div class="flex min-h-screen items-center justify-center bg-background p-6">

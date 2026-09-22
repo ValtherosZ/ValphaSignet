@@ -155,10 +155,12 @@
 			<kbd class="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium">⌘K</kbd>
 		</button>
 		<!-- Nav -->
-		<!-- data-sveltekit-preload-code="viewport": every nav destination's code
-				chunks fetch when the sidebar scrolls into view — instant first click,
-				zero data traffic (code-only prefetch; data still loads per-page). -->
-			<nav class="flex-1 overflow-y-auto px-2 py-2" data-sveltekit-preload-code="viewport">
+		<!-- data-sveltekit-preload-code="hover": nav destinations' code chunks
+				fetch on hover/tap (was "viewport" — that pulled every visible
+				destination's chunks on first paint). Instant navigation on the
+				second thought that usually precedes a click; code-only, data
+				still loads per-page. -->
+			<nav class="flex-1 overflow-y-auto px-2 py-2" data-sveltekit-preload-code="hover">
 			{#each sections as section}
 				<div class="mb-2">
 					<p class="px-2 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">

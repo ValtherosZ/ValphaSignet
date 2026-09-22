@@ -11,6 +11,7 @@
  * records a `warm_runs` telemetry row.
  */
 import type { CachedQuote, Env, WarmResult } from '../env';
+import * as Sentry from '@sentry/cloudflare';
 import { isMarketOpen, isCryptoSymbol, TTL_OPEN_SECS } from '../market-hours';
 import { readFreshQuotes, upsertQuotes, recordWarmRun } from '../db';
 import { cachePut, quoteKey } from '../cache';
@@ -146,6 +147,18 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 	};
 	await recordWarmRun(env.DB, toRunRow(startedAt, result)).catch(() => {});
 	console.log(`[warm] stocks:${marketOpen ? 'on' : 'off'} crypto:on | fresh: ${freshCount} | failed: ${failed} | ${ms}ms`);
+	if (failed > 0) {
+		// Degraded-but-complete: warning (not error), searchable via the
+		// cron_job tag, numbers in setContext (not indexed, keeps events
+		// uniform). Flushed explicitly — on the cron path nothing else does.
+		Sentry.withScope((scope) => {
+			scope.setTag('cron_job', 'warm');
+			scope.setLevel('warning');
+			scope.setContext('warm_result', { fresh: freshCount, failed, ms, marketOpen });
+			Sentry.captureMessage(`Warm completed with ${failed} failed symbol(s)`);
+		});
+		void Sentry.flush(5_000);
+	}
 	return Response.json(result);
 }
 

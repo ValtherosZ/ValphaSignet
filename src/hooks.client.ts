@@ -12,6 +12,8 @@ if (browser && dsn) {
 		Sentry.init({
 			dsn,
 			tracesSampleRate: 0.1,
+			environment: import.meta.env.PROD ? 'production' : 'development',
+			initialScope: { tags: { component: 'app-client' } },
 			// Relay through our own origin: the enforcing CSP connect-src doesn't
 			// allow *.ingest.sentry.io, and ad-blockers block it at the network
 			// level. See /api/sentry-tunnel.

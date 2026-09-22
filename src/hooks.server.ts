@@ -11,7 +11,12 @@ import { env } from '$env/dynamic/private';
 if (env.PUBLIC_SENTRY_DSN) {
 	Sentry.init({
 		dsn: env.PUBLIC_SENTRY_DSN,
-		tracesSampleRate: 0.1
+		tracesSampleRate: 0.1,
+		// Attribute events to the deploy (release) + Vercel stage. System
+		// vars Vercel injects per build — absent locally → dev fallback.
+		environment: env.VERCEL_ENV ?? 'development',
+		release: env.VERCEL_GIT_COMMIT_SHA ? `valphasignet@${env.VERCEL_GIT_COMMIT_SHA}` : undefined,
+		initialScope: { tags: { component: 'app-server' } }
 	});
 }
 

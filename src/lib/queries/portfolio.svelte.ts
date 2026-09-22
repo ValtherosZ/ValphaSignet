@@ -9,6 +9,7 @@ import { useLiveQuotes } from '$lib/live/use-live-quotes.svelte';
 import { liveStatusRef } from '$lib/live/live-status';
 import { untrack } from 'svelte';
 import { CircuitOpenError, QuotesAuthError, QuotesUnavailableError } from '$lib/queries/quote-errors';
+import { reportDiagnostic } from '$lib/diagnostics';
 import type { Asset, ClosedTrade, Strategy } from '$lib/db/types';
 
 // ---- Wire types matching the SvelteKit BFF responses -----------------------
@@ -178,6 +179,13 @@ function recordFailure() {
 	consecutiveFailures++;
 	if (consecutiveFailures >= CIRCUIT_THRESHOLD) {
 		circuitOpenUntil = Date.now() + CIRCUIT_COOLDOWN_MS;
+		// Self-report the trip — previously silent, so the 2-min "frozen data"
+		// state left zero server-side trace. Throttled 5 min/kind by the
+		// reporter; also covers 429 storms (they trip the same breaker).
+		reportDiagnostic(
+			'circuit-open',
+			`gateway circuit open after ${consecutiveFailures} consecutive quote failures — polling paused ${CIRCUIT_COOLDOWN_MS / 1000}s`
+		);
 	}
 }
 

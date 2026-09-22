@@ -9,7 +9,7 @@ const CRON_SECRET = env.CRON_SECRET;
 type DigestMover = { symbol: string; changePercent: number; price?: number };
 
 function unauthorized() {
-	return new Response('forbidden', { status: 403 });
+	return Response.json({ error: 'forbidden' }, { status: 403 });
 }
 
 /**

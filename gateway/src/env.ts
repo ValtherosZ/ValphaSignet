@@ -56,6 +56,8 @@ export interface Env {
 	/** Investor price ids (manual tier — only needed for webhook tier mapping). */
 	STRIPE_PRICE_INVESTOR_MONTHLY?: string;
 	STRIPE_PRICE_INVESTOR_YEARLY?: string;
+	/** Sentry DSN (same project as the app) — SDK stays inert when unset. */
+	SENTRY_DSN?: string;
 }
 
 /** `cached_quotes` row (snake_case, matches the D1 schema and client wire shape). */

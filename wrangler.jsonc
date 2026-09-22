@@ -3,6 +3,8 @@
 	"name": "valphasignet-gateway",
 	"main": "gateway/src/index.ts",
 	"compatibility_date": "2025-09-01",
+	// Required by @sentry/cloudflare (its entry module imports node:async_hooks).
+	"compatibility_flags": ["nodejs_compat"],
 
 	"observability": {
 		"enabled": true
@@ -92,6 +94,10 @@
 	"vars": {
 		"CLERK_AUTHORIZED_PARTY": "https://valphasignet.xyz",
 		"SITE_ORIGIN": "https://valphasignet.xyz",
+		// Sentry DSN — public by design (same value as the app's
+		// PUBLIC_SENTRY_DSN in Vercel; appears in the client bundle anyway).
+		// Activates the worker SDK (events tagged component:gateway).
+		"SENTRY_DSN": "https://4396049cd23f4b19a532392742ef8d1c@o4512122939768832.ingest.us.sentry.io/4512122962182144",
 		// Stripe live price ids (non-secret — appear in checkout links anyway).
 		"STRIPE_PRICE_PREMIUM_MONTHLY": "price_1U3bfcEIHuo0EdH4Bcs11auT",
 		"STRIPE_PRICE_PREMIUM_YEARLY": "price_1U4AJ0EIHuo0EdH4KudfbRdS",

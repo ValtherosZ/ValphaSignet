@@ -8,6 +8,7 @@
  * each swallows/logs its own errors so one failing job never blocks others.
  */
 import type { Env } from '../env';
+import * as Sentry from '@sentry/cloudflare';
 import { handleWarm } from '../routes/warm';
 import { handleAlertCheck } from '../routes/alert-check';
 import { handleEconomicCheck } from '../routes/economic-check';
@@ -17,10 +18,29 @@ import { warmHistory } from '../routes/history';
 import { pruneD1 } from '../db';
 import { pruneNotifications, pruneRetention } from './supabase-rest';
 
+/**
+ * Capture a cron-job failure with its job tag, then flush before the isolate
+ * can suspend. `withSentry` only auto-flushes on the fetch path — events
+ * raised inside `waitUntil` (crons) need an explicit flush or the runtime
+ * may drop them. Inert (no-op) unless the SDK is initialized (SENTRY_DSN).
+ */
+function captureCron(job: string, e: unknown): void {
+	Sentry.withScope((scope) => {
+		scope.setTag('cron_job', job);
+		scope.setLevel('error');
+		Sentry.captureException(e);
+	});
+	void Sentry.flush(5_000);
+}
+
 /** Warm quotes + evaluate alerts as SIBLINGS (a warm rejection never skips alerts). */
 export function tickWarmAndAlerts(env: Env): Promise<void> {
 	return Promise.allSettled([handleWarm(env), handleAlertCheck(env)]).then((rs) => {
-		for (const r of rs) if (r.status === 'rejected') console.error('[cron] job failed:', r.reason);
+		for (const r of rs)
+			if (r.status === 'rejected') {
+				console.error('[cron] job failed:', r.reason);
+				captureCron('warm+alerts', r.reason);
+			}
 	});
 }
 
@@ -55,16 +75,28 @@ export function tickWarmHistory(env: Env): Promise<unknown> {
 
 /** Daily D1 housekeeping (prune warm_runs/ai_insights/etc + old notifications). Window: 03:00-03:04 UTC. */
 export function tickDailyPrune(env: Env): void {
-	void pruneD1(env.DB).catch((e) => console.error('[prune] failed:', e));
-	void pruneNotifications(env).catch((e) => console.error('[prune-notif] failed:', e));
-	void pruneRetention(env).catch((e) => console.error('[prune-retention] failed:', e));
+	void pruneD1(env.DB).catch((e) => {
+		console.error('[prune] failed:', e);
+		captureCron('daily-prune', e);
+	});
+	void pruneNotifications(env).catch((e) => {
+		console.error('[prune-notif] failed:', e);
+		captureCron('prune-notifications', e);
+	});
+	void pruneRetention(env).catch((e) => {
+		console.error('[prune-retention] failed:', e);
+		captureCron('prune-retention', e);
+	});
 }
 
 /** Pre-market weekday warm: crumb first, then the full warm. */
 export function tickPremarketWarm(env: Env): Promise<unknown> {
 	return warmCrumb(env)
 		.then(() => handleWarm(env))
-		.catch((e) => console.error('[premarket-warm] failed:', e));
+		.catch((e) => {
+			console.error('[premarket-warm] failed:', e);
+			captureCron('premarket-warm', e);
+		});
 }
 
 // ---- Window guards (pure, unit-testable) ---------------------------------

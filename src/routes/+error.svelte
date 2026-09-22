@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { browser } from '$app/environment';
+	import { reportDiagnostic } from '$lib/diagnostics';
 
 	// One-time auto-reload on chunk-load failures. After a deploy, a tab left
 	// open on the OLD deployment references chunk hashes the new one no longer
@@ -48,6 +49,9 @@
 			message.includes('error loading dynamically imported module');
 		if (!isChunkFailure || readReloaded()) return;
 		markReloaded();
+		// Self-report before the reload — deploy-adjacent chunk failures were
+		// only visible if the user happened to land on the error page twice.
+		reportDiagnostic('chunk-load-failure', `auto-reload after chunk failure: ${message.slice(0, 200)}`);
 		location.reload();
 	});
 
@@ -62,7 +66,8 @@
 		try {
 			import('@sentry/sveltekit').then((Sentry) => {
 				Sentry.captureException(err, {
-					extra: { path: page.url.pathname, status: page.status }
+					tags: { route: page.url.pathname },
+					extra: { status: page.status }
 				});
 			});
 		} catch {

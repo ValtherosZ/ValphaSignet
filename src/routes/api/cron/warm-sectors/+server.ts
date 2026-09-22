@@ -5,7 +5,7 @@ import { env } from '$env/dynamic/private';
 const CRON_SECRET = env.CRON_SECRET;
 
 function unauthorized() {
-	return new Response('forbidden', { status: 403 });
+	return Response.json({ error: 'forbidden' }, { status: 403 });
 }
 
 /**

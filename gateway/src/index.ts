@@ -11,6 +11,7 @@
  */
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
+import * as Sentry from '@sentry/cloudflare';
 import type { AuthContext, Env } from './env';
 import { resolveAuth } from './auth';
 import {
@@ -71,6 +72,10 @@ export type { AppEnv };
 const app = new Hono<AppEnv>();
 
 app.onError((err, c) => {
+	// Hono swallows handler errors here, so this (not the withSentry wrapper)
+	// is the capture point that actually sees fetch-path failures. No-op
+	// unless Sentry is initialized (SENTRY_DSN set).
+	Sentry.captureException(err);
 	console.error('[gateway] uncaught error:', err);
 	return c.json({ error: 'Internal error' }, 500);
 });
@@ -141,6 +146,9 @@ const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 			}
 		} catch (e) {
 			console.error('[ratelimit] binding failed, failing open:', e instanceof Error ? e.message : e);
+			// Degraded-but-handled: warning, not error (a platform blip here must
+			// be visible without paging anyone). No-op unless Sentry initialized.
+			Sentry.captureMessage('Rate-limiter binding failed — failing open', 'warning');
 		}
 	}
 
@@ -323,7 +331,10 @@ async function demandWarm(env: Env): Promise<void> {
 	await env.API_CACHE.put(DEMAND_WARM_LOCK_KEY, '1', {
 		expirationTtl: Math.floor(DEMAND_WARM_GAP_MS / 1000)
 	}).catch(() => {});
-	await handleWarm(env).catch((e) => console.error('[demand-warm] failed:', e));
+	await handleWarm(env).catch((e) => {
+		console.error('[demand-warm] failed:', e);
+		Sentry.captureException(e); // stack + breadcrumbs; no-op unless initialized
+	});
 }
 
 /**
@@ -342,7 +353,7 @@ async function demandWarm(env: Env): Promise<void> {
  *
  * The `.cron` string on the controller routes each invocation to its handler.
  */
-export default {
+const worker = {
 	fetch: (req: Request, env: Env, ctx: ExecutionContext) => {
 		// Demand-warm: if this isolate hasn't triggered a warm in 2 min, race
 		// for the cross-isolate KV lock and warm if won. handleWarm reads fresh
@@ -373,3 +384,24 @@ export default {
 		}
 	}
 };
+
+/**
+ * Sentry error reporting (INFRA parity with the app's SDK activation).
+ * `withSentry` wraps the fetch handler (spans + uncaught capture); cron ticks
+ * swallow their own errors by contract, so those are captured explicitly in
+ * `lib/schedule.ts` and `app.onError`. Returning `undefined` from the options
+ * callback keeps the SDK fully inert when SENTRY_DSN is unset (zero network,
+ * zero cost — same gating as the app's init).
+ */
+export default Sentry.withSentry(
+	(env: Env) =>
+		env.SENTRY_DSN
+			? {
+					dsn: env.SENTRY_DSN,
+					tracesSampleRate: 0.1,
+					environment: 'production',
+					initialScope: { tags: { component: 'gateway' } }
+				}
+			: undefined,
+	worker
+);
