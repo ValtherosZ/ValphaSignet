@@ -238,7 +238,7 @@
 	<!-- Recovery card: clerk-js never booted (extension block / DNS). Same
 	     guidance as /login's card — never strand the user on dead skeletons. -->
 	<div class="flex min-h-screen flex-col items-center justify-center gap-6 px-4 text-center">
-		<Logo size="md" linked={false} />
+		<Logo size="xl" linked={false} />
 		<div class="space-y-2">
 			<h1 class="text-2xl font-semibold tracking-tight">Couldn't reach the sign-in service</h1>
 			<p class="max-w-md text-sm text-muted-foreground">
@@ -258,10 +258,12 @@
 {:else if showBootGate}
 	<!-- Connecting shell: clerk-js still booting (or session landing after the
 	     OAuth race). Brief by design — upgrades to the real shell the moment
-	     auth resolves, or to the recovery card after 15s. -->
-	<div class="dashboard-theme flex min-h-screen flex-col items-center justify-center gap-4 bg-background text-foreground">
-		<Logo size="md" linked={false} />
-		<div class="h-1 w-24 overflow-hidden rounded-full bg-muted">
+	     auth resolves, or to the recovery card after 15s. xl logo + bar width
+	     balanced to ~⅔ of the lockup so the line doesn't read lopsided under
+	     the (previously 36px) mark; mirrors the app.html splash. -->
+	<div class="dashboard-theme flex min-h-screen flex-col items-center justify-center gap-6 bg-background text-foreground">
+		<Logo size="xl" linked={false} />
+		<div class="h-1 w-40 overflow-hidden rounded-full bg-muted">
 			<div class="vs-loading-bar h-full w-1/3 rounded-full bg-primary"></div>
 		</div>
 	</div>

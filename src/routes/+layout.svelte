@@ -12,6 +12,13 @@
 	const queryClient = getQueryClient();
 	let { children } = $props();
 
+	// Remove the pre-paint boot splash (app.html) — the app is live now. Runs
+	// once per hydration; a no-op afterwards (element already gone). The 7s
+	// inline timeout in app.html covers the never-hydrates case.
+	$effect(() => {
+		document.getElementById('vs-boot-splash')?.remove();
+	});
+
 	// Preview deployments set PUBLIC_CLERK_PROXY_URL="/clerk-api" (relative —
 	// the deployment host changes per build). The server-side Clerk handler
 	// resolves it against the request URL, but clerk-js needs an absolute

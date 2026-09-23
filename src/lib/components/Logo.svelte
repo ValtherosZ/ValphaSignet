@@ -9,7 +9,7 @@
 		wordmarkClass = '',
 		animate = false
 	}: {
-		size?: 'sm' | 'md' | 'lg';
+		size?: 'sm' | 'md' | 'lg' | 'xl';
 		linked?: boolean;
 		showTagline?: boolean;
 		wordmarkClass?: string;
@@ -17,10 +17,14 @@
 		animate?: boolean;
 	} = $props();
 
+	// xl: boot-screen / splash size — the gate renders centered on a full
+	// screen, where the shared 36px mark read as tiny (all other sizes keep
+	// the compact header mark; only text scales).
 	const sizes = {
 		sm: { img: 'h-9 w-9', text: 'text-sm', tagline: 'text-xs', gap: 'gap-2' },
 		md: { img: 'h-9 w-9', text: 'text-lg', tagline: 'text-xs', gap: 'gap-3' },
-		lg: { img: 'h-9 w-9', text: 'text-xl', tagline: 'text-xs', gap: 'gap-3' }
+		lg: { img: 'h-9 w-9', text: 'text-xl', tagline: 'text-xs', gap: 'gap-3' },
+		xl: { img: 'h-14 w-14', text: 'text-2xl', tagline: 'text-sm', gap: 'gap-4' }
 	} as const;
 
 	const s = $derived(sizes[size]);
