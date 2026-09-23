@@ -9,6 +9,7 @@ import { useLiveQuotes } from '$lib/live/use-live-quotes.svelte';
 import { liveStatusRef } from '$lib/live/live-status';
 import { untrack } from 'svelte';
 import { CircuitOpenError, QuotesAuthError, QuotesUnavailableError } from '$lib/queries/quote-errors';
+import { ApiError } from '$lib/api-client';
 import { reportDiagnostic } from '$lib/diagnostics';
 import type { Asset, ClosedTrade, Strategy } from '$lib/db/types';
 
@@ -21,6 +22,9 @@ export interface PortfolioResponse {
 	cash: number;
 	/** Last-known quotes embedded server-side by the BFF (best-effort). */
 	quotes?: QuotesResponse;
+	/** A wallet/positions READ failed server-side — `cash`/`positions` may be
+	 *  zero-by-default, not truth. Surface a retry banner; don't render $0. */
+	degraded?: boolean;
 }
 
 export interface Quote {
@@ -73,6 +77,9 @@ export interface PortfolioWithQuotes {
 	error: string | null;
 	/** Quote-fetch failure only (does not block showing positions). */
 	quotesError: string | null;
+	/** Server flagged a wallet/positions READ failure — `cash`/`positions`
+	 *  may be zero-by-default, not truth. Show the retry banner. */
+	degraded: boolean;
 	/** Positions exist but no quotes resolved yet — show placeholder values. */
 	isDemo: boolean;
 	/** True once any real quote data is available (embedded or live). */
@@ -152,33 +159,76 @@ export function usePortfolio(): CreateQueryResult<PortfolioResponse> {
 }
 
 // ---- Circuit breaker for the edge gateway -------------------------------
-// After 3 consecutive failures, stop polling for 2 minutes to avoid
-// hammering a sick worker. Resets on the first successful fetch after
-// the cooldown expires.
+// After 3 consecutive HARD failures, stop polling for 2 minutes to avoid
+// hammering a sick worker. Two cold-start refinements (the "data frozen for
+// minutes after a deploy" reports):
+//   1. TRANSIENT statuses (429 rate-limited, 503 cold/overloaded) NEVER
+//      count toward the trip. They mean the gateway is doing its job —
+//      backing off via the budget DO or still warming up — and counting
+//      them froze every client that happened to boot inside a cold window
+//      behind a perfectly healthy edge.
+//   2. Half-open re-trips are capped: after MAX_PROBE_FAILURES failed
+//      cooldown-expiry probes, the breaker stops freezing entirely and
+//      degrades to live polling — the UI surfaces real errors and data
+//      keeps retrying at normal cadence (the gateway's own rate limiter +
+//      budget DO bound the load), instead of an endless freeze loop when
+//      the edge is up-but-degraded for a long stretch.
+type CircuitState = 'closed' | 'open' | 'probing';
+let state: CircuitState = 'closed';
+let openUntil = 0;
 let consecutiveFailures = 0;
-let circuitOpenUntil = 0;
+let probeFailures = 0;
 const CIRCUIT_THRESHOLD = 3;
 const CIRCUIT_COOLDOWN_MS = 120_000; // 2 min
+const MAX_PROBE_FAILURES = 2;
+
+/** Transient gateway states — ride the normal poll cadence, never trip. */
+function isTransientQuoteError(err: unknown): boolean {
+	return err instanceof ApiError && (err.status === 429 || err.status === 503);
+}
 
 export function isCircuitOpen(): boolean {
-	if (circuitOpenUntil === 0) return false;
-	if (Date.now() >= circuitOpenUntil) {
-		// Half-open: allow one probe request.
-		circuitOpenUntil = 0;
-		return false;
+	if (state === 'open' && Date.now() >= openUntil) {
+		// Half-open: allow one probe request through.
+		state = 'probing';
 	}
-	return true;
+	return state === 'open';
 }
 
 function recordSuccess() {
+	state = 'closed';
+	openUntil = 0;
 	consecutiveFailures = 0;
-	circuitOpenUntil = 0;
+	probeFailures = 0;
 }
 
-function recordFailure() {
-	consecutiveFailures++;
+function recordFailure(err?: unknown): void {
+	// 429 / 503 = gateway working as designed (see header note). The poll
+	// still backs off naturally — these just must not feed the trip count.
+	if (err !== undefined && isTransientQuoteError(err)) return;
+	if (state === 'probing') {
+		// A failed cooldown-expiry probe: re-open, until the cap.
+		probeFailures += 1;
+		if (probeFailures > MAX_PROBE_FAILURES) {
+			// Degrade: breaker stays open-circuit (polling resumes at normal
+			// cadence), failures visible in the UI, recovery automatic on the
+			// next success. Never freeze again this failure-streak.
+			state = 'closed';
+			consecutiveFailures = 0;
+			probeFailures = 0;
+			reportDiagnostic(
+				'circuit-open',
+				`${MAX_PROBE_FAILURES + 1} failed probes — degrading to live polling instead of freezing`
+			);
+			return;
+		}
+		consecutiveFailures = CIRCUIT_THRESHOLD; // re-open immediately
+	} else {
+		consecutiveFailures += 1;
+	}
 	if (consecutiveFailures >= CIRCUIT_THRESHOLD) {
-		circuitOpenUntil = Date.now() + CIRCUIT_COOLDOWN_MS;
+		state = 'open';
+		openUntil = Date.now() + CIRCUIT_COOLDOWN_MS;
 		// Self-report the trip — previously silent, so the 2-min "frozen data"
 		// state left zero server-side trace. Throttled 5 min/kind by the
 		// reporter; also covers 429 storms (they trip the same breaker).
@@ -258,6 +308,8 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 			try {
 				token = await auth.getToken();
 			} catch {
+				// Token-mint failures (Clerk outage / network) stay HARD failures:
+				// no status to classify, and Clerk trouble is not transient load.
 				recordFailure();
 				throw new QuotesAuthError();
 			}
@@ -272,7 +324,9 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 				recordSuccess();
 				return result;
 			} catch (err) {
-				recordFailure();
+				// The error classifies the failure: 429/503 (rate-limited / cold
+				// edge) are transient and exempt from the trip count.
+				recordFailure(err);
 				throw err;
 			}
 		},
@@ -433,6 +487,9 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	const portfolioLoading = $derived(portfolio.isPending);
 	const error = $derived(portfolio.error?.message ?? null);
 	const quotesError = $derived(quotes.error?.message ?? null);
+	// Server flagged a wallet/positions READ failure — cash/positions may be
+	// zero-by-default rather than truth. The dashboard shows a retry banner.
+	const degraded = $derived(portfolio.data?.degraded ?? false);
 	const isDemo = $derived(positions.length > 0 && Object.keys(quoteMap).length === 0 && !quotes.isPending);
 	const quotesLoaded = $derived(Object.keys(quoteMap).length > 0);
 
@@ -455,6 +512,7 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 		get portfolioLoading() { return portfolioLoading; },
 		get error() { return error; },
 		get quotesError() { return quotesError; },
+		get degraded() { return degraded; },
 		get isDemo() { return isDemo; },
 		get quotesLoaded() { return quotesLoaded; },
 		get livePrices() { return live.prices; },

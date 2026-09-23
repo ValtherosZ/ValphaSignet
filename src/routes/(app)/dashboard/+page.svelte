@@ -2,6 +2,7 @@
 	import RecommendationsRadial from '$lib/charts/RecommendationsRadial.svelte';
 	import ChartAllocationDonut from '$lib/charts/ChartAllocationDonut.svelte';
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
+	import { Button } from '$lib/components/ui/button';
 	import HoldingsTable from '$lib/components/HoldingsTable.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
@@ -121,6 +122,23 @@
 				Live prices paused — reconnecting automatically. Data shown may be stale
 				(<span class="opacity-70">{portfolio.quotesError}</span>).
 			</span>
+		</div>
+	{/if}
+
+	<!-- Server-side wallet/positions read partially failed: cash/positions may
+	     be zero-by-default, not truth. Retry re-runs the (cached-success) query
+	     and clears the flag once the DB read succeeds. -->
+	{#if portfolio.degraded && !portfolio.loading}
+		<div
+			class="flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-sm text-red-600 dark:text-red-400"
+			role="alert"
+		>
+			<span>
+				Some portfolio data couldn't be read — balances shown may be incomplete.
+			</span>
+			<Button variant="outline" size="sm" class="ml-auto shrink-0" onclick={() => void portfolio.refetch()}>
+				Retry
+			</Button>
 		</div>
 	{/if}
 

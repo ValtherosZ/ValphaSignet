@@ -35,9 +35,25 @@ export const GET: RequestHandler = async (event) => {
 		return Response.json({ entries });
 	}
 
+	// Read failures are FLAGGED, not swallowed into a confident-looking zero:
+	// a wallet read error used to return 200 with cash=$0.00 (cached as
+	// success for the client's staleTime), collapsing "Cash + open P&L" with
+	// no error anywhere. The `degraded` flag lets the UI show a retry banner
+	// instead of lying with $0. Positions failures matter even more — a DB
+	// outage rendered "No positions yet" as if the user had none.
+	let walletFailed = false;
+	let positionsFailed = false;
 	const [wallet, positions, closedTrades, strategies] = await Promise.all([
-		getWalletSettings(userId).then((w) => w ?? initWallet(0, userId)).catch(() => null),
-		getActiveAssets(userId).catch(() => []),
+		getWalletSettings(userId)
+			.then((w) => w ?? initWallet(0, userId))
+			.catch(() => {
+				walletFailed = true;
+				return null;
+			}),
+		getActiveAssets(userId).catch(() => {
+			positionsFailed = true;
+			return [];
+		}),
 		getClosedTrades(50, userId).catch(() => []),
 		getStrategies(userId).catch(() => [])
 	]);
@@ -61,7 +77,8 @@ export const GET: RequestHandler = async (event) => {
 		closedTrades,
 		strategies,
 		cash: wallet?.cash_balance ?? 0,
-		quotes
+		quotes,
+		...(walletFailed || positionsFailed ? { degraded: true } : {})
 	});
 };
 

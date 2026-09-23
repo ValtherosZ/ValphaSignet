@@ -117,9 +117,19 @@ export async function handleAssets(env: Env, userId: string, url: URL, ctx: Exec
 		return Response.json({ entries });
 	}
 
+	// Read failures are FLAGGED (degraded: true), not swallowed into a
+	// confident-looking zero — mirrors the BFF /api/assets GET (see there).
+	let walletFailed = false;
+	let positionsFailed = false;
 	const [wallet, positions, closedTrades, strategies] = await Promise.all([
-		getWalletSettings(env, userId).catch(() => null),
-		getActiveAssets(env, userId).catch(() => []),
+		getWalletSettings(env, userId).catch(() => {
+			walletFailed = true;
+			return null;
+		}),
+		getActiveAssets(env, userId).catch(() => {
+			positionsFailed = true;
+			return [];
+		}),
 		getClosedTrades(env, userId, 50).catch(() => []),
 		getStrategies(env, userId).catch(() => [])
 	]);
@@ -150,7 +160,8 @@ export async function handleAssets(env: Env, userId: string, url: URL, ctx: Exec
 		closedTrades,
 		strategies,
 		cash: wallet?.cash_balance ?? 0,
-		quotes
+		quotes,
+		...(walletFailed || positionsFailed ? { degraded: true } : {})
 	});
 }
 

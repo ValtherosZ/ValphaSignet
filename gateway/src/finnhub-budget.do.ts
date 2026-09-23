@@ -38,10 +38,14 @@ export class FinnhubBudgetDO extends DurableObject {
 	 * tokens spent before the restart. Seeding at CAPACITY would grant a
 	 * fresh 55-token burst ON TOP of calls already made against Finnhub in
 	 * the same window — the exact quota breach the bucket exists to prevent.
-	 * A quarter tank self-corrects: lazy refill catches up within ~40s of
-	 * idle, and a tight first minute prefers a 429 backoff over overspend.
+	 * Half tank balances the two failure modes: a post-deploy cold start
+	 * (eviction) must still serve the serving-path burst without 429-storming
+	 * every booting client, while 27 instant + 0.9/s refill still can't
+	 * overshoot the minute by much even if the pre-restart minute was fully
+	 * spent. Clients treat 429 as transient (exempt from the circuit
+	 * breaker), so the residual risk here is latency, not freezes.
 	 */
-	private static readonly RESUME_TOKENS = Math.floor(CAPACITY * 0.25);
+	private static readonly RESUME_TOKENS = Math.floor(CAPACITY * 0.5);
 	private tokens = FinnhubBudgetDO.RESUME_TOKENS;
 	private lastRefill = Date.now();
 	private waiters: Array<() => void> = [];
