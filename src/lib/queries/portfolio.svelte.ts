@@ -415,9 +415,13 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	// mental model, while live gains still show while holding.
 	const totalValue = $derived(cash + (holdingsValue - totalCost));
 	const totalChange = $derived(holdings.reduce((s, h) => s + h.todayPnl, 0));
-	const todayChangePercent = $derived(
-		holdingsValue > 0 ? (totalChange / (holdingsValue - totalChange)) * 100 : 0
-	);
+	// % change vs the PREVIOUS value (current − today's P&L). Guard the
+	// denominator itself: a portfolio whose entire value is today's gain
+	// would divide by zero (Infinity/NaN in the header card).
+	const todayChangePercent = $derived.by(() => {
+		const prevValue = holdingsValue - totalChange;
+		return prevValue > 0 ? (totalChange / prevValue) * 100 : 0;
+	});
 	const totalPnlPercent = $derived(
 		totalCost > 0 ? ((holdingsValue - totalCost) / totalCost) * 100 : 0
 	);
@@ -429,12 +433,8 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	const portfolioLoading = $derived(portfolio.isPending);
 	const error = $derived(portfolio.error?.message ?? null);
 	const quotesError = $derived(quotes.error?.message ?? null);
-	const isDemo = $derived(
-		positions.length > 0 && Object.keys(quoteMap).filter((k) => !k.startsWith('_')).length === 0 && !quotes.isPending
-	);
-	const quotesLoaded = $derived(
-		Object.keys(quoteMap).filter((k) => !k.startsWith('_')).length > 0
-	);
+	const isDemo = $derived(positions.length > 0 && Object.keys(quoteMap).length === 0 && !quotes.isPending);
+	const quotesLoaded = $derived(Object.keys(quoteMap).length > 0);
 
 	async function refetch() {
 		await Promise.all([portfolio.refetch(), quotes.refetch()]);

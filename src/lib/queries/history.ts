@@ -31,13 +31,25 @@ export interface VolumePoint {
 	[key: string]: unknown;
 }
 
+/**
+ * Fetch candles from the BFF. Failures THROW (unlike the old silent
+ * `return []`) so TanStack caches an error state, not a poisoned
+ * "no data" empty-success — same contract as quote-errors.ts documents
+ * for quotes. Consumers are null-safe (`query.data ? … : []`) and the
+ * chart components already render an isError/"No data available" branch.
+ */
 async function fetchHistory(symbol: string, range: string, interval: string): Promise<OHLCVCandle[]> {
 	const res = await fetch(
-		`/api/yf/history?symbol=${encodeURIComponent(symbol)}&range=${encodeURIComponent(range)}&interval=${encodeURIComponent(interval)}`
+		`/api/yf/history?symbol=${encodeURIComponent(symbol)}&range=${encodeURIComponent(range)}&interval=${encodeURIComponent(interval)}`,
+		{ signal: AbortSignal.timeout(10_000) }
 	);
-	if (!res.ok) return [];
+	if (!res.ok) {
+		throw new Error(`history fetch failed for ${symbol} (${range}): HTTP ${res.status}`);
+	}
 	const json: unknown = await res.json();
-	if (!Array.isArray(json)) return [];
+	if (!Array.isArray(json)) {
+		throw new Error(`history fetch failed for ${symbol} (${range}): unexpected response shape`);
+	}
 	return json.filter(
 		(c): c is OHLCVCandle =>
 			typeof c === 'object' &&

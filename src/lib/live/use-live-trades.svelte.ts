@@ -181,6 +181,9 @@ export function useLiveTrades(getSymbol: () => string): LiveTrades {
 
 		const scheduleReconnect = (): void => {
 			if (closed) return;
+			// Clear any pending timer first — two rapid onclose paths must not
+			// leak the earlier timer (double connect → two sockets).
+			if (reconnectTimer) clearTimeout(reconnectTimer);
 			const delay = Math.min(RECONNECT_MAX_MS, 1000 * 2 ** attempts);
 			attempts += 1;
 			reconnectTimer = setTimeout(() => void connect(), delay);
