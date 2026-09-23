@@ -37,14 +37,30 @@ function base64urlDecode(s: string): Uint8Array {
 	return out;
 }
 
-async function hmacSign(secret: string, data: string): Promise<string> {
-	const key = await crypto.subtle.importKey(
-		'raw',
-		new TextEncoder().encode(secret),
-		{ name: 'HMAC', hash: 'SHA-256' },
-		false,
-		['sign']
+/**
+ * HKDF key separation: INTERNAL_API_SECRET is transmitted as a bearer
+ * credential on every BFF call, so it must never ALSO be the raw app-token
+ * HMAC key — a leak of one secret would otherwise enable forging `vat_`
+ * tokens for ANY userId. Minting (src/lib/server/app-token.ts, byte-mirrored)
+ * and verification derive this purpose-bound subkey with identical inputs.
+ * Bumping HKDF_INFO invalidates all outstanding tokens (they re-mint within
+ * 15 min; the BFF degrades to client-side Clerk-JWT calls in the interim).
+ */
+const HKDF_INFO = 'valphasignet/app-token-hmac/v1';
+
+async function importTokenHmacKey(secret: string, usage: 'sign' | 'verify'): Promise<CryptoKey> {
+	const enc = new TextEncoder();
+	const baseKey = await crypto.subtle.importKey('raw', enc.encode(secret), 'HKDF', false, ['deriveBits']);
+	const derived = await crypto.subtle.deriveBits(
+		{ name: 'HKDF', hash: 'SHA-256', salt: enc.encode('valphasignet'), info: enc.encode(HKDF_INFO) },
+		baseKey,
+		256
 	);
+	return crypto.subtle.importKey('raw', derived, { name: 'HMAC', hash: 'SHA-256' }, false, [usage]);
+}
+
+async function hmacSign(secret: string, data: string): Promise<string> {
+	const key = await importTokenHmacKey(secret, 'sign');
 	const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
 	return base64urlEncode(new Uint8Array(sig));
 }
@@ -53,13 +69,7 @@ async function hmacVerify(secret: string, data: string, signature: string): Prom
 	// Constant-time verification via WebCrypto — avoids the timing leak of a
 	// plain `===` string compare on an auth signature.
 	try {
-		const key = await crypto.subtle.importKey(
-			'raw',
-			new TextEncoder().encode(secret),
-			{ name: 'HMAC', hash: 'SHA-256' },
-			false,
-			['verify']
-		);
+		const key = await importTokenHmacKey(secret, 'verify');
 		return crypto.subtle.verify('HMAC', key, base64urlDecode(signature), new TextEncoder().encode(data));
 	} catch {
 		return false;

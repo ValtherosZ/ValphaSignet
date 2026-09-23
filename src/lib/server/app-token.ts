@@ -21,14 +21,27 @@ function base64urlEncode(data: Uint8Array): string {
 	return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-async function hmacSign(secret: string, data: string): Promise<string> {
-	const key = await crypto.subtle.importKey(
-		'raw',
-		new TextEncoder().encode(secret),
-		{ name: 'HMAC', hash: 'SHA-256' },
-		false,
-		['sign']
+/**
+ * HKDF key separation — MUST mirror `gateway/src/lib/app-token.ts` exactly
+ * (same salt + info + length), or minted tokens fail gateway verification.
+ * INTERNAL_API_SECRET travels as a bearer credential, so the token HMAC uses
+ * a derived purpose-bound subkey instead of the secret itself.
+ */
+const HKDF_INFO = 'valphasignet/app-token-hmac/v1';
+
+async function importTokenHmacKey(secret: string, usage: 'sign' | 'verify'): Promise<CryptoKey> {
+	const enc = new TextEncoder();
+	const baseKey = await crypto.subtle.importKey('raw', enc.encode(secret), 'HKDF', false, ['deriveBits']);
+	const derived = await crypto.subtle.deriveBits(
+		{ name: 'HKDF', hash: 'SHA-256', salt: enc.encode('valphasignet'), info: enc.encode(HKDF_INFO) },
+		baseKey,
+		256
 	);
+	return crypto.subtle.importKey('raw', derived, { name: 'HMAC', hash: 'SHA-256' }, false, [usage]);
+}
+
+async function hmacSign(secret: string, data: string): Promise<string> {
+	const key = await importTokenHmacKey(secret, 'sign');
 	const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
 	return base64urlEncode(new Uint8Array(sig));
 }
