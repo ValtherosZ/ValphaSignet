@@ -64,11 +64,20 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 	// ----- Dynamic warm lists ----------------------------------------------
 	// Stocks: union of held + alert-rule symbols so every user hits L2 (D1)
 	// instead of triggering L3 Finnhub refreshes for non-warmed tickers;
-	// falls back to the hardcoded set on failure. Crypto: hardcoded 24/7 set
-	// + user-held *-USD coins (free-text picks like LINK-USD get cached too).
+	// falls back to the hardcoded set on failure. Alert symbols are filtered
+	// to stocks — a price alert on e.g. BTC-USD must not reach the Finnhub
+	// stock path (it would fail every minute: Sentry noise + a warm_runs row
+	// per run via the failed>0 telemetry gate). Crypto alerts are covered by
+	// the crypto path below. Crypto: hardcoded 24/7 set + user-held *-USD
+	// coins (free-text picks like LINK-USD get cached too).
 	const alertSyms = marketOpen ? await getAlertRuleSymbols(env) : [];
 	const stockSymbols = marketOpen
-		? [...new Set([...held.filter((s) => !isCryptoSymbol(s)), ...alertSyms])].slice(0, 80)
+		? [
+				...new Set([
+					...held.filter((s) => !isCryptoSymbol(s)),
+					...alertSyms.filter((s) => !isCryptoSymbol(s))
+				])
+			].slice(0, 80)
 		: [];
 	const stockWarmList = stockSymbols.length > 0 ? stockSymbols : FALLBACK_SYMBOLS;
 	const cryptoSymbols = [...new Set([...CRYPTO_WARM_SYMBOLS, ...held.filter(isCryptoSymbol)])];

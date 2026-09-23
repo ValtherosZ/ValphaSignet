@@ -12,7 +12,9 @@
  * Latency notes:
  *   - L2 is a SINGLE D1 query (fresh + stale partitioned in JS).
  *   - All write-through is non-blocking via `ctx.waitUntil`.
- *   - Large batches skip the per-symbol L1 fan-out (one D1 query is cheaper).
+ *   - Batches up to BATCH_L1_LIMIT fan out per-symbol L1 lookups first (free);
+ *     larger batches go straight to L2 (one D1 query beats N cache matches
+ *     once the Workers subrequest budget is in play — see BATCH_L1_LIMIT).
  *   - The response is edge-cached for a few seconds so identical polls re-run
  *     the cascade only after the s-max-age elapses.
  */
@@ -26,12 +28,15 @@ import { fetchYahooQuotes } from '../providers/yahoo';
 /** Max symbols per request — leaves headroom under the Finnhub rate limit. */
 const MAX_SYMBOLS = 50;
 /**
- * L1 (Cache API) runs for every batch size: lookups are parallel + free,
- * while D1 is the metered store. Previously batches >8 skipped L1 → every
- * 30s portfolio poll for 9+ symbols hit D1 (the dominant per-user request
- * cost). Aligned with MAX_SYMBOLS so L1 always covers the whole request.
+ * Batches up to this size do per-symbol L1 (Cache API) lookups first — free,
+ * and it keeps steady-state 30s polls (the dominant per-user D1 cost when
+ * L1 was skipped at >8 symbols) entirely off D1. Capped at 16 so a COLD
+ * all-miss batch stays inside the Workers Free-plan subrequest budget:
+ * N matches + 1 D1 + N fetches + N puts + 1 upsert = 3N+2 ≤ 50 → N ≤ 16
+ * (exactly the old code's worst case, which skipped the N lookups). On the
+ * paid plan (1,000 subrequests) this could simply be MAX_SYMBOLS.
  */
-const BATCH_L1_LIMIT = MAX_SYMBOLS;
+const BATCH_L1_LIMIT = 16;
 /** Edge cache window for repeated identical symbol-list polls (s). */
 const EDGE_MAX_AGE = 10;
 

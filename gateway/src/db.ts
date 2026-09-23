@@ -62,9 +62,27 @@ export async function readFreshQuotes(
  * filter). The serving path partitions the result into fresh vs stale in JS
  * by comparing `updated_at` — halving D1 round-trips vs the old two-stage
  * (readFreshQuotes + readStaleQuotes) cascade.
+ *
+ * Chunked at 90 symbols: D1 hard-caps bound parameters at 100, and the warm
+ * caller can build lists of ~128 (80 stock + ~48 crypto). Past the limit the
+ * query throws, callers' `.catch(() => [])` swallow it, and warm silently
+ * refetches the entire universe every cycle — exactly the failure chunking
+ * prevents. Slices are independent (JS-side TTL partition happens later), so
+ * sequential awaits are purely mechanical.
  */
+const READ_CHUNK = 90;
+
 export async function readQuotes(db: D1Database, symbols: string[]): Promise<CachedQuote[]> {
 	if (symbols.length === 0) return [];
+	if (symbols.length <= READ_CHUNK) return readQuotesChunk(db, symbols);
+	const out: CachedQuote[] = [];
+	for (let i = 0; i < symbols.length; i += READ_CHUNK) {
+		out.push(...(await readQuotesChunk(db, symbols.slice(i, i + READ_CHUNK))));
+	}
+	return out;
+}
+
+async function readQuotesChunk(db: D1Database, symbols: string[]): Promise<CachedQuote[]> {
 	const sql = `SELECT symbol, price, change, change_percent, high, low, open, previous_close, updated_at
 		FROM cached_quotes
 		WHERE symbol IN (${placeholders(symbols.length)})`;
