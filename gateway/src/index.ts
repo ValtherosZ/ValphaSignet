@@ -233,10 +233,6 @@ app.get('/logoid/:symbol', requireAuth, (c) => handleLogoid(c.env, c.req.param('
 		handlePurgeUser(c.env, c.req.raw)
 	);
 
-// User-data purge for account deletion (internal-only — the BFF calls this
-// with the shared secret during the /api/account/delete cascade).
-app.post('/admin/purge-user', requireAuth, internalOnly, (c) => handlePurgeUser(c.env, c.req.raw));
-
 // User-scoped reads fronted by the Worker (no Vercel cold start). Auth via
 // Clerk JWT → sub is the Supabase user_id. Writes stay on the Vercel BFF.
 app.get('/notifications', requireAuth, clerkOnly, (c) =>
@@ -382,7 +378,7 @@ const worker = {
 			if (isPriceRecordWindow(now)) ctx.waitUntil(tickRecordPrices(env));
 			if (isEconomicWindow(now)) ctx.waitUntil(tickEconomicCheck(env));
 			if (isHistoryWarmWindow(now)) ctx.waitUntil(tickWarmHistory(env));
-			if (isDailyPruneWindow(now)) tickDailyPrune(env);
+			if (isDailyPruneWindow(now)) ctx.waitUntil(tickDailyPrune(env));
 		} else {
 			ctx.waitUntil(tickPremarketWarm(env));
 		}

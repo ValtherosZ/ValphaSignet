@@ -32,7 +32,17 @@ interface AcquireResult {
 
 export class FinnhubBudgetDO extends DurableObject {
 	private inFlight = 0;
-	private tokens = CAPACITY;
+	/**
+	 * Resume conservatively after a DO restart/eviction: this bucket is
+	 * in-memory (no storage writes on the hot path), so it has no memory of
+	 * tokens spent before the restart. Seeding at CAPACITY would grant a
+	 * fresh 55-token burst ON TOP of calls already made against Finnhub in
+	 * the same window — the exact quota breach the bucket exists to prevent.
+	 * A quarter tank self-corrects: lazy refill catches up within ~40s of
+	 * idle, and a tight first minute prefers a 429 backoff over overspend.
+	 */
+	private static readonly RESUME_TOKENS = Math.floor(CAPACITY * 0.25);
+	private tokens = FinnhubBudgetDO.RESUME_TOKENS;
 	private lastRefill = Date.now();
 	private waiters: Array<() => void> = [];
 	/**

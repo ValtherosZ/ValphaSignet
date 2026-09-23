@@ -73,20 +73,28 @@ export function tickWarmHistory(env: Env): Promise<unknown> {
 	return warmCrumb(env).then(() => warmHistory(env));
 }
 
-/** Daily D1 housekeeping (prune warm_runs/ai_insights/etc + old notifications). Window: 03:00-03:04 UTC. */
-export function tickDailyPrune(env: Env): void {
-	void pruneD1(env.DB).catch((e) => {
-		console.error('[prune] failed:', e);
-		captureCron('daily-prune', e);
-	});
-	void pruneNotifications(env).catch((e) => {
-		console.error('[prune-notif] failed:', e);
-		captureCron('prune-notifications', e);
-	});
-	void pruneRetention(env).catch((e) => {
-		console.error('[prune-retention] failed:', e);
-		captureCron('prune-retention', e);
-	});
+/**
+ * Daily D1 housekeeping (prune warm_runs/ai_insights/etc + old notifications).
+ * Window: 03:00-03:04 UTC. Returns a promise that resolves when all three
+ * prunes settle (each with its own catch) so the cron caller can
+ * `ctx.waitUntil` it — fire-and-forget work risks cancellation once
+ * `scheduled()` resolves.
+ */
+export function tickDailyPrune(env: Env): Promise<void> {
+	return Promise.allSettled([
+		pruneD1(env.DB).catch((e) => {
+			console.error('[prune] failed:', e);
+			captureCron('daily-prune', e);
+		}),
+		pruneNotifications(env).catch((e) => {
+			console.error('[prune-notif] failed:', e);
+			captureCron('prune-notifications', e);
+		}),
+		pruneRetention(env).catch((e) => {
+			console.error('[prune-retention] failed:', e);
+			captureCron('prune-retention', e);
+		})
+	]).then(() => undefined);
 }
 
 /** Pre-market weekday warm: crumb first, then the full warm. */

@@ -40,6 +40,14 @@ interface CacheEntry {
 	body: string;
 	status: number;
 	contentType: string;
+	/**
+	 * Set-Cookie headers captured from the upstream 2xx. Stored ONLY for the
+	 * per-client `/v1/client` entry (keyed by the caller's own __client hash)
+	 * — never for the global /v1/environment KV entry, where replaying one
+	 * user's cookies to another would be a cross-user leak. On a cache HIT
+	 * these are replayed so cookie rotation isn't lost for up to CLIENT_TTL.
+	 */
+	setCookies?: string[];
 }
 
 const ENV_TTL = 3600;
@@ -74,11 +82,16 @@ export async function handleClerkProxy(env: Env, url: URL, request: Request): Pr
 	}
 
 	// --- Cache read (KV for env, Cache API for client) ------------------
-	const cacheHit = (entry: CacheEntry): Response =>
-		new Response(entry.body, {
+	const cacheHit = (entry: CacheEntry): Response => {
+		const res = new Response(entry.body, {
 			status: entry.status,
 			headers: { 'content-type': entry.contentType, 'x-clerk-cache': 'HIT' }
 		});
+		// Replay captured Set-Cookie headers (per-client path only — see
+		// CacheEntry.setCookies) so a HIT behaves like the MISS it stands in for.
+		for (const sc of entry.setCookies ?? []) res.headers.append('set-cookie', sc);
+		return res;
+	};
 	if (l1Key) {
 		const cached = await cacheGet<CacheEntry>(l1Key);
 		if (cached) return cacheHit(cached);
@@ -154,10 +167,14 @@ export async function handleClerkProxy(env: Env, url: URL, request: Request): Pr
 
 	// --- Cache write (GET only, 2xx responses) --------------------------
 	if (upstream.status >= 200 && upstream.status < 300 && (kvKey || l1Key)) {
+		const getSC = (upstream.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
 		const entry: CacheEntry = {
 			body,
 			status: upstream.status,
-			contentType: upstream.headers.get('content-type') ?? 'application/json'
+			contentType: upstream.headers.get('content-type') ?? 'application/json',
+			// Per-client path only — see CacheEntry.setCookies for why the
+			// global environment entry must never carry cookies.
+			...(l1Key ? { setCookies: getSC?.call(upstream.headers) ?? [] } : {})
 		};
 		if (l1Key) {
 			await cachePut(l1Key, entry, CLIENT_TTL).catch(() => {});
