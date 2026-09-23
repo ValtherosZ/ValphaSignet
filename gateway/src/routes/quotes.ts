@@ -25,8 +25,13 @@ import { fetchYahooQuotes } from '../providers/yahoo';
 
 /** Max symbols per request — leaves headroom under the Finnhub rate limit. */
 const MAX_SYMBOLS = 50;
-/** Above this batch size, skip L1 (N parallel cache lookups) and go straight to D1. */
-const BATCH_L1_LIMIT = 8;
+/**
+ * L1 (Cache API) runs for every batch size: lookups are parallel + free,
+ * while D1 is the metered store. Previously batches >8 skipped L1 → every
+ * 30s portfolio poll for 9+ symbols hit D1 (the dominant per-user request
+ * cost). Aligned with MAX_SYMBOLS so L1 always covers the whole request.
+ */
+const BATCH_L1_LIMIT = MAX_SYMBOLS;
 /** Edge cache window for repeated identical symbol-list polls (s). */
 const EDGE_MAX_AGE = 10;
 

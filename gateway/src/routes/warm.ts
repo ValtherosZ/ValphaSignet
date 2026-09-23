@@ -13,7 +13,7 @@
 import type { CachedQuote, Env, WarmResult } from '../env';
 import * as Sentry from '@sentry/cloudflare';
 import { isMarketOpen, isCryptoSymbol, TTL_OPEN_SECS } from '../market-hours';
-import { readFreshQuotes, upsertQuotes, recordWarmRun } from '../db';
+import { readQuotes, upsertQuotes, recordWarmRun } from '../db';
 import { cachePut, quoteKey } from '../cache';
 import { quoteTtlSeconds } from '../market-hours';
 import { fetchQuotes } from '../providers/finnhub';
@@ -38,6 +38,13 @@ const CRYPTO_WARM_SYMBOLS = ['BTC-USD', 'ETH-USD', 'SOL-USD', 'BNB-USD', 'XRP-US
  */
 
 /**
+ * warm_runs sampling state (per-isolate — approximate across isolates, by
+ * design; see the record block in handleWarm).
+ */
+let warmRunCounter = 0;
+let lastRecordedSkipped = false;
+
+/**
  * @param force bypass the market-hours gate (operator-triggered refresh from
  *   `/admin/refresh`; the scheduled cron leaves it `false` to spare the budget).
  */
@@ -54,23 +61,38 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 	// so the crypto warm below can include user-held *-USD coins (24/7 market).
 	const held = await getHeldSymbols(env);
 
+	// ----- Dynamic warm lists ----------------------------------------------
+	// Stocks: union of held + alert-rule symbols so every user hits L2 (D1)
+	// instead of triggering L3 Finnhub refreshes for non-warmed tickers;
+	// falls back to the hardcoded set on failure. Crypto: hardcoded 24/7 set
+	// + user-held *-USD coins (free-text picks like LINK-USD get cached too).
+	const alertSyms = marketOpen ? await getAlertRuleSymbols(env) : [];
+	const stockSymbols = marketOpen
+		? [...new Set([...held.filter((s) => !isCryptoSymbol(s)), ...alertSyms])].slice(0, 80)
+		: [];
+	const stockWarmList = stockSymbols.length > 0 ? stockSymbols : FALLBACK_SYMBOLS;
+	const cryptoSymbols = [...new Set([...CRYPTO_WARM_SYMBOLS, ...held.filter(isCryptoSymbol)])];
+
+	// ----- ONE freshness read for both asset classes ------------------------
+	// Previously two readFreshQuotes calls (one per class) — halved to a
+	// single D1 request, partitioned per-symbol in JS by asset-class TTL
+	// (stocks follow market hours, crypto the flat 30s open TTL — the same
+	// pattern as the quotes cascade). Only market-relevant symbols are read:
+	// the stock list drops out entirely when the session is closed.
+	const ttlFor = (s: string) => (isCryptoSymbol(s) ? TTL_OPEN_SECS : quoteTtlSeconds());
+	const allSymbols = [...new Set([...(marketOpen ? stockWarmList : []), ...cryptoSymbols])];
+	const cachedRows = await readQuotes(env.DB, allSymbols).catch(() => [] as CachedQuote[]);
+	const freshSyms = new Set<string>();
+	for (const q of cachedRows) {
+		const ts = new Date(q.updated_at).getTime();
+		if (ts > Date.now() - ttlFor(q.symbol) * 1000) freshSyms.add(q.symbol);
+	}
+	freshCount += freshSyms.size;
+
 	// ----- Stock warm (gated on US market hours to spare Finnhub budget) -----
 	if (marketOpen) {
 		const ttl = quoteTtlSeconds();
-		const cutoff = new Date(Date.now() - ttl * 1000).toISOString();
-		// Dynamic warm list: the union of symbols users actually hold AND symbols
-		// with active price/change_percent alert rules, so every user hits L2
-		// (D1) instead of triggering L3 Finnhub refreshes for non-warmed
-		// tickers. Falls back to the hardcoded set on failure.
-		const alertSyms = await getAlertRuleSymbols(env);
-		const stockSymbols = [...new Set([...held.filter((s) => !isCryptoSymbol(s)), ...alertSyms])].slice(0, 80);
-		const warmList = stockSymbols.length > 0 ? stockSymbols : FALLBACK_SYMBOLS;
-		const fresh = await readFreshQuotes(env.DB, warmList, cutoff).catch(() => []);
-		const freshSyms = new Set(fresh.map((q) => q.symbol));
-		const stale = stockSymbols.filter((s) => !freshSyms.has(s));
-		const fetchList = stale;
-
-		freshCount += fresh.length;
+		const fetchList = stockWarmList.filter((s) => !freshSyms.has(s));
 		if (fetchList.length > 0) {
 			const got = await fetchQuotes(env, fetchList, { acquireTimeoutMs: 5000, retries: 4, retryDelayMs: 800 });
 			for (const q of got.values()) toUpsert.push(q);
@@ -82,22 +104,11 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 
 	// ----- Crypto warm (always runs — 24/7 market, Yahoo Finance, no budget DO) -----
 	{
-		// Held *-USD coins are warmed alongside the hardcoded set so free-text
-		// picks (e.g. LINK-USD) get cached like the stocks path after a user
-		// adds them, instead of every read hitting Yahoo live.
-		const cryptoSymbols = [...new Set([...CRYPTO_WARM_SYMBOLS, ...held.filter(isCryptoSymbol)])];
-		const cryptoTtl = TTL_OPEN_SECS;
-		const cryptoCutoff = new Date(Date.now() - cryptoTtl * 1000).toISOString();
-		const cryptoFresh = await readFreshQuotes(env.DB, cryptoSymbols, cryptoCutoff).catch(() => []);
-		const cryptoFreshSyms = new Set(cryptoFresh.map((q) => q.symbol));
-		const cryptoStale = cryptoSymbols.filter((s) => !cryptoFreshSyms.has(s));
-		const cryptoFetchList = cryptoStale;
-
-		freshCount += cryptoFresh.length;
+		const cryptoFetchList = cryptoSymbols.filter((s) => !freshSyms.has(s));
 		if (cryptoFetchList.length > 0) {
 			const got = await fetchYahooQuotes(env, cryptoFetchList);
 			for (const q of got.values()) toUpsert.push(q);
-			await Promise.all([...got.values()].map((q) => cachePut(quoteKey(q.symbol), q, cryptoTtl)));
+			await Promise.all([...got.values()].map((q) => cachePut(quoteKey(q.symbol), q, ttlFor(q.symbol))));
 			freshCount += got.size;
 			failed += cryptoFetchList.length - got.size;
 		}
@@ -115,7 +126,17 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 		ms,
 		...(marketOpen ? {} : { skipped: true, reason: 'stock warm skipped (market closed), crypto warmed' })
 	};
-	await recordWarmRun(env.DB, toRunRow(startedAt, result)).catch(() => {});
+	// Sampled telemetry: a warm_runs row EVERY minute (~1,440/day) dominated
+	// the D1 write budget while adding little signal over the console/Sentry
+	// paths. Keep a 1-in-5 heartbeat and ALWAYS record state changes
+	// (failures, skipped-gate flips) so incident forensics keep full
+	// resolution. The `[warm]` console line below still logs every run.
+	const skipped = !!result.skipped;
+	const shouldRecord = failed > 0 || skipped !== lastRecordedSkipped || ++warmRunCounter % 5 === 0;
+	lastRecordedSkipped = skipped;
+	if (shouldRecord) {
+		await recordWarmRun(env.DB, toRunRow(startedAt, result)).catch(() => {});
+	}
 	console.log(`[warm] stocks:${marketOpen ? 'on' : 'off'} crypto:on | fresh: ${freshCount} | failed: ${failed} | ${ms}ms`);
 	if (failed > 0) {
 		// Degraded-but-complete: warning (not error), searchable via the
