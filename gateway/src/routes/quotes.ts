@@ -19,7 +19,7 @@
 import type { CachedQuote, Env, QuoteBatchResponse } from '../env';
 import { cacheGet, cachePut, quoteKey } from '../cache';
 import { readQuotes, upsertQuotes } from '../db';
-import { quoteTtlSeconds, quoteTtlSecondsFor, isCryptoSymbol, STALE_GRACE_MS } from '../market-hours';
+import { quoteTtlSecondsFor, isCryptoSymbol, STALE_GRACE_MS } from '../market-hours';
 import { fetchQuotes } from '../providers/finnhub';
 import { fetchYahooQuotes } from '../providers/yahoo';
 
@@ -50,8 +50,11 @@ export async function handleQuotesBatch(
 		return Response.json({ error: `max ${MAX_SYMBOLS} symbols` }, { status: 400 });
 	}
 
-	const ttl = quoteTtlSeconds();
-	const cutoffMs = Date.now() - ttl * 1000;
+	// Freshness is PER-ASSET-CLASS: stocks follow market hours (6h TTL when
+	// closed) but crypto trades 24/7 (30s) — the old single quoteTtlSeconds()
+	// classified night/weekend crypto D1 rows as fresh and served hours-old
+	// prices, then backfilled them into L1 with the same wrong TTL.
+	const ttlFor = (symbol: string) => quoteTtlSecondsFor(symbol);
 	const now = Date.now();
 	const fresh = new Map<string, CachedQuote>();
 	const stale = new Map<string, CachedQuote>();
@@ -66,7 +69,12 @@ export async function handleQuotesBatch(
 		const l1Hits = await Promise.all(
 			requested.map(async (sym) => {
 				const hit = await cacheGet<CachedQuote>(quoteKey(sym));
-				return hit ? ([sym, hit] as const) : null;
+				if (!hit) return null;
+				// Defense-in-depth: L1 expires by its put-time TTL, but verify
+				// updated_at too so an entry written with a wrong TTL (pre-fix
+				// stock-TTL crypto rows) can never serve as fresh.
+				const ageMs = now - new Date(hit.updated_at).getTime();
+				return ageMs <= ttlFor(sym) * 1000 ? ([sym, hit] as const) : null;
 			})
 		);
 		for (const h of l1Hits) if (h) fresh.set(h[0], h[1]);
@@ -80,7 +88,7 @@ export async function handleQuotesBatch(
 		const l1Backfill: CachedQuote[] = [];
 		for (const q of rows) {
 			const ts = new Date(q.updated_at).getTime();
-			if (ts > cutoffMs) {
+			if (ts > now - ttlFor(q.symbol) * 1000) {
 				fresh.set(q.symbol, q);
 				l1Backfill.push(q);
 			} else if (now - ts < STALE_GRACE_MS) {
@@ -89,10 +97,10 @@ export async function handleQuotesBatch(
 				expired.set(q.symbol, q);
 			}
 		}
-		// Non-blocking write-through to L1.
+		// Non-blocking write-through to L1 (per-asset TTL, matching the L3 path).
 		if (l1Backfill.length > 0) {
 			ctx.waitUntil(
-				Promise.all(l1Backfill.map((q) => cachePut(quoteKey(q.symbol), q, ttl).catch(() => {})))
+				Promise.all(l1Backfill.map((q) => cachePut(quoteKey(q.symbol), q, ttlFor(q.symbol)).catch(() => {})))
 			);
 		}
 	}

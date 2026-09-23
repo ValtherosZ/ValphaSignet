@@ -49,7 +49,9 @@ const cors: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 			headers: {
 				'Access-Control-Allow-Origin': '*',
 				'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-				'Access-Control-Allow-Headers': 'Content-Type, x-clerk-user-id',
+				// SECURITY: never allowlist x-clerk-user-id — it is a spoofable
+				// dev-only auth fallback (see lib/server/auth.ts).
+				'Access-Control-Allow-Headers': 'Content-Type',
 				'Access-Control-Max-Age': '86400',
 			},
 		});
@@ -59,7 +61,7 @@ const cors: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 
 	if (event.url.pathname.startsWith('/api')) {
 		response.headers.set('Access-Control-Allow-Origin', '*');
-		response.headers.set('Access-Control-Allow-Headers', 'Content-Type, x-clerk-user-id');
+		response.headers.set('Access-Control-Allow-Headers', 'Content-Type');
 		response.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
 	}
 

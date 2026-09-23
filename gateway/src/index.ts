@@ -300,13 +300,17 @@ app.post('/stripe/portal', requireAuth, clerkOnly, (c) =>
 	handleStripePortal(c.env, c.get('clerkSub'))
 );
 
-// --- cron (internal secret via requireAuth) ---
-app.post('/cron/warm', requireAuth, (c) => handleWarm(c.env));
-app.post('/cron/alert-check', requireAuth, (c) => handleAlertCheck(c.env, true));
+// --- cron + operator refresh (internal secret ONLY) ---
+// internalOnly is mandatory here: /cron/alert-check runs with force=true and
+// /admin/refresh bypasses the market-hours gate, so a plain Clerk JWT must
+// never trigger them (a signed-in user could fire user-wide LINE/email pushes
+// outside market hours). The BFF proxies these with INTERNAL_API_SECRET.
+app.post('/cron/warm', requireAuth, internalOnly, (c) => handleWarm(c.env));
+app.post('/cron/alert-check', requireAuth, internalOnly, (c) => handleAlertCheck(c.env, true));
 
 // Operator force-refresh (ignores market hours) — backs the dashboard
 // "Refresh data" button via the BFF `/api/warm/trigger` proxy.
-app.post('/admin/refresh', requireAuth, (c) => handleWarm(c.env, true));
+app.post('/admin/refresh', requireAuth, internalOnly, (c) => handleWarm(c.env, true));
 
 
 
