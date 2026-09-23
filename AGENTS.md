@@ -8,7 +8,8 @@
 - **Providers**: Finnhub (quotes, 60/min free tier), Yahoo (crypto + history), TradingView (screener), OpenRouter (AI insights), FMP (company profiles → sector/industry, cached 1d via `/api/fmp/profile`).
 
 ## Subprojects
-- `mobile/` — ReactLynx (Lynx + Rspeedy) app. Currently an **unbuilt scaffold** (`src/` is empty). See `mobile/README.md`.
+- `mobile/` — ReactLynx (Lynx + Rspeedy) app. M1 skeleton exists (`src/` with App/ConnectScreen + gateway client) but is still unbuilt/unmapped — see `mobile/README.md`.
+- `app-native/` — Capacitor Android shell (native WebView over the live site). The active mobile path — deploy via `cap sync android` + Android Studio, not Vercel/Workers.
 
 See [docs/system-map.md](docs/system-map.md) for the current runtime, route,
 ownership, and deployment map.
@@ -85,7 +86,7 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
 - **`.env.vercel`** is a stale `vercel env pull` snapshot — secret values appear empty but may be set in the live env. Verify via the deployed build, not the file.
 - **Clerk session JWTs** have a 60s lifetime, but the proxy-token system (`src/lib/server/app-token.ts`) mints a 15-min app token that cuts refreshes ~18×, so this is largely mitigated. You can still raise the JWT lifetime to 5min in the Clerk dashboard for further reduction.
 - **svelte-check is slow** (~2-5 min) — always run with a long timeout.
-- **Supabase migration files have duplicate numbers** (`003` ×2, `012` ×2 — legal, historical). NEVER rename applied migration files: remote history is keyed by filename, so a rename makes the platform re-run (or orphan) them. New migrations continue from the highest existing number (D1: `gateway/migrations`, next 0013+; Supabase: `supabase/migrations`, next 019+).
+- **Supabase migration files have duplicate numbers** (`003` ×2, `012` ×2 — legal, historical). NEVER rename applied migration files: remote history is keyed by filename, so a rename makes the platform re-run (or orphan) them. New migrations continue from the highest existing number (D1: `gateway/migrations`, next 0013+; Supabase: `supabase/migrations`, next 024+).
 - **The live Supabase schema is HAND-MANAGED** (dashboard SQL editor), not CLI-migrated — `_sqlx_migrations` holds one legacy row and no `supabase_migrations` history exists. Migration files are documentation of intent, NOT a ledger: NEVER run `supabase db push` blind (it would replay everything against a diverged schema). Apply schema changes via the SQL editor, then mirror them as an idempotent migration file (see `018_reconcile_live_schema.sql`).
 - **The marketing build's `mkdir ../.svelte-kit` workaround is REQUIRED** (tested by removing it — build fails in 138ms): `marketing/vercel.json` stubs an empty `../.svelte-kit/tsconfig.json` because rolldown-vite's resolver walks up from `marketing/` and throws `Tsconfig not found` — the root `tsconfig.json` extends `./.svelte-kit/tsconfig.json`, which only exists after `svelte-kit sync` (never run in marketing-only Vercel builds). Don't "clean this up" without replacing the mechanism.
 - **Client-error diagnostics loop is permanent infra** — the root error boundary (`src/routes/+error.svelte`, PR #54) POSTs crashes to `/api/client-error`, which logs `[client-error]` lines in `vercel logs`. It also auto-reloads once on chunk-load failures (stale tabs after a deploy). Inspect: `npx vercel logs --environment production | grep client-error`.

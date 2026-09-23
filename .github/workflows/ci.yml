@@ -5,36 +5,53 @@ on:
     branches: [main]
   pull_request:
 
+# Cancel superseded runs on rapid pushes — svelte-check alone runs 2-5 min.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   app:
     name: App (SvelteKit / Vercel)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: denoland/setup-deno@v2
+      - uses: pnpm/action-setup@v4
         with:
-          deno-version: v2.x
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      # --frozen-lockfile: CI must verify the exact pnpm-lock.yaml that Vercel
+      # builds with. The previous `deno install` ignored the lockfile, so CI
+      # could pass while Vercel's resolved tree diverged (the cause of 4
+      # historical failed deploys — see AGENTS.md).
       - name: Install dependencies
-        run: deno install
+        run: pnpm install --frozen-lockfile
       - name: Typecheck (svelte-check)
-        run: deno task check
+        run: pnpm run check
       - name: Build (vite — same compiler Vercel uses)
-        run: deno task build
+        run: pnpm run build
       - name: Test (node --test)
-        run: deno task test
+        run: pnpm run test
 
   gateway:
     name: Gateway (Cloudflare Worker)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: denoland/setup-deno@v2
+      - uses: pnpm/action-setup@v4
         with:
-          deno-version: v2.x
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
       - name: Install dependencies
-        run: deno install
+        run: pnpm install --frozen-lockfile
       - name: Typecheck (tsc --noEmit)
-        run: deno run -A npm:typescript@5/tsc --noEmit -p gateway
+        run: pnpm exec tsc --noEmit -p gateway
 
   supabase:
     name: Supabase (migrations)
