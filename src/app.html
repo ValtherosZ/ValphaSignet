@@ -4,7 +4,7 @@
 		<meta charset="utf-8" />
 		<link rel="icon" type="image/png" href="%sveltekit.assets%/favicon.png" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta name="theme-color" content="#ffffff" />
+		<meta name="theme-color" content="#f6f5f2" />
 		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon-180x180.png" />
 		<link rel="dns-prefetch" href="https://clerk.valphasignet.xyz" />
 		<link rel="preconnect" href="https://clerk.valphasignet.xyz" crossorigin />
@@ -21,16 +21,20 @@
 		     previously showed a blank white page and the in-app boot gate's
 		     loading line never got a chance to run. Inline CSS/HTML only: zero
 		     network deps beyond the static logo (served from the edge, not the
-		     SSR fn). Colors mirror dashboard-theme (#0d0d0d surface, #14b8a6
-		     brand teal). Removed by +layout.svelte on hydration; the inline
-		     timeout is the never-hydrated safety net (fires well before the
-		     (app) layout's 15s recovery card, so both never show at once).
+		     SSR fn). LIGHT WARM by default: the dashboard (.dashboard-theme) and
+		     the auth pages (:root tokens) are light surfaces — only the landing
+		     is dark-by-default, where the tint flip lasts until its SSR body
+		     arrives (its own inline theme-color override keeps chrome in sync).
+		     Removed at DOMContentLoaded — the splash's job ends the moment the
+		     SSR document finishes parsing, so removal must NOT depend on
+		     hydration succeeding (chunk errors used to leave it up for the full
+		     timeout). The +layout.svelte effect + timeout below are backstops.
 		     Bar kept animating for prefers-reduced-motion — progress feedback,
 		     same call as the in-app gate. -->
-		<div id="vs-boot-splash" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;background:#0d0d0d;">
+		<div id="vs-boot-splash" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;background:#f6f5f2;">
 			<img src="/logo-square.png" alt="" width="56" height="56" style="width:56px;height:56px;object-fit:contain;" />
-			<div style="font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;font-size:20px;font-weight:700;letter-spacing:-0.025em;line-height:1.2;color:#faf9f7;">Valpha<span style="color:#14b8a6;">Signet</span></div>
-			<div style="height:4px;width:160px;overflow:hidden;border-radius:9999px;background:rgb(250 249 247 / 8%);">
+			<div style="font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;font-size:20px;font-weight:700;letter-spacing:-0.025em;line-height:1.2;color:#1a1a1a;">Valpha<span style="color:#14b8a6;">Signet</span></div>
+			<div style="height:4px;width:160px;overflow:hidden;border-radius:9999px;background:rgb(26 26 26 / 8%);">
 				<div style="height:100%;width:33%;border-radius:9999px;background:#14b8a6;animation:vs-boot-slide 1.1s ease-in-out infinite;"></div>
 			</div>
 		</div>
@@ -41,10 +45,20 @@
 			}
 		</style>
 		<script>
-			setTimeout(function () {
-				var s = document.getElementById('vs-boot-splash');
-				if (s) s.remove();
-			}, 7000);
+			(function () {
+				var remove = function () {
+					var s = document.getElementById('vs-boot-splash');
+					if (s) s.remove();
+				};
+				// Primary removal: document parsed = real page renderable.
+				if (document.readyState === 'loading') {
+					document.addEventListener('DOMContentLoaded', remove);
+				} else {
+					remove();
+				}
+				// Last-resort backstop (parse weirdness / listener lost).
+				setTimeout(remove, 7000);
+			})();
 		</script>
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>

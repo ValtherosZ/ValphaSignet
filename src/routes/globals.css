@@ -1,6 +1,14 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
+/* dark: utilities follow the LANDING theme toggle (.theme-dark), not the OS
+   preference. Without this, Tailwind's default prefers-color-scheme media
+   query flipped dark:-tuned fragments (amber banners, inputs, tab triggers)
+   for OS-dark users on light surfaces — and never applied them on the dark
+   landing for OS-light users. The app/auth surfaces are fixed light and are
+   now untouched by OS settings; the landing's toggle drives everything. */
+@custom-variant dark (&:where(.theme-dark, .theme-dark *));
+
 html {
   scroll-behavior: smooth;
 }

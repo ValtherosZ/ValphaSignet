@@ -5,6 +5,8 @@
 	import AuthCacheGuard from '$lib/auth/AuthCacheGuard.svelte';
 	import { Toaster } from 'svelte-sonner';
 	import { browser } from '$app/environment';
+	import { page } from '$app/state';
+	import { landingTheme } from '$lib/theme.svelte';
 	import '@fontsource-variable/geist';
 	import '@fontsource-variable/geist-mono';
 	import './globals.css';
@@ -12,12 +14,17 @@
 	const queryClient = getQueryClient();
 	let { children } = $props();
 
-	// Remove the pre-paint boot splash (app.html) — the app is live now. Runs
-	// once per hydration; a no-op afterwards (element already gone). The 7s
-	// inline timeout in app.html covers the never-hydrates case.
+	// Remove the pre-paint boot splash (app.html) — the app is live now.
+	// Backstop only: the inline script removes it at DOMContentLoaded (the
+	// splash's job ends when the SSR document parses, hydration or not).
 	$effect(() => {
 		document.getElementById('vs-boot-splash')?.remove();
 	});
+
+	// Toaster theme per surface: only the landing has a dark mode (cookie-
+	// driven .theme-dark); the app + auth pages are fixed light surfaces.
+	// SSR default 'light' matches everywhere except a dark landing.
+	const toastTheme = $derived(page.url.pathname === '/' ? $landingTheme : 'light');
 
 	// Preview deployments set PUBLIC_CLERK_PROXY_URL="/clerk-api" (relative —
 	// the deployment host changes per build). The server-side Clerk handler
@@ -36,6 +43,6 @@
 		<div data-sveltekit-preload-data="hover">
 			{@render children?.()}
 		</div>
-		<Toaster position="top-right" richColors expand={false} duration={6000} />
+		<Toaster position="top-right" theme={toastTheme} richColors expand={false} duration={6000} />
 	</QueryClientProvider>
 </ClerkProvider>
