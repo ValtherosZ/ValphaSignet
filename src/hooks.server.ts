@@ -194,7 +194,8 @@ const ztxProxy: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 	}).catch((err) => new Response(`ztx proxy upstream error: ${err?.message ?? err}`, { status: 502 }));
 	const outHeaders = new Headers();
 	upstream.headers.forEach((value, key) => {
-		if (["content-encoding", "transfer-encoding", "content-length"].includes(key)) return;
+		// keep content-encoding — the body streams through still-compressed
+		if (["transfer-encoding", "content-length"].includes(key)) return;
 		outHeaders.set(key, value);
 	});
 	return new Response(upstream.body, { status: upstream.status, headers: outHeaders });
