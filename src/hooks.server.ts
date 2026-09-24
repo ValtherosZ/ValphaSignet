@@ -164,6 +164,39 @@ const cspEnforce: import('@sveltejs/kit').Handle = async ({ event, resolve }) =>
 // Cloudflare handle previously missed both). Inert without a DSN.
 const sentryHandle = Sentry.sentryHandle();
 
-export const handle = sequence(sentryHandle, redirectToCustomDomain, cors, cspEnforce, withClerkTiming);
+/**
+ * XaltherosZ host proxy: requests arriving on ztx.valphasignet.xyz are
+ * forwarded verbatim to the wallet-service worker. The subdomain keeps the
+ * browser origin inside valphasignet.xyz so the shared Clerk production
+ * key (locked to this domain + allowlisted subdomains) unlocks family SSO
+ * on the ZTX dashboard too.
+ */
+const ZTX_HOST = "ztx.valphasignet.xyz";
+const ZTX_UPSTREAM = "https://wallet-service.napath8899.workers.dev";
+const ztxProxy: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
+	if (event.url.hostname !== ZTX_HOST) return resolve(event);
+	const target = ZTX_UPSTREAM + event.url.pathname + event.url.search;
+	const headers = new Headers(event.request.headers);
+	headers.delete("cookie"); // ZTX has no use for the ValphaSignet session cookie
+	headers.set("x-forwarded-host", event.url.hostname);
+	const upstream = await fetch(target, {
+		method: event.request.method,
+		headers,
+		body: event.request.method === "GET" || event.request.method === "HEAD"
+			? undefined
+			: event.request.body,
+		redirect: "manual",
+		// @ts-expect-error -- undici duplex streaming
+		duplex: "half"
+	}).catch((err) => new Response(`ztx proxy upstream error: ${err?.message ?? err}`, { status: 502 }));
+	const outHeaders = new Headers();
+	upstream.headers.forEach((value, key) => {
+		if (["content-encoding", "transfer-encoding", "content-length"].includes(key)) return;
+		outHeaders.set(key, value);
+	});
+	return new Response(upstream.body, { status: upstream.status, headers: outHeaders });
+};
+
+export const handle = sequence(ztxProxy, sentryHandle, redirectToCustomDomain, cors, cspEnforce, withClerkTiming);
 
 export const handleError = Sentry.handleErrorWithSentry();
