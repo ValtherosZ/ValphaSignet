@@ -181,6 +181,7 @@ const ztxProxy: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 	const target = ZTX_UPSTREAM + event.url.pathname + event.url.search;
 	const headers = new Headers(event.request.headers);
 	headers.delete("cookie"); // ZTX has no use for the ValphaSignet session cookie
+	headers.delete("accept-encoding"); // request identity — undici mangles br/gzip passthrough
 	headers.set("x-forwarded-host", effectiveHost || event.url.hostname);
 	const upstream = await fetch(target, {
 		method: event.request.method,
@@ -194,8 +195,7 @@ const ztxProxy: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 	}).catch((err) => new Response(`ztx proxy upstream error: ${err?.message ?? err}`, { status: 502 }));
 	const outHeaders = new Headers();
 	upstream.headers.forEach((value, key) => {
-		// keep content-encoding — the body streams through still-compressed
-		if (["transfer-encoding", "content-length"].includes(key)) return;
+		if (["transfer-encoding", "content-length", "content-encoding"].includes(key)) return;
 		outHeaders.set(key, value);
 	});
 	return new Response(upstream.body, { status: upstream.status, headers: outHeaders });
