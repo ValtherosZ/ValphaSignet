@@ -30,7 +30,7 @@ const TABLES = [
 export const GET: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 
 	const tables: Record<string, unknown[] | null> = {};
 	for (const table of TABLES) {

@@ -38,7 +38,7 @@ const DELETE_TABLES = [
 export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 
 	const body = (await event.request.json().catch(() => null)) as { confirm?: string } | null;
 	if (!body || body.confirm !== 'DELETE') {

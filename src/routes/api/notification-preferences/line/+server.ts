@@ -4,7 +4,7 @@ import type { RequestHandler } from '@sveltejs/kit';
 export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const { generateLinkCode } = await import('@/lib/db/notification-preferences');
 	const result = await generateLinkCode(userId);
 	return Response.json(result);
@@ -14,7 +14,7 @@ export const POST: RequestHandler = async (event) => {
 export const DELETE: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const { unlinkLineAccount } = await import('@/lib/db/notification-preferences');
 	await unlinkLineAccount(userId);
 	return Response.json({ ok: true });

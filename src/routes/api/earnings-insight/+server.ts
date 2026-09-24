@@ -7,7 +7,7 @@ export const GET: RequestHandler = async (event) => {
 	// Auth + premium tier gate — AI earnings insights are a paid feature.
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
 	const { isAtLeast } = await import('@/lib/server/subscription');
 	const status = await getSubscriptionStatus(userId);

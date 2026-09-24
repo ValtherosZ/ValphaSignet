@@ -19,7 +19,7 @@ const updateNotificationSchema = z.object({
 export const GET: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const unreadOnly = event.url.searchParams.get('unread') === 'true';
 	const { getUnreadNotifications, getAllNotifications } = await import('@/lib/db/alert-rules');
 	const data = unreadOnly ? await getUnreadNotifications(20, userId) : await getAllNotifications(50, userId);
@@ -29,7 +29,7 @@ export const GET: RequestHandler = async (event) => {
 export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const raw = await event.request.json();
 	const body = insertNotificationSchema.parse(raw);
 	// Use createNotification (respects `type` field) instead of
@@ -55,7 +55,7 @@ export const POST: RequestHandler = async (event) => {
 export const PUT: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const raw = await event.request.json();
 	const body = updateNotificationSchema.parse(raw);
 	if (body.markAllRead) {

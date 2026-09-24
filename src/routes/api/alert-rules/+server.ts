@@ -6,7 +6,7 @@ import { tierLimits, limitReachedMessage } from '$shared/tiers';
 export const GET: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const { getAllAlertRules } = await import('@/lib/db/alert-rules');
 	const rules = await getAllAlertRules(userId);
 	return Response.json(rules);
@@ -16,7 +16,7 @@ export const GET: RequestHandler = async (event) => {
 export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const body = parseAlertRuleCreate(await event.request.json().catch(() => null));
 	if (!body) return Response.json({ error: 'Invalid rule payload' }, { status: 400 });
 
