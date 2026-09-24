@@ -171,14 +171,17 @@ const sentryHandle = Sentry.sentryHandle();
  * key (locked to this domain + allowlisted subdomains) unlocks family SSO
  * on the ZTX dashboard too.
  */
-const ZTX_HOST = "ztx.valphasignet.xyz";
+const ZTX_HOSTS = new Set(["www.valphasignet.xyz", "valphasignet.xyz", "localhost", "127.0.0.1"]);
 const ZTX_UPSTREAM = "https://wallet-service.napath8899.workers.dev";
 const ztxProxy: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
-	if (event.url.hostname !== ZTX_HOST) return resolve(event);
+	const host = event.url.hostname;
+	const xfHost = event.request.headers.get("x-forwarded-host") ?? "";
+	const effectiveHost = xfHost.split(",")[0].trim() || host;
+	if (ZTX_HOSTS.has(host) && ZTX_HOSTS.has(effectiveHost)) return resolve(event);
 	const target = ZTX_UPSTREAM + event.url.pathname + event.url.search;
 	const headers = new Headers(event.request.headers);
 	headers.delete("cookie"); // ZTX has no use for the ValphaSignet session cookie
-	headers.set("x-forwarded-host", event.url.hostname);
+	headers.set("x-forwarded-host", effectiveHost || event.url.hostname);
 	const upstream = await fetch(target, {
 		method: event.request.method,
 		headers,
