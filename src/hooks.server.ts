@@ -177,9 +177,6 @@ const ztxProxy: import('@sveltejs/kit').Handle = async ({ event, resolve }) => {
 	const host = event.url.hostname;
 	const xfHost = event.request.headers.get("x-forwarded-host") ?? "";
 	const effectiveHost = xfHost.split(",")[0].trim() || host;
-	if (event.url.pathname === "/__ztxdebug") {
-		return Response.json({ host, xfHost, effectiveHost, url: event.url.toString() });
-	}
 	if (ZTX_HOSTS.has(host) && ZTX_HOSTS.has(effectiveHost)) return resolve(event);
 	const target = ZTX_UPSTREAM + event.url.pathname + event.url.search;
 	const headers = new Headers(event.request.headers);
