@@ -8,8 +8,9 @@
 		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon-180x180.png" />
 		<link rel="dns-prefetch" href="https://clerk.valphasignet.xyz" />
 		<link rel="preconnect" href="https://clerk.valphasignet.xyz" crossorigin />
-		<link rel="preload" href="https://clerk.valphasignet.xyz/npm/@clerk/clerk-js@6/dist/clerk.browser.js" as="script" crossorigin="anonymous" />
-		<!-- clerk/ui JS is only used by <SignIn> (login) — prefetched there, not globally. -->
+		<!-- clerk/ui JS is only used by <SignIn> (login/signup) — prefetched on those
+		     routes only; a global preload wasted 322KB on every marketing page and
+		     triggered "preloaded but not used" console warnings. -->
 
 		<link rel="dns-prefetch" href="https://valphasignet-gateway.napath8899.workers.dev" />
 		<link rel="preconnect" href="https://valphasignet-gateway.napath8899.workers.dev" crossorigin />

@@ -93,6 +93,7 @@
 </script>
 
 <svelte:head>
+	<link rel="prefetch" href="https://clerk.valphasignet.xyz/npm/@clerk/clerk-js@6/dist/clerk.browser.js" />
 	<title>Sign in — ValphaSignet</title>
 	<!-- clerk/ui JS is only needed here (renders <SignIn>) — moved from the
 		global app.html prefetch so non-login visitors never download it. -->

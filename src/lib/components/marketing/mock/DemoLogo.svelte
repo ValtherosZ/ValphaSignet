@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onImgError } from '$lib/actions/onImgError';
 	/**
 	 * Static logo for the marketing mock data — mirrors `StockLogo`'s props
 	 * but NEVER hits the network. The landing page is the highest-traffic
@@ -62,7 +63,7 @@
 						: 'width:32px;height:32px'
 		}
 		loading="lazy"
-		onerror={() => (imgError = true)}
+		use:onImgError={() => (imgError = true)}
 	/>
 {:else}
 	<StockAvatar {symbol} {size} class={className} />
