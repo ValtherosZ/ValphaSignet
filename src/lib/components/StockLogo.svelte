@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onImgError } from '$lib/actions/onImgError';
 	import { createQuery } from '@tanstack/svelte-query';
 	import StockAvatar from './StockAvatar.svelte';
 	import { bff } from '$lib/api-client/index';
@@ -49,7 +50,7 @@
 						: 'width:32px;height:32px'
 		}
 		loading="lazy"
-		onerror={() => (imgError = true)}
+		use:onImgError={() => (imgError = true)}
 	/>
 {:else}
 	<StockAvatar {symbol} {size} class={className} />

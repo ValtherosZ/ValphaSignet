@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onImgError } from '$lib/actions/onImgError';
 	import type { UnifiedNewsItem } from '$lib/api/news';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { Button } from '$lib/components/ui/button';
@@ -99,7 +100,7 @@
 					alt=""
 					class="h-12 w-12 shrink-0 rounded-md object-cover"
 					loading="lazy"
-					onerror={() => {
+					use:onImgError={() => {
 						erroredImages = new Set([...erroredImages, item.id]);
 					}}
 				/>
