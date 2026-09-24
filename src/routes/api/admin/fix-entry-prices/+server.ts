@@ -16,7 +16,7 @@ import { supabaseAdmin } from '@/lib/db/supabase-client';
 export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 
 	const { getActiveAssets } = await import('@/lib/db/assets');
 	const positions = await getActiveAssets(userId);

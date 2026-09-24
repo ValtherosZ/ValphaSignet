@@ -13,7 +13,7 @@ import { getUserEmail } from '@/lib/server/clerk-user';
  */
 export const POST: RequestHandler = async (event) => {
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 
 	const body = await event.request.json().catch(() => ({}));
 	const plan = body.plan;

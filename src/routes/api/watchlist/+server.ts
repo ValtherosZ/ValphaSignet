@@ -9,7 +9,7 @@ import { tierLimits, limitReachedMessage } from '$shared/tiers';
 export const GET: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const { getWatchlist } = await import('@/lib/db/watchlist');
 	const rows = await getWatchlist(userId);
 	return Response.json(rows);
@@ -18,7 +18,7 @@ export const GET: RequestHandler = async (event) => {
 export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const body = parseWatchlistAdd(await event.request.json().catch(() => null));
 	if (!body) return Response.json({ error: 'Invalid symbol' }, { status: 400 });
 
@@ -43,7 +43,7 @@ export const POST: RequestHandler = async (event) => {
 export const DELETE: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const symbol = event.url.searchParams.get('symbol');
 	if (!symbol) return Response.json({ error: 'symbol required' }, { status: 400 });
 	const { removeFromWatchlist } = await import('@/lib/db/watchlist');
@@ -54,7 +54,7 @@ export const DELETE: RequestHandler = async (event) => {
 export const PATCH: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 	const raw = await event.request.json().catch(() => null);
 
 	// Reorder: { symbols: [...] }

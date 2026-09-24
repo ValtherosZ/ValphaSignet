@@ -36,7 +36,7 @@ async function clerkUserEmail(userId: string): Promise<string | null> {
 export const GET: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
-	if (!userId) return Response.json({ error: 'forbidden' }, { status: 403 });
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 
 	// Keep user_profiles.email in sync with Clerk (best-effort; the column is
 	// the only handle admin grants have — it used to be inserted as "" and
