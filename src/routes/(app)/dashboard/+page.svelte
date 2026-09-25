@@ -134,6 +134,23 @@
 		</div>
 	{/if}
 
+	<!-- Portfolio fetch failed outright: keep the page OPEN (shell renders
+	     below with dashes + retry), never swap the dashboard for a dead-end
+	     error card. Retry re-runs both queries; banner clears on success. -->
+	{#if portfolio.error && !portfolio.loading}
+		<div
+			class="flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-sm text-red-600 dark:text-red-400"
+			role="alert"
+		>
+			<span>
+				Couldn't load portfolio data ({portfolio.error}) — values shown may be incomplete.
+			</span>
+			<Button variant="outline" size="sm" class="ml-auto shrink-0" onclick={() => void portfolio.refetch()}>
+				Retry
+			</Button>
+		</div>
+	{/if}
+
 	<!-- Server-side wallet/positions read partially failed: cash/positions may
 	     be zero-by-default, not truth. Retry re-runs the (cached-success) query
 	     and clears the flag once the DB read succeeds. -->
@@ -169,13 +186,6 @@
 				<CardDescription>Sign in to view your portfolio.</CardDescription>
 			</CardHeader>
 		</Card>
-	{:else if portfolio.error}
-		<Card>
-			<CardHeader>
-				<CardTitle>Couldn't load portfolio</CardTitle>
-				<CardDescription>{portfolio.error}</CardDescription>
-			</CardHeader>
-		</Card>
 	{:else if portfolio.loading}
 		<ShimmerPreload label="Loading dashboard" cards={4} cardsClass="md:grid-cols-4" hero heroClass="h-64" />
 	{:else}
@@ -189,7 +199,7 @@
 		<Card>
 			<CardHeader class="pb-2">
 				<CardDescription>Cash + open P&amp;L</CardDescription>
-				<CardTitle class="text-2xl">{currency(portfolio.totalValue)}</CardTitle>
+				<CardTitle class="text-2xl">{portfolio.error ? '—' : currency(portfolio.totalValue)}</CardTitle>
 			</CardHeader>
 		</Card>
 		<Card>
@@ -205,20 +215,24 @@
 					{/if}
 				</CardTitle>
 				<p class="text-xs text-muted-foreground tabular-nums">
-					{portfolio.quotesLoaded ? `${currency(portfolio.totalChange)} today` : 'Loading live prices…'}
+					{portfolio.error
+					? '—'
+					: portfolio.quotesLoaded
+						? `${currency(portfolio.totalChange)} today`
+						: 'Loading live prices…'}
 				</p>
 			</CardHeader>
 		</Card>
 			<Card>
 				<CardHeader class="pb-2">
-					<CardDescription>Cost basis</CardDescription>
-					<CardTitle class="text-2xl">{currency(portfolio.totalCost)}</CardTitle>
+				<CardDescription>Cost basis</CardDescription>
+				<CardTitle class="text-2xl">{portfolio.error ? '—' : currency(portfolio.totalCost)}</CardTitle>
 				</CardHeader>
 			</Card>
 			<Card>
 				<CardHeader class="pb-2">
-					<CardDescription>Cash</CardDescription>
-					<CardTitle class="text-2xl">{currency(portfolio.cash)}</CardTitle>
+				<CardDescription>Cash</CardDescription>
+				<CardTitle class="text-2xl">{portfolio.error ? '—' : currency(portfolio.cash)}</CardTitle>
 				</CardHeader>
 			</Card>
 		</div>
@@ -265,7 +279,11 @@
 				</div>
 			</CardHeader>
 			<CardContent>
-				{#if portfolio.holdings.length === 0}
+				{#if portfolio.error}
+				<p class="py-6 text-center text-sm text-muted-foreground">
+					Positions unavailable — retry above.
+				</p>
+			{:else if portfolio.holdings.length === 0}
 					<p class="py-6 text-center text-sm text-muted-foreground">
 						No positions yet. Add one from the Wallet page.
 					</p>

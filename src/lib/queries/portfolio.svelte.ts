@@ -108,7 +108,9 @@ async function fetchPortfolioWorker(token: string | null): Promise<PortfolioResp
 	// SDK transport: worker-first with BFF fallback — one typed path replacing
 	// the hand-rolled duplicate (same shape from either surface).
 	const { withFallback } = await import('$lib/api-client/index');
-	return withFallback<PortfolioResponse>('/assets', token, '/api/assets');
+	// 6s budget (not the 10s default): a cold worker must hand off to the BFF
+	// fallback quickly — worst-case boot goes from ~60s of shimmer to ~13s.
+	return withFallback<PortfolioResponse>('/assets', token, '/api/assets', { timeoutMs: 6_000 });
 }
 
 // ---- Holdings symbol cache (eliminates portfolio→quotes waterfall) --------
@@ -154,7 +156,7 @@ export function usePortfolio(): CreateQueryResult<PortfolioResponse> {
 			return fetchPortfolioWorker(token);
 		},
 		staleTime: 120_000,
-		retry: 2
+		retry: 1
 	}));
 }
 
@@ -184,6 +186,11 @@ const MAX_PROBE_FAILURES = 2;
 
 /** Transient gateway states — ride the normal poll cadence, never trip. */
 function isTransientQuoteError(err: unknown): boolean {
+	// 200-with-missing IS the cold-start signal: the gateway swallows budget
+	// contention + D1 read failures into `missing` (never 429/503 at the HTTP
+	// layer), so QuotesUnavailableError is what a cold edge actually looks
+	// like client-side — tripping on it re-froze every booting client.
+	if (err instanceof QuotesUnavailableError) return true;
 	return err instanceof ApiError && (err.status === 429 || err.status === 503);
 }
 
