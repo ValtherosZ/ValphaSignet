@@ -55,20 +55,19 @@ async function toApiError(res: Response): Promise<ApiError> {
 }
 
 /**
- * Session-expiry recovery. Before this, a dead Clerk session left every
- * dashboard poll 403ing forever with a frozen UI (the "market open but
- * quotes stuck" case): BFF routes returned 403 with no client handling.
- * Now the routes return 401 for a missing session (403 stays reserved for
- * real permission denials like bad cron keys), and any 401 seen by the
- * browser sends the user to /login — throttled so a burst of parallel
- * polls triggers one navigation, not five.
+ * Session-expiry recovery. `bff()`/`worker()` invoke this hook on any 401
+ * (missing/dead Clerk session — 403 stays reserved for permission denials).
+ *
+ * The SDK itself stays framework-free and server-safe: the default handler
+ * is inert. The browser registers the real recovery (heal-then-redirect with
+ * a bounce breaker) in `AuthRecovery.svelte` via `setUnauthorizedHandler`.
  */
-let authRedirectAt = 0;
-function recoverExpiredSession(status: number): void {
-	if (status !== 401 || typeof window === 'undefined') return;
-	if (Date.now() - authRedirectAt < 5_000) return;
-	authRedirectAt = Date.now();
-	window.location.assign('/login');
+export type UnauthorizedHandler = (path: string) => void;
+let onUnauthorized: UnauthorizedHandler = () => {};
+
+/** Register the browser-side 401 recovery (see AuthRecovery.svelte). */
+export function setUnauthorizedHandler(fn: UnauthorizedHandler): void {
+	onUnauthorized = fn;
 }
 
 /** Call a same-origin BFF route (`/api/...`). Cookie-authed by the browser. */
@@ -83,7 +82,7 @@ export async function bff<T>(path: string, opts: CallOptions = {}): Promise<T> {
 		signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000)
 	});
 	if (!res.ok) {
-		if (res.status === 401) recoverExpiredSession(401);
+		if (res.status === 401) onUnauthorized(path);
 		throw await toApiError(res);
 	}
 	return (await res.json()) as T;
@@ -118,7 +117,7 @@ export async function worker<T>(
 		signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000)
 	});
 	if (!res.ok) {
-		if (res.status === 401) recoverExpiredSession(401);
+		if (res.status === 401) onUnauthorized(path);
 		throw await toApiError(res);
 	}
 	return (await res.json()) as T;
