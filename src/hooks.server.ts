@@ -113,6 +113,13 @@ const withClerkTiming: import('@sveltejs/kit').Handle = async ({ event, resolve 
 const CSP = [
 	"default-src 'self'",
 	"script-src 'self' 'unsafe-inline' https://clerk.valphasignet.xyz https://challenges.cloudflare.com https://*.protect.clerk.com",
+	// script-src-attr: runtime-injected DOM (Clerk's components, e.g. the
+	// header UserButton) carries inline event attributes. Most browsers fall
+	// back to script-src for the -attr variant, but some evaluate it strictly —
+	// real [csp] reports ("script-src-attr blocked: inline" on /dashboard,
+	// 2026-09-25) — breaking those components' interactivity. Mirrors
+	// script-src's existing 'unsafe-inline'; no net policy loosening.
+	"script-src-attr 'unsafe-inline'",
 	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data: https://img.clerk.com https://s3-symbol-logo.tradingview.com",
 	"connect-src 'self' https://clerk.valphasignet.xyz https://valphasignet-gateway.napath8899.workers.dev wss://valphasignet-gateway.napath8899.workers.dev https://*.protect.clerk.com",

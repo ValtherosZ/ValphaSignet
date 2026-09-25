@@ -214,13 +214,15 @@
 						—
 					{/if}
 				</CardTitle>
-				<p class="text-xs text-muted-foreground tabular-nums">
-					{portfolio.error
-					? '—'
-					: portfolio.quotesLoaded
-						? `${currency(portfolio.totalChange)} today`
+			<p class="text-xs text-muted-foreground tabular-nums">
+				{portfolio.error
+				? '—'
+				: portfolio.quotesLoaded
+					? `${currency(portfolio.totalChange)} today`
+					: portfolio.quotesError
+						? 'Live prices paused — retrying' /* error, not loading: the amber banner above carries the reason; this line must not claim "loading" forever */
 						: 'Loading live prices…'}
-				</p>
+			</p>
 			</CardHeader>
 		</Card>
 			<Card>
