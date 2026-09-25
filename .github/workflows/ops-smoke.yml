@@ -51,4 +51,5 @@ jobs:
         run: node scripts/ws-smoke.mjs 30
       - name: Skip notice
         if: env.HAS_SECRET != 'true'
-        run: echo '::notice::INTERNAL_API_SECRET not set — authed WS smoke skipped. Add it with: gh secret set INTERNAL_API_SECRET'
+        run: |
+          echo "::notice::INTERNAL_API_SECRET not set - authed WS smoke skipped. Add it with 'gh secret set INTERNAL_API_SECRET'"
