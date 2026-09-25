@@ -2,16 +2,17 @@
  * `useLiveQuotes(getSymbols)` — multi-symbol live trade stream for the dashboard.
  *
  * Sibling of `useLiveTrades` (which streams ONE symbol for a chart). This hook
- * opens up to TWO WebSockets and keeps a `symbol -> last trade price` map that
- * callers merge into their quotes:
+ * keeps up to TWO persistent WebSockets and a `symbol -> last trade price`
+ * map that callers merge into their quotes:
  *   - stocks  → gateway `/ws/quotes`  (Finnhub bridge; live during the US cash
  *     session 09:30–16:00 ET, torn down at the close — see market-hours.ts)
  *   - crypto  → gateway `/ws/crypto`  (Coinbase ticker bridge; 24/7, crypto
  *     never closes)
  *
- * Market-hours gate applies ONLY to the stock stream. When the US session
- * reopens, a 60s re-check timer flips a `$state` flag and the stock effect
- * reconnects.
+ * Symbol-set changes do NOT tear the sockets down: while a stream is open,
+ * deltas are pushed as {action:subscribe|unsubscribe} messages (both DOs
+ * ref-count per symbol). Only an empty set or component destroy closes a
+ * socket. Market-hours gating applies ONLY to the stock stream.
  *
  * Prices are KEPT when a stream tears down — they're valid last-known marks
  * and the holdings table already renders stale quotes gracefully (`_stale`).
@@ -22,6 +23,7 @@ import { useAuth } from '$lib/auth/clerk.svelte';
 import { isMarketOpen } from '$lib/market-hours';
 import { isCryptoSymbol } from '$lib/config/crypto';
 import { liveStatusRef, type LiveStatus } from './live-status';
+import { onDestroy } from 'svelte';
 
 const FLUSH_MS = 100;
 const RECONNECT_MAX_MS = 15_000;
@@ -63,6 +65,19 @@ function splitSymbols(symbols: string[]): { stocks: string[]; crypto: string[] }
 	return { stocks, crypto };
 }
 
+type SlotName = 'stocks' | 'crypto';
+
+interface SlotState {
+	socket: WebSocket | null;
+	ready: boolean;
+	subscribed: Set<string>;
+	gated: boolean;
+	route: string;
+	closed: boolean;
+	reconnectTimer: ReturnType<typeof setTimeout> | null;
+	attempts: number;
+}
+
 export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 	const auth = useAuth();
 
@@ -74,7 +89,7 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 	// local transition is mirrored into the shared non-reactive box so the
 	// quotes query's poll cadence (portfolio.svelte.ts) can react to the
 	// stream's health without a reactive dependency on this hook.
-	const streamStatus: Record<'stocks' | 'crypto', LiveStatus> = { stocks: 'idle', crypto: 'idle' };
+	const streamStatus: Record<SlotName, LiveStatus> = { stocks: 'idle', crypto: 'idle' };
 	const combine = (): void => {
 		const order: LiveStatus[] = ['open', 'connecting', 'closed'];
 		for (const s of order) {
@@ -87,7 +102,7 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 		status = 'idle';
 		liveStatusRef.status = 'idle';
 	};
-	const setStatus = (slot: 'stocks' | 'crypto', next: LiveStatus): void => {
+	const setStatus = (slot: SlotName, next: LiveStatus): void => {
 		streamStatus[slot] = next;
 		combine();
 	};
@@ -118,39 +133,90 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 		prices = next;
 		if (latest !== null) lastTradeAt = latest;
 	};
+	let flushTimer: ReturnType<typeof setInterval> | null = null;
 
-	/**
-	 * One socket lifecycle (connect → trade/status messages → backoff
-	 * reconnect). Shared by both streams; `gated` adds the market-hours
-	 * reconnect guard for the stock stream.
-	 */
-	const attachStream = (
-		slot: 'stocks' | 'crypto',
-		getPath: (token: string, symbols: string[]) => string,
-		symbols: string[],
-		gated: boolean
-	): (() => void) => {
-		let socket: WebSocket | null = null;
-		let closed = false;
-		let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-		let attempts = 0;
-		let flushTimer: ReturnType<typeof setInterval> | null = setInterval(flush, FLUSH_MS);
+	const workerUrl = import.meta.env.VITE_WORKER_URL as string | undefined;
+
+	const slots: Record<SlotName, SlotState> = {
+		stocks: {
+			socket: null,
+			ready: false,
+			subscribed: new Set(),
+			gated: true,
+			route: '/ws/quotes',
+			closed: false,
+			reconnectTimer: null,
+			attempts: 0
+		},
+		crypto: {
+			socket: null,
+			ready: false,
+			subscribed: new Set(),
+			gated: false,
+			route: '/ws/crypto',
+			closed: false,
+			reconnectTimer: null,
+			attempts: 0
+		}
+	};
+
+	const teardown = (slot: SlotName): void => {
+		const st = slots[slot];
+		st.closed = true;
+		if (st.reconnectTimer) clearTimeout(st.reconnectTimer);
+		st.reconnectTimer = null;
+		if (st.socket) {
+			st.socket.onclose = null;
+			try {
+				st.socket.close();
+			} catch {
+				/* ignore */
+			}
+		}
+		st.socket = null;
+		st.ready = false;
+		st.subscribed.clear();
+		setStatus(slot, 'idle');
+	};
+
+	const ensureStream = (slot: SlotName, symbols: string[]): void => {
+		const st = slots[slot];
+		if (symbols.length === 0) {
+			teardown(slot);
+			return;
+		}
+
+		const scheduleReconnect = (): void => {
+			if (st.closed) return;
+			// Don't fight a closed market — the 60s re-check handles re-open.
+			if (st.gated && !isMarketOpen()) {
+				setStatus(slot, 'idle');
+				return;
+			}
+			if (st.reconnectTimer) clearTimeout(st.reconnectTimer);
+			const delay = Math.min(RECONNECT_MAX_MS, 1000 * 2 ** st.attempts);
+			st.attempts += 1;
+			st.reconnectTimer = setTimeout(() => void connect(), delay);
+		};
 
 		const connect = async (): Promise<void> => {
-			if (closed) return;
+			if (st.closed) return;
 			const token = await auth.getToken();
-			if (closed) return;
+			if (st.closed) return;
 			if (!token) {
 				setStatus(slot, 'closed');
 				scheduleReconnect();
 				return;
 			}
 
-			const ws = new WebSocket(getPath(token, symbols));
-			socket = ws;
+			const url = `${workerUrl}${st.route}?symbols=${encodeURIComponent(
+				[...st.subscribed].join(',')
+			)}&token=${encodeURIComponent(token)}`;
+			const ws = new WebSocket(url);
+			st.socket = ws;
 
 			ws.onopen = () => {
-				attempts = 0;
+				st.attempts = 0;
 			};
 
 			ws.onmessage = (ev) => {
@@ -161,6 +227,7 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 					return;
 				}
 				if (msg.type === 'status' && msg.status) {
+					st.ready = msg.status === 'open';
 					setStatus(slot, msg.status);
 					return;
 				}
@@ -173,8 +240,9 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 			};
 
 			ws.onclose = () => {
-				if (closed) return;
+				if (st.closed) return;
 				flush();
+				st.ready = false;
 				setStatus(slot, 'closed');
 				scheduleReconnect();
 			};
@@ -188,44 +256,45 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 			};
 		};
 
-		const scheduleReconnect = (): void => {
-			if (closed) return;
-			// Don't fight a closed market — the 60s re-check handles re-open.
-			if (gated && !isMarketOpen()) {
-				setStatus(slot, 'idle');
-				return;
-			}
-			// Clear any pending timer first — two rapid onclose paths must not
-			// leak the earlier timer (double connect → two sockets).
-			if (reconnectTimer) clearTimeout(reconnectTimer);
-			const delay = Math.min(RECONNECT_MAX_MS, 1000 * 2 ** attempts);
-			attempts += 1;
-			reconnectTimer = setTimeout(() => void connect(), delay);
-		};
+		// Re-opened slot after a teardown: re-arm lifecycle flags.
+		if (st.closed) {
+			st.closed = false;
+			st.attempts = 0;
+		}
 
-		void connect();
-
-		return () => {
-			closed = true;
-			if (reconnectTimer) clearTimeout(reconnectTimer);
-			if (flushTimer) clearInterval(flushTimer);
-			flushTimer = null;
-			flush();
-			if (socket) {
-				socket.onclose = null;
-				try {
-					socket.close();
-				} catch {
-					/* ignore */
+		const wanted = new Set(symbols);
+		if (st.socket && st.ready) {
+			// LIVE DIFF: push deltas over the established socket (the DOs
+			// ref-count per symbol) — no teardown/reconnect churn on holdings
+			// or watchlist changes.
+			for (const sym of wanted) {
+				if (!st.subscribed.has(sym)) {
+					st.subscribed.add(sym);
+					try {
+						st.socket.send(JSON.stringify({ action: 'subscribe', symbol: sym }));
+					} catch {
+						/* socket hiccup — the onclose path reconnects with the full set */
+					}
 				}
 			}
-			setStatus(slot, 'idle');
-		};
-	};
+			for (const sym of st.subscribed) {
+				if (!wanted.has(sym)) {
+					st.subscribed.delete(sym);
+					try {
+						st.socket.send(JSON.stringify({ action: 'unsubscribe', symbol: sym }));
+					} catch {
+						/* ignore */
+					}
+				}
+			}
+			return;
+		}
 
-	const workerUrl = import.meta.env.VITE_WORKER_URL as string | undefined;
-	const path = (route: string) => (token: string, symbols: string[]) =>
-		`${workerUrl}${route}?symbols=${encodeURIComponent(symbols.join(','))}&token=${encodeURIComponent(token)}`;
+		// (Re)connect with the full wanted set.
+		st.subscribed = new Set(symbols);
+		setStatus(slot, 'connecting');
+		void connect();
+	};
 
 	// --- Stock stream: live during the US cash session -----------------------
 	$effect(() => {
@@ -235,12 +304,11 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 
 		// No stock stream outside market hours, when signed out, or with no
 		// stock holdings. Prices stay intact (last-known marks).
-		if (!signedIn || !open || stocks.length === 0 || !workerUrl) {
-			setStatus('stocks', 'idle');
+		if (!signedIn || !open || !workerUrl) {
+			teardown('stocks');
 			return;
 		}
-		setStatus('stocks', 'connecting');
-		return attachStream('stocks', path('/ws/quotes'), stocks, true);
+		ensureStream('stocks', stocks);
 	});
 
 	// --- Crypto stream: 24/7 --------------------------------------------------
@@ -248,12 +316,27 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 		const { crypto } = splitSymbols(getSymbols());
 		const signedIn = auth.isSignedIn;
 
-		if (!signedIn || crypto.length === 0 || !workerUrl) {
-			setStatus('crypto', 'idle');
+		if (!signedIn || !workerUrl) {
+			teardown('crypto');
 			return;
 		}
-		setStatus('crypto', 'connecting');
-		return attachStream('crypto', path('/ws/crypto'), crypto, false);
+		ensureStream('crypto', crypto);
+	});
+
+	// Shared flush loop runs while the hook is alive.
+	$effect(() => {
+		if (!flushTimer) flushTimer = setInterval(flush, FLUSH_MS);
+	});
+
+	// Final teardown on component destroy. The stream effects deliberately
+	// return NO cleanup so symbol-set changes don't drop the sockets —
+	// onDestroy is the only full-teardown path.
+	onDestroy(() => {
+		teardown('stocks');
+		teardown('crypto');
+		if (flushTimer) clearInterval(flushTimer);
+		flushTimer = null;
+		flush();
 	});
 
 	return {

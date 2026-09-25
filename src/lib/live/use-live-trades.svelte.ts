@@ -14,6 +14,7 @@
  * MUST be called during a component's initialization (it calls `useAuth`).
  */
 import { useAuth } from '$lib/auth/clerk.svelte';
+import { isCryptoSymbol } from '$lib/config/crypto';
 
 export interface TradePoint {
 	time: number;
@@ -105,7 +106,10 @@ export function useLiveTrades(getSymbol: () => string): LiveTrades {
 				return;
 			}
 
-			const url = `${workerUrl}/ws/quotes?symbol=${encodeURIComponent(
+			// Crypto pairs ride the Coinbase bridge (Finnhub's stream is
+			// stocks-only) — per-trade ticks on the stock/crypto detail pages.
+			const route = isCryptoSymbol(symbol) ? '/ws/crypto' : '/ws/quotes';
+			const url = `${workerUrl}${route}?symbol=${encodeURIComponent(
 				symbol
 			)}&token=${encodeURIComponent(token)}`;
 			const ws = new WebSocket(url);

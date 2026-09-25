@@ -5,6 +5,7 @@
 	import { flip } from 'svelte/animate';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { useQuotes, type Quote } from '$lib/queries/portfolio.svelte';
+	import { useLiveQuotes } from '$lib/live/use-live-quotes.svelte';
 	import { useWatchlist, useWatchlistMutations } from '$lib/queries/watchlist.svelte';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import UpgradePrompt from '$lib/components/UpgradePrompt.svelte';
@@ -84,6 +85,10 @@
 	}
 
 	const quotes = useQuotes(() => symbols);
+	// Real-time overlay: WS ticks (stocks in-session, crypto 24/7 via the
+	// Coinbase bridge) merge OVER the polled quotes — priority per row:
+	// live tick → poll quote → SSR-embedded (initialData from +page.server).
+	const live = useLiveQuotes(() => symbols);
 	const spark24h = createQuery(() => sparklinesQueryOptions(symbols, 24));
 
 	type SortKey = 'manual' | 'symbol' | 'price' | 'changePercent';
@@ -234,6 +239,13 @@
 		for (const it of items) next[it.symbol] = drafts[it.symbol] ?? it.notes ?? '';
 		noteDrafts = next;
 	});
+
+	/** Live-overlay price: WS tick wins over the polled quote (per-row
+	 *  freshness priority), falling back to the poll/SSR value. */
+	function livePrice(symbol: string, polled?: number): number | undefined {
+		const tick = live.prices[symbol];
+		return typeof tick === 'number' ? tick : polled;
+	}
 
 	function fmtPrice(v?: number): string {
 		return v == null
@@ -582,8 +594,26 @@
 										</a>
 										</td>
 										<td class="px-2 py-2 text-right align-middle tabular-nums">
-											{fmtPrice(q?.price)}
-											{#if q?._stale}
+											<span class="inline-flex items-center justify-end gap-1.5">
+												{#if typeof live.prices[item.symbol] === 'number'}
+													<span
+														class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500"
+														title="live"
+													></span>
+												{/if}
+												<span
+													class="transition-colors duration-300 {live.prices[item.symbol] !== undefined &&
+													live.prices[item.symbol] < (q?.price ?? live.prices[item.symbol])
+														? 'text-red-500'
+														: live.prices[item.symbol] !== undefined &&
+																live.prices[item.symbol] > (q?.price ?? live.prices[item.symbol])
+															? 'text-emerald-500'
+															: ''}"
+												>
+													{fmtPrice(livePrice(item.symbol, q?.price))}
+												</span>
+											</span>
+											{#if q?._stale && typeof live.prices[item.symbol] !== 'number'}
 												<span class="ml-1 align-middle text-[10px] text-muted-foreground">delayed</span>
 											{/if}
 										</td>
@@ -665,7 +695,12 @@
 									</span>
 								</a>
 									<div class="text-right">
-										<div class="tabular-nums">{fmtPrice(q?.price)}</div>
+										<div class="flex items-center justify-end gap-1.5 tabular-nums">
+											{#if typeof live.prices[item.symbol] === 'number'}
+												<span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" title="live"></span>
+											{/if}
+											<span>{fmtPrice(livePrice(item.symbol, q?.price))}</span>
+										</div>
 										<span
 											class="text-xs font-medium {(q?.changePercent ?? 0) >= 0 ? 'text-chart-1' : 'text-chart-5'}"
 										>

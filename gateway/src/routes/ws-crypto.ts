@@ -21,7 +21,7 @@ export async function handleWsCrypto(env: Env, url: URL, req: Request): Promise<
 	const auth = await resolveAuth(token ? `Bearer ${token}` : null, env);
 	if (!auth) return Response.json({ error: 'forbidden' }, { status: 403 });
 
-	const rawSymbols = url.searchParams.get('symbols') ?? '';
+	const rawSymbols = url.searchParams.get('symbols') ?? url.searchParams.get('symbol') ?? '';
 	const symbols = [...new Set(
 		rawSymbols
 			.split(',')

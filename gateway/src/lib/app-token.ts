@@ -48,7 +48,14 @@ function base64urlDecode(s: string): Uint8Array {
  */
 const HKDF_INFO = 'valphasignet/app-token-hmac/v1';
 
+// Per-isolate derived-key cache. HKDF runs on EVERY verify otherwise — measured
+// waste on every authed Worker request. Env is immutable for an isolate's
+// lifetime, so caching by secret is rotation-safe (new deploy → new isolates).
+const keyCache = new Map<'sign' | 'verify', { secret: string; key: CryptoKey }>();
+
 async function importTokenHmacKey(secret: string, usage: 'sign' | 'verify'): Promise<CryptoKey> {
+	const hit = keyCache.get(usage);
+	if (hit && hit.secret === secret) return hit.key;
 	const enc = new TextEncoder();
 	const baseKey = await crypto.subtle.importKey('raw', enc.encode(secret), 'HKDF', false, ['deriveBits']);
 	const derived = await crypto.subtle.deriveBits(
@@ -56,7 +63,9 @@ async function importTokenHmacKey(secret: string, usage: 'sign' | 'verify'): Pro
 		baseKey,
 		256
 	);
-	return crypto.subtle.importKey('raw', derived, { name: 'HMAC', hash: 'SHA-256' }, false, [usage]);
+	const key = await crypto.subtle.importKey('raw', derived, { name: 'HMAC', hash: 'SHA-256' }, false, [usage]);
+	keyCache.set(usage, { secret, key });
+	return key;
 }
 
 async function hmacSign(secret: string, data: string): Promise<string> {
