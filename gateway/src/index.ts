@@ -40,6 +40,7 @@ import { handleFxLatest } from './routes/fx';
 import { handleSectors } from './routes/sectors';
 import { handleWarm } from './routes/warm';
 import { handleWsQuotes } from './routes/ws-quotes';
+import { handleWsCrypto } from './routes/ws-crypto';
 import { handleClerkProxy } from './routes/clerk-proxy';
 import { handleNotifications } from './routes/notifications';
 import { handleWatchlist, handleWatchlistAdd, handleWatchlistRemove, handleWatchlistPatch } from './routes/watchlist';
@@ -68,6 +69,7 @@ import { handleSubscription, handleTrades, handleAssets, handleNotificationPrefe
 // Re-export so wrangler can resolve the DO classes from the entry module.
 export { FinnhubBudgetDO } from './finnhub-budget.do';
 export { FinnhubStreamDO } from './finnhub-stream.do';
+export { CryptoStreamDO } from './crypto-stream.do';
 
 type AppEnv = { Bindings: Env; Variables: { auth: AuthContext; clerkSub: string } };
 export type { AppEnv };
@@ -186,6 +188,9 @@ app.all('/clerk-api/*', (c) => handleClerkProxy(c.env, new URL(c.req.url), c.req
 // Hono can't short-circuit a 101 Upgrade through JSON middleware, so this raw
 // handler runs before `requireAuth` and verifies the Clerk JWT itself.
 app.all('/ws/quotes', (c) => handleWsQuotes(c.env, new URL(c.req.url), c.req.raw));
+
+// --- real-time CRYPTO trade stream (Coinbase ticker bridge; same auth model)
+app.all('/ws/crypto', (c) => handleWsCrypto(c.env, new URL(c.req.url), c.req.raw));
 
 // --- market-data (authed) ---
 app.get('/quotes/batch', requireAuth, (c) => handleQuotesBatch(c.env, c.req.query('symbols') ?? '', c.executionCtx));

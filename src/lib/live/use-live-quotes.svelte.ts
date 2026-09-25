@@ -2,21 +2,25 @@
  * `useLiveQuotes(getSymbols)` — multi-symbol live trade stream for the dashboard.
  *
  * Sibling of `useLiveTrades` (which streams ONE symbol for a chart). This hook
- * opens a SINGLE WebSocket to the gateway's `/ws/quotes?symbols=…` and keeps a
- * `symbol -> last trade price` map that callers merge into their quotes.
+ * opens up to TWO WebSockets and keeps a `symbol -> last trade price` map that
+ * callers merge into their quotes:
+ *   - stocks  → gateway `/ws/quotes`  (Finnhub bridge; live during the US cash
+ *     session 09:30–16:00 ET, torn down at the close — see market-hours.ts)
+ *   - crypto  → gateway `/ws/crypto`  (Coinbase ticker bridge; 24/7, crypto
+ *     never closes)
  *
- * Market-hours gate: the US cash session (09:30–16:00 ET, see
- * `src/lib/market-hours.ts`) is the only window with live trades, so the socket
- * is opened then and torn down at the close. When the market reopens, a 60s
- * re-check timer flips a `$state` flag and the effect reconnects.
+ * Market-hours gate applies ONLY to the stock stream. When the US session
+ * reopens, a 60s re-check timer flips a `$state` flag and the stock effect
+ * reconnects.
  *
- * Prices are KEPT when the market closes — they're valid last-known marks and
- * the holdings table already renders stale quotes gracefully (see `_stale`).
+ * Prices are KEPT when a stream tears down — they're valid last-known marks
+ * and the holdings table already renders stale quotes gracefully (`_stale`).
  *
  * MUST be called during a component's initialization (it calls `useAuth`).
  */
 import { useAuth } from '$lib/auth/clerk.svelte';
 import { isMarketOpen } from '$lib/market-hours';
+import { isCryptoSymbol } from '$lib/config/crypto';
 import { liveStatusRef, type LiveStatus } from './live-status';
 
 const FLUSH_MS = 100;
@@ -24,27 +28,39 @@ const RECONNECT_MAX_MS = 15_000;
 const MARKET_RECHECK_MS = 60_000;
 
 export interface LiveQuotes {
-	/** Latest trade price per symbol (last-known while market closed). */
+	/** Latest trade price per symbol (last-known while a stream is down). */
 	prices: Readonly<Record<string, number>>;
-	/** Socket state: 'idle' (no holdings/closed market), 'connecting', 'open', 'closed' (lost). */
+	/** Combined socket state: open if ANY stream is open, else connecting, else closed. */
 	status: LiveStatus;
 	/** Epoch ms of the most recent trade across all symbols, or null. */
 	lastTradeAt: number | null;
 }
 
-/** Mirrors the gateway's MAX_WS_SYMBOLS (ws-quotes.ts) — over the cap the
+/** Mirrors the gateway caps (ws-quotes.ts / ws-crypto.ts) — over the cap the
  * upgrade is rejected with 400, which would loop the reconnect backoff. */
-const MAX_WS_SYMBOLS = 25;
+const MAX_WS_SYMBOLS = 40;
 
-function normalize(symbols: string[]): string[] {
+function splitSymbols(symbols: string[]): { stocks: string[]; crypto: string[] } {
 	const list = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter((s) => s.length > 0))].sort();
-	if (list.length > MAX_WS_SYMBOLS) {
-		console.warn(
-			`[live-quotes] ${list.length} symbols exceeds the WS cap (${MAX_WS_SYMBOLS}) — streaming the first ${MAX_WS_SYMBOLS}; the rest refresh via polling.`
-		);
-		return list.slice(0, MAX_WS_SYMBOLS);
+	const stocks: string[] = [];
+	const crypto: string[] = [];
+	for (const s of list) {
+		if (isCryptoSymbol(s)) crypto.push(s);
+		else stocks.push(s);
 	}
-	return list;
+	if (stocks.length > MAX_WS_SYMBOLS) {
+		console.warn(
+			`[live-quotes] ${stocks.length} stock symbols exceed the WS cap (${MAX_WS_SYMBOLS}) — streaming the first ${MAX_WS_SYMBOLS}; the rest refresh via polling.`
+		);
+		stocks.length = MAX_WS_SYMBOLS;
+	}
+	if (crypto.length > MAX_WS_SYMBOLS) {
+		console.warn(
+			`[live-quotes] ${crypto.length} crypto pairs exceed the WS cap (${MAX_WS_SYMBOLS}) — streaming the first ${MAX_WS_SYMBOLS}; the rest refresh via polling.`
+		);
+		crypto.length = MAX_WS_SYMBOLS;
+	}
+	return { stocks, crypto };
 }
 
 export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
@@ -54,17 +70,31 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 	let status = $state<LiveStatus>('idle');
 	let lastTradeAt = $state<number | null>(null);
 
-	// Every local transition is mirrored into the shared non-reactive box so
-	// the quotes query's poll cadence (portfolio.svelte.ts) can react to the
+	// Per-stream statuses (non-reactive) → combined reactive status. Every
+	// local transition is mirrored into the shared non-reactive box so the
+	// quotes query's poll cadence (portfolio.svelte.ts) can react to the
 	// stream's health without a reactive dependency on this hook.
-	const setStatus = (next: LiveStatus): void => {
-		status = next;
-		liveStatusRef.status = next;
+	const streamStatus: Record<'stocks' | 'crypto', LiveStatus> = { stocks: 'idle', crypto: 'idle' };
+	const combine = (): void => {
+		const order: LiveStatus[] = ['open', 'connecting', 'closed'];
+		for (const s of order) {
+			if (streamStatus.stocks === s || streamStatus.crypto === s) {
+				status = s;
+				liveStatusRef.status = s;
+				return;
+			}
+		}
+		status = 'idle';
+		liveStatusRef.status = 'idle';
+	};
+	const setStatus = (slot: 'stocks' | 'crypto', next: LiveStatus): void => {
+		streamStatus[slot] = next;
+		combine();
 	};
 
 	// Reactive market-hours flag. A 60s interval re-evaluates `isMarketOpen()`;
-	// when it flips, the stream `$effect` below tears down (close) or reconnects
-	// (open). Reads of `marketOpen` inside that effect are the reactive dep.
+	// when it flips, the STOCK stream effect below tears down (close) or
+	// reconnects (open). Crypto runs 24/7 and ignores this flag.
 	let marketOpen = $state(isMarketOpen());
 	$effect(() => {
 		const timer = setInterval(() => {
@@ -73,57 +103,50 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 		return () => clearInterval(timer);
 	});
 
-	$effect(() => {
-		const symbols = normalize(getSymbols());
-		const workerUrl = import.meta.env.VITE_WORKER_URL as string | undefined;
-		const signedIn = auth.isSignedIn;
-		const open = marketOpen;
-
-		// No stream outside market hours, when signed out, or with no holdings.
-		// Prices are intentionally left intact (last-known marks).
-		if (!signedIn || !open || symbols.length === 0 || !workerUrl) {
-			setStatus('idle');
-			return;
+	// Shared non-reactive trade buffer; flushed on a throttle so bursts across
+	// many symbols coalesce into ~10 renders/sec.
+	const buffer = new Map<string, { price: number; time: number }>();
+	const flush = (): void => {
+		if (buffer.size === 0) return;
+		const next: Record<string, number> = { ...prices };
+		let latest: number | null = null;
+		for (const [sym, t] of buffer) {
+			next[sym] = t.price;
+			if (latest === null || t.time > latest) latest = t.time;
 		}
+		buffer.clear();
+		prices = next;
+		if (latest !== null) lastTradeAt = latest;
+	};
 
-		setStatus('connecting');
-
+	/**
+	 * One socket lifecycle (connect → trade/status messages → backoff
+	 * reconnect). Shared by both streams; `gated` adds the market-hours
+	 * reconnect guard for the stock stream.
+	 */
+	const attachStream = (
+		slot: 'stocks' | 'crypto',
+		getPath: (token: string, symbols: string[]) => string,
+		symbols: string[],
+		gated: boolean
+	): (() => void) => {
 		let socket: WebSocket | null = null;
 		let closed = false;
 		let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 		let attempts = 0;
-
-		// Non-reactive trade buffer; flushed to `prices` on a throttle so a
-		// burst of trades across many symbols coalesces into ~4 renders/sec.
-		const buffer = new Map<string, { price: number; time: number }>();
-		const flush = (): void => {
-			if (buffer.size === 0) return;
-			const next: Record<string, number> = { ...prices };
-			let latest: number | null = null;
-			for (const [sym, t] of buffer) {
-				next[sym] = t.price;
-				if (latest === null || t.time > latest) latest = t.time;
-			}
-			buffer.clear();
-			prices = next;
-			if (latest !== null) lastTradeAt = latest;
-		};
-		const flushTimer = setInterval(flush, FLUSH_MS);
+		let flushTimer: ReturnType<typeof setInterval> | null = setInterval(flush, FLUSH_MS);
 
 		const connect = async (): Promise<void> => {
 			if (closed) return;
 			const token = await auth.getToken();
 			if (closed) return;
 			if (!token) {
-				setStatus('closed');
+				setStatus(slot, 'closed');
 				scheduleReconnect();
 				return;
 			}
 
-			const url = `${workerUrl}/ws/quotes?symbols=${encodeURIComponent(
-				symbols.join(',')
-			)}&token=${encodeURIComponent(token)}`;
-			const ws = new WebSocket(url);
+			const ws = new WebSocket(getPath(token, symbols));
 			socket = ws;
 
 			ws.onopen = () => {
@@ -137,10 +160,10 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 				} catch {
 					return;
 				}
-			if (msg.type === 'status' && msg.status) {
-				setStatus(msg.status);
-				return;
-			}
+				if (msg.type === 'status' && msg.status) {
+					setStatus(slot, msg.status);
+					return;
+				}
 				if (msg.type === 'trade' && typeof msg.price === 'number' && msg.symbol) {
 					buffer.set(msg.symbol.toUpperCase(), {
 						price: msg.price,
@@ -152,7 +175,7 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 			ws.onclose = () => {
 				if (closed) return;
 				flush();
-				setStatus('closed');
+				setStatus(slot, 'closed');
 				scheduleReconnect();
 			};
 
@@ -168,8 +191,8 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 		const scheduleReconnect = (): void => {
 			if (closed) return;
 			// Don't fight a closed market — the 60s re-check handles re-open.
-			if (!isMarketOpen()) {
-				setStatus('idle');
+			if (gated && !isMarketOpen()) {
+				setStatus(slot, 'idle');
 				return;
 			}
 			// Clear any pending timer first — two rapid onclose paths must not
@@ -185,7 +208,9 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 		return () => {
 			closed = true;
 			if (reconnectTimer) clearTimeout(reconnectTimer);
-			clearInterval(flushTimer);
+			if (flushTimer) clearInterval(flushTimer);
+			flushTimer = null;
+			flush();
 			if (socket) {
 				socket.onclose = null;
 				try {
@@ -194,8 +219,41 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 					/* ignore */
 				}
 			}
-			setStatus('idle');
+			setStatus(slot, 'idle');
 		};
+	};
+
+	const workerUrl = import.meta.env.VITE_WORKER_URL as string | undefined;
+	const path = (route: string) => (token: string, symbols: string[]) =>
+		`${workerUrl}${route}?symbols=${encodeURIComponent(symbols.join(','))}&token=${encodeURIComponent(token)}`;
+
+	// --- Stock stream: live during the US cash session -----------------------
+	$effect(() => {
+		const { stocks } = splitSymbols(getSymbols());
+		const signedIn = auth.isSignedIn;
+		const open = marketOpen;
+
+		// No stock stream outside market hours, when signed out, or with no
+		// stock holdings. Prices stay intact (last-known marks).
+		if (!signedIn || !open || stocks.length === 0 || !workerUrl) {
+			setStatus('stocks', 'idle');
+			return;
+		}
+		setStatus('stocks', 'connecting');
+		return attachStream('stocks', path('/ws/quotes'), stocks, true);
+	});
+
+	// --- Crypto stream: 24/7 --------------------------------------------------
+	$effect(() => {
+		const { crypto } = splitSymbols(getSymbols());
+		const signedIn = auth.isSignedIn;
+
+		if (!signedIn || crypto.length === 0 || !workerUrl) {
+			setStatus('crypto', 'idle');
+			return;
+		}
+		setStatus('crypto', 'connecting');
+		return attachStream('crypto', path('/ws/crypto'), crypto, false);
 	});
 
 	return {

@@ -54,6 +54,10 @@
 			{
 				"name": "FINNHUB_STREAM",
 				"class_name": "FinnhubStreamDO"
+			},
+			{
+				"name": "CRYPTO_STREAM",
+				"class_name": "CryptoStreamDO"
 			}
 		]
 	},
@@ -74,6 +78,10 @@
 		{
 			"tag": "v4",
 			"new_sqlite_classes": ["FinnhubStreamDO"]
+		},
+		{
+			"tag": "v5",
+			"new_sqlite_classes": ["CryptoStreamDO"]
 		}
 	],
 
