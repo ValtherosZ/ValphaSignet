@@ -174,24 +174,39 @@ interface YahooChartMeta {
  * Fetch a single crypto quote from Yahoo Finance via the chart API.
  * Uses `meta` block for price/OHLC — no budget DO needed (Yahoo is free).
  * Returns `CachedQuote` in the same shape as Finnhub's fetchQuote.
+ *
+ * `creds` short-circuits the per-call crumb dance: the batch wrapper
+ * resolves it ONCE so N parallel fetches don't race N D1 crumb reads on a
+ * cold isolate. `null` means "resolved, but no crumb available" — also fine.
  */
 export async function fetchYahooQuote(
 	env: Env | undefined,
-	symbol: string
+	symbol: string,
+	creds?: { crumb: string; cookie: string } | null
 ): Promise<CachedQuote | null> {
+	// Interval 30m (not 2m): only `meta` is consumed, but the response still
+	// carries the full candle array — 2m parses ~390 candles vs ~13 at 30m
+	// for identical meta. This call runs 8+×/minute inside the warm cron,
+	// and that JSON parsing was a meaningful share of the free-plan 10ms
+	// CPU envelope ("Exceeded CPU Limit" kills at market open, 2026-09-25).
 	let crumb = '';
 	let cookie = '';
-	try {
-		const c = await getCrumb(env);
-		crumb = c.crumb;
-		cookie = c.cookie;
-	} catch {
-		/* proceed without crumb */
+	if (creds !== undefined) {
+		crumb = creds?.crumb ?? '';
+		cookie = creds?.cookie ?? '';
+	} else {
+		try {
+			const c = await getCrumb(env);
+			crumb = c.crumb;
+			cookie = c.cookie;
+		} catch {
+			/* proceed without crumb */
+		}
 	}
 
 	const url = new URL(`${YF_BASE}/v8/finance/chart/${symbol}`);
 	url.searchParams.set('range', '1d');
-	url.searchParams.set('interval', '2m');
+	url.searchParams.set('interval', '30m');
 	if (crumb) url.searchParams.set('crumb', crumb);
 
 	try {
@@ -241,8 +256,18 @@ export async function fetchYahooQuotes(
 	env: Env | undefined,
 	symbols: string[]
 ): Promise<Map<string, CachedQuote>> {
+	// Resolve the crumb ONCE for the whole batch. Without this, every
+	// parallel fetchYahooQuote races its own getCrumb — on a cold isolate
+	// (module cache empty) that's N identical D1 reads before the first
+	// response populates the cache.
+	let creds: { crumb: string; cookie: string } | null = null;
+	try {
+		creds = await getCrumb(env);
+	} catch {
+		/* proceed without crumb */
+	}
+	const results = await Promise.allSettled(symbols.map((s) => fetchYahooQuote(env, s, creds)));
 	const out = new Map<string, CachedQuote>();
-	const results = await Promise.allSettled(symbols.map((s) => fetchYahooQuote(env, s)));
 	for (const r of results) {
 		if (r.status === 'fulfilled' && r.value) out.set(r.value.symbol, r.value);
 	}

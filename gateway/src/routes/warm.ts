@@ -98,20 +98,12 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 	}
 	freshCount += freshSyms.size;
 
-	// ----- Stock warm (gated on US market hours to spare Finnhub budget) -----
-	if (marketOpen) {
-		const ttl = quoteTtlSeconds();
-		const fetchList = stockWarmList.filter((s) => !freshSyms.has(s));
-		if (fetchList.length > 0) {
-			const got = await fetchQuotes(env, fetchList, { acquireTimeoutMs: 5000, retries: 4, retryDelayMs: 800 });
-			for (const q of got.values()) toUpsert.push(q);
-			await Promise.all([...got.values()].map((q) => cachePut(quoteKey(q.symbol), q, ttl)));
-			freshCount += got.size;
-			failed += fetchList.length - got.size;
-		}
-	}
-
-	// ----- Crypto warm (always runs — 24/7 market, Yahoo Finance, no budget DO) -----
+	// ----- Crypto warm ALWAYS FIRST (24/7 market, Yahoo Finance, no budget DO) -----
+	// Order matters: this block is cheap (one crumb resolve + N fetches, no
+	// retry loop). When it ran AFTER stocks, a Finnhub retry storm in the
+	// stock phase exhausted the free-plan 50-subrequest budget and the crypto
+	// fetches + final D1 upsert died with it (2026-09-25 incident: crypto rows
+	// frozen while stocks retry-stormed 20s+ every minute).
 	{
 		const cryptoFetchList = cryptoSymbols.filter((s) => !freshSyms.has(s));
 		if (cryptoFetchList.length > 0) {
@@ -120,6 +112,24 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 			await Promise.all([...got.values()].map((q) => cachePut(quoteKey(q.symbol), q, ttlFor(q.symbol))));
 			freshCount += got.size;
 			failed += cryptoFetchList.length - got.size;
+		}
+	}
+
+	// ----- Stock warm (gated on US market hours to spare Finnhub budget) -----
+	// Retries capped at 2 (was 4): a Finnhub outage previously made each
+	// minute's warm re-fetch ALL missing symbols 5× — burning the provider
+	// quota (self-sustaining 429 loop) and the invocation's subrequest
+	// budget. The every-minute cadence IS the retry — a failed symbol is
+	// re-attempted next tick with fresh budget.
+	if (marketOpen) {
+		const ttl = quoteTtlSeconds();
+		const fetchList = stockWarmList.filter((s) => !freshSyms.has(s));
+		if (fetchList.length > 0) {
+			const got = await fetchQuotes(env, fetchList, { acquireTimeoutMs: 5000, retries: 2, retryDelayMs: 800 });
+			for (const q of got.values()) toUpsert.push(q);
+			await Promise.all([...got.values()].map((q) => cachePut(quoteKey(q.symbol), q, ttl)));
+			freshCount += got.size;
+			failed += fetchList.length - got.size;
 		}
 	}
 

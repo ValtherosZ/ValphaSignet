@@ -376,8 +376,17 @@ const worker = {
 		// Cloudflare cron trigger has stalled (observed periodically on the
 		// free plan). Cheap gate (a Date check); the lock check + warm are
 		// non-blocking via waitUntil.
+		//
+		// PATH GATE: auth-critical routes are exempt. A warm shares its
+		// invocation's free-plan subrequest budget with the handler — during a
+		// Finnhub retry storm (2026-09-25 incident) a piggybacked warm could
+		// starve the very routes that authenticate everything: the Clerk FAPI
+		// proxy (clerk-js breaks → "Loading live prices…" dashboard freeze)
+		// and the WS upgrades (live streams drop).
+		const path = new URL(req.url).pathname;
+		const isAuthCritical = path.startsWith('/clerk-api') || path.startsWith('/ws/') || path.startsWith('/auth-token');
 		const now = Date.now();
-		if (now - lastDemandWarmAt > DEMAND_WARM_GAP_MS) {
+		if (!isAuthCritical && now - lastDemandWarmAt > DEMAND_WARM_GAP_MS) {
 			lastDemandWarmAt = now;
 			ctx.waitUntil(demandWarm(env));
 		}

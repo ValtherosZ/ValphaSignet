@@ -135,7 +135,6 @@ export async function fetchQuotes(
 	let remaining = [...symbols];
 	for (let attempt = 0; attempt <= maxRetries && remaining.length > 0; attempt++) {
 		if (attempt > 0) await sleep(retryDelayMs);
-
 	// Wrapped so a DO transport rejection / non-JSON body degrades to a failed
 	// attempt (continue/retry) instead of rejecting `fetchQuotes` itself —
 	// this function is called inside bare `ctx.waitUntil(handleWarm(...))`
@@ -154,8 +153,19 @@ export async function fetchQuotes(
 
 			const targets = remaining.slice(0, granted);
 			const results = await Promise.allSettled(targets.map((s) => fetchQuoteRaw(env, s)));
+			let ok = 0;
 			for (const r of results) {
-				if (r.status === 'fulfilled' && r.value) out.set(r.value.symbol, r.value);
+				if (r.status === 'fulfilled' && r.value) {
+					out.set(r.value.symbol, r.value);
+					ok += 1;
+				}
+			}
+			// Failure visibility: fetchQuoteRaw returns null on ANY non-2xx,
+			// so an upstream 429/5xx/outage was previously indistinguishable
+			// from a budget skip in logs (the 2026-09-25 incident needed D1
+			// forensics to even notice). One line per failed attempt.
+			if (ok < granted) {
+				console.warn(`[finnhub] attempt ${attempt}: ${ok}/${granted} fetched ok (${granted - ok} failed)`);
 			}
 		} finally {
 			if (granted > 0) {
