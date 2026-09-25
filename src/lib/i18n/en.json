@@ -16,6 +16,8 @@
   "section.tools": "Tools",
   "section.system": "System",
   "brand.tagline": "Pro Trading",
+  "auth.notice.expired": "Your session expired — please sign in again.",
+  "auth.notice.loop": "We signed you out to stop a sign-in loop — please sign in again.",
   "chat.title": "AI Chat",
   "chat.subtitle": "Portfolio-aware answers about markets and your holdings.",
   "chat.placeholder": "Ask about your portfolio, a symbol, or the market…",

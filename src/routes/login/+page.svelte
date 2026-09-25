@@ -3,7 +3,10 @@
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { reportDiagnostic } from '$lib/diagnostics';
+	import { resetAuth401Bounces } from '$lib/auth/auth-bounce';
+	import { t } from '$lib/i18n';
 
 	const auth = useAuth();
 
@@ -43,9 +46,14 @@
 		}
 	};
 	// A genuinely signed-out visit to /login resets the counter so the NEXT
-	// sign-in starts on the fast soft path.
+	// sign-in starts on the fast soft path. Also clears the app-side 401
+	// recovery counter (AuthRecovery) — the terminal path signs the user
+	// out before landing here, so a fresh sign-in starts clean.
 	$effect(() => {
-		if (auth.isLoaded && !auth.isSignedIn) setBounceCount(0);
+		if (auth.isLoaded && !auth.isSignedIn) {
+			setBounceCount(0);
+			resetAuth401Bounces();
+		}
 	});
 	$effect(() => {
 		if (!auth.isLoaded) return;
@@ -90,6 +98,10 @@
 	function reload() {
 		window.location.reload();
 	}
+
+	// Why we landed here (AuthRecovery 401 path): show a short notice above
+	// the card instead of a silent bounce.
+	const reason = $derived(page.url.searchParams.get('reason'));
 </script>
 
 <svelte:head>
@@ -122,6 +134,17 @@
 			</p>
 		</div>
 	{:else}
-		<SignIn mode="redirect" fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signUpUrl="/signup" />
+		<div class="w-full max-w-md space-y-4">
+			{#if reason === 'loop'}
+				<div class="rounded-md border border-border bg-muted/50 px-4 py-3 text-center text-sm text-muted-foreground">
+					{$t('auth.notice.loop')}
+				</div>
+			{:else if reason === 'expired'}
+				<div class="rounded-md border border-border bg-muted/50 px-4 py-3 text-center text-sm text-muted-foreground">
+					{$t('auth.notice.expired')}
+				</div>
+			{/if}
+			<SignIn mode="redirect" fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signUpUrl="/signup" />
+		</div>
 	{/if}
 </div>

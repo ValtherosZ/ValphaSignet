@@ -3,6 +3,7 @@
 	import { QueryClientProvider } from '@tanstack/svelte-query';
 	import { getQueryClient } from '$lib/queries/query-client';
 	import AuthCacheGuard from '$lib/auth/AuthCacheGuard.svelte';
+	import AuthRecovery from '$lib/auth/AuthRecovery.svelte';
 	import { Toaster } from 'svelte-sonner';
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
@@ -39,7 +40,8 @@
 
 <ClerkProvider proxyUrl={clerkProxyUrl} telemetry={false}>
 	<QueryClientProvider client={queryClient}>
-		<AuthCacheGuard />
+			<AuthCacheGuard />
+			<AuthRecovery />
 		<div data-sveltekit-preload-data="hover">
 			{@render children?.()}
 		</div>
