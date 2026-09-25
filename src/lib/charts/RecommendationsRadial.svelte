@@ -3,6 +3,7 @@
 	import ChartIntradayHour from '$lib/charts/ChartIntradayHour.svelte';
 	import { RATING_COLORS } from '$lib/charts/palette';
 	import { recommendationsQueryOptions } from '$lib/queries/recommendations';
+	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import StockLogo from '$lib/components/StockLogo.svelte';
 
@@ -16,7 +17,14 @@
 
 	const query = createQuery(() => recommendationsQueryOptions(symbol));
 
-	// AI take via OpenRouter (premium-gated BFF; 403 yields null insight).
+	// AI take via OpenRouter (premium-gated BFF). The gate is server-side
+	// (403), but firing it for free-tier users is a guaranteed failed request
+	// AND console noise on every dashboard load — skip the fetch until the
+	// subscription query confirms a paid tier.
+	const subscription = useSubscription();
+	const insightEnabled = $derived(
+		subscription.data?.status === 'premium' || subscription.data?.status === 'investor'
+	);
 	const insightQuery = createQuery(() => ({
 		queryKey: ['analyst-insight', symbol],
 		queryFn: async (): Promise<{ insight: string | null }> => {
@@ -24,6 +32,7 @@
 			if (!res.ok) return { insight: null };
 			return res.json();
 		},
+		enabled: insightEnabled,
 		staleTime: 24 * 60 * 60_000,
 		retry: 0
 	}));
