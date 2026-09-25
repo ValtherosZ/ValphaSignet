@@ -129,7 +129,24 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 			for (const q of got.values()) toUpsert.push(q);
 			await Promise.all([...got.values()].map((q) => cachePut(quoteKey(q.symbol), q, ttl)));
 			freshCount += got.size;
-			failed += fetchList.length - got.size;
+
+			// Yahoo fallback (bounded): a Finnhub free-tier throttle/outage must
+			// not leave stock rows aging — the 2026-09-25 incident ran 0-1/10
+			// fetched for 1h+ while users' quotes went stale. The serving path
+			// already falls back per-request; this keeps the WARM cache itself
+			// healthy. Held symbols first (the list is held-then-alerts
+			// ordered); cap 8 keeps the invocation inside the free-plan
+			// subrequest budget alongside the crypto phase + Finnhub attempts.
+			const missing = fetchList.filter((s) => !got.has(s));
+			if (missing.length > 0) {
+				const fallback = await fetchYahooQuotes(env, missing.slice(0, 8));
+				for (const q of fallback.values()) toUpsert.push(q);
+				await Promise.all([...fallback.values()].map((q) => cachePut(quoteKey(q.symbol), q, ttl).catch(() => {})));
+				freshCount += fallback.size;
+				failed += fetchList.length - got.size - fallback.size;
+			} else {
+				failed += fetchList.length - got.size;
+			}
 		}
 	}
 
