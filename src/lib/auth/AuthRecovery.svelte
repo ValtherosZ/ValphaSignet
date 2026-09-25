@@ -20,7 +20,9 @@
 	 */
 	const ctx = useClerkContext();
 
-	const THROTTLE_MS = 5_000;
+	// 10s: each heal is a raw ClerkJS refresh (FAPI call) — during an outage
+	// the 5s cadence was a major contributor to "heavy Clerk traffic".
+	const THROTTLE_MS = 10_000;
 
 	let lastHandledAt = 0;
 	let busy = false;
@@ -41,8 +43,12 @@
 
 			// Heal path — bounded by the bounce limit so a session the SERVER
 			// keeps rejecting can't loop quiet invalidateAll() calls forever.
+			// From the SECOND consecutive heal, surface it (visible BEFORE the
+			// terminal trip) — a heal that keeps "succeeding" while 401s keep
+			// coming is the silent zombie-session signature.
 			const session = ctx.session;
 			if (session && bounces < AUTH_BOUNCE_LIMIT) {
+				if (bounces >= 2) reportHealLoop(path, bounces);
 				try {
 					const token = await session.getToken();
 					if (token) {
@@ -68,6 +74,18 @@
 		} finally {
 			busy = false;
 		}
+	}
+
+	/**
+	 * Pre-terminal visibility: 2+ heals inside the window means the session
+	 * is stuck in heal cycles. Warning level — check Sentry with the
+	 * All-Events filter (an Errors-only view hides it).
+	 */
+	function reportHealLoop(path: string, bounces: number): void {
+		const message = `auth-heal-loop: ${bounces} consecutive heals (last 401: ${path})`;
+		import('@sentry/sveltekit')
+			.then((Sentry) => Sentry.captureMessage(message, 'warning'))
+			.catch(() => {});
 	}
 
 	/**

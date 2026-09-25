@@ -8,6 +8,11 @@ import type { WatchlistRow } from '$lib/db/types';
 
 const workerUrl = import.meta.env.VITE_WORKER_URL;
 
+/** Bound every raw fetch — a stalled Worker/BFF socket previously left the
+ *  watchlist query `isPending` with shimmering skeletons on EVERY page (the
+ *  shell watchers subscribe to it). 10s matches the api-client SDK default. */
+const WL_TIMEOUT_MS = 10_000;
+
 function wlUrl(path: string): string {
 	return workerUrl ? `${workerUrl.replace(/\/+$/, '')}${path}` : path;
 }
@@ -21,7 +26,8 @@ function wlHeaders(token: string | null): Record<string, string> {
 export async function fetchWatchlist(token: string): Promise<WatchlistRow[]> {
 	if (!workerUrl) throw new Error('VITE_WORKER_URL not configured');
 	const res = await fetch(wlUrl('/watchlist'), {
-		headers: { Authorization: `Bearer ${token}` }
+		headers: { Authorization: `Bearer ${token}` },
+		signal: AbortSignal.timeout(WL_TIMEOUT_MS)
 	});
 	if (!res.ok) throw new Error('Failed to load watchlist');
 	return res.json();
@@ -35,6 +41,7 @@ export async function addWatchlistItem(
 	const res = await fetch(wlUrl('/watchlist'), {
 		method: 'POST',
 		headers: wlHeaders(token),
+		signal: AbortSignal.timeout(WL_TIMEOUT_MS),
 		body: JSON.stringify({ symbol, name: name ?? null })
 	});
 	if (!res.ok) {
@@ -47,7 +54,8 @@ export async function addWatchlistItem(
 export async function removeWatchlistItem(token: string | null, symbol: string): Promise<void> {
 	const res = await fetch(wlUrl(`/watchlist?symbol=${encodeURIComponent(symbol)}`), {
 		method: 'DELETE',
-		headers: wlHeaders(token)
+		headers: wlHeaders(token),
+		signal: AbortSignal.timeout(WL_TIMEOUT_MS)
 	});
 	if (!res.ok) throw new Error('Failed to remove from watchlist');
 }
@@ -56,6 +64,7 @@ export async function setWatchlistNote(token: string | null, symbol: string, not
 	const res = await fetch(wlUrl('/watchlist'), {
 		method: 'PATCH',
 		headers: wlHeaders(token),
+		signal: AbortSignal.timeout(WL_TIMEOUT_MS),
 		body: JSON.stringify({ symbol, notes })
 	});
 	if (!res.ok) throw new Error('Failed to update note');
@@ -65,6 +74,7 @@ export async function reorderWatchlistItems(token: string | null, symbols: strin
 	const res = await fetch(wlUrl('/watchlist'), {
 		method: 'PATCH',
 		headers: wlHeaders(token),
+		signal: AbortSignal.timeout(WL_TIMEOUT_MS),
 		body: JSON.stringify({ symbols })
 	});
 	if (!res.ok) throw new Error('Failed to reorder watchlist');

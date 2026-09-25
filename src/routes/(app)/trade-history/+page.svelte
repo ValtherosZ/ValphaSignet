@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Card, CardContent } from '$lib/components/ui/card';
+	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 	import TradesTable from '$lib/components/TradesTable.svelte';
 	import type { ClosedTrade } from '$lib/db/types';
@@ -107,32 +108,49 @@
 		</div>
 	</div>
 
-	<!-- Summary stats (selected range) -->
+	<!-- Summary stats (selected range) — skeleton while loading; $0.00 during
+	     load previously read as "flat performance" instead of "still loading". -->
 	<div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
 		<Card>
-			<CardContent class="pt-5">
+			<CardContent class="space-y-2 pt-5">
 				<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Total P&L</p>
-				<p class="text-xl font-bold tabular-nums {totalPnl >= 0 ? 'text-chart-1' : 'text-chart-5'}">
-					{signedCurrency(totalPnl)}
-				</p>
+				{#if portfolio.isPending}
+					<Skeleton class="h-7 w-24" />
+				{:else}
+					<p class="text-xl font-bold tabular-nums {totalPnl >= 0 ? 'text-chart-1' : 'text-chart-5'}">
+						{signedCurrency(totalPnl)}
+					</p>
+				{/if}
 			</CardContent>
 		</Card>
 		<Card>
-			<CardContent class="pt-5">
+			<CardContent class="space-y-2 pt-5">
 				<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Win Rate</p>
-				<p class="text-xl font-bold tabular-nums">{winRate.toFixed(1)}%</p>
+				{#if portfolio.isPending}
+					<Skeleton class="h-7 w-20" />
+				{:else}
+					<p class="text-xl font-bold tabular-nums">{winRate.toFixed(1)}%</p>
+				{/if}
 			</CardContent>
 		</Card>
 		<Card>
-			<CardContent class="pt-5">
+			<CardContent class="space-y-2 pt-5">
 				<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Wins</p>
-				<p class="text-xl font-bold tabular-nums text-chart-1">{winCount}</p>
+				{#if portfolio.isPending}
+					<Skeleton class="h-7 w-16" />
+				{:else}
+					<p class="text-xl font-bold tabular-nums text-chart-1">{winCount}</p>
+				{/if}
 			</CardContent>
 		</Card>
 		<Card>
-			<CardContent class="pt-5">
+			<CardContent class="space-y-2 pt-5">
 				<p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Losses</p>
-				<p class="text-xl font-bold tabular-nums text-chart-5">{lossCount}</p>
+				{#if portfolio.isPending}
+					<Skeleton class="h-7 w-16" />
+				{:else}
+					<p class="text-xl font-bold tabular-nums text-chart-5">{lossCount}</p>
+				{/if}
 			</CardContent>
 		</Card>
 	</div>

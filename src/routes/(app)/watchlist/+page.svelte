@@ -143,7 +143,7 @@
 		queryFn: async (): Promise<Record<string, OHLCVCandle[]>> => {
 			const entries = await Promise.all(
 				symbols.map(async (s): Promise<[string, OHLCVCandle[]]> => {
-					const res = await fetch(`/api/yf/history?symbol=${encodeURIComponent(s)}&range=1y&interval=1d`);
+					const res = await fetch(`/api/yf/history?symbol=${encodeURIComponent(s)}&range=1y&interval=1d`, { signal: AbortSignal.timeout(10_000) });
 					if (!res.ok) return [s, []];
 					const json: unknown = await res.json();
 					return [s, Array.isArray(json) ? (json as OHLCVCandle[]) : []];

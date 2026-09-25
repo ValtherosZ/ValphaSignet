@@ -2,6 +2,7 @@ import type { PageServerLoad } from './$types';
 import { dehydrate } from '@tanstack/svelte-query';
 import { makeQueryClient } from '$lib/queries/query-client';
 import { marketNewsQueryOptions, loadMarketNews } from '$lib/queries/news';
+import { withSsrTimeout } from '$lib/server/ssr-timeout';
 import { queryKeys } from '$lib/queries/keys';
 import type { PortfolioResponse } from '$lib/queries/portfolio.svelte';
 
@@ -26,7 +27,8 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
 		queryClient
 			.prefetchQuery({
 				queryKey: marketNewsQueryOptions(6).queryKey,
-				queryFn: () => loadMarketNews(6, fetch),
+				queryFn: () =>
+					withSsrTimeout(loadMarketNews(6, fetch), 4_000, 'dashboard-market-news'),
 				staleTime: marketNewsQueryOptions(6).staleTime
 			})
 			.catch(() => {

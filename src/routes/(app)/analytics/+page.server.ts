@@ -5,6 +5,7 @@ import { makeQueryClient } from '$lib/queries/query-client';
 import { queryKeys } from '$lib/queries/keys';
 import { DEFAULT_BENCHMARK } from '$lib/analytics/benchmark';
 import { getSubscriptionStatus } from '$lib/db/user-profiles';
+import { withSsrTimeout } from '$lib/server/ssr-timeout';
 
 /** Cap SSR prefetch so a slow backend never blocks first byte. */
 const TIMEOUT = 5000;
@@ -20,7 +21,9 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
 	const userId = locals.auth?.()?.userId;
 	if (userId) {
 		// Analytics is an Investor-tier feature — redirect non-investors to pricing.
-		const tier = await getSubscriptionStatus(userId).catch(() => 'free');
+		// Fail-closed: a timed-out tier check redirects to pricing rather than
+		// briefly unlocking a paid surface during a DB stall.
+		const tier = await withSsrTimeout(getSubscriptionStatus(userId), 4_000, 'analytics-tier').catch(() => 'free');
 		if (tier !== 'investor') {
 			throw redirect(303, '/pricing?locked=analytics');
 		}

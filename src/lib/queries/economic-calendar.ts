@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/svelte-query';
 import { queryKeys } from './keys';
+import { reportDiagnostic } from '$lib/diagnostics';
 
 export interface EconomicEvent {
 	title: string;
@@ -24,8 +25,11 @@ export function economicCalendarQueryOptions(
 		queryKey: [...queryKeys.calendar.economic(), impact ?? 'all', currency ?? 'all'],
 		queryFn: async () => {
 			const url = `/api/economic-calendar${qs ? `?${qs}` : ''}`;
-			const res = await fetch(url);
-			if (!res.ok) return [];
+			const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+			if (!res.ok) {
+				reportDiagnostic('economic-calendar-fetch-failed', `HTTP ${res.status}`);
+				return [];
+			}
 			return (await res.json()) as EconomicEvent[];
 		},
 		staleTime: 5 * 60_000,

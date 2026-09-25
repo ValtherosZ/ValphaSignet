@@ -19,7 +19,7 @@ export async function fetchBenchmark(
 	hours: number
 ): Promise<PriceHistory[]> {
 	const url = `/api/price-history?symbol=${encodeURIComponent(symbol)}&hours=${hours}`;
-	const res = await fetch(url);
+	const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
 	if (res.ok) {
 		const data = (await res.json()) as PriceHistory[] | { error?: string };
 		if (Array.isArray(data) && data.length > 0) return data;
@@ -38,7 +38,7 @@ function hoursToRange(hours: number): string {
 
 async function fetchBenchmarkLive(symbol: string, hours: number): Promise<PriceHistory[]> {
 	const url = `/api/yf/history?symbol=${encodeURIComponent(symbol)}&range=${hoursToRange(hours)}&interval=1d`;
-	const res = await fetch(url);
+	const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
 	if (!res.ok) return [];
 	const rows = (await res.json()) as {
 		date: string;

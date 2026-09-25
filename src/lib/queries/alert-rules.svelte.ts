@@ -18,8 +18,10 @@ function arHeaders(token: string | null): Record<string, string> {
 		: { 'content-type': 'application/json' };
 }
 
+const AR_TIMEOUT_MS = 10_000;
+
 export async function fetchAlertRules(token: string | null): Promise<AlertRule[]> {
-	const res = await fetch(arUrl('/alert-rules'), { headers: arHeaders(token) });
+	const res = await fetch(arUrl('/alert-rules'), { headers: arHeaders(token), signal: AbortSignal.timeout(AR_TIMEOUT_MS) });
 	if (!res.ok) throw new Error('Failed to load alert rules');
 	return res.json();
 }
@@ -37,7 +39,8 @@ export async function createAlertRule(token: string | null, input: NewAlertRuleI
 	const res = await fetch(arUrl('/alert-rules'), {
 		method: 'POST',
 		headers: arHeaders(token),
-		body: JSON.stringify(input)
+		body: JSON.stringify(input),
+		signal: AbortSignal.timeout(AR_TIMEOUT_MS)
 	});
 	if (!res.ok) {
 		const j = (await res.json().catch(() => ({}))) as { error?: string };
@@ -54,7 +57,8 @@ export async function updateAlertRule(
 	const res = await fetch(arUrl('/alert-rules'), {
 		method: 'PUT',
 		headers: arHeaders(token),
-		body: JSON.stringify({ id, updates })
+		body: JSON.stringify({ id, updates }),
+		signal: AbortSignal.timeout(AR_TIMEOUT_MS)
 	});
 	if (!res.ok) throw new Error('Failed to update rule');
 	return res.json();
@@ -63,7 +67,8 @@ export async function updateAlertRule(
 export async function deleteAlertRule(token: string | null, id: string): Promise<void> {
 	const res = await fetch(arUrl(`/alert-rules?id=${encodeURIComponent(id)}`), {
 		method: 'DELETE',
-		headers: arHeaders(token)
+		headers: arHeaders(token),
+		signal: AbortSignal.timeout(AR_TIMEOUT_MS),
 	});
 	if (!res.ok) throw new Error('Failed to delete rule');
 }

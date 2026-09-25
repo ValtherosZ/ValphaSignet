@@ -19,7 +19,7 @@ export async function loadRecommendations(
 	symbol: string,
 	fetchFn: typeof fetch = fetch
 ): Promise<RecommendationBuckets> {
-	const res = await fetchFn(`/api/finnhub/recommendations?symbol=${encodeURIComponent(symbol)}`);
+	const res = await fetchFn(`/api/finnhub/recommendations?symbol=${encodeURIComponent(symbol)}`, { signal: AbortSignal.timeout(10_000) });
 	if (!res.ok) {
 		throw new Error(`Failed to load recommendations for ${symbol}`);
 	}

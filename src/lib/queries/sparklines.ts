@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/svelte-query';
 import type { PriceHistory } from '$lib/db/types';
+import { reportDiagnostic } from '$lib/diagnostics';
 
 /** Fetch compact intraday sparklines for many symbols in one request. */
 export async function loadSparklines(
@@ -8,9 +9,13 @@ export async function loadSparklines(
 ): Promise<Record<string, PriceHistory[]>> {
 	if (symbols.length === 0) return {};
 	const res = await fetch(
-		`/api/price-history?symbols=${encodeURIComponent(symbols.join(','))}&hours=${hours}`
+		`/api/price-history?symbols=${encodeURIComponent(symbols.join(','))}&hours=${hours}`,
+		{ signal: AbortSignal.timeout(10_000) }
 	);
-	if (!res.ok) return {};
+	if (!res.ok) {
+		reportDiagnostic('sparklines-fetch-failed', `HTTP ${res.status}`);
+		return {};
+	}
 	return res.json();
 }
 

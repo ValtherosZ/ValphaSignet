@@ -148,6 +148,18 @@
 
 	{#if candleQuery.isPending}
 		<Skeleton class="h-[400px] w-full" />
+	{:else if candleQuery.isError}
+		<Card>
+			<CardHeader>
+				<CardTitle>History unavailable</CardTitle>
+				<CardDescription>
+					{candleQuery.error instanceof Error ? candleQuery.error.message : 'fetch failed'}
+				</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<Button variant="outline" size="sm" onclick={() => void candleQuery.refetch()}>Retry</Button>
+			</CardContent>
+		</Card>
 	{:else}
 		<Card>
 			<CardHeader>

@@ -3,6 +3,7 @@ import { dehydrate } from '@tanstack/svelte-query';
 import { makeQueryClient } from '$lib/queries/query-client';
 import { queryKeys } from '$lib/queries/keys';
 import { loadBalanceEntries } from '$lib/queries/balance-entries';
+import { withSsrTimeout } from '$lib/server/ssr-timeout';
 
 /** Cap SSR prefetch so a slow backend never blocks first byte. */
 const TIMEOUT = 5000;
@@ -31,7 +32,7 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
 				}),
 				queryClient.prefetchQuery({
 					queryKey: ['auth', userId, ...queryKeys.portfolio.balanceEntries()],
-					queryFn: () => loadBalanceEntries(fetch),
+					queryFn: () => withSsrTimeout(loadBalanceEntries(fetch), 5_000, 'wallet-balance-entries'),
 					staleTime: 60_000
 				})
 			]);

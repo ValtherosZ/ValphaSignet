@@ -20,7 +20,7 @@
 	const insightQuery = createQuery(() => ({
 		queryKey: ['analyst-insight', symbol],
 		queryFn: async (): Promise<{ insight: string | null }> => {
-			const res = await fetch(`/api/analyst-insight?symbol=${encodeURIComponent(symbol)}`);
+			const res = await fetch(`/api/analyst-insight?symbol=${encodeURIComponent(symbol)}`, { signal: AbortSignal.timeout(10_000) });
 			if (!res.ok) return { insight: null };
 			return res.json();
 		},

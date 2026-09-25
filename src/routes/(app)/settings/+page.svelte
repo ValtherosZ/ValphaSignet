@@ -75,7 +75,7 @@
 		if (!uid || chatLoaded) return;
 		chatLoaded = true;
 		chatMode = readChatPrefs(uid).freshEachOpen ? 'fresh' : 'history';
-		void fetch('/api/usage')
+		void fetch('/api/usage', { signal: AbortSignal.timeout(10_000) })
 			.then((r) => (r.ok ? r.json() : null))
 			.then((d) => (usage = d))
 			.catch(() => {});

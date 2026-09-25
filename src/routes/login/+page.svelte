@@ -45,6 +45,11 @@
 			/* storage blocked — soft path only */
 		}
 	};
+	// Why we landed here (AuthRecovery 401 path): show a short notice above
+	// the card instead of a silent bounce. `loop` also disables the
+	// auto-return guard below (see LOOP BREAKER).
+	const reason = $derived(page.url.searchParams.get('reason'));
+
 	// A genuinely signed-out visit to /login resets the counter so the NEXT
 	// sign-in starts on the fast soft path. Also clears the app-side 401
 	// recovery counter (AuthRecovery) — the terminal path signs the user
@@ -57,6 +62,13 @@
 	});
 	$effect(() => {
 		if (!auth.isLoaded) return;
+		// LOOP BREAKER: after a terminal auth-bounce trip (AuthRecovery signed
+		// the zombie session out and sent us here with ?reason=loop), the
+		// stable-isSignedIn auto-return MUST stay off — a half-dead session
+		// still reports signed-in, and auto-returning re-enters the 401 loop
+		// (the /login ↔ /dashboard ping-pong). Only an EXPLICIT fresh sign-in
+		// returns to the app (the <SignIn> card's own forceRedirectUrl).
+		if (reason === 'loop') return;
 		let since: number | null = null;
 		const iv = setInterval(() => {
 			if (auth.isSignedIn) {
@@ -98,10 +110,6 @@
 	function reload() {
 		window.location.reload();
 	}
-
-	// Why we landed here (AuthRecovery 401 path): show a short notice above
-	// the card instead of a silent bounce.
-	const reason = $derived(page.url.searchParams.get('reason'));
 </script>
 
 <svelte:head>

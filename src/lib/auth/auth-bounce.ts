@@ -9,7 +9,9 @@
  */
 
 const KEY = 'vsl-auth-401-bounces';
-const WINDOW_MS = 120_000;
+// 300s: poll-driven 401s arrive on 30–60s cadences — a 120s window let a
+// slow zombie session reset below the limit between bounces and loop forever.
+const WINDOW_MS = 300_000;
 
 /** Max recovery attempts before the terminal signOut path fires. */
 export const AUTH_BOUNCE_LIMIT = 3;

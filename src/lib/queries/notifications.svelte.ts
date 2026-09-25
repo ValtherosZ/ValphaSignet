@@ -3,6 +3,7 @@ import { useAuth } from '$lib/auth/clerk.svelte';
 import { queryKeys } from '$lib/queries/keys';
 import type { Notification } from '$lib/db/types';
 import { worker, workerConfigured } from '$lib/api-client/index';
+import { reportDiagnostic } from '$lib/diagnostics';
 
 const STALE = 60_000;
 const REFETCH = 60_000;
@@ -27,10 +28,15 @@ export function useUnreadNotifications(
 			if (!workerConfigured()) return [];
 			const token = await auth.getToken();
 			if (!token) return [];
-			// SDK transport; graceful [] on failure (badge semantics).
+			// SDK transport; graceful [] on failure (badge semantics) — but
+			// leave a diagnostic trail so an outage doesn't read as "no unread".
 			try {
 				return await worker<Notification[]>('/notifications?unread=true', token);
-			} catch {
+			} catch (err) {
+				reportDiagnostic(
+					'notifications-fetch-failed',
+					err instanceof Error ? err.message : String(err)
+				);
 				return [];
 			}
 		},
