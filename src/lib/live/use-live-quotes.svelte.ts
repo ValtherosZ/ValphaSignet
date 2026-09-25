@@ -19,7 +19,7 @@ import { useAuth } from '$lib/auth/clerk.svelte';
 import { isMarketOpen } from '$lib/market-hours';
 import { liveStatusRef, type LiveStatus } from './live-status';
 
-const FLUSH_MS = 250;
+const FLUSH_MS = 100;
 const RECONNECT_MAX_MS = 15_000;
 const MARKET_RECHECK_MS = 60_000;
 

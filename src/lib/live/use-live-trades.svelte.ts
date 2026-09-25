@@ -8,8 +8,8 @@
  * line chart. Auto-reconnects with backoff; cleans up on symbol change/unmount.
  *
  * Incoming trades accumulate in a non-reactive buffer and flush to the reactive
- * `points` array at most every `FLUSH_MS` (250ms). This coalesces trade bursts
- * so layerchart only re-renders ~4×/sec instead of once per trade.
+ * `points` array at most every `FLUSH_MS` (100ms). This coalesces trade bursts
+ * so layerchart only re-renders ~10×/sec instead of once per trade.
  *
  * MUST be called during a component's initialization (it calls `useAuth`).
  */
@@ -35,9 +35,9 @@ export interface LiveCandle {
 export type { LiveStatus } from './live-status';
 import type { LiveStatus } from './live-status';
 
-const MAX_POINTS = 200;
+const MAX_POINTS = 500;
 const RECONNECT_MAX_MS = 15_000;
-const FLUSH_MS = 250;
+const FLUSH_MS = 100;
 const DAY_MS = 86_400_000;
 
 export interface LiveTrades {

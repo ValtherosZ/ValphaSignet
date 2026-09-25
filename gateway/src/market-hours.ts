@@ -10,6 +10,9 @@
 /** Market-aware freshness TTL (seconds) shared by the gateway cache policy. */
 export const TTL_OPEN_SECS = 30;
 export const TTL_CLOSED_SECS = 6 * 60 * 60;
+/** Crypto serves 24/7 from Yahoo (free, unbudgeted) — 10s keeps prices fresh
+ *  without touching the Finnhub REST budget. */
+export const TTL_CRYPTO_SECS = 10;
 
 /** Per-request stale-grace window: serve last-known within this age (ms). */
 export const STALE_GRACE_MS = 20 * 60 * 1000;
@@ -24,9 +27,9 @@ export function isCryptoSymbol(symbol: string): boolean {
 	return /^[A-Z0-9]+-USD$/.test(symbol);
 }
 
-/** Per-symbol TTL — crypto always uses 15s (24/7 market). */
+/** Per-symbol TTL — crypto always 10s (24/7 market, Yahoo unbudgeted). */
 export function quoteTtlSecondsFor(symbol: string, at: Date = new Date()): number {
-	if (isCryptoSymbol(symbol)) return TTL_OPEN_SECS;
+	if (isCryptoSymbol(symbol)) return TTL_CRYPTO_SECS;
 	return quoteTtlSeconds(at);
 }
 

@@ -32,7 +32,7 @@ const symbols = [...new Set(
 if (symbols.length === 0) return Response.json({ error: 'symbols required' }, { status: 400 });
 // Cap: each unique symbol adds an upstream Finnhub subscribe on the shared
 // stream DO — an unbounded list is a quota-drain vector.
-const MAX_WS_SYMBOLS = 25;
+const MAX_WS_SYMBOLS = 40;
 if (symbols.length > MAX_WS_SYMBOLS) {
 	return Response.json({ error: `too many symbols (max ${MAX_WS_SYMBOLS})` }, { status: 400 });
 }
