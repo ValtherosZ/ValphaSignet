@@ -1,0 +1,54 @@
+# Ops smoke monitor — scheduled liveness probe of the price pipeline.
+#
+# Runs the no-secrets checks (scripts/ops-smoke.mjs: gateway auth boundary,
+# Coinbase ticker feed, Yahoo chart meta) every 30 min during US market hours
+# (13:30–20:00 UTC weekdays — the window where freshness matters most), plus
+# the authed WS smoke (scripts/ws-smoke.mjs) when INTERNAL_API_SECRET is set
+# as a repo secret. A red run means either the gateway regressed (auth
+# boundary, routes) or an upstream provider (Coinbase/Yahoo/Finnhub) broke —
+# exactly the failure surfaces from the 2026-09-25 incident.
+#
+# Manual runs: workflow_dispatch. Authed job auto-skips (green, "skipped")
+# until the secret exists — add via: gh secret set INTERNAL_API_SECRET
+name: Ops smoke
+
+on:
+  schedule:
+    - cron: "*/30 13-21 * * 1-5" # :00/:30, 13:00–21:00 UTC weekdays
+  workflow_dispatch:
+
+jobs:
+  public-smoke:
+    name: Public pipeline smoke (no secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/ops-smoke.mjs
+
+  authed-ws-smoke:
+    name: Authed WS smoke (needs INTERNAL_API_SECRET)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Secrets can't be tested in job-level `if` — export the boolean first.
+      - name: Detect secret
+        env:
+          HAS_SECRET: ${{ secrets.INTERNAL_API_SECRET != '' }}
+        run: echo "HAS_SECRET=$HAS_SECRET" >> "$GITHUB_ENV"
+      - name: Run ws-smoke
+        if: env.HAS_SECRET == 'true'
+        env:
+          WORKER_URL: https://valphasignet-gateway.napath8899.workers.dev
+          INTERNAL_API_SECRET: ${{ secrets.INTERNAL_API_SECRET }}
+        run: node scripts/ws-smoke.mjs 30
+      - name: Skip notice
+        if: env.HAS_SECRET != 'true'
+        run: echo '::notice::INTERNAL_API_SECRET not set — authed WS smoke skipped. Add it with: gh secret set INTERNAL_API_SECRET'
