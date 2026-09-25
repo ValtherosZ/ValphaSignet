@@ -7,6 +7,7 @@
 	// param navs (stock symbol switches). Native SvelteKit swaps are smoother.
 	import { UserButton } from 'svelte-clerk';
 	import { useAuth } from '$lib/auth/clerk.svelte';
+	import { clerkBlocked, initClerkBlockDetector } from '$lib/auth/clerk-blocked.svelte';
 	import { browser } from '$app/environment';
 	import { reportDiagnostic } from '$lib/diagnostics';
 	import { getQueryClient } from '$lib/queries/query-client';
@@ -65,6 +66,10 @@
 	let bootTimedOut = $state(false);
 	$effect(() => {
 		mounted = true;
+		// Global clerk-js kill-signature trap (M_ID TypeError /
+		// ERR_BLOCKED_BY_CLIENT): flips `clerkBlocked` → banner below. Catches
+		// the mid-session extension kill the 15s boot timeout can't see.
+		if (browser) initClerkBlockDetector();
 	});
 	const showBootGate = $derived(
 		browser && mounted && !bootTimedOut && (!auth.isLoaded || !auth.isSignedIn)
@@ -299,6 +304,29 @@
 	<!-- Main column -->
 	<div class="flex min-w-0 flex-1 flex-col">
 		<QuoteErrorBanner />
+		<!-- clerk-js killed mid-session (extension/VPN/DNS block): the shell is
+		     alive but every authed data query is dead with no error surface.
+		     Detected via the global signature trap — same guidance as the boot
+		     timeout card below, but shown the instant the signature fires. -->
+		{#if clerkBlocked.value && auth.isSignedIn}
+			<div
+				class="flex items-center gap-2 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-600 dark:text-amber-400"
+				role="alert"
+			>
+				<span class="inline-block size-2 shrink-0 animate-pulse rounded-full bg-amber-500"></span>
+				<span class="flex-1">
+					Your browser is blocking the sign-in service — live data can't load. Pause
+					ad-blocker/privacy extensions (or your VPN/DNS filter) for this site, then retry.
+				</span>
+				<button
+					type="button"
+					onclick={() => location.reload()}
+					class="border-input hover:bg-accent shrink-0 rounded-lg border px-3 py-1 text-xs font-medium"
+				>
+					Retry
+				</button>
+			</div>
+		{/if}
 		<header class="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/95 px-4 backdrop-blur">
 			<Button
 				variant="ghost"

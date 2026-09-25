@@ -21,6 +21,7 @@
 	import ExportButton from '$lib/components/ExportButton.svelte';
 	import { toCsv, downloadCsv, type CsvColumn } from '$lib/export/csv';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
+	import { isMarketOpen } from '$lib/market-hours';
 	import { untrack } from 'svelte';
 
 	const auth = useAuth();
@@ -48,6 +49,25 @@
 
 	let selectedSymbol = $state('AAPL');
 	let userPicked = $state(false);
+
+	// US session status for the header chip — null until mount (no SSR text
+	// mismatch), re-evaluated every 60s so the chip flips at open/close.
+	let marketStatus = $state<boolean | null>(null);
+	$effect(() => {
+		marketStatus = isMarketOpen();
+		const timer = setInterval(() => (marketStatus = isMarketOpen()), 60_000);
+		return () => clearInterval(timer);
+	});
+	const marketChipClass = $derived(
+		marketStatus
+			? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+			: 'border-border bg-muted text-muted-foreground'
+	);
+	const marketChipTitle = $derived(
+		marketStatus
+			? 'US cash session 09:30-16:00 ET — stock prices stream live (crypto is 24/7)'
+			: 'Stock prices update at the next US session (21:30-04:00 Bangkok); crypto keeps streaming 24/7'
+	);
 
 	// Default to the user's largest holding (by position value) once the
 	// portfolio loads. Stops overriding after the user manually picks a symbol.
@@ -174,6 +194,21 @@
 			<h1 class="text-2xl font-semibold">{$t('page.dashboard.title')}</h1>
 			<p class="text-sm text-muted-foreground">{$t('page.dashboard.subtitle')}</p>
 		</div>
+		<!-- US session status: stock prices only move 09:30–16:00 ET (the stock
+		     WS is gated off-market by design) — without this chip, static
+		     off-hours prices read as a broken feed (2026-09-25 report). null
+		     until mounted so SSR text never mismatches hydration. -->
+		{#if marketStatus !== null}
+			<span
+				class="inline-flex items-center gap-1.5 self-center rounded-full border px-2.5 py-1 text-xs font-medium {marketChipClass}"
+				title={marketChipTitle}
+			>
+				<span
+					class="inline-block size-1.5 rounded-full {marketStatus ? 'bg-emerald-500' : 'bg-muted-foreground/60'}"
+				></span>
+				US market {marketStatus ? 'open' : 'closed'}
+			</span>
+		{/if}
 	</div>
 
 	<!-- Auth gate: ClerkProvider is loading -->
@@ -221,7 +256,9 @@
 					? `${currency(portfolio.totalChange)} today`
 					: portfolio.quotesError
 						? 'Live prices paused — retrying' /* error, not loading: the amber banner above carries the reason; this line must not claim "loading" forever */
-						: 'Loading live prices…'}
+						: portfolio.holdings.length === 0
+							? 'Prices load once you add a position' /* 0 positions + no cached quotes = nothing to fetch — the old "Loading live prices…" read as a hang */
+							: 'Loading live prices…'}
 			</p>
 			</CardHeader>
 		</Card>
