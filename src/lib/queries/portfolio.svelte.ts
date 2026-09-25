@@ -346,9 +346,12 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 			staleTime: POLL.quotesOpen,
 			refetchInterval: () => {
 				if (isCircuitOpen()) return CIRCUIT_COOLDOWN_MS;
-				// Crypto trades 24/7 — the Coinbase WS is primary; this 10s poll
-				// is the drop/unlisted-pair fallback (Yahoo TTL is 10s to match).
-				if (hasCryptoSymbols(symbols)) return POLL.quotesCrypto;
+				// Crypto trades 24/7 — Coinbase WS is primary; relax to 30s while
+				// the stream is healthy and tighten to 10s only when degraded
+				// (drop/unlisted-pair fallback; Yahoo TTL is 10s to match).
+				if (hasCryptoSymbols(symbols)) {
+					return liveStatusRef.status === 'open' ? POLL.quotesOpen : POLL.quotesCrypto;
+				}
 				// Stocks-only: relax to 30 min when the US session is closed —
 				// close-settlement + rollover still land, request volume drops 6×.
 				if (!isMarketOpen()) return POLL.quotesStocksClosed;

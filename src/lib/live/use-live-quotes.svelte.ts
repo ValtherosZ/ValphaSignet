@@ -290,6 +290,23 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 			return;
 		}
 
+		// Hard-replace before (re)connecting: a pending backoff timer or a
+		// mid-handshake socket would otherwise leak a second live stream whose
+		// trades keep flowing after `onDestroy` closed only the tracked one.
+		if (st.reconnectTimer) {
+			clearTimeout(st.reconnectTimer);
+			st.reconnectTimer = null;
+		}
+		if (st.socket) {
+			st.socket.onclose = null;
+			try {
+				st.socket.close();
+			} catch {
+				/* ignore */
+			}
+			st.socket = null;
+		}
+
 		// (Re)connect with the full wanted set.
 		st.subscribed = new Set(symbols);
 		setStatus(slot, 'connecting');
@@ -328,6 +345,28 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 		if (!flushTimer) flushTimer = setInterval(flush, FLUSH_MS);
 	});
 
+	// 60s re-assert heartbeat: DO eviction drops in-memory dynamic-delivery
+	// registries; re-sending subscribe is idempotent server-side and restores
+	// both the refcount and trade delivery for runtime-added symbols.
+	const REASSERT_MS = 60_000;
+	let reassertTimer: ReturnType<typeof setInterval> | null = null;
+	$effect(() => {
+		if (reassertTimer) return;
+		reassertTimer = setInterval(() => {
+			for (const slot of ['stocks', 'crypto'] as const) {
+				const st = slots[slot];
+				if (!st.socket || !st.ready) continue;
+				for (const sym of st.subscribed) {
+					try {
+						st.socket.send(JSON.stringify({ action: 'subscribe', symbol: sym }));
+					} catch {
+						/* onclose path handles recovery */
+					}
+				}
+			}
+		}, REASSERT_MS);
+	});
+
 	// Final teardown on component destroy. The stream effects deliberately
 	// return NO cleanup so symbol-set changes don't drop the sockets —
 	// onDestroy is the only full-teardown path.
@@ -336,6 +375,8 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 		teardown('crypto');
 		if (flushTimer) clearInterval(flushTimer);
 		flushTimer = null;
+		if (reassertTimer) clearInterval(reassertTimer);
+		reassertTimer = null;
 		flush();
 	});
 

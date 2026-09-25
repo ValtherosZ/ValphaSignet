@@ -65,11 +65,14 @@ export const load: PageServerLoad = async ({ locals }) => {
 			}
 
 			// 2) Embedded quotes (best-effort — the client poll fills in).
+			// Key must mirror `useQuotes` EXACTLY — it uses the RAW createQuery
+			// (no ['auth', userId] prefix; the union-getter design shares the
+			// unprefixed key across pages): ['quotes', sortedSymbols].
 			const quoteSymbols = [...new Set(rows.map((r) => r.symbol.toUpperCase()))].sort();
 			if (quoteSymbols.length > 0) {
 				try {
 					await queryClient.prefetchQuery({
-						queryKey: ['auth', userId, ...queryKeys.quotes.bySymbols(quoteSymbols)],
+						queryKey: queryKeys.quotes.bySymbols(quoteSymbols),
 						queryFn: async () => {
 							const res = await fetch(
 								`${workerUrl()}/quotes/batch?symbols=${encodeURIComponent(quoteSymbols.join(','))}`,

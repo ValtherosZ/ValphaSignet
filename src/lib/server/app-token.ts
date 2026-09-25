@@ -29,11 +29,14 @@ function base64urlEncode(data: Uint8Array): string {
  */
 const HKDF_INFO = 'valphasignet/app-token-hmac/v1';
 
-// Per-isolate derived-key cache (mirrors gateway/src/lib/app-token.ts).
-let cachedSignKey: { secret: string; key: CryptoKey } | null = null;
+// Per-isolate derived-key cache (mirrors gateway/src/lib/app-token.ts —
+// keyed by usage: a sign-only CryptoKey would make any future verify call
+// throw, so the slots must never alias).
+const keyCache = new Map<'sign' | 'verify', { secret: string; key: CryptoKey }>();
 
 async function importTokenHmacKey(secret: string, usage: 'sign' | 'verify'): Promise<CryptoKey> {
-	if (cachedSignKey && cachedSignKey.secret === secret) return cachedSignKey.key;
+	const hit = keyCache.get(usage);
+	if (hit && hit.secret === secret) return hit.key;
 	const enc = new TextEncoder();
 	const baseKey = await crypto.subtle.importKey('raw', enc.encode(secret), 'HKDF', false, ['deriveBits']);
 	const derived = await crypto.subtle.deriveBits(
@@ -42,7 +45,7 @@ async function importTokenHmacKey(secret: string, usage: 'sign' | 'verify'): Pro
 		256
 	);
 	const key = await crypto.subtle.importKey('raw', derived, { name: 'HMAC', hash: 'SHA-256' }, false, [usage]);
-	if (usage === 'sign') cachedSignKey = { secret, key };
+	keyCache.set(usage, { secret, key });
 	return key;
 }
 

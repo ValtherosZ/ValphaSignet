@@ -39,6 +39,50 @@ const RECONNECT_MAX_MS = 15_000;
 export class FinnhubStreamDO extends DurableObject<Env> {
 	/** Per-symbol active subscriber count (across all client sockets). */
 	private subs = new Map<string, number>();
+
+	// --- Dynamic (post-upgrade) subscription delivery -------------------------
+	// Tags are immutable after acceptWebSocket, so symbols subscribed at
+	// runtime are tracked here for BOTH ref-counting and fan-out. Without this
+	// registry the upstream subscription existed but trades never reached the
+	// subscribing client (getWebSockets(sym) only sees upgrade-time tags).
+	private dynSubs = new Map<string, Set<WebSocket>>();
+	private dynBySocket = new Map<WebSocket, Set<string>>();
+
+	/** Idempotent per-socket dynamic add (safe to re-assert on reconnect). */
+	private dynAdd(ws: WebSocket, symbol: string): boolean {
+		let bySock = this.dynBySocket.get(ws);
+		if (!bySock) {
+			bySock = new Set();
+			this.dynBySocket.set(ws, bySock);
+		}
+		if (bySock.has(symbol)) return false; // already delivered to this socket
+		bySock.add(symbol);
+		let set = this.dynSubs.get(symbol);
+		if (!set) {
+			set = new Set();
+			this.dynSubs.set(symbol, set);
+		}
+		set.add(ws);
+		return true;
+	}
+
+	private dynRemove(ws: WebSocket, symbol: string): boolean {
+		const bySock = this.dynBySocket.get(ws);
+		if (!bySock?.has(symbol)) return false;
+		bySock.delete(symbol);
+		if (bySock.size === 0) this.dynBySocket.delete(ws);
+		this.dynSubs.get(symbol)?.delete(ws);
+		if (this.dynSubs.get(symbol)?.size === 0) this.dynSubs.delete(symbol);
+		return true;
+	}
+
+	/** All sockets that should receive trades for `symbol`: upgrade-time tags
+	 *  ∪ dynamic subscribers. */
+	private recipientsFor(symbol: string): Set<WebSocket> {
+		const out = new Set<WebSocket>(this.ctx.getWebSockets(symbol));
+		for (const ws of this.dynSubs.get(symbol) ?? []) out.add(ws);
+		return out;
+	}
 	private upstream: WebSocket | null = null;
 	private upstreamReady = false;
 	private reconnectAttempts = 0;
@@ -62,12 +106,13 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		if (this.subs.size > 0) return;
 		const all = this.ctx.getWebSockets();
 		if (all.length === 0) return;
+		// Tags only — dynamic (post-upgrade) subs are NOT reconstructable after
+		// eviction (expandos die with the isolate). Refcounts rebuild
+		// conservatively and clients re-assert their dynamic symbols on socket
+		// open + a 60s heartbeat (dynAdd is idempotent), which restores both
+		// the refcount and delivery.
 		for (const ws of all) {
-			const tags = this.ctx.getTags(ws) ?? [];
-			const extra = (ws as unknown as { _subs?: Set<string> })._subs;
-			const symbols = new Set<string>(tags);
-			if (extra) for (const s of extra) symbols.add(s);
-			for (const symbol of symbols) {
+			for (const symbol of this.ctx.getTags(ws) ?? []) {
 				this.subs.set(symbol, (this.subs.get(symbol) ?? 0) + 1);
 			}
 		}
@@ -118,18 +163,11 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		if (!symbol) return;
 
 		if (msg.action === 'subscribe') {
-			const tags = new Set(this.ctx.getTags(ws) ?? []);
-			if (!tags.has(symbol)) {
-				// Hibernatable sockets: re-attach via a fresh tag set by re-accepting.
-				// acceptWebSocket is idempotent-safe only at upgrade; for runtime tag
-				// changes we track subscriptions on the socket serializer instead.
-				(ws as unknown as { _subs?: Set<string> })._subs ??= new Set(tags);
-				(ws as unknown as { _subs?: Set<string> })._subs!.add(symbol);
-			}
-			await this.subscribe(symbol);
+			// Idempotent per socket: re-asserts (client reconnect/eviction
+			// recovery) don't double-count or double-deliver.
+			if (this.dynAdd(ws, symbol)) await this.subscribe(symbol);
 		} else if (msg.action === 'unsubscribe') {
-			(ws as unknown as { _subs?: Set<string> })._subs?.delete(symbol);
-			await this.maybeUnsubscribe(symbol);
+			if (this.dynRemove(ws, symbol)) await this.maybeUnsubscribe(symbol);
 		}
 	}
 
@@ -150,9 +188,11 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		if (w._cleaned) return;
 		w._cleaned = true;
 		const tags = new Set<string>([...(this.ctx.getTags(ws) ?? [])]);
-		const extra = (ws as unknown as { _subs?: Set<string> })._subs;
-		if (extra) for (const s of extra) tags.add(s);
 		for (const symbol of tags) void this.maybeUnsubscribe(symbol);
+		for (const symbol of [...(this.dynBySocket.get(ws) ?? [])]) {
+			this.dynRemove(ws, symbol);
+			void this.maybeUnsubscribe(symbol);
+		}
 	}
 
 	// --- Alarm: upstream connect watchdog ---------------------------------
@@ -240,7 +280,7 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 					time: t.t,
 					volume: t.v
 				});
-				for (const client of this.ctx.getWebSockets(sym)) {
+				for (const client of this.recipientsFor(sym)) {
 					try {
 						client.send(payload);
 					} catch {
@@ -281,7 +321,7 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 	private broadcastStatus(status: 'open' | 'connecting' | 'closed'): void {
 		const payload = JSON.stringify({ type: 'status', status });
 		for (const symbol of this.subs.keys()) {
-			for (const client of this.ctx.getWebSockets(symbol)) {
+			for (const client of this.recipientsFor(symbol)) {
 				try {
 					client.send(payload);
 				} catch {
