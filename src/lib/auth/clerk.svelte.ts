@@ -51,7 +51,21 @@ async function exchangeForAppToken(clerkJwt: string): Promise<string | null> {
 			headers: { Authorization: `Bearer ${clerkJwt}` },
 			signal: AbortSignal.timeout(10_000)
 		});
-		if (!res.ok) return clerkJwt; // fallback to Clerk JWT
+		if (!res.ok) {
+			// Silent fallback = silent storm: every getToken() then refreshes the
+			// 60s Clerk JWT directly (the "heavy Clerk token calls" signature).
+			// Leave a vercel-logs trail so the degraded mode is observable.
+			void fetch('/api/client-error', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					kind: 'app-token-exchange-failed',
+					message: `POST /auth/token → ${res.status}; falling back to raw Clerk JWT`,
+					location: location.pathname
+				})
+			}).catch(() => {});
+			return clerkJwt; // fallback to Clerk JWT
+		}
 		const data = (await res.json()) as { token?: string; expiresAt?: number };
 		if (data.token && data.expiresAt) {
 			cachedAppToken = data.token;
