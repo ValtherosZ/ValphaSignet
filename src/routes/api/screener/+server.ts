@@ -4,6 +4,7 @@ import {
 	tvScan, parseRow, makeBody, COLUMNS,
 	type ScreenerResult, type SectorAggregate,
 } from '@/lib/server/screener';
+import { getWorkerSearch } from '@/lib/server/worker';
 
 const CACHE_TTL = 5 * 60_000;
 const cache = new Map<string, { data: any; ts: number }>();
@@ -92,6 +93,57 @@ async function fetchScreener(query: string, limit: number): Promise<ScreenerResu
 
 async function fetchSectorsLive(): Promise<SectorAggregate[]> {
 	return withCache('__sectors__', () => import('@/lib/server/screener').then(m => m.fetchSectorAggregates()));
+}
+
+/**
+ * Blend Yahoo (Worker `/search`) symbol results into the TradingView set.
+ * Yahoo covers non-US listings (`7203.T`, `AIR.PA`) the `america`-market TV
+ * scanner can't see. TV rows win on symbol collisions (they carry rich
+ * fundamentals); Yahoo CRYPTOCURRENCY/INDEX/CURRENCY quotes are skipped —
+ * the client merges its own crypto catalog, and index/currency symbols
+ * (`^GSPC`, `EURUSD=X`) fail the downstream quote/history regexes. Yahoo
+ * rows carry no fundamentals (price stays 0 → the UI hides the price chip).
+ */
+async function mergeYahooResults(
+	query: string,
+	limit: number,
+	tvRows: ScreenerResult[]
+): Promise<ScreenerResult[]> {
+	const yahoo = await getWorkerSearch(query, limit);
+	if (!yahoo || yahoo.length === 0) return tvRows;
+	const seen = new Set(tvRows.map((r) => r.symbol.toUpperCase()));
+	const out = [...tvRows];
+	const cap = limit + 5;
+	for (const y of yahoo) {
+		if (out.length >= cap) break;
+		if (y.type !== 'EQUITY' && y.type !== 'ETF') continue;
+		const sym = y.symbol.toUpperCase();
+		// Downstream-safe: gateway history/quote validation is ^[A-Z0-9.-]{1,10}$
+		if (!/^[A-Z0-9.\-]{1,10}$/.test(sym)) continue;
+		if (seen.has(sym)) continue;
+		seen.add(sym);
+		out.push({
+			symbol: sym,
+			name: y.name,
+			price: 0,
+			change: 0,
+			changePercent: 0,
+			volume: 0,
+			marketCap: null,
+			pe: null,
+			pb: null,
+			divYield: null,
+			rsi: null,
+			sector: null,
+			industry: null,
+			weekPerf: null,
+			high52: null,
+			low52: null,
+			relVolume: null,
+			exchange: y.exchange_display || y.exchange || null
+		});
+	}
+	return out;
 }
 
 async function fetchSectorsCached(): Promise<{ sectors: SectorAggregate[]; fromCache: boolean; cacheAge: number }> {
@@ -278,7 +330,8 @@ export const GET: RequestHandler = async ({ url }) => {
 			return Response.json({ earnings: await fetchEarnings(from, to) });
 		}
 		if (!searchQuery) return Response.json({ results: [] });
-		const results = await fetchScreener(searchQuery, limit);
+		const tvRows = await fetchScreener(searchQuery, limit);
+		const results = await mergeYahooResults(searchQuery, limit, tvRows);
 		return Response.json(
 			{ results },
 			{ headers: { 'Cache-Control': results.length > 0 ? 'public, s-maxage=60, stale-while-revalidate=300' : 'no-store' } }

@@ -139,6 +139,20 @@ export async function handleQuotesBatch(
 			fetched.push(q);
 		}
 
+		// Yahoo fallback: Finnhub's free tier is US-only — international
+		// listings (`7203.T`, `AIR.PA`) come back missing. Yahoo is free and
+		// unbudgeted (chart-meta quote, no budget DO), so this only costs
+		// subrequests for symbols nothing else could serve.
+		const stillMissing = stockMissing.filter((s) => !fresh.has(s) && !stale.has(s));
+		if (stillMissing.length > 0) {
+			const yahooFallback = await fetchYahooQuotes(env, stillMissing);
+			for (const q of yahooFallback.values()) {
+				fresh.set(q.symbol, q);
+				expired.delete(q.symbol);
+				fetched.push(q);
+			}
+		}
+
 		// Non-blocking write-through to L1 + D1.
 		if (fetched.length > 0) {
 			ctx.waitUntil(

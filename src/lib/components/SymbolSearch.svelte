@@ -1,20 +1,25 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import Search from '@lucide/svelte/icons/search';
+	import Star from '@lucide/svelte/icons/star';
 	import { screenerSearchQueryOptions, type ScreenerResult } from '$lib/queries/screener';
 	import { CRYPTO_CATALOG, cryptoToScreenerResult, isLikelyStockBase } from '$lib/config/crypto';
 	import { Input } from '$lib/components/ui/input';
 	import StockLogo from './StockLogo.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import { useWatchlist, useWatchlistMutations } from '$lib/queries/watchlist.svelte';
 
 	let {
 		onselect,
 		placeholder = 'Search stocks & crypto…',
-		limit = 20
+		limit = 20,
+		trackable = false
 	}: {
 		onselect: (result: ScreenerResult) => void;
 		placeholder?: string;
 		limit?: number;
+		/** Render a per-row star that adds/removes the symbol on the watchlist. */
+		trackable?: boolean;
 	} = $props();
 
 	let term = $state('');
@@ -82,6 +87,19 @@
 		activeIndex = 0;
 	}
 
+	// --- Track (watchlist) toggle on result rows ------------------------------
+	const watchlistQuery = useWatchlist();
+	const watchlistMutations = useWatchlistMutations();
+	const trackedSymbols = $derived(
+		new Set((watchlistQuery.data ?? []).map((w) => w.symbol.toUpperCase()))
+	);
+
+	function toggleTrack(r: ScreenerResult): void {
+		const sym = r.symbol.toUpperCase();
+		if (trackedSymbols.has(sym)) void watchlistMutations.remove(sym);
+		else void watchlistMutations.add(sym, r.name);
+	}
+
 	function onKeydown(e: KeyboardEvent): void {
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
@@ -135,12 +153,12 @@
 		{:else}
 			<ul class="m-0 list-none p-1">
 				{#each merged as r, i (r.symbol)}
-					<li>
+					<li class="flex items-center gap-1">
 						<button
 							type="button"
 							onclick={() => choose(r)}
 							onmouseenter={() => (activeIndex = i)}
-							class="flex w-full cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-left text-sm transition-colors {i ===
+							class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-left text-sm transition-colors {i ===
 							activeIndex
 								? 'bg-accent text-accent-foreground ring-1 ring-ring/30'
 								: 'hover:bg-accent'}"
@@ -150,6 +168,9 @@
 							<span class="flex-1 truncate text-sm text-foreground/80">{r.name}</span>
 							{#if r.__crypto}
 								<span class="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600">crypto</span>
+							{:else if !r.price}
+								<!-- Yahoo-merged intl row — no price payload; badge the exchange. -->
+								<span class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground">{r.exchange || 'INTL'}</span>
 							{:else}
 								<span class="shrink-0 text-sm tabular-nums text-foreground">{fmtPrice(r.price)}</span>
 								<span
@@ -162,6 +183,29 @@
 								</span>
 							{/if}
 						</button>
+						{#if trackable}
+							<button
+								type="button"
+								onclick={(e) => {
+									e.stopPropagation();
+									toggleTrack(r);
+								}}
+								onmouseenter={() => (activeIndex = i)}
+								title={trackedSymbols.has(r.symbol.toUpperCase())
+									? 'Remove from watchlist'
+									: 'Add to watchlist'}
+								aria-label={trackedSymbols.has(r.symbol.toUpperCase())
+									? `Remove ${r.symbol} from watchlist`
+									: `Add ${r.symbol} to watchlist`}
+								class="shrink-0 cursor-pointer rounded-md p-2 transition-colors hover:bg-accent {trackedSymbols.has(
+									r.symbol.toUpperCase()
+								)
+									? 'text-amber-400'
+									: 'text-muted-foreground'}"
+							>
+								<Star class="h-4 w-4 {trackedSymbols.has(r.symbol.toUpperCase()) ? 'fill-amber-400' : ''}" />
+							</button>
+						{/if}
 					</li>
 				{/each}
 			</ul>

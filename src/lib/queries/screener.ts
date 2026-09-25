@@ -24,6 +24,8 @@ export interface ScreenerResult {
 	weekPerf: number | null;
 	high52: number | null;
 	low52: number | null;
+	/** Primary listing exchange (e.g. `NASDAQ`, `TYO`) — set by TV rows and Yahoo-merged rows. */
+	exchange?: string | null;
 	/** Set on synthesized crypto rows (not returned by the stock screener). */
 	__crypto?: boolean;
 }

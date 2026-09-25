@@ -6,9 +6,9 @@
  * Thai (th-TH) locale uses Buddhist calendar dates (2569 instead of 2026)
  * — if you want Gregorian for both languages, use `formatDateGregorian`.
  *
- * Currency stays USD ($) regardless of language. Switching the currency
- * symbol would require fx conversion which is out of scope for the
- * language toggle; th-TH locale just changes the digit grouping.
+ * Currency defaults to USD; pass a display `currency` (with an amount
+ * converted via `convertUsd` from `$lib/fx`) to render THB/EUR/etc.
+ * th-TH locale just changes the digit grouping.
  */
 import type { Lang } from './translations';
 
@@ -22,21 +22,26 @@ export function locale(lang: Lang): string {
 	return LOCALE[lang] ?? 'en-US';
 }
 
-/** Currency formatter — USD by default. th-TH just changes digit grouping. */
-export function formatCurrency(amount: number, lang: Lang, opts: Intl.NumberFormatOptions = {}): string {
+/** Currency formatter — USD by default; pass `currency` to render a display currency. */
+export function formatCurrency(
+	amount: number,
+	lang: Lang,
+	opts: Intl.NumberFormatOptions = {},
+	currency = 'USD'
+): string {
 	return amount.toLocaleString(locale(lang), {
 		style: 'currency',
-		currency: 'USD',
+		currency,
 		maximumFractionDigits: 0,
 		...opts
 	});
 }
 
 /** Compact currency — $1.2K, $3.4M. Useful for axis ticks. */
-export function formatCurrencyCompact(amount: number, lang: Lang): string {
+export function formatCurrencyCompact(amount: number, lang: Lang, currency = 'USD'): string {
 	return amount.toLocaleString(locale(lang), {
 		style: 'currency',
-		currency: 'USD',
+		currency,
 		notation: 'compact',
 		maximumFractionDigits: 1
 	});

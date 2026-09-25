@@ -13,6 +13,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Star from '@lucide/svelte/icons/star';
 	import { lang, locale } from '$lib/i18n';
+	import { useFxRates, useDisplayCurrency, convertUsd } from '$lib/fx/fx.svelte';
 	import type { ChartDataPoint } from '$lib/actions/chart';
 
 	type ChartType = 'candlestick' | 'area' | 'line';
@@ -68,10 +69,16 @@
 	const changeAbs = $derived(price !== null && prevClose !== null ? price - prevClose : null);
 	const changePct = $derived(changeAbs !== null && prevClose ? changeAbs / prevClose : null);
 
+	// Display-currency conversion for the header numbers (identity when USD
+	// or FX rates are unavailable). Chart axes/crosshair stay USD — converting
+	// every live tick would need a rate lookup per frame.
+	const fxQuery = useFxRates();
+	const { currency: displayCurrency } = useDisplayCurrency();
+
 	const currency = (n: number) =>
-		n.toLocaleString(locale($lang), {
+		convertUsd(n, displayCurrency, fxQuery.data).toLocaleString(locale($lang), {
 			style: 'currency',
-			currency: 'USD',
+			currency: displayCurrency,
 			maximumFractionDigits: 2
 		});
 	const signed = (n: number) => `${n >= 0 ? '+' : '-'}${currency(Math.abs(n))}`;

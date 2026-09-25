@@ -35,6 +35,8 @@ import { handleEconomicCalendar } from './routes/economic-calendar';
 import { handleNews } from './routes/news';
 import { handleSymbolNews } from './routes/symbol-news';
 import { handleYahooMarketNews } from './routes/yahoo-market-news';
+import { handleSearch } from './routes/search';
+import { handleFxLatest } from './routes/fx';
 import { handleSectors } from './routes/sectors';
 import { handleWarm } from './routes/warm';
 import { handleWsQuotes } from './routes/ws-quotes';
@@ -158,6 +160,9 @@ const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 // --- health (no auth) ---
 app.get('/healthz', (c) => c.text('ok'));
 
+// --- FX reference rates (public; Frankfurter/ECB, KV + edge cached) ---
+app.get('/fx/latest', (c) => handleFxLatest(c.env));
+
 // --- app token exchange (Clerk JWT → 15-min app token) ---
 // Rate-limited per client IP: every call does an RSA verify + potential JWKS
 // refresh, so an unthrottled endpoint is a cheap CPU-DoS vector.
@@ -193,6 +198,9 @@ app.get('/history/:symbol', requireAuth, (c) =>
 app.get('/news', requireAuth, (c) => handleNews(c.env, new URL(c.req.url).searchParams));
 app.get('/news/:symbol', requireAuth, (c) => handleSymbolNews(c.env, c.req.param('symbol')));
 app.get('/news-yahoo', requireAuth, (c) => handleYahooMarketNews(c.env, new URL(c.req.url).searchParams));
+app.get('/search/:q', requireAuth, (c) =>
+	handleSearch(c.env, c.req.param('q'), new URL(c.req.url).searchParams)
+);
 app.get('/sectors', requireAuth, (c) => handleSectors(c.env));
 app.get('/economic-calendar', requireAuth, (c) =>
 	handleEconomicCalendar(c.env, new URL(c.req.url).searchParams)

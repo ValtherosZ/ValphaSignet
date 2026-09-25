@@ -6,6 +6,7 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import * as Alert from '$lib/components/ui/alert/index.js';
+	import * as Select from '$lib/components/ui/select';
 
 	import NotificationPreferences from '$lib/components/NotificationPreferences.svelte';
 	import { SignOutButton } from 'svelte-clerk';
@@ -23,11 +24,36 @@
 	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
+	import Coins from '@lucide/svelte/icons/coins';
 	import { readChatPrefs, saveChatPrefs, clearChatHistory } from '$lib/chat/chat-store';
+	import { DISPLAY_CURRENCIES } from '$lib/fx/currencies';
+	import { useDisplayCurrency } from '$lib/fx/fx.svelte';
+	import { bff } from '$lib/api-client/index';
 
 	const subscription = useSubscription();
 	const auth = useAuth();
 	const qc = useQueryClient();
+
+	// --- Display currency (wallet_settings.currency via the BFF) ------------
+	const displayCurrency = useDisplayCurrency();
+	const currencyLabel = $derived(
+		DISPLAY_CURRENCIES.find((c) => c.code === displayCurrency.currency)?.label ?? 'USD'
+	);
+	let currencySaving = $state(false);
+
+	async function saveCurrency(code: string): Promise<void> {
+		if (code === displayCurrency.currency) return;
+		currencySaving = true;
+		try {
+			await bff('/api/settings/currency', { method: 'PUT', body: { currency: code } });
+			await qc.invalidateQueries({ queryKey: ['auth', auth.userId, 'settings', 'currency'] });
+			toast.success(`${$t('page.settings.currency')}: ${code}`);
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : 'Failed to save currency');
+		} finally {
+			currencySaving = false;
+		}
+	}
 
 	// --- AI Chat widget preferences (localStorage per user) ------------------
 	let chatMode = $state<'history' | 'fresh'>('history');
@@ -166,6 +192,37 @@
 
 	<!-- Notification preferences -->
 	<NotificationPreferences />
+
+	<!-- Display currency -->
+	<Card>
+		<CardHeader>
+			<CardTitle class="flex items-center gap-2">
+				<Coins class="size-4" />
+				{$t('page.settings.currency')}
+			</CardTitle>
+			<CardDescription>{$t('page.settings.currency.subtitle')}</CardDescription>
+		</CardHeader>
+		<CardContent class="space-y-3">
+			<Select.Root
+				type="single"
+				value={displayCurrency.currency}
+				onValueChange={(v) => { if (v) void saveCurrency(v); }}
+			>
+				<Select.Trigger class="w-[240px]" disabled={currencySaving}>
+					{#if currencySaving}
+						<Loader2 class="size-4 animate-spin" />
+					{/if}
+					{currencyLabel}
+				</Select.Trigger>
+				<Select.Content>
+					{#each DISPLAY_CURRENCIES as c (c.code)}
+						<Select.Item value={c.code} label={c.label}>{c.label}</Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
+			<p class="text-xs text-muted-foreground">{$t('page.settings.currency.note')}</p>
+		</CardContent>
+	</Card>
 
 	<!-- AI Chat widget preferences -->
 	<Card>

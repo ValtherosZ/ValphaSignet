@@ -33,6 +33,8 @@ export interface ScreenerResult {
 	low52: number | null;
 	/** Today's volume ÷ 10-day average volume (day-scoped, ≥ 0). */
 	relVolume: number | null;
+	/** Primary listing exchange code (e.g. `NASDAQ`, `TYO`) — for search badges. */
+	exchange?: string | null;
 }
 
 export interface SectorAggregate {
@@ -100,6 +102,7 @@ export function parseRow(row: any): ScreenerResult {
 		high52: d[13] ?? null,
 		low52: d[14] ?? null,
 		relVolume: d[15] ?? null,
+		exchange: row.s?.includes(':') ? row.s.split(':')[0] : null,
 	};
 }
 

@@ -17,6 +17,7 @@
 	import { getQueryClient } from '$lib/queries/query-client';
 	import { historyQueryOptions } from '$lib/queries/history';
 	import { lang, locale, t } from '$lib/i18n';
+	import { useFxRates, useDisplayCurrency, convertUsd } from '$lib/fx/fx.svelte';
 	import ExportButton from '$lib/components/ExportButton.svelte';
 	import { toCsv, downloadCsv, type CsvColumn } from '$lib/export/csv';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
@@ -57,8 +58,16 @@
 		}
 	});
 
+	// KPI figures render in the user's display currency (Frankfurter/ECB daily
+	// reference rates via the Worker). Identity when USD / rates unavailable.
+	const fxQuery = useFxRates();
+	const { currency: displayCurrency } = useDisplayCurrency();
 	const currency = (n: number) =>
-		n.toLocaleString(locale($lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
+		convertUsd(n, displayCurrency, fxQuery.data).toLocaleString(locale($lang), {
+			style: 'currency',
+			currency: displayCurrency,
+			maximumFractionDigits: 2
+		});
 	const signedPercent = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 
 	// --- Allocation (Stocks / ETFs / Crypto) --------------------------------

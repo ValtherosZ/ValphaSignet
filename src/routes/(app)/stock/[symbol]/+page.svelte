@@ -8,6 +8,7 @@
 	import { tradesBySymbolQueryOptions } from '$lib/queries/trades';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import NewsList from '$lib/components/NewsList.svelte';
+	import StockStats from '$lib/components/StockStats.svelte';
 	import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { Tabs, TabsList, TabsTrigger, TabsContent } from '$lib/components/ui/tabs';
@@ -114,6 +115,8 @@
 		markers={markers}
 		loading={candleQuery.isPending}
 	/>
+
+	<StockStats {symbol} candles1y={range === '1y' ? (candleQuery.data ?? []) : []} />
 
 <Card>
 	<CardHeader>

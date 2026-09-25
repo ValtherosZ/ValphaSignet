@@ -332,11 +332,12 @@
 				<Dialog.Description>{$t('palette.hint')}</Dialog.Description>
 			</Dialog.Header>
 			<div class="border-b p-3">
-				<SymbolSearch
-					onselect={(r) => { goto(`/stock/${r.symbol}`); paletteOpen = false; }}
-					placeholder={$t('nav.searchPlaceholder')}
-					limit={8}
-				/>
+			<SymbolSearch
+				onselect={(r) => { goto(`/stock/${r.symbol}`); paletteOpen = false; }}
+				placeholder={$t('nav.searchPlaceholder')}
+				limit={8}
+				trackable={true}
+			/>
 			</div>
 			<div class="max-h-[280px] overflow-y-auto p-2">
 				<p class="px-2 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">

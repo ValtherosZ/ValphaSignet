@@ -291,6 +291,79 @@ export async function fetchYahooMarketNews(limit: number): Promise<unknown[]> {
 	}
 }
 
+/** Normalized Yahoo symbol-search result. */
+export interface YahooSearchResult {
+	symbol: string;
+	name: string;
+	exchange: string;
+	exchange_display: string;
+	type: string;
+	type_display: string;
+}
+
+/**
+ * Symbol search via Yahoo's `/v1/finance/search` (quotes only — newsCount=0).
+ * Extends coverage beyond the TradingView US scanner: international listings
+ * (`7203.T`, `AIR.PA`), indices, ETFs, and Yahoo-native crypto pairs. Routed
+ * through the Worker for the same egress reason as the news feeds (Yahoo
+ * challenges some datacenter IPs). Returns [] on any failure — the BFF just
+ * shows TradingView-only results.
+ */
+export async function fetchYahooSearch(
+	env: Env | undefined,
+	q: string,
+	count: number
+): Promise<YahooSearchResult[]> {
+	let crumb = '';
+	let cookie = '';
+	try {
+		const c = await getCrumb(env);
+		crumb = c.crumb;
+		cookie = c.cookie;
+	} catch {
+		/* proceed without crumb */
+	}
+
+	const url = new URL(`${YF_BASE}/v1/finance/search`);
+	url.searchParams.set('q', q);
+	url.searchParams.set('quotesCount', String(Math.min(Math.max(count, 1), 20)));
+	url.searchParams.set('newsCount', '0');
+	url.searchParams.set('enableFuzzyQuery', 'false');
+	if (crumb) url.searchParams.set('crumb', crumb);
+
+	try {
+		const res = await fetch(url.toString(), {
+			signal: AbortSignal.timeout(8000),
+			headers: {
+				'User-Agent':
+					'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+				...(cookie ? { Cookie: cookie } : {})
+			}
+		});
+		if (!res.ok) return [];
+		const data: any = await res.json();
+		if (!Array.isArray(data?.quotes)) return [];
+		const out: YahooSearchResult[] = [];
+		for (const item of data.quotes) {
+			// Yahoo mixes in non-selectable entities (isYahooFinance=false).
+			if (item?.isYahooFinance === false) continue;
+			const symbol = typeof item?.symbol === 'string' ? item.symbol : '';
+			if (!symbol) continue;
+			out.push({
+				symbol,
+				name: item.shortname || item.longname || symbol,
+				exchange: item.exchange || '',
+				exchange_display: item.exchDisp || item.exchange || '',
+				type: item.quoteType || 'EQUITY',
+				type_display: item.typeDisp || item.quoteType || ''
+			});
+		}
+		return out;
+	} catch {
+		return [];
+	}
+}
+
 /**
  * Per-symbol news via the same Yahoo search endpoint (`q=<symbol>`) — returns
  * the raw Yahoo item shape (uuid/title/publisher/link/thumbnail/relatedTickers)

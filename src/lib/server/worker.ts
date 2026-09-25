@@ -285,3 +285,34 @@ export async function getWorkerYahooMarketNews(limit: number): Promise<unknown[]
 		return null;
 	}
 }
+
+/** Normalized Yahoo search result (mirrors gateway `YahooSearchResult`). */
+export interface WorkerSearchResult {
+	symbol: string;
+	name: string;
+	exchange: string;
+	exchange_display: string;
+	type: string;
+	type_display: string;
+}
+
+/**
+ * Symbol search from the gateway's Yahoo route (KV-cached 60s on the Worker).
+ * Extends `/api/screener` coverage to international listings, ETFs, etc.
+ * Returns `null` when the Worker is unconfigured/unreachable; `[]` when
+ * Yahoo itself served no quotes.
+ */
+export async function getWorkerSearch(q: string, limit: number): Promise<WorkerSearchResult[] | null> {
+	if (!workerConfigured()) return null;
+	try {
+		const res = await fetch(
+			`${workerUrl()}/search/${encodeURIComponent(q)}?limit=${limit}`,
+			{ headers: { Authorization: `Bearer ${INTERNAL_SECRET}` }, signal: AbortSignal.timeout(8_000) }
+		);
+		if (!res.ok) return null;
+		const json = await res.json();
+		return Array.isArray(json) ? (json as WorkerSearchResult[]) : null;
+	} catch {
+		return null;
+	}
+}
