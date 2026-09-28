@@ -93,7 +93,10 @@
 	// Pre-open warm: weekdays 13:25 UTC (just before US cash session).
 	// Alert check: every minute (Worker self-skips when market closed via isMarketOpen()).
 	"triggers": {
-		"crons": ["25 13 * * 1-5", "* * * * *"]
+		// Every-minute dispatcher only. (The 13:25 pre-market cron was removed —
+		// it double-fired a concurrent warm against the minute cron and drifted
+		// off the ET pre-open window in winter. See index.ts scheduled().)
+		"crons": ["* * * * *"]
 	},
 
 	// Non-secret config. Secrets (set via `wrangler secret put`):

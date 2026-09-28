@@ -19,6 +19,25 @@ export function rateLimited(): Response {
 
 import { createMiddleware } from 'hono/factory';
 import type { AppEnv } from '../index';
+import type { Env } from '../env';
+
+/**
+ * Per-IP rate limit for PUBLIC surfaces (no auth wall to key by userId —
+ * the Clerk FAPI relay mutations, /fx/latest, WS handshakes). Returns null
+ * when the request may proceed, or a 429 response. FAIL-OPEN on binding
+ * errors (same rationale as requireAuth + /auth/token): a platform blip in
+ * the limiter must not take down every public route at once.
+ */
+export async function limitIp(env: Env, req: Request, bucket = 'ip'): Promise<Response | null> {
+	const ip = req.headers.get('cf-connecting-ip') || 'unknown';
+	try {
+		const { success } = await env.RATE_LIMITER.limit({ key: `${bucket}:${ip}` });
+		if (!success) return rateLimited();
+	} catch (e) {
+		console.error('[ratelimit] binding failed, failing open:', e instanceof Error ? e.message : e);
+	}
+	return null;
+}
 
 /**
  * Clerk-only guard for user-scoped routes — folds the 15x copy-pasted

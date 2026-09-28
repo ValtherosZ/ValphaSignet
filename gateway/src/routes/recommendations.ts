@@ -28,22 +28,37 @@ export async function handleRecommendations(env: Env, symbolRaw: string): Promis
 		return Response.json(cached, { headers: CACHE_OK });
 	}
 
+	// No key configured: skip the budget DO (a 'demo'-token call is a
+	// guaranteed 401 that still burns budget tokens for real callers).
+	if (!env.FINNHUB_API_KEY) {
+		return Response.json({ symbol, total: 0, strongBuy: 0, buy: 0, hold: 0, sell: 0, strongSell: 0, period: null, trend: [] }, { headers: CACHE_ERR });
+	}
+
 	const raw = await withBudget(env, async () => {
-		const FINNHUB_KEY = env.FINNHUB_API_KEY || 'demo';
 		const res = await fetch(
-			`https://finnhub.io/api/v1/stock/recommendation?symbol=${encodeURIComponent(symbol)}&token=${FINNHUB_KEY}`,
+			`https://finnhub.io/api/v1/stock/recommendation?symbol=${encodeURIComponent(symbol)}&token=${env.FINNHUB_API_KEY}`,
 			{ signal: AbortSignal.timeout(FINNHUB_TIMEOUT) }
 		);
 		if (!res.ok) return null;
 		return res.json();
 	}, 1_500);
 
-	const data = raw ? normalize(symbol, raw) : null;
+	// raw === null = budget/timeout/upstream FAILURE: negative-cache briefly
+	// (120s) instead of the old 15-min zeroed entry that blacked out a good
+	// symbol through a transient Finnhub blip.
+	if (raw === null) {
+		const neg: RecommendationResponse = { symbol, total: 0, strongBuy: 0, buy: 0, hold: 0, sell: 0, strongSell: 0, period: null, trend: [] };
+		await kvPut(env, kvKey, neg, 120);
+		return Response.json(neg, { headers: CACHE_ERR });
+	}
+
+	const data = normalize(symbol, raw);
 
 	if (data) {
 		await kvPut(env, kvKey, data, TTL_SECS);
 	} else {
-		// Cache the zeroed response briefly so junk symbols don't hammer Finnhub.
+		// 2xx-but-empty = genuinely unknown symbol — the 15-min zeroed cache
+		// is CORRECT here (junk symbols must not hammer Finnhub).
 		await kvPut(env, kvKey, { symbol, total: 0, strongBuy: 0, buy: 0, hold: 0, sell: 0, strongSell: 0, period: null, trend: [] }, 900);
 	}
 

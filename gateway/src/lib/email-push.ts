@@ -57,11 +57,20 @@ export async function wasEmailedToday(
 				signal: AbortSignal.timeout(8_000),
 			}
 		);
-		if (!res.ok) return false;
+		if (!res.ok) {
+			// FAIL-CLOSED (treat as "already emailed today"): a Supabase blip
+			// returning "not emailed" made a trigger burst re-send to every
+			// affected user (duplicate alerts + Resend free-tier exhaustion).
+			// A sustained outage now suppresses email instead — strictly
+			// better. In-app + LINE notifications are unaffected.
+			console.error(`[email-push] dedup check failed → ${res.status} (fail-closed)`);
+			return true;
+		}
 		const rows = (await res.json()) as unknown[];
 		return rows.length > 0;
-	} catch {
-		return false;
+	} catch (e) {
+		console.error('[email-push] dedup check threw (fail-closed):', e instanceof Error ? e.message : e);
+		return true;
 	}
 }
 

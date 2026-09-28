@@ -7,6 +7,7 @@
 import type { Env } from '../env';
 import { readAllCachedQuotes } from '../db';
 import { isMarketOpen } from '../market-hours';
+import { captureCron } from './cron-telemetry';
 
 const SUPABASE_TIMEOUT = 8_000;
 
@@ -27,7 +28,7 @@ export async function recordPricesToSupabase(env: Env): Promise<void> {
 	}));
 
 	try {
-		await fetch(`${env.SUPABASE_URL}/rest/v1/price_history`, {
+		const res = await fetch(`${env.SUPABASE_URL}/rest/v1/price_history`, {
 			method: 'POST',
 			headers: {
 				apikey: env.SUPABASE_SERVICE_KEY,
@@ -38,7 +39,15 @@ export async function recordPricesToSupabase(env: Env): Promise<void> {
 			body: JSON.stringify(rows),
 			signal: AbortSignal.timeout(SUPABASE_TIMEOUT)
 		});
-	} catch {
-		/* best-effort — don't fail the cron */
+		// res.ok WAS skipped entirely: a 4xx/5xx (rotated key, schema drift)
+		// resolved silently and sparklines could stop for days with zero
+		// trace. Fail loudly now — the cron tick keeps running either way.
+		if (!res.ok) {
+			const detail = await res.text().catch(() => '');
+			throw new Error(`price_history POST → ${res.status}: ${detail.slice(0, 200)}`);
+		}
+	} catch (e) {
+		console.error('[price-history] write failed:', e instanceof Error ? e.message : e);
+		captureCron('record-prices', e);
 	}
 }

@@ -11,6 +11,7 @@
 import type { AuthContext, Env } from './env';
 import { cacheGet, cachePut } from './cache';
 import { verifyAppToken } from './lib/app-token';
+import * as Sentry from '@sentry/cloudflare';
 
 const JWKS_CACHE_KEY = 'clerk/jwks';
 const JWKS_TTL_SECS = 3600;
@@ -94,7 +95,12 @@ async function getJwks(env: Env, force = false): Promise<JwkSet | null> {
 			expirationTtl: JWKS_TTL_SECS
 		}).catch(() => {});
 		return set;
-	} catch {
+	} catch (e) {
+		// Was fully silent: a Clerk/JWKS outage presented as mass user-facing
+		// 403s with zero server-side signal. The next call retries the fetch
+		// (both cache tiers hold only successes), so this is recoverable.
+		console.error('[auth] JWKS fetch failed:', e instanceof Error ? e.message : e);
+		Sentry.captureMessage('JWKS fetch failed — Clerk JWT verification degraded', 'warning');
 		return null;
 	}
 }
@@ -157,7 +163,7 @@ export async function verifyClerkJwt(token: string, env: Env): Promise<ClerkClai
 		if (env.CLERK_AUTHORIZED_PARTY) {
 			const norm = (u: string) => u.replace('://www.', '://');
 			const azp = norm(payload.azp ?? '');
-			const isProjectPreview = /^https:\/\/valphasignet-[a-z0-9]+-[a-z0-9-]+\.vercel\.app$/.test(azp);
+			const isProjectPreview = /^https:\/\/valphasignet-[a-z0-9]+-[a-z0-9-]+\.vercel\.app$/i.test(azp);
 			if (azp !== norm(env.CLERK_AUTHORIZED_PARTY) && !isProjectPreview) return null;
 		}
 		return payload;

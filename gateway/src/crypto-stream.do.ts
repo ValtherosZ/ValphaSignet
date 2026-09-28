@@ -30,6 +30,9 @@ interface CoinbaseTicker {
 const UPSTREAM_URL = 'wss://ws-feed.exchange.coinbase.com';
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 15_000;
+/** Upstream silence after which the alarm forces a reconnect (Coinbase
+ *  streams heartbeats/subscriptions, so total silence = dead socket). */
+const UPSTREAM_STALE_MS = 180_000;
 
 export class CryptoStreamDO extends DurableObject<Env> {
 	/** Per-symbol active subscriber count (across all client sockets). */
@@ -82,6 +85,11 @@ export class CryptoStreamDO extends DurableObject<Env> {
 	private upstreamReady = false;
 	private reconnectAttempts = 0;
 	private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+	/** Epoch ms of the next reconnect — the ALARM backstop (setTimeout dies
+	 *  with eviction; see FinnhubStreamDO for the full rationale). */
+	private reconnectAt: number | null = null;
+	/** Last message of ANY type seen from upstream (drives staleness alarm). */
+	private lastUpstreamMessageAt = 0;
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
@@ -163,6 +171,8 @@ export class CryptoStreamDO extends DurableObject<Env> {
 	}
 
 	async webSocketError(ws: WebSocket): Promise<void> {
+		// Was silent — a client-side error storm left zero server-side trace.
+		console.warn('[crypto-stream] client socket error — cleaning up');
 		this.cleanupSocket(ws);
 	}
 
@@ -179,9 +189,11 @@ export class CryptoStreamDO extends DurableObject<Env> {
 		}
 	}
 
-	// --- Alarm: upstream connect watchdog ---------------------------------
+	// --- Alarm: connect watchdog + reconnect backstop + liveness tick -----
+	// (Mirrors FinnhubStreamDO.alarm — see that file for the rationale.)
 
 	async alarm(): Promise<void> {
+		// 1) Connect watchdog.
 		if (this.upstream && !this.upstreamReady) {
 			try {
 				this.upstream.close();
@@ -190,6 +202,33 @@ export class CryptoStreamDO extends DurableObject<Env> {
 			}
 			this.upstream = null;
 			this.upstreamReady = false;
+		}
+
+		// 2) Reconnect backstop (post-eviction wake).
+		if (!this.upstream && this.subs.size > 0) {
+			if (this.reconnectAt !== null && Date.now() >= this.reconnectAt) {
+				this.reconnectAt = null;
+				this.ensureUpstream();
+			}
+		} else if (this.upstream && this.upstreamReady && this.subs.size > 0) {
+			// 3) Liveness watchdog: silently-dead upstream (no close frame).
+			const silentFor = Date.now() - this.lastUpstreamMessageAt;
+			if (this.lastUpstreamMessageAt > 0 && silentFor > UPSTREAM_STALE_MS) {
+				console.warn(`[crypto-stream] upstream silent ${Math.round(silentFor / 1000)}s — forcing reconnect`);
+				try {
+					this.upstream.close();
+				} catch {
+					// already gone
+				}
+				this.upstream = null;
+				this.upstreamReady = false;
+				this.reconnectAt = Date.now() + 1_000;
+			}
+		}
+
+		// 4) Self-reschedule only while subscribers exist (full hibernate otherwise).
+		if (this.subs.size > 0) {
+			this.ctx.storage.setAlarm(Date.now() + 60_000).catch(() => {});
 		}
 	}
 
@@ -212,6 +251,27 @@ export class CryptoStreamDO extends DurableObject<Env> {
 		} else {
 			this.subs.set(symbol, count);
 		}
+		// Idle teardown: no subscribers → drop upstream + timers + alarm so a
+		// departed last client doesn't keep this singleton connected/billed.
+		if (this.subs.size === 0) this.teardownUpstream();
+	}
+
+	private teardownUpstream(): void {
+		this.reconnectAt = null;
+		if (this.reconnectTimer) {
+			clearTimeout(this.reconnectTimer);
+			this.reconnectTimer = null;
+		}
+		if (this.upstream) {
+			try {
+				this.upstream.close();
+			} catch {
+				// already gone
+			}
+			this.upstream = null;
+			this.upstreamReady = false;
+		}
+		this.ctx.storage.deleteAlarm().catch(() => {});
 	}
 
 	// --- Upstream Coinbase WebSocket -----------------------------------------
@@ -222,6 +282,7 @@ export class CryptoStreamDO extends DurableObject<Env> {
 		const ws: WebSocket = new WebSocket(UPSTREAM_URL);
 		this.upstream = ws;
 		this.upstreamReady = false;
+		this.lastUpstreamMessageAt = Date.now();
 		// Connect watchdog: force-close a half-open upstream after 10s so the
 		// next entry point retries (see FinnhubStreamDO.alarm).
 		this.ctx.storage.setAlarm(Date.now() + 10_000).catch(() => {});
@@ -229,6 +290,7 @@ export class CryptoStreamDO extends DurableObject<Env> {
 		ws.addEventListener('open', () => {
 			this.upstreamReady = true;
 			this.reconnectAttempts = 0;
+			this.lastUpstreamMessageAt = Date.now();
 			// Resubscribe everything after a (re)connect.
 			for (const symbol of this.subs.keys()) {
 				this.sendUpstream({ type: 'subscribe', product_ids: [symbol], channels: ['ticker'] });
@@ -237,6 +299,8 @@ export class CryptoStreamDO extends DurableObject<Env> {
 		});
 
 		ws.addEventListener('message', (event: MessageEvent) => {
+			// ANY message (heartbeats included) proves the socket alive.
+			this.lastUpstreamMessageAt = Date.now();
 			let msg: (CoinbaseTicker | { type: string }) & { message?: string; reason?: string };
 			try {
 				msg = JSON.parse(typeof event.data === 'string' ? event.data : '');
@@ -276,6 +340,9 @@ export class CryptoStreamDO extends DurableObject<Env> {
 			if (this.reconnectTimer) return;
 			const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** this.reconnectAttempts);
 			this.reconnectAttempts += 1;
+			// Alarm backstop (survives eviction — setTimeout does not).
+			this.reconnectAt = Date.now() + delay;
+			this.ctx.storage.setAlarm(this.reconnectAt).catch(() => {});
 			this.reconnectTimer = setTimeout(() => {
 				this.reconnectTimer = null;
 				// Only reconnect if something still cares.

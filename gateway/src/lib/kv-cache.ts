@@ -41,11 +41,3 @@ export async function kvPut<T>(
 		// best-effort — never fail the request
 	}
 }
-
-export async function kvDelete(env: Env, key: string): Promise<void> {
-	try {
-		await env.API_CACHE.delete(key);
-	} catch {
-		// best-effort
-	}
-}

@@ -10,6 +10,9 @@ import { withBudget } from '../providers/finnhub';
 import { kvGet, kvPut } from '../lib/kv-cache';
 
 const TTL_SECS = 6 * 60 * 60;
+/** Negative TTL for provider/budget FAILURE — was conflated with a genuine
+ *  empty calendar and KV-cached for the full 6h, blacking out the tab. */
+const NEG_TTL_SECS = 120;
 const EDGE_CACHE = 'public, s-maxage=21600, stale-while-revalidate=86400';
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const FINNHUB_TIMEOUT = 8_000;
@@ -34,19 +37,34 @@ export async function handleEarningsCalendar(env: Env, search: URLSearchParams):
 		return Response.json(cached, { headers: { 'Cache-Control': EDGE_CACHE } });
 	}
 
+	// No key configured: skip the budget DO entirely (a 'demo'-token call is
+	// a guaranteed 401 that still burns budget tokens for real callers).
+	if (!env.FINNHUB_API_KEY) {
+		return Response.json({ earnings: [] }, { headers: NO_STORE });
+	}
+
 	const raw = await withBudget(env, async () => {
-		const FINNHUB_KEY = env.FINNHUB_API_KEY || 'demo';
 		const res = await fetch(
-			`https://finnhub.io/api/v1/calendar/earnings?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&token=${FINNHUB_KEY}`,
+			`https://finnhub.io/api/v1/calendar/earnings?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&token=${env.FINNHUB_API_KEY}`,
 			{ signal: AbortSignal.timeout(FINNHUB_TIMEOUT) }
 		);
 		if (!res.ok) return null;
 		return res.json();
 	}, 1_500);
 
-	const data: { earnings: EarningsCalendarItem[] } = raw
-		? { earnings: normalize((raw as { earningsCalendar: unknown[] }).earningsCalendar) }
-		: { earnings: [] };
+	// raw === null means budget contention / timeout / upstream failure —
+	// cache that ONLY briefly (120s), not the full 6h (a transient Finnhub
+	// blip used to blank the calendar for hours).
+	if (raw === null) {
+		const neg = { earnings: [] };
+		await kvPut(env, `earnings:${key}`, neg, NEG_TTL_SECS);
+		return Response.json(neg, { headers: NO_STORE });
+	}
+
+	// Genuine 2xx payload (empty calendar included) — long cache is correct.
+	const data: { earnings: EarningsCalendarItem[] } = {
+		earnings: normalize((raw as { earningsCalendar: unknown[] }).earningsCalendar)
+	};
 
 	await kvPut(env, `earnings:${key}`, data, TTL_SECS);
 

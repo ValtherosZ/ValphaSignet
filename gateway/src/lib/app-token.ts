@@ -114,7 +114,10 @@ export async function verifyAppToken(env: Env, token: string): Promise<string | 
 	try {
 		const payloadJson = new TextDecoder().decode(base64urlDecode(payloadB64));
 		const payload = JSON.parse(payloadJson) as TokenPayload;
-		if (typeof payload.exp !== 'number' || payload.exp * 1000 < Date.now()) return null;
+		// 5s clock-skew grace — mirrors auth.ts CLOCK_SKEW_MS for Clerk JWTs:
+		// a token minted on a machine whose clock runs a hair behind used to
+		// fail verification for its first seconds.
+		if (typeof payload.exp !== 'number' || payload.exp * 1000 + 5_000 < Date.now()) return null;
 		if (typeof payload.sub !== 'string' || !payload.sub) return null;
 		return payload.sub;
 	} catch {

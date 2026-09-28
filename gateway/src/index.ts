@@ -21,13 +21,12 @@ import {
 	tickEconomicCheck,
 	tickWarmHistory,
 	tickDailyPrune,
-	tickPremarketWarm,
 	isPriceRecordWindow,
 	isEconomicWindow,
 	isHistoryWarmWindow,
 	isDailyPruneWindow
 } from './lib/schedule';
-import { forbidden, rateLimited, clerkOnly, internalOnly, adminOnly } from './lib/http';
+import { forbidden, rateLimited, clerkOnly, internalOnly, adminOnly, limitIp } from './lib/http';
 import { handleQuotesBatch } from './routes/quotes';
 import { handleCandles } from './routes/candles';
 import { handleHistory, warmHistory } from './routes/history';
@@ -164,7 +163,13 @@ const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 app.get('/healthz', (c) => c.text('ok'));
 
 // --- FX reference rates (public; Frankfurter/ECB, KV + edge cached) ---
-app.get('/fx/latest', (c) => handleFxLatest(c.env));
+// Per-IP limited: workers.dev responses aren't CDN-cached, so every hit is a
+// KV read — an unthrottled scrape is a KV-cost vector. FAIL-OPEN (limitIp).
+app.get('/fx/latest', async (c) => {
+	const limited = await limitIp(c.env, c.req.raw, 'fx');
+	if (limited) return limited;
+	return handleFxLatest(c.env);
+});
 
 // --- app token exchange (Clerk JWT → 15-min app token) ---
 // Rate-limited per client IP: every call does an RSA verify + potential JWKS
@@ -183,7 +188,17 @@ app.post('/auth/token', async (c) => {
 });
 
 // --- Clerk FAPI caching proxy (no auth — public pass-through with KV cache) ---
-app.all('/clerk-api/*', (c) => handleClerkProxy(c.env, new URL(c.req.url), c.req.raw));
+// GETs stay unlimited (clerk-js boot reads environment/client heavily and
+// both are KV/L1-cached); MUTATIONS relay to Clerk FAPI uncached, so they
+// are per-IP limited — an unthrottled flood would burn subrequests and get
+// the shared egress IP throttled by Clerk for every user.
+app.all('/clerk-api/*', async (c) => {
+	if (c.req.method !== 'GET') {
+		const limited = await limitIp(c.env, c.req.raw, 'clerk-api');
+		if (limited) return limited;
+	}
+	return handleClerkProxy(c.env, new URL(c.req.url), c.req.raw);
+});
 
 // --- Sentry ingest relay (no auth — host-allowlisted, IP rate-limited) ---
 // The browser SDK POSTs envelopes here (see hooks.client.ts `tunnel`), so
@@ -218,13 +233,13 @@ app.get('/candles/:symbol', requireAuth, (c) =>
 app.get('/history/:symbol', requireAuth, (c) =>
 	handleHistory(c.env, c.req.param('symbol'), new URL(c.req.url).searchParams, c.executionCtx)
 );
-app.get('/news', requireAuth, (c) => handleNews(c.env, new URL(c.req.url).searchParams));
-app.get('/news/:symbol', requireAuth, (c) => handleSymbolNews(c.env, c.req.param('symbol')));
+app.get('/news', requireAuth, (c) => handleNews(c.env, new URL(c.req.url).searchParams, c.executionCtx));
+app.get('/news/:symbol', requireAuth, (c) => handleSymbolNews(c.env, c.req.param('symbol'), c.executionCtx));
 app.get('/news-yahoo', requireAuth, (c) => handleYahooMarketNews(c.env, new URL(c.req.url).searchParams));
 app.get('/search/:q', requireAuth, (c) =>
 	handleSearch(c.env, c.req.param('q'), new URL(c.req.url).searchParams)
 );
-app.get('/sectors', requireAuth, (c) => handleSectors(c.env));
+app.get('/sectors', requireAuth, (c) => handleSectors(c.env, c.executionCtx));
 app.get('/economic-calendar', requireAuth, (c) =>
 	handleEconomicCalendar(c.env, new URL(c.req.url).searchParams)
 );
@@ -395,14 +410,26 @@ const worker = {
 		// free plan). Cheap gate (a Date check); the lock check + warm are
 		// non-blocking via waitUntil.
 		//
-		// PATH GATE: auth-critical routes are exempt. A warm shares its
-		// invocation's free-plan subrequest budget with the handler — during a
-		// Finnhub retry storm (2026-09-25 incident) a piggybacked warm could
-		// starve the very routes that authenticate everything: the Clerk FAPI
-		// proxy (clerk-js breaks → "Loading live prices…" dashboard freeze)
-		// and the WS upgrades (live streams drop).
+		// PATH GATE: auth-critical AND hot serving routes are exempt. A warm
+		// shares its invocation's free-plan subrequest budget with the handler
+		// — during a Finnhub retry storm (2026-09-25 incident) a piggybacked
+		// warm could starve the very routes that authenticate everything: the
+		// Clerk FAPI proxy (clerk-js breaks → "Loading live prices…"
+		// dashboard freeze) and the WS upgrades (live streams drop). The
+		// serving routes are included because a single cold 16-symbol quotes
+		// batch already costs 3N+2 = 50 subrequests (the ENTIRE free-plan
+		// budget — see routes/quotes.ts BATCH_L1_LIMIT): any concurrent warm
+		// guarantees silent over-budget truncation of either the batch or the
+		// warm. The every-minute cron covers freshness; the warm skip here
+		// only delays self-heal by < 1 min for these paths.
 		const path = new URL(req.url).pathname;
-		const isAuthCritical = path.startsWith('/clerk-api') || path.startsWith('/ws/') || path.startsWith('/auth-token');
+		const isAuthCritical =
+			path.startsWith('/clerk-api') ||
+			path.startsWith('/ws/') ||
+			path.startsWith('/auth-token') ||
+			path.startsWith('/quotes/batch') ||
+			path.startsWith('/assets') ||
+			path.startsWith('/stripe/');
 		const now = Date.now();
 		if (!isAuthCritical && now - lastDemandWarmAt > DEMAND_WARM_GAP_MS) {
 			lastDemandWarmAt = now;
@@ -419,9 +446,12 @@ const worker = {
 			if (isEconomicWindow(now)) ctx.waitUntil(tickEconomicCheck(env));
 			if (isHistoryWarmWindow(now)) ctx.waitUntil(tickWarmHistory(env));
 			if (isDailyPruneWindow(now)) ctx.waitUntil(tickDailyPrune(env));
-		} else {
-			ctx.waitUntil(tickPremarketWarm(env));
 		}
+		// (The former 13:25 pre-market cron was removed: the every-minute cron
+		// already runs handleWarm continuously, so 13:25 double-fired a second
+		// concurrent warm (KV-lock-free path), and its fixed UTC time drifted
+		// off the 9:25 ET pre-open window every winter anyway. warmCrumb stays
+		// covered by tickWarmHistory every 15 min.)
 	}
 };
 

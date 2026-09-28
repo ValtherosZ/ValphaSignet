@@ -19,7 +19,7 @@
  * based metrics (rsi, pe_ratio, …). Cooldown prevents double in-app.
  */
 import type { CachedQuote, Env, NewsItem } from '../env';
-import { getActiveAlertRules, getLineLinkedUsers, getEmailOptedInUsers, getAlertRuleSymbols, createNotification, updateRule, tryClaimRule, getUserSubscriptionStatus } from '../lib/supabase-rest';
+import { getActiveAlertRules, getLineLinkedUsers, getEmailOptedInUsers, getAlertRuleSymbols, createNotification, updateRule, updateRulesBatch, tryClaimRule, getUserSubscriptionStatus, type RuleTouchPatch } from '../lib/supabase-rest';
 import { sendLineAlert } from '../lib/line-push';
 import { getUserEmail, sendAlertEmail, wasEmailedToday, logEmailSent } from '../lib/email-push';
 import { isMarketOpen, isCryptoSymbol } from '../market-hours';
@@ -114,6 +114,11 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	// loop. handleAlertCheck runs under the scheduled() ctx.waitUntil, so the
 	// awaited flush is guaranteed to complete before the tick ends.
 	const deferred: Promise<unknown>[] = [];
+	// Batched rule touches (P1-7): last_evaluated_value (every evaluated rule)
+	// + trigger_count bumps (triggered rules) coalesce into ONE
+	// batch_touch_rules RPC at flush time, falling back to per-rule PATCHes
+	// when migration 024 isn't applied yet. Was one PATCH per rule per minute.
+	const touches = new Map<string, RuleTouchPatch>();
 
 	for (const rule of rules) {
 		const sym = rule.symbol.toUpperCase();
@@ -132,8 +137,8 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		const isTriggered = evaluateCondition(rule.operator, currentValue, rule.threshold, lastEvaluated);
 
 		// Persist last_evaluated_value every run (crossing detection) —
-		// non-blocking; flushed at the end of the loop.
-		deferred.push(updateRule(env, rule.id, { last_evaluated_value: currentValue }).catch(() => {}));
+		// batched at flush time (see `touches` above).
+		touches.set(rule.id, { ...(touches.get(rule.id) ?? { id: rule.id }), last_evaluated_value: currentValue });
 
 		if (!isTriggered) continue;
 
@@ -316,7 +321,9 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		}
 
 		// Update trigger count (last_triggered_at already set by tryClaimRule) —
-		// non-blocking; flushed at the end of the loop.
+		// non-blocking; flushed at the end of the loop. Stays per-rule: bumps
+		// only happen on actual triggers (rare), unlike the every-rule
+		// last_evaluated_value write which is batched below.
 		deferred.push(
 			updateRule(env, rule.id, {
 				trigger_count: rule.trigger_count + 1
@@ -326,8 +333,22 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		triggeredCount++;
 	}
 
-	// Flush deferred D1 writes (last_evaluated_value + trigger_count). Errors
-	// are already swallowed per-write.
+	// Flush batched rule touches: the per-minute last_evaluated_value writes
+	// (one per EVALUATED rule — the actual write amplification) coalesce into
+	// ONE batch_touch_rules RPC per tick, falling back to per-rule PATCHes
+	// when migration 024 isn't applied yet. Trigger-count bumps stay on the
+	// legacy path (rare — only on actual triggers).
+	const patchList = [...touches.values()];
+	if (patchList.length > 0) {
+		const batched = await updateRulesBatch(env, patchList).catch(() => false);
+		if (!batched) {
+			deferred.push(
+				...patchList.map((p) =>
+					updateRule(env, p.id, { last_evaluated_value: p.last_evaluated_value ?? null }).catch(() => {})
+				)
+			);
+		}
+	}
 	await Promise.all(deferred);
 
 	const ms = Date.now() - start;

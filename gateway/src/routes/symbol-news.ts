@@ -9,11 +9,17 @@ import type { Env, NewsItem } from '../env';
 import { withBudget } from '../providers/finnhub';
 import { fetchYahooSymbolNews } from '../providers/yahoo';
 import { kvGet, kvPut } from '../lib/kv-cache';
+import type { ExecCtx } from './news';
 
 const NEWS_TTL_SECS = 5 * 60;
+const EDGE_CACHE = 'public, max-age=60, s-maxage=300, stale-while-revalidate=300';
 const FINNHUB_BASE = 'https://finnhub.io/api/v1';
 
-export async function handleSymbolNews(env: Env, symbol: string): Promise<Response> {
+export async function handleSymbolNews(env: Env, symbol: string, ctx?: ExecCtx): Promise<Response> {
+	// Fire-and-forget write-through when an execution context is available.
+	const background = (p: Promise<unknown>): void => {
+		if (ctx) ctx.waitUntil(p);
+	};
 	const sym = symbol.toUpperCase();
 	if (!/^[A-Z0-9.-]{1,10}$/.test(sym)) {
 		return Response.json([]);
@@ -23,7 +29,7 @@ export async function handleSymbolNews(env: Env, symbol: string): Promise<Respon
 	// for hot symbols (same pattern as /news).
 	const kvKey = `news-s:${sym}`;
 	const kvCached = await kvGet<unknown[]>(env, kvKey);
-	if (kvCached) return Response.json(kvCached);
+	if (kvCached) return Response.json(kvCached, { headers: { 'Cache-Control': EDGE_CACHE, 'x-kv-cache': 'HIT' } });
 
 	const cutoff = new Date(Date.now() - NEWS_TTL_SECS * 1000).toISOString();
 
@@ -35,8 +41,8 @@ export async function handleSymbolNews(env: Env, symbol: string): Promise<Respon
 	if (cached) {
 		try {
 			const parsed = JSON.parse(cached.news_json);
-			await kvPut(env, kvKey, parsed, NEWS_TTL_SECS).catch(() => {});
-			return Response.json(parsed);
+			background(kvPut(env, kvKey, parsed, NEWS_TTL_SECS).catch(() => {}));
+			return Response.json(parsed, { headers: { 'Cache-Control': EDGE_CACHE } });
 		} catch {}
 	}
 
@@ -46,16 +52,18 @@ export async function handleSymbolNews(env: Env, symbol: string): Promise<Respon
 	// budget consumed.
 	const yahoo = await fetchYahooSymbolNews(sym, 10);
 	if (yahoo.length > 0) {
-		await env.DB
-			.prepare(
-				`INSERT INTO cached_symbol_news (symbol, news_json, updated_at) VALUES (?, ?, ?)
+		background(
+			env.DB
+				.prepare(
+					`INSERT INTO cached_symbol_news (symbol, news_json, updated_at) VALUES (?, ?, ?)
 				ON CONFLICT(symbol) DO UPDATE SET news_json = excluded.news_json, updated_at = excluded.updated_at`
-			)
-			.bind(sym, JSON.stringify(yahoo), new Date().toISOString())
-			.run()
-			.catch(() => {});
-		await kvPut(env, kvKey, yahoo, NEWS_TTL_SECS).catch(() => {});
-		return Response.json(yahoo);
+				)
+				.bind(sym, JSON.stringify(yahoo), new Date().toISOString())
+				.run()
+				.catch(() => {})
+		);
+		background(kvPut(env, kvKey, yahoo, NEWS_TTL_SECS).catch(() => {}));
+		return Response.json(yahoo, { headers: { 'Cache-Control': EDGE_CACHE } });
 	}
 
 	// Fallback: Finnhub company-news (logo-only images for Yahoo-syndicated
@@ -81,7 +89,7 @@ export async function handleSymbolNews(env: Env, symbol: string): Promise<Respon
 			summary: n.summary || '',
 			related: sym,
 		}));
-	});
+	}, 1_500);
 
 	if (!items || items.length === 0) {
 		const stale = await env.DB
@@ -97,15 +105,17 @@ export async function handleSymbolNews(env: Env, symbol: string): Promise<Respon
 		return Response.json([]);
 	}
 
-	await env.DB
-		.prepare(
-			`INSERT INTO cached_symbol_news (symbol, news_json, updated_at) VALUES (?, ?, ?)
+	background(
+		env.DB
+			.prepare(
+				`INSERT INTO cached_symbol_news (symbol, news_json, updated_at) VALUES (?, ?, ?)
 			ON CONFLICT(symbol) DO UPDATE SET news_json = excluded.news_json, updated_at = excluded.updated_at`
-		)
-		.bind(sym, JSON.stringify(items), new Date().toISOString())
-		.run()
-		.catch(() => {});
-	await kvPut(env, kvKey, items, NEWS_TTL_SECS).catch(() => {});
+			)
+			.bind(sym, JSON.stringify(items), new Date().toISOString())
+			.run()
+			.catch(() => {})
+	);
+	background(kvPut(env, kvKey, items, NEWS_TTL_SECS).catch(() => {}));
 
-	return Response.json(items);
+	return Response.json(items, { headers: { 'Cache-Control': EDGE_CACHE } });
 }

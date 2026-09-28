@@ -12,8 +12,14 @@
  */
 import type { Env } from '../env';
 import { resolveAuth } from '../auth';
+import { limitIp } from '../lib/http';
 
 export async function handleWsQuotes(env: Env, url: URL, req: Request): Promise<Response> {
+	// Per-IP limit BEFORE auth: a handshake flood costs a JWKS verify + DO
+	// fetch each — cheap to throttle first. FAIL-OPEN on limiter blips.
+	const limited = await limitIp(env, req, 'ws');
+	if (limited) return limited;
+
 	// Auth: prefer subprotocol, fall back to ?token= query.
 	const token =
 		(req.headers.get('Sec-WebSocket-Protocol') || '').split(',')[0]?.trim() ||

@@ -36,11 +36,21 @@ export async function withBudget<T>(
 	acquireTimeoutMs = ACQUIRE_TIMEOUT_MS
 ): Promise<T | null> {
 	const stub = budgetStub(env);
-	for (let attempt = 0; attempt < 4; attempt++) {
+	// 2 attempts (was 4): inside ctx.waitUntil chains the extra passes could
+	// exceed the invocation's wall time, and the warm cron caps its own
+	// fetchQuotes retries at 2 anyway — aligning avoids double-budgeting a
+	// starved window.
+	for (let attempt = 0; attempt < 2; attempt++) {
 		let acquired = false;
 		try {
 			const acq = await Promise.race([
-				stub.fetch('https://budget/acquire', { method: 'POST' }),
+				// `deadline` tells the DO when THIS caller stops waiting — its
+				// drain drops expired waiters without granting, so a lost race
+				// here can no longer leak the slot+token the grant would have
+				// consumed (the caller never releases what it never saw).
+				stub.fetch(`https://budget/acquire?deadline=${Date.now() + acquireTimeoutMs}`, {
+					method: 'POST'
+				}),
 				sleep(acquireTimeoutMs).then(() => null)
 			]);
 			// Treat ANY non-200 (429 throttle, 5xx overload, 404 path drift) as
@@ -100,12 +110,6 @@ async function fetchQuoteRaw(env: Env, symbol: string): Promise<CachedQuote | nu
 	const res = await fetch(url, { cf: { cacheTtl: 0 }, signal: AbortSignal.timeout(UPSTREAM_FETCH_TIMEOUT_MS) });
 	if (!res.ok) return null;
 	return parseFinnhubQuote(symbol, (await res.json()) as Partial<FinnhubQuote>);
-}
-
-/** Fetch one quote via Finnhub, budget-gated. `null` on any failure. */
-export async function fetchQuote(env: Env, symbol: string): Promise<CachedQuote | null> {
-	if (!env.FINNHUB_API_KEY) return null;
-	return withBudget(env, async () => fetchQuoteRaw(env, symbol));
 }
 
 /**

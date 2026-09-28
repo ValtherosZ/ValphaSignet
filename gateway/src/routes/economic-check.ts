@@ -18,6 +18,15 @@ import { getLineLinkedUsers, getAllUserNotifPrefs, getPremiumUserIds, createNoti
 import { getUserEmail, sendEconomicEmail, logEmailSent, wasEmailedToday } from '../lib/email-push';
 
 const FREE_TIER_DAILY_LIMIT = 3;
+/**
+ * Global Resend budget (P1-4). Resend free tier = 100 emails/day TOTAL
+ * (shared with support mail etc.). Without a cap, one 4h tick × all
+ * opted-in users × M upcoming events could burn the whole day's quota in
+ * minutes. The KV counter (`resend:sent:<UTC date>`) bounds the day; the
+ * per-tick cap additionally keeps any single tick's duration sane.
+ */
+const RESEND_DAILY_CAP = 80;
+const RESEND_TICK_CAP = 25;
 
 /** Check for upcoming high-impact economic events and alert users. */
 export async function handleEconomicCheck(env: Env): Promise<{
@@ -82,6 +91,12 @@ export async function handleEconomicCheck(env: Env): Promise<{
 	// Get premium user IDs (premium = unlimited, free = 3/day)
 	const premiumIds = await getPremiumUserIds(env);
 	const todayStart = new Date().toISOString().split('T')[0];
+
+	// Resend daily budget (KV counter, best-effort — a KV blip degrades to
+	// today's local count only, and the per-tick cap still bounds damage).
+	const resendDayKey = `resend:sent:${todayStart}`;
+	const emailsSentToday = Number((await env.API_CACHE.get(resendDayKey).catch(() => null)) ?? '0');
+	let emailsSentThisTick = 0;
 
 	// --- Bulk pre-computes to collapse the N+1 (events × users) loop -----
 	// Previously each (event,user) pair did its own dedup SELECT + free-tier
@@ -210,8 +225,14 @@ export async function handleEconomicCheck(env: Env): Promise<{
 			// second event for this user in the same tick still counts.
 			if (!premiumIds.has(userId)) todayCounts.set(userId, (todayCounts.get(userId) ?? 0) + 1);
 
-			// Send email — only if user opted into email globally.
-			if (prefs.emailEnabled && !(await wasEmailedToday(env, userId, null))) {
+			// Send email — only if user opted into email globally AND the
+			// global Resend budget has room (daily cap + per-tick cap).
+			if (
+				prefs.emailEnabled &&
+				emailsSentToday + emailsSentThisTick < RESEND_DAILY_CAP &&
+				emailsSentThisTick < RESEND_TICK_CAP &&
+				!(await wasEmailedToday(env, userId, null))
+			) {
 				const email = await getUserEmail(env, userId);
 				if (email) {
 					const emailSent = await sendEconomicEmail(env, {
@@ -226,6 +247,10 @@ export async function handleEconomicCheck(env: Env): Promise<{
 					});
 					if (emailSent) {
 						await logEmailSent(env, userId, null, event.currency, null);
+						emailsSentThisTick++;
+						await env.API_CACHE.put(resendDayKey, String(emailsSentToday + emailsSentThisTick), {
+							expirationTtl: 2 * 86_400
+						}).catch(() => {});
 					}
 				}
 			}

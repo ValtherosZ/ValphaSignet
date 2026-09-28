@@ -39,24 +39,6 @@ function placeholders(n: number): string {
 	return Array.from({ length: n }, () => '?').join(',');
 }
 
-/** Read rows fresher than `cutoffIso` (ISO-8601 UTC) for the given symbols. */
-export async function readFreshQuotes(
-	db: D1Database,
-	symbols: string[],
-	cutoffIso: string
-): Promise<CachedQuote[]> {
-	if (symbols.length === 0) return [];
-	const sql = `SELECT symbol, price, change, change_percent, high, low, open, previous_close, updated_at
-		FROM cached_quotes
-		WHERE symbol IN (${placeholders(symbols.length)}) AND updated_at > ?`;
-	const res = await db
-		.prepare(sql)
-		.bind(...symbols, cutoffIso)
-		.all<QuoteRow>();
-	if (!res.success) return [];
-	return (res.results ?? []).map(rowToQuote);
-}
-
 /**
  * Read all cached rows for the given symbols in a SINGLE query (no freshness
  * filter). The serving path partitions the result into fresh vs stale in JS

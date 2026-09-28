@@ -7,8 +7,12 @@
  * client.
  */
 import type { Env } from '../env';
+import * as Sentry from '@sentry/cloudflare';
+import { kvGet, kvPut } from './kv-cache';
 
 const REST_TIMEOUT_MS = 8_000;
+/** TTL for the every-minute preference-map caches (warm + alert ticks). */
+const PREFS_CACHE_TTL_SEC = 60;
 
 /** Minimal alert-rule shape needed for evaluation (mirrors the DB row). */
 export interface AlertRuleRow {
@@ -63,6 +67,18 @@ export interface NotificationInsert {
  */
 export class SupabaseRestError extends Error {}
 
+/** Server-side trace for infra failures (was console-only — P1-6). */
+function captureSupabaseFailure(method: string, path: string, detail: string): void {
+	// Strip filters (they carry user_ids) — table name only.
+	const table = path.split('?')[0] ?? path;
+	console.error(`[supabase-rest] ${method} ${table} failed: ${detail}`);
+	Sentry.withScope((scope) => {
+		scope.setTag('layer', 'supabase-rest');
+		scope.setContext('request', { method, table });
+		Sentry.captureMessage(`supabase-rest ${method} ${table}: ${detail}`, 'warning');
+	});
+}
+
 /** Generic PostgREST request — returns parsed JSON, or null on error. */
 async function rest<T>(
 	env: Env,
@@ -70,7 +86,7 @@ async function rest<T>(
 	path: string,
 	body?: unknown,
 	query?: Record<string, string>,
-	opts?: { strict?: boolean }
+	opts?: { strict?: boolean; /** throw on ANY non-ok status (not just ≥500/network) */ throwOn?: 'infra' | 'any' }
 ): Promise<T | null> {
 	const url = new URL(`${env.SUPABASE_URL}/rest/v1/${path}`);
 	if (query) for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
@@ -90,13 +106,14 @@ async function rest<T>(
 		});
 	} catch (e) {
 		console.error(`[supabase-rest] ${method} ${path} threw:`, e);
-		if (opts?.strict) throw new SupabaseRestError(`${method} ${path} failed: ${(e as Error).message}`);
+		captureSupabaseFailure(method, path, e instanceof Error ? e.message : String(e));
+		if (opts?.strict || opts?.throwOn) throw new SupabaseRestError(`${method} ${path} failed: ${(e as Error).message}`);
 		return null;
 	}
 	if (!res.ok) {
 		const detail = await res.text().catch(() => '');
-		console.error(`[supabase-rest] ${method} ${path} → ${res.status}: ${detail}`);
-		if (opts?.strict && res.status >= 500) {
+		captureSupabaseFailure(method, path, `→ ${res.status}: ${detail.slice(0, 200)}`);
+		if (opts?.throwOn === 'any' || (opts?.strict && res.status >= 500)) {
 			throw new SupabaseRestError(`${method} ${path} → ${res.status}`);
 		}
 		return null;
@@ -121,23 +138,37 @@ async function restStrict<T>(
  * ones) so the Worker can also create in-app notifications in real time.
  * Metrics requiring fundamentals (rsi, pe_ratio, …) are filtered out by
  * the caller — the Worker only has D1 cached quotes.
+ *
+ * THROW-ON-ANY-ERROR (P1-6): an empty-rules collapse used to make
+ * alert-check exit "ok, 0 rules" through a rotated-key/Supabase outage —
+ * a silent alert blackout. The tick's catch now surfaces it (Sentry) and
+ * the next minute retries.
  */
 export async function getActiveAlertRules(env: Env): Promise<AlertRuleRow[]> {
 	const res = await rest<AlertRuleRow[]>(env, 'GET', 'alert_rules', undefined, {
 		is_active: 'eq.true',
 		select:
 			'id,user_id,symbol,metric,operator,threshold,channels,is_active,cooldown_minutes,last_triggered_at,last_evaluated_value,trigger_count'
-	});
+	}, { throwOn: 'any' });
 	return res ?? [];
 }
 
 /**
  * Distinct symbols currently held across ALL users (active positions only).
  * Drives the dynamic warm list so the cron refreshes exactly what users hold
- * — every user then hits L2 (D1), not L3 (Finnhub). Capped + deduped; returns
- * an empty array on any failure (caller falls back to a hardcoded set).
+ * — every user then hits L2 (D1), not L3 (Finnhub). RPC-first (DISTINCT in
+ * Postgres; was a full assets-table scan deduped in JS, P1-7/F), falls back
+ * to the legacy scan when migration 024 isn't applied. Capped; returns an
+ * empty array on any failure (caller falls back to a hardcoded set).
  */
 export async function getHeldSymbols(env: Env): Promise<string[]> {
+	const rpc = await tryRpc(env, 'held_symbols', {});
+	if (Array.isArray(rpc)) {
+		return (rpc as { symbol: string }[])
+			.map((r) => r.symbol?.toUpperCase())
+			.filter((s): s is string => !!s)
+			.slice(0, 40);
+	}
 	const res = await rest<{ symbol: string }[]>(env, 'GET', 'assets', undefined, {
 		is_active: 'eq.true',
 		select: 'symbol'
@@ -215,13 +246,27 @@ export async function getAlertRuleSymbols(env: Env): Promise<string[]> {
 	return [...seen];
 }
 
-/** User IDs with email_enabled = true (global email opt-in). */
+/** User IDs with email_enabled = true (global email opt-in). KV-cached 60s —
+ *  these maps are re-read every minute by the warm/alert ticks and change
+ *  at human cadence (P1-8). */
 export async function getEmailOptedInUsers(env: Env): Promise<Set<string>> {
-	const res = await rest<{ user_id: string }[]>(env, 'GET', 'user_notification_preferences', undefined, {
-		email_enabled: 'eq.true',
-		select: 'user_id'
-	});
-	return new Set((res ?? []).map((r) => r.user_id));
+	const rows = await cachedJson<{ user_id: string }[]>(env, 'prefs:email-opted-in', async () =>
+		rest<{ user_id: string }[]>(env, 'GET', 'user_notification_preferences', undefined, {
+			email_enabled: 'eq.true',
+			select: 'user_id'
+		})
+	);
+	return new Set((rows ?? []).map((r) => r.user_id));
+}
+
+/** 60s KV memo for JSON reads that are re-fetched far more often than they
+ *  change. Falls through to the fetcher on any KV miss/blip. */
+async function cachedJson<T>(env: Env, key: string, fetcher: () => Promise<T | null>): Promise<T | null> {
+	const hit = await kvGet<T>(env, key);
+	if (hit !== null) return hit;
+	const fresh = await fetcher();
+	if (fresh !== null) await kvPut(env, key, fresh, PREFS_CACHE_TTL_SEC);
+	return fresh;
 }
 
 /**
@@ -250,13 +295,18 @@ export interface UserNotifPrefs {
 }
 
 export async function getAllUserNotifPrefs(env: Env): Promise<Map<string, UserNotifPrefs>> {
-	const res = await rest<{ user_id: string; email_enabled: boolean; line_user_id: string | null }[]>(
-		env, 'GET', 'user_notification_preferences', undefined, {
-			select: 'user_id,email_enabled,line_user_id'
-		}
+	const rows = await cachedJson<{ user_id: string; email_enabled: boolean; line_user_id: string | null }[]>(
+		env,
+		'prefs:all-users',
+		() =>
+			rest<{ user_id: string; email_enabled: boolean; line_user_id: string | null }[]>(
+				env, 'GET', 'user_notification_preferences', undefined, {
+					select: 'user_id,email_enabled,line_user_id'
+				}
+			)
 	);
 	const map = new Map<string, UserNotifPrefs>();
-	for (const row of res ?? []) {
+	for (const row of rows ?? []) {
 		map.set(row.user_id, {
 			emailEnabled: !!row.email_enabled,
 			lineUserId: row.line_user_id ?? null
@@ -265,15 +315,17 @@ export async function getAllUserNotifPrefs(env: Env): Promise<Map<string, UserNo
 	return map;
 }
 
-/** Fetch all users with LINE enabled + linked (line_user_id IS NOT NULL). */
+/** Fetch all users with LINE enabled + linked (line_user_id IS NOT NULL). KV-cached 60s (P1-8). */
 export async function getLineLinkedUsers(env: Env): Promise<Map<string, string>> {
-	const res = await rest<LineUserRow[]>(env, 'GET', 'user_notification_preferences', undefined, {
-		line_enabled: 'eq.true',
-		line_user_id: 'not.is.null',
-		select: 'user_id,line_user_id'
-	});
+	const rows = await cachedJson<LineUserRow[]>(env, 'prefs:line-linked', () =>
+		rest<LineUserRow[]>(env, 'GET', 'user_notification_preferences', undefined, {
+			line_enabled: 'eq.true',
+			line_user_id: 'not.is.null',
+			select: 'user_id,line_user_id'
+		})
+	);
 	const map = new Map<string, string>();
-	for (const row of res ?? []) map.set(row.user_id, row.line_user_id);
+	for (const row of rows ?? []) map.set(row.user_id, row.line_user_id);
 	return map;
 }
 
@@ -401,21 +453,98 @@ export async function updateUserProfile(
 // ─── Edge-writes: watchlist CRUD (mirrors src/lib/db/watchlist.ts) ──────────
 // (WatchlistRow interface already declared above, next to getWatchlist.)
 
-/** Count a user's watchlist rows (tier-limit check). */
+/** Count a user's watchlist rows (tier-limit check).
+ *  HEAD + `Prefer: count=exact` — was a full `select=id` body transfer that
+ *  shipped every row just to read `.length` (P1-7/B). */
 export async function countWatchlist(env: Env, userId: string): Promise<number> {
-	const res = await rest<{ count: number }[]>(env, 'GET', 'watchlist', undefined, {
-		user_id: `eq.${userId}`,
-		select: 'id'
-	});
-	return res?.length ?? 0;
+	try {
+		const res = await fetch(
+			`${env.SUPABASE_URL}/rest/v1/watchlist?user_id=eq.${encodeURIComponent(userId)}`,
+			{
+				method: 'HEAD',
+				headers: {
+					apikey: env.SUPABASE_SERVICE_KEY,
+					Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
+					Prefer: 'count=exact'
+				},
+				signal: AbortSignal.timeout(REST_TIMEOUT_MS)
+			}
+		);
+		if (!res.ok) return 0;
+		// Content-Range: "0-4/12" — or "*/0" when the set is empty.
+		const total = (res.headers.get('content-range') ?? '').split('/')[1];
+		const n = Number(total);
+		return Number.isFinite(n) ? n : 0;
+	} catch {
+		return 0;
+	}
 }
 
-/** Insert a watchlist item appended at the bottom (sort_order = max + 1). */
+// ─── Postgres RPC helpers (migration 024) ───────────────────────────────────
+// The RPCs collapse multi-call patterns into one round-trip. Each caller
+// FALLS BACK to the legacy path when the RPC 404s (migration not yet applied
+// via the SQL editor) — so shipping this code is safe in either state.
+
+/** Invoke a Postgres function. Returns null when the RPC is missing (404) or
+ *  fails — callers must treat null as "use the legacy path", NOT as data. */
+async function tryRpc(env: Env, fn: string, args: Record<string, unknown>): Promise<unknown> {
+	try {
+		const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+			method: 'POST',
+			headers: {
+				apikey: env.SUPABASE_SERVICE_KEY,
+				Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
+				'Content-Type': 'application/json'
+			},
+			body: JSON.stringify(args),
+			signal: AbortSignal.timeout(REST_TIMEOUT_MS)
+		});
+		if (!res.ok) return null;
+		const text = await res.text();
+		return text ? JSON.parse(text) : '';
+	} catch {
+		return null;
+	}
+}
+
+/** Batched alert-rule touches (last_evaluated_value + trigger_count bump) —
+ *  ONE round-trip per tick instead of one PATCH per rule per minute.
+ *  Returns false when the RPC is unavailable → caller uses updateRule loop. */
+export interface RuleTouchPatch {
+	id: string;
+	last_evaluated_value?: number;
+	/** bump trigger_count by 1 (crossing-trigger bookkeeping) */
+	bump_trigger_count?: boolean;
+}
+
+export async function updateRulesBatch(env: Env, patches: RuleTouchPatch[]): Promise<boolean> {
+	if (patches.length === 0) return true;
+	const result = await tryRpc(env, 'batch_touch_rules', {
+		p_patches: patches.map((p) => ({
+			id: p.id,
+			lev: p.last_evaluated_value ?? null,
+			bump: p.bump_trigger_count === true
+		}))
+	});
+	return result !== null;
+}
+
+/** Insert a watchlist item appended at the bottom (sort_order = max + 1).
+ *  RPC-first (atomic max+1; closes the concurrent-add duplicate-order race,
+ *  P1-7/D); falls back to the legacy read-then-insert when migration 024
+ *  isn't applied yet. */
 export async function insertWatchlistItem(
 	env: Env,
 	userId: string,
 	item: { symbol: string; name: string | null }
 ): Promise<WatchlistRow | null> {
+	const rpcRows = await tryRpc(env, 'add_watchlist_item', {
+		p_user_id: userId,
+		p_symbol: item.symbol,
+		p_name: item.name
+	});
+	if (Array.isArray(rpcRows) && rpcRows.length > 0) return rpcRows[0] as WatchlistRow;
+
 	const last = await rest<{ sort_order: number }[]>(env, 'GET', 'watchlist', undefined, {
 		user_id: `eq.${userId}`,
 		select: 'sort_order',
@@ -443,8 +572,15 @@ export async function updateWatchlistNote(env: Env, userId: string, symbol: stri
 	await rest(env, 'PATCH', `watchlist?user_id=eq.${encodeURIComponent(userId)}&symbol=eq.${encodeURIComponent(symbol)}`, { notes });
 }
 
-/** Rewrite sort_order from the given ordered symbol list (index = order). */
+/** Rewrite sort_order from the given ordered symbol list (index = order).
+ *  RPC-first (one UPDATE ... FROM unnest; was N parallel PATCHes, P1-7/E);
+ *  falls back to the legacy fan-out when migration 024 isn't applied. */
 export async function reorderWatchlist(env: Env, userId: string, symbols: string[]): Promise<void> {
+	const rpc = await tryRpc(env, 'reorder_watchlist', {
+		p_user_id: userId,
+		p_symbols: symbols
+	});
+	if (rpc !== null) return;
 	await Promise.all(
 		symbols.map((sym, i) =>
 			rest(env, 'PATCH', `watchlist?user_id=eq.${encodeURIComponent(userId)}&symbol=eq.${encodeURIComponent(sym)}`, {
@@ -553,13 +689,16 @@ export async function pruneNotifications(env: Env): Promise<void> {
 
 /**
  * PDPA s.25 retention jobs (docs/PDPA/retention-schedule.md):
- * email_logs 90d, ai_user_usage lifetime ledger 1y.
+ * email_logs 90d, ai_user_usage lifetime ledger 1y — plus price_history 180d
+ * (a row per held symbol per 5 market minutes = unbounded growth; sparklines
+ * only render a short trailing window, P2-6).
  */
 export async function pruneRetention(env: Env): Promise<void> {
 	const cutoff = (days: number) =>
 		new Date(Date.now() - days * 86_400_000).toISOString();
 	await rest(env, 'DELETE', `email_logs?sent_at=lt.${cutoff(90)}`).catch(() => {});
 	await rest(env, 'DELETE', `ai_user_usage?last_used_at=lt.${cutoff(365)}`).catch(() => {});
+	await rest(env, 'DELETE', `price_history?recorded_at=lt.${cutoff(180)}`).catch(() => {});
 }
 
 // ─── Edge-reads: trades / equity (byte-compatible with the BFF routes) ─────

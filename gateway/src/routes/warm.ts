@@ -19,6 +19,7 @@ import { quoteTtlSeconds } from '../market-hours';
 import { fetchQuotes } from '../providers/finnhub';
 import { fetchYahooQuotes } from '../providers/yahoo';
 import { getHeldSymbols, getAlertRuleSymbols } from '../lib/supabase-rest';
+import { captureCron } from '../lib/cron-telemetry';
 
 /** Fallback when the Supabase held-symbols query fails or returns nothing. */
 const FALLBACK_SYMBOLS = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA', 'META', 'TSLA', 'BRK.B'];
@@ -71,13 +72,17 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 	// the crypto path below. Crypto: hardcoded 24/7 set + user-held *-USD
 	// coins (free-text picks like LINK-USD get cached too).
 	const alertSyms = marketOpen ? await getAlertRuleSymbols(env) : [];
+	// Cap 50 (was 80): the budget DO's sustained refill is ~54 tokens/min — a
+	// fully-stale 80-symbol list could NEVER complete a pass (every tick
+	// starved its tail, burning retries). 50 fits under sustained refill so a
+	// stale warm converges within one or two ticks.
 	const stockSymbols = marketOpen
 		? [
 				...new Set([
 					...held.filter((s) => !isCryptoSymbol(s)),
 					...alertSyms.filter((s) => !isCryptoSymbol(s))
 				])
-			].slice(0, 80)
+			].slice(0, 50)
 		: [];
 	const stockWarmList = stockSymbols.length > 0 ? stockSymbols : FALLBACK_SYMBOLS;
 	const cryptoSymbols = [...new Set([...CRYPTO_WARM_SYMBOLS, ...held.filter(isCryptoSymbol)])];
@@ -135,11 +140,14 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 			// fetched for 1h+ while users' quotes went stale. The serving path
 			// already falls back per-request; this keeps the WARM cache itself
 			// healthy. Held symbols first (the list is held-then-alerts
-			// ordered); cap 8 keeps the invocation inside the free-plan
-			// subrequest budget alongside the crypto phase + Finnhub attempts.
+			// ordered); cap 16 (2× the serving cap, was 8 when the list was 80)
+			// stays inside the free-plan subrequest budget alongside the crypto
+			// phase + Finnhub attempts — NOT unbounded in missing.length, or a
+			// full outage would fan out 50 Yahoo fetches + puts and blow the
+			// budget it's trying to save.
 			const missing = fetchList.filter((s) => !got.has(s));
 			if (missing.length > 0) {
-				const fallback = await fetchYahooQuotes(env, missing.slice(0, 8));
+				const fallback = await fetchYahooQuotes(env, missing.slice(0, 16));
 				for (const q of fallback.values()) toUpsert.push(q);
 				await Promise.all([...fallback.values()].map((q) => cachePut(quoteKey(q.symbol), q, ttl).catch(() => {})));
 				freshCount += fallback.size;
@@ -151,7 +159,13 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 	}
 
 	if (toUpsert.length > 0) {
-		await upsertQuotes(env.DB, toUpsert).catch(() => {});
+		await upsertQuotes(env.DB, toUpsert).catch((e) => {
+			// Was fully swallowed: quotes fetched but never persisted = the
+			// next tick refetches the SAME symbols, burning Finnhub budget in
+			// a silent loop (and D1 readers keep serving stale). Make it loud.
+			console.error('[warm] D1 upsert failed:', e instanceof Error ? e.message : e);
+			captureCron('warm-upsert', e);
+		});
 	}
 
 	const ms = Date.now() - start;

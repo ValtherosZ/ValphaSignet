@@ -35,6 +35,9 @@ interface FinnhubTradeMessage {
 const UPSTREAM_URL = (token: string) => `wss://ws.finnhub.io?token=${token}`;
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 15_000;
+/** Upstream silence (any message, pings included) after which the alarm
+ *  forces a reconnect — a silently-dead socket never fires onclose. */
+const UPSTREAM_STALE_MS = 180_000;
 
 export class FinnhubStreamDO extends DurableObject<Env> {
 	/** Per-symbol active subscriber count (across all client sockets). */
@@ -87,6 +90,16 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 	private upstreamReady = false;
 	private reconnectAttempts = 0;
 	private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+	/**
+	 * Epoch ms when the next reconnect should fire — the ALARM backstop.
+	 * `setTimeout` dies with DO eviction, which left a dead upstream
+	 * unreconnected until a client happened to message (up to the 60s
+	 * heartbeat). The alarm survives eviction and wakes the DO to retry.
+	 */
+	private reconnectAt: number | null = null;
+	/** Last message of ANY type seen from upstream (Finnhub pings count) —
+	 *  drives the staleness watchdog. 0 = never connected. */
+	private lastUpstreamMessageAt = 0;
 
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
@@ -176,6 +189,8 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 	}
 
 	async webSocketError(ws: WebSocket): Promise<void> {
+		// Was silent — a client-side error storm left zero server-side trace.
+		console.warn('[finnhub-stream] client socket error — cleaning up');
 		this.cleanupSocket(ws);
 	}
 
@@ -195,13 +210,12 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		}
 	}
 
-	// --- Alarm: upstream connect watchdog ---------------------------------
+	// --- Alarm: connect watchdog + reconnect backstop + liveness tick -----
 
 	async alarm(): Promise<void> {
-		// Fires ~10s after an upstream socket is created. If it never reached
-		// 'open' (half-open TCP under a network partition), force-close + null
-		// it so ensureUpstream() retries on the next entry point. No-op once
-		// the socket is healthy (upstreamReady=true).
+		// 1) Connect watchdog: fires ~10s after an upstream socket is created.
+		// If it never reached 'open' (half-open TCP under a network partition),
+		// force-close + null it so ensureUpstream() retries.
 		if (this.upstream && !this.upstreamReady) {
 			try {
 				this.upstream.close();
@@ -210,6 +224,40 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 			}
 			this.upstream = null;
 			this.upstreamReady = false;
+		}
+
+		// 2) Reconnect backstop: woken post-eviction where the setTimeout died.
+		if (!this.upstream && this.subs.size > 0) {
+			if (this.reconnectAt !== null && Date.now() >= this.reconnectAt) {
+				this.reconnectAt = null;
+				this.ensureUpstream();
+			}
+		} else if (this.upstream && this.upstreamReady && this.subs.size > 0) {
+			// 3) Liveness watchdog: a silently-dead upstream (no close frame —
+			// NAT timeout, provider hiccup) never triggers onclose, so trades
+			// stopped forever while every client showed a healthy 'open'.
+			// Finnhub emits ping frames continuously, so ~3 min of total
+			// silence means the socket is dead: force a reconnect. (Cost of a
+			// false positive is one cheap reconnect; cost of the gap was an
+			// indefinitely frozen stream.)
+			const silentFor = Date.now() - this.lastUpstreamMessageAt;
+			if (this.lastUpstreamMessageAt > 0 && silentFor > UPSTREAM_STALE_MS) {
+				console.warn(`[finnhub-stream] upstream silent ${Math.round(silentFor / 1000)}s — forcing reconnect`);
+				try {
+					this.upstream.close();
+				} catch {
+					// already gone
+				}
+				this.upstream = null;
+				this.upstreamReady = false;
+				this.reconnectAt = Date.now() + 1_000;
+			}
+		}
+
+		// 4) Self-reschedule the liveness tick ONLY while subscribers exist —
+		// with none, let the DO hibernate fully (no alarms, no billing).
+		if (this.subs.size > 0) {
+			this.ctx.storage.setAlarm(Date.now() + 60_000).catch(() => {});
 		}
 	}
 
@@ -232,6 +280,28 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		} else {
 			this.subs.set(symbol, count);
 		}
+		// Idle teardown: no subscribers → drop the upstream + timers + alarm so
+		// a departed last client doesn't keep this singleton connected (and
+		// billed) forever. ensureUpstream() re-establishes lazily on demand.
+		if (this.subs.size === 0) this.teardownUpstream();
+	}
+
+	private teardownUpstream(): void {
+		this.reconnectAt = null;
+		if (this.reconnectTimer) {
+			clearTimeout(this.reconnectTimer);
+			this.reconnectTimer = null;
+		}
+		if (this.upstream) {
+			try {
+				this.upstream.close();
+			} catch {
+				// already gone
+			}
+			this.upstream = null;
+			this.upstreamReady = false;
+		}
+		this.ctx.storage.deleteAlarm().catch(() => {});
 	}
 
 	// --- Upstream Finnhub WebSocket -----------------------------------------
@@ -244,15 +314,18 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		const ws: WebSocket = new WebSocket(UPSTREAM_URL(token));
 		this.upstream = ws;
 		this.upstreamReady = false;
+		this.lastUpstreamMessageAt = Date.now();
 		// Connect watchdog: if 'open' doesn't fire within 10s (half-open TCP
 		// under a network partition), the alarm tears this socket down so the
 		// next entry point's ensureUpstream() can retry. Once 'open' fires,
-		// upstreamReady=true and the alarm becomes a no-op.
+		// upstreamReady=true and the alarm becomes a no-op. The same alarm
+		// doubles as the recurring liveness tick (see alarm()).
 		this.ctx.storage.setAlarm(Date.now() + 10_000).catch(() => {});
 
 		ws.addEventListener('open', () => {
 			this.upstreamReady = true;
 			this.reconnectAttempts = 0;
+			this.lastUpstreamMessageAt = Date.now();
 			// Resubscribe everything after a (re)connect.
 			for (const symbol of this.subs.keys()) {
 				this.sendUpstream({ type: 'subscribe', symbol });
@@ -261,6 +334,8 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		});
 
 		ws.addEventListener('message', (event: MessageEvent) => {
+			// ANY message (pings included) proves the socket alive.
+			this.lastUpstreamMessageAt = Date.now();
 			let msg: FinnhubTradeMessage | { type: string };
 			try {
 				msg = JSON.parse(typeof event.data === 'string' ? event.data : '');
@@ -297,6 +372,11 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 			if (this.reconnectTimer) return;
 			const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** this.reconnectAttempts);
 			this.reconnectAttempts += 1;
+			// Alarm backstop (survives eviction — setTimeout does not): if the
+			// DO is evicted before the timer fires, the alarm wakes it and
+			// alarm() retries the reconnect.
+			this.reconnectAt = Date.now() + delay;
+			this.ctx.storage.setAlarm(this.reconnectAt).catch(() => {});
 			this.reconnectTimer = setTimeout(() => {
 				this.reconnectTimer = null;
 				// Only reconnect if something still cares.

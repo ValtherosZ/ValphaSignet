@@ -34,6 +34,8 @@ type ExecCtx = { waitUntil(promise: Promise<unknown>): void };
 
 /** Mirrors the BFF's EMBEDDED_QUOTES_TIMEOUT — quotes are best-effort. */
 const EMBEDDED_QUOTES_TIMEOUT = 800;
+/** Max symbols per /quotes/batch call (routes/quotes.ts MAX_SYMBOLS). */
+const QUOTES_BATCH_CHUNK = 50;
 
 /** Cached known-email marker per user (first-sync dedup, per isolate). */
 const syncedEmailUsers = new Set<string>();
@@ -127,19 +129,33 @@ export async function handleAssets(env: Env, userId: string, url: URL, ctx: Exec
 	// Embedded quotes: reuse the same L1/L2/L3 cascade the browser poll uses.
 	// Best-effort with an 800ms cap, exactly like the BFF (portfolio still
 	// returns without quotes when the gateway is slow or down).
+	// CHUNKED: /quotes/batch 400s above MAX_SYMBOLS=50, which used to
+	// silently drop embedded quotes for ANY portfolio over 50 positions.
 	let quotes: Record<string, unknown> = {};
 	const symbols = (positions as { symbol: string }[]).map((p) => p.symbol);
 	if (symbols.length > 0) {
 		try {
-			const batch = await Promise.race([
-				handleQuotesBatch(env, symbols.join(','), ctx).then(async (r): Promise<QuoteBatchResponse | null> =>
-					r.ok ? ((await r.json()) as QuoteBatchResponse) : null
+			const batches: string[] = [];
+			for (let i = 0; i < symbols.length; i += QUOTES_BATCH_CHUNK) {
+				batches.push(symbols.slice(i, i + QUOTES_BATCH_CHUNK).join(','));
+			}
+			const results = await Promise.race([
+				Promise.all(
+					batches.map((b) =>
+						handleQuotesBatch(env, b, ctx).then(async (r): Promise<QuoteBatchResponse | null> =>
+							r.ok ? ((await r.json()) as QuoteBatchResponse) : null
+						)
+					)
 				),
-				new Promise<QuoteBatchResponse | null>((resolve) =>
+				new Promise<QuoteBatchResponse[] | null>((resolve) =>
 					setTimeout(() => resolve(null), EMBEDDED_QUOTES_TIMEOUT)
 				)
 			]);
-			if (batch) quotes = batchToFlat(batch);
+			if (results) {
+				for (const batch of results) {
+					if (batch) quotes = { ...quotes, ...batchToFlat(batch) };
+				}
+			}
 		} catch {
 			/* best-effort — portfolio still returns without quotes */
 		}

@@ -10,10 +10,16 @@
  */
 import type { Env } from '../env';
 import { resolveAuth } from '../auth';
+import { limitIp } from '../lib/http';
 
 const MAX_WS_SYMBOLS = 40;
 
 export async function handleWsCrypto(env: Env, url: URL, req: Request): Promise<Response> {
+	// Per-IP limit BEFORE auth (same rationale as /ws/quotes — a handshake
+	// flood costs a JWKS verify + DO fetch each). FAIL-OPEN on limiter blips.
+	const limited = await limitIp(env, req, 'ws');
+	if (limited) return limited;
+
 	const token =
 		(req.headers.get('Sec-WebSocket-Protocol') || '').split(',')[0]?.trim() ||
 		url.searchParams.get('token') ||
