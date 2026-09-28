@@ -52,10 +52,24 @@
 	// symbols you've actually traded. Guarantees the movers bar chart always
 	// has something to show rather than a bare placeholder for users who
 	// haven't populated their watchlist yet.
+	// BOUNDED at 50 (most-recent distinct trades): the fallback used to take
+	// ALL distinct symbols from up to 500 closed trades — the shared quotes
+	// union then exceeded the gateway's MAX_SYMBOLS=50 and every batch 400'd
+	// ("3 requests then fail" + circuit breaker banner).
 	const watchSymbols = $derived.by(() => {
 		const wl = (watchlist.data ?? []).map((r) => r.symbol);
-		if (wl.length > 0) return wl;
-		return [...new Set(a.closedTrades.map((t) => t.symbol))];
+		if (wl.length > 0) return wl.slice(0, 50);
+		// closedTrades are newest-first — keep the freshest symbols.
+		const seen = new Set<string>();
+		const recent: string[] = [];
+		for (const t of a.closedTrades) {
+			const s = t.symbol;
+			if (seen.has(s)) continue;
+			seen.add(s);
+			recent.push(s);
+			if (recent.length >= 50) break;
+		}
+		return recent;
 	});
 	const watchQuotes = useQuotes(() => watchSymbols);
 

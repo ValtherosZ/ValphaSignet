@@ -1,6 +1,7 @@
 import { createQuery, type CreateQueryResult } from '@tanstack/svelte-query';
 import { createAuthQuery } from '$lib/queries/create-auth-query';
 import { queryKeys } from '$lib/queries/keys';
+import { getQueryClient } from '$lib/queries/query-client';
 import { isMarketOpen, hasCryptoSymbols } from '$lib/market-hours';
 import { POLL } from '$lib/config/polling';
 import { useAuth } from '$lib/auth/clerk.svelte';
@@ -300,13 +301,20 @@ function recordFailure(err?: unknown): void {
 const quoteGetters = new Map<number, () => string[]>();
 let nextGetterId = 0;
 
-/** Live union of ALL registered callers' symbols, read at fetch time. */
+/**
+ * Live union of ALL registered callers' symbols, read at fetch time.
+ * HARD-CAPPED at 50 (the gateway's MAX_SYMBOLS wall): an over-cap union used
+ * to 400 every batch — 3 retries, circuit breaker, amber banner — before any
+ * caller-level bound existed. The cap is a defensive floor; callers should
+ * still bound their own lists sensibly (holdings + watchlist + analytics'
+ * 50-trade fallback all fit under it naturally).
+ */
 function currentUnionSymbols(): string[] {
 	return [...new Set(
 		[...quoteGetters.values()]
 			.flatMap((g) => g())
 			.map((s) => s.toUpperCase())
-	)].sort();
+	)].sort().slice(0, 50);
 }
 
 const unionSignature = (symbols: string[]): string => symbols.join(',');
@@ -361,7 +369,14 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 			// callers mounting/unmounting, so a fetch must capture whatever
 			// the registry holds right now.
 			const symbols = currentUnionSymbols();
-			if (symbols.length === 0) return {};
+			if (symbols.length === 0) {
+				// Page-swap window (no getters registered yet): a refetch()
+				// here used to cache {} as SUCCESS, blanking every bar until
+				// the next catch-up fetch. Return the EXISTING cache instead;
+				// the very first load (no cache yet) still gets {}.
+				const existing = getQueryClient().getQueryData<QuotesResponse>(queryKeys.quotes.batch());
+				return existing ?? {};
+			}
 			// Defensive: refetch() bypasses `enabled`, so keep the signed-out
 			// guard here. The normal path never runs while signed out.
 			if (!auth.isSignedIn) return {};
@@ -433,11 +448,15 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 			// Deliberate failure states (circuit cooldown, authless, provider
 			// outage) must not burn retry attempts — the poll interval
 			// re-probes. Transient failures retry like before (2 attempts).
+			// 4xx ApiErrors are DETERMINISTIC client errors (400 max-symbols,
+			// 401/403 auth) — retrying them burned 3 attempts AND fed the
+			// circuit breaker on failures that can never succeed on retry.
 			retry: (failureCount: number, error: unknown) =>
 				!(
 					error instanceof CircuitOpenError ||
 					error instanceof QuotesAuthError ||
-					error instanceof QuotesUnavailableError
+					error instanceof QuotesUnavailableError ||
+					(error instanceof ApiError && error.status >= 400 && error.status < 500)
 				) && failureCount < 2
 		};
 	});
