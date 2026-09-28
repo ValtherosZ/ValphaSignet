@@ -21,15 +21,17 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
 	const queryClient = makeQueryClient();
 
 	// News and portfolio prefetch in PARALLEL — the page load waits for
-	// max(news, portfolio), not their sum.
+	// max(news, portfolio), not their sum. News limit 50 mirrors the shared
+	// client key (dashboard card + BreakingNewsBanner): the SSR prefetch seeds
+	// the ONE query both consume; the card slices 6 client-side.
 	const userId = locals.auth?.()?.userId;
 	await Promise.all([
 		queryClient
 			.prefetchQuery({
-				queryKey: marketNewsQueryOptions(6).queryKey,
+				queryKey: marketNewsQueryOptions(50).queryKey,
 				queryFn: () =>
-					withSsrTimeout(loadMarketNews(6, fetch), 4_000, 'dashboard-market-news'),
-				staleTime: marketNewsQueryOptions(6).staleTime
+					withSsrTimeout(loadMarketNews(50, fetch), 4_000, 'dashboard-market-news'),
+				staleTime: marketNewsQueryOptions(50).staleTime
 			})
 			.catch(() => {
 				// server fetch failed — the client query will retry from scratch

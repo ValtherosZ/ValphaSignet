@@ -33,7 +33,9 @@
 	);
 	let { data } = $props();
 	untrack(() => useHydrate(data.queryClientState));
-	const newsQuery = createQuery(() => marketNewsQueryOptions(6));
+	// Limit 50: SHARED key with BreakingNewsBanner (one fetch/poll for both)
+	// — the card renders the first 6 below.
+	const newsQuery = createQuery(() => marketNewsQueryOptions(50));
 
 	// Background-prefetch the largest holding's candle history so navigating
 	// to that stock page is instant (data already in the TanStack cache).
@@ -360,7 +362,7 @@
 			<CardDescription>Latest headlines from Finnhub</CardDescription>
 		</CardHeader>
 		<CardContent>
-			<NewsList items={newsQuery.data ?? []} loading={newsQuery.isPending} error={newsQuery.isError} onRetry={() => newsQuery.refetch()} />
+			<NewsList items={(newsQuery.data ?? []).slice(0, 6)} loading={newsQuery.isPending} error={newsQuery.isError} onRetry={() => newsQuery.refetch()} />
 		</CardContent>
 	</Card>
 </div>

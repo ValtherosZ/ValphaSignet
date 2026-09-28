@@ -39,6 +39,14 @@ const MAX_SYMBOLS = 50;
 const BATCH_L1_LIMIT = 16;
 /** Edge cache window for repeated identical symbol-list polls (s). */
 const EDGE_MAX_AGE = 10;
+/**
+ * Serving-path Yahoo fallback cap (mirrors the warm-path cap, f3633ea): a
+ * cold batch with many unresolvable symbols must not fan out one Yahoo
+ * chart-meta subrequest per symbol — especially now that clients escalate
+ * their cold re-probe cadence, every probe would repeat the fan-out. Beyond
+ * the cap, symbols stay missing and the next poll's cache hits serve them.
+ */
+const YAHOO_FALLBACK_CAP = 8;
 
 const EDGE_CACHE_HEADERS = {
 	'cache-control': `public, s-maxage=${EDGE_MAX_AGE}, stale-while-revalidate=${EDGE_MAX_AGE * 4}`
@@ -145,7 +153,7 @@ export async function handleQuotesBatch(
 		// subrequests for symbols nothing else could serve.
 		const stillMissing = stockMissing.filter((s) => !fresh.has(s) && !stale.has(s));
 		if (stillMissing.length > 0) {
-			const yahooFallback = await fetchYahooQuotes(env, stillMissing);
+			const yahooFallback = await fetchYahooQuotes(env, stillMissing.slice(0, YAHOO_FALLBACK_CAP));
 			for (const q of yahooFallback.values()) {
 				fresh.set(q.symbol, q);
 				expired.delete(q.symbol);

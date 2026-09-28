@@ -128,6 +128,13 @@ export function marketNewsQueryOptions(limit = 15) {
 		queryKey: queryKeys.news.market(limit),
 		queryFn: () => loadMarketNews(limit),
 		staleTime: POLL.news,
+		// ONE shared cadence for every consumer of a given limit (dashboard
+		// card + BreakingNewsBanner both use limit 50 — previously the banner
+		// ran its own ['news','market',50] query at 120s while the provider
+		// cache only turns over every 5 min: 60% of those calls were waste).
+		// POLL.news matches the Finnhub news cache — polling faster returns
+		// identical payloads.
+		refetchInterval: POLL.news,
 		retry: 1,
 	});
 }

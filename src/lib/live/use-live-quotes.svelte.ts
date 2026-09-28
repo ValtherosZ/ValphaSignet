@@ -26,7 +26,15 @@ import { liveStatusRef, type LiveStatus } from './live-status';
 import { onDestroy } from 'svelte';
 
 const FLUSH_MS = 100;
-const RECONNECT_MAX_MS = 15_000;
+// Backoff ceiling for reconnects. 30s (was 15s): with the WS-drop backfill
+// now guarded by REST staleness (portfolio.svelte.ts), a slower ceiling halves
+// the reconnect churn against a flapping gateway without hurting recovery —
+// the socket still reconnects instantly after clean drops (attempts reset on
+// every successful open).
+const RECONNECT_MAX_MS = 30_000;
+// Hidden tabs get no fast reconnect — the stream's purpose is live UI updates
+// and nothing is watching. Visible tabs keep the exponential fast path.
+const HIDDEN_RECONNECT_MIN_MS = 30_000;
 const MARKET_RECHECK_MS = 60_000;
 
 export interface LiveQuotes {
@@ -194,7 +202,11 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 				return;
 			}
 			if (st.reconnectTimer) clearTimeout(st.reconnectTimer);
-			const delay = Math.min(RECONNECT_MAX_MS, 1000 * 2 ** st.attempts);
+			const exp = Math.min(RECONNECT_MAX_MS, 1000 * 2 ** st.attempts);
+			const delay =
+				typeof document !== 'undefined' && document.hidden
+					? Math.max(exp, HIDDEN_RECONNECT_MIN_MS)
+					: exp;
 			st.attempts += 1;
 			st.reconnectTimer = setTimeout(() => void connect(), delay);
 		};
@@ -347,12 +359,15 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 
 	// 60s re-assert heartbeat: DO eviction drops in-memory dynamic-delivery
 	// registries; re-sending subscribe is idempotent server-side and restores
-	// both the refcount and trade delivery for runtime-added symbols.
+	// both the refcount and trade delivery for runtime-added symbols. Skipped
+	// while the tab is hidden (nothing to render; the reconnect path
+	// re-subscribes with the full set when the socket drops in the meantime).
 	const REASSERT_MS = 60_000;
 	let reassertTimer: ReturnType<typeof setInterval> | null = null;
 	$effect(() => {
 		if (reassertTimer) return;
 		reassertTimer = setInterval(() => {
+			if (typeof document !== 'undefined' && document.hidden) return;
 			for (const slot of ['stocks', 'crypto'] as const) {
 				const st = slots[slot];
 				if (!st.socket || !st.ready) continue;

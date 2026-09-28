@@ -6,9 +6,7 @@
 	import StockLogo from './StockLogo.svelte';
 	import { useWatchlist } from '$lib/queries/watchlist.svelte';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
-	import { loadMarketNews } from '$lib/queries/news';
-	import { queryKeys } from '$lib/queries/keys';
-	import type { UnifiedNewsItem } from '$lib/api/news';
+	import { marketNewsQueryOptions } from '$lib/queries/news';
 	import Zap from '@lucide/svelte/icons/zap';
 	import X from '@lucide/svelte/icons/x';
 
@@ -30,13 +28,10 @@
 		return `${Math.floor(secs / 86400)}d ago`;
 	}
 
-	const query = createQuery<UnifiedNewsItem[]>(() => ({
-		queryKey: queryKeys.news.market(50),
-		queryFn: () => loadMarketNews(50),
-		staleTime: 60_000,
-		retry: 1,
-		refetchInterval: 120_000
-	}));
+	// SHARED query with the dashboard's Market News card (same key + cadence
+	// via marketNewsQueryOptions(50)) — one fetch, one poll timer, two views.
+	// The banner rotates the top 5 breaking headlines; the card slices 6.
+	const query = createQuery(() => marketNewsQueryOptions(50));
 
 	const breaking = $derived((query.data ?? []).slice(0, 5));
 

@@ -7,6 +7,13 @@ import { reportDiagnostic } from '$lib/diagnostics';
 
 const STALE = 60_000;
 const REFETCH = 60_000;
+/** Hidden tabs poll the badge at half rate — nothing is watching the UI. */
+const REFETCH_HIDDEN = 120_000;
+
+/** Visibility-aware poll cadence (Yahoo-style: slow while hidden, normal when visible). */
+function notificationsInterval(): number {
+	return typeof document !== 'undefined' && document.hidden ? REFETCH_HIDDEN : REFETCH;
+}
 
 /**
  * Shared unread-notifications query. All callers (NotificationWatcher,
@@ -41,7 +48,7 @@ export function useUnreadNotifications(
 			}
 		},
 		enabled: auth.isSignedIn && (getEnabled ? getEnabled() : true),
-		refetchInterval: REFETCH,
+		refetchInterval: notificationsInterval,
 		staleTime: STALE,
 		retry: 1
 	}));
@@ -68,8 +75,9 @@ export function useAllNotifications(
 			}
 		},
 		enabled: auth.isSignedIn && (getEnabled ? getEnabled() : true),
-		refetchInterval: REFETCH,
+		refetchInterval: notificationsInterval,
 		staleTime: STALE,
 		retry: 1
 	}));
 }
+

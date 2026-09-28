@@ -12,7 +12,15 @@ export const queryKeys = {
   },
   quotes: {
     all: ["quotes"] as const,
-    bySymbols: (symbols: string[]) => [...queryKeys.quotes.all, symbols] as const,
+    /**
+     * FIXED batch key — the symbol set must NOT be part of the key. Keying by
+     * the symbol array made the union's staged growth on boot (cached →
+     * portfolio → +watchlist) change the key 2–3× and fire duplicate full
+     * /quotes/batch fetches. The queryFn reads the live union registry at
+     * call time instead (see useQuotes), and a separate effect refetches
+     * when the union actually drifts from the last-fetched set.
+     */
+    batch: () => [...queryKeys.quotes.all, "batch"] as const,
     bySymbol: (symbol: string) => [...queryKeys.quotes.all, symbol] as const,
   },
   market: {

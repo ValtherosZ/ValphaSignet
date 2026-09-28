@@ -194,6 +194,36 @@ function isTransientQuoteError(err: unknown): boolean {
 	return err instanceof ApiError && (err.status === 429 || err.status === 503);
 }
 
+// ---- Cold-start backoff + fetch freshness ----------------------------------
+// Consecutive all-missing (QuotesUnavailableError) responses. A SHORT streak
+// is a warming gateway (breaker-exempt, like above), but the re-probe cadence
+// escalates instead of hammering at 10s forever, and a LONG streak
+// (>= COLD_TRIP_THRESHOLD) counts toward the trip: an edge that has been
+// "cold" for minutes is sick, not cold — the fixed-10s re-probe loop was the
+// first-start API-hammering bug.
+let coldMissStreak = 0;
+const COLD_TRIP_THRESHOLD = 6;
+/** Escalation ceiling for the re-probe cadence while the streak builds. */
+const COLD_BACKOFF_MAX_MS = 120_000;
+/** Epoch ms of the last SUCCESSFUL quotes fetch (WS-drop backfill guard). */
+let lastQuoteSuccessAt = 0;
+/** Hidden tabs throttle REST polling to >= this (Yahoo-style: the stream
+ *  stays connected; polling only backs off; visible → instant refetch). */
+const HIDDEN_MIN_INTERVAL_MS = 60_000;
+/** A flapping WS may only force a REST backfill if the poll is this stale. */
+const WS_DROP_REFETCH_MIN_MS = 30_000;
+
+function tabHidden(): boolean {
+	return typeof document !== 'undefined' && document.hidden;
+}
+
+/** Apply cold-start escalation + hidden-tab floor to a base poll cadence. */
+function applyIntervalGuards(base: number): number {
+	const next =
+		coldMissStreak >= 2 ? Math.min(base * 2 ** Math.min(coldMissStreak - 1, 4), COLD_BACKOFF_MAX_MS) : base;
+	return tabHidden() ? Math.max(next, HIDDEN_MIN_INTERVAL_MS) : next;
+}
+
 export function isCircuitOpen(): boolean {
 	if (state === 'open' && Date.now() >= openUntil) {
 		// Half-open: allow one probe request through.
@@ -207,12 +237,23 @@ function recordSuccess() {
 	openUntil = 0;
 	consecutiveFailures = 0;
 	probeFailures = 0;
+	coldMissStreak = 0;
+	lastQuoteSuccessAt = Date.now();
 }
 
 function recordFailure(err?: unknown): void {
-	// 429 / 503 = gateway working as designed (see header note). The poll
-	// still backs off naturally — these just must not feed the trip count.
-	if (err !== undefined && isTransientQuoteError(err)) return;
+	if (err !== undefined && err instanceof QuotesUnavailableError) {
+		// Cold-start bookkeeping: short streaks stay exempt (see header note);
+		// a long streak falls through and trips the breaker like any hard
+		// failure — the escalated cadence + 2-min freeze bound the load of a
+		// persistently all-missing edge instead of a fixed-10s probe loop.
+		coldMissStreak += 1;
+		if (coldMissStreak < COLD_TRIP_THRESHOLD) return;
+	} else if (err !== undefined && isTransientQuoteError(err)) {
+		// 429 / 503 = gateway working as designed (see header note). The poll
+		// still backs off naturally — these just must not feed the trip count.
+		return;
+	}
 	if (state === 'probing') {
 		// A failed cooldown-expiry probe: re-open, until the cap.
 		probeFailures += 1;
@@ -259,6 +300,20 @@ function recordFailure(err?: unknown): void {
 const quoteGetters = new Map<number, () => string[]>();
 let nextGetterId = 0;
 
+/** Live union of ALL registered callers' symbols, read at fetch time. */
+function currentUnionSymbols(): string[] {
+	return [...new Set(
+		[...quoteGetters.values()]
+			.flatMap((g) => g())
+			.map((s) => s.toUpperCase())
+	)].sort();
+}
+
+const unionSignature = (symbols: string[]): string => symbols.join(',');
+/** Signature of the union the last SUCCESSFUL fetch used (module-level: the
+ *  fixed query key means ONE shared query instance app-wide). */
+let lastFetchedSignature = '';
+
 /**
  * Quotes query. Polls at market-aware cadence: fast during US cash session,
  * slow when closed.
@@ -293,15 +348,19 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 		};
 	});
 
-	return createQuery<QuotesResponse>(() => {
-		const symbols = [...new Set(
-			[...quoteGetters.values()]
-				.flatMap((g) => g())
-				.map((s) => s.toUpperCase())
-		)].sort();
+	const query = createQuery<QuotesResponse>(() => {
+		// Reactive read of the union: drives `enabled` + the interval logic
+		// below. It deliberately does NOT feed the query key anymore (see
+		// keys.ts quotes.batch) — key churn on the staged boot growth was the
+		// duplicate-fetch bug.
+		const symbols = currentUnionSymbols();
 		return {
-			queryKey: queryKeys.quotes.bySymbols(symbols),
+			queryKey: queryKeys.quotes.batch(),
 		queryFn: async () => {
+			// Read the union LIVE: the shared fixed key outlives individual
+			// callers mounting/unmounting, so a fetch must capture whatever
+			// the registry holds right now.
+			const symbols = currentUnionSymbols();
 			if (symbols.length === 0) return {};
 			// Defensive: refetch() bypasses `enabled`, so keep the signed-out
 			// guard here. The normal path never runs while signed out.
@@ -329,6 +388,7 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 			try {
 				const result = await fetchEngineQuotes(symbols, token);
 				recordSuccess();
+				lastFetchedSignature = unionSignature(symbols);
 				return result;
 			} catch (err) {
 				// The error classifies the failure: 429/503 (rate-limited / cold
@@ -346,23 +406,30 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 			staleTime: POLL.quotesOpen,
 			refetchInterval: () => {
 				if (isCircuitOpen()) return CIRCUIT_COOLDOWN_MS;
-				// Crypto trades 24/7 — Coinbase WS is primary; relax to 30s while
-				// the stream is healthy and tighten to 10s only when degraded
-				// (drop/unlisted-pair fallback; Yahoo TTL is 10s to match).
+				// Base cadence, then cold-start escalation + hidden-tab floor.
+				// (see applyIntervalGuards): a cold all-missing edge gets
+				// 10s→20s→40s→cap 120s instead of a fixed 10s re-probe loop,
+				// and hidden tabs never poll faster than 60s — the WS stream
+				// (kept alive) plus the visible-refetch below cover freshness.
 				if (hasCryptoSymbols(symbols)) {
-					return liveStatusRef.status === 'open' ? POLL.quotesOpen : POLL.quotesCrypto;
+					return applyIntervalGuards(
+						liveStatusRef.status === 'open' ? POLL.quotesOpen : POLL.quotesCrypto
+					);
 				}
 				// Stocks-only: relax to 30 min when the US session is closed —
 				// close-settlement + rollover still land, request volume drops 6×.
-				if (!isMarketOpen()) return POLL.quotesStocksClosed;
+				if (!isMarketOpen()) return applyIntervalGuards(POLL.quotesStocksClosed);
 				// WS healthy → the stream covers tick-by-tick prices; the poll
 				// only refreshes prev-close/change context. WS degraded (down /
 				// connecting / idle) → tighten to the fallback cadence so prices
 				// still move without the stream.
-				return liveStatusRef.status === 'open' ? POLL.quotesOpen : POLL.quotesFallback;
+				return applyIntervalGuards(
+					liveStatusRef.status === 'open' ? POLL.quotesOpen : POLL.quotesFallback
+				);
 			},
-			// Tab-switch refresh (overrides the global refetchOnWindowFocus:false).
-			refetchOnWindowFocus: true,
+			// Visible transitions are handled by the explicit visibilitychange
+			// effect below (focus ALSO fires on every click — too aggressive).
+			refetchOnWindowFocus: false,
 			// Deliberate failure states (circuit cooldown, authless, provider
 			// outage) must not burn retry attempts — the poll interval
 			// re-probes. Transient failures retry like before (2 attempts).
@@ -371,10 +438,38 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 					error instanceof CircuitOpenError ||
 					error instanceof QuotesAuthError ||
 					error instanceof QuotesUnavailableError
-				) && failureCount < 2,
-			placeholderData: (prev: QuotesResponse | undefined) => prev
+				) && failureCount < 2
 		};
 	});
+
+	// Symbol-union catch-up: with the fixed key (see keys.ts) a growing union
+	// no longer changes the key, so it wouldn't refetch on its own. When the
+	// union drifts from the set the last fetch used, fire ONE immediate
+	// refetch. Boot-stage churn is gone: cached→actual symbol transitions
+	// with identical sets produce zero extra requests, and all callers share
+	// the one query so concurrent refetch() calls coalesce.
+	$effect(() => {
+		const sig = unionSignature(currentUnionSymbols());
+		// Skip before the first real fetch lands (enabled/queryFn handle the
+		// initial run) and skip empty unions (signed out / no holdings).
+		if (lastFetchedSignature === '' || sig === '' || sig === lastFetchedSignature) return;
+		untrack(() => void query.refetch());
+	});
+
+	// Visible → instant catch-up (Yahoo-style): while hidden the poll backed
+	// off to >= 60s but the WS stream kept pushing; on visible we refresh the
+	// REST context (prev-close/change) at once instead of waiting out the
+	// remaining interval. All callers share one query → dedup is automatic.
+	$effect(() => {
+		const onVisible = () => {
+			if (document.hidden) return;
+			untrack(() => void query.refetch());
+		};
+		document.addEventListener('visibilitychange', onVisible);
+		return () => document.removeEventListener('visibilitychange', onVisible);
+	});
+
+	return query;
 }
 
 /**
@@ -407,15 +502,20 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 
 	// Rehydrate on stream drop: when the WS goes open → closed (network blip,
 	// gateway restart), trades missed during the gap are backfilled by ONE
-	// immediate REST refetch instead of waiting for the next poll tick.
-	// `live.status` is the only reactive read; the refetch runs untracked so
-	// its data update can't loop this effect.
+	// immediate REST refetch instead of waiting for the next poll tick — but
+	// only if the REST poll is actually stale (>= WS_DROP_REFETCH_MIN_MS since
+	// the last success). A flapping socket that drops/reopens within the poll
+	// window used to force a full /quotes/batch on EVERY drop — the WS-feedback
+	// refetch storm. `live.status` is the only reactive read; the refetch runs
+	// untracked so its data update can't loop this effect.
 	let liveWasOpen = false;
 	$effect(() => {
 		const s = live.status;
 		const dropped = liveWasOpen && s === 'closed';
 		liveWasOpen = s === 'open';
-		if (dropped) untrack(() => void quotes.refetch());
+		if (dropped && Date.now() - lastQuoteSuccessAt > WS_DROP_REFETCH_MIN_MS) {
+			untrack(() => void quotes.refetch());
+		}
 	});
 
 	const positions = $derived(portfolio.data?.positions ?? []);

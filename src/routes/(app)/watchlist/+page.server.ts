@@ -31,9 +31,9 @@ interface WireQuote {
  *
  * ALSO SSR-embeds last-known quotes so rows render with prices on FIRST paint
  * (mirrors the dashboard's /api/assets pattern). The quotes key must match
- * `useQuotes` EXACTLY — `['auth', userId, 'quotes', 'bySymbols', sortedSymbols]`
- * — which the client's union getter recomputes identically on this page, so
- * hydration hits the cache instead of refetching.
+ * `useQuotes` EXACTLY — the unprefixed FIXED key `['quotes', 'batch']` (no
+ * ['auth', userId] prefix; see keys.ts) — which the client's shared union
+ * query reads on this page, so hydration hits the cache instead of refetching.
  */
 export const load: PageServerLoad = async ({ locals }) => {
 	const queryClient = makeQueryClient();
@@ -67,12 +67,14 @@ export const load: PageServerLoad = async ({ locals }) => {
 			// 2) Embedded quotes (best-effort — the client poll fills in).
 			// Key must mirror `useQuotes` EXACTLY — it uses the RAW createQuery
 			// (no ['auth', userId] prefix; the union-getter design shares the
-			// unprefixed key across pages): ['quotes', sortedSymbols].
+			// unprefixed FIXED key across pages): ['quotes', 'batch']. The
+			// prefetched symbols seed that shared cache entry; the client
+			// union-catch-up effect expands it to the full set once.
 			const quoteSymbols = [...new Set(rows.map((r) => r.symbol.toUpperCase()))].sort();
 			if (quoteSymbols.length > 0) {
 				try {
 					await queryClient.prefetchQuery({
-						queryKey: queryKeys.quotes.bySymbols(quoteSymbols),
+						queryKey: queryKeys.quotes.batch(),
 						queryFn: async () => {
 							const res = await fetch(
 								`${workerUrl()}/quotes/batch?symbols=${encodeURIComponent(quoteSymbols.join(','))}`,
