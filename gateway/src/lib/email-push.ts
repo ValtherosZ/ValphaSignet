@@ -3,14 +3,15 @@
  *
  * The Worker can't use the `resend` npm package (Node-only), so this module
  * calls Resend's REST API directly with `fetch()`. User email addresses are
- * resolved from Clerk's Backend API (also pure `fetch`), cached per-run.
+ * resolved via the shared `lib/clerk-api` client (single timeout + cache +
+ * negative cache policy for the whole Worker).
  *
  * Once-per-day dedup is enforced via the `email_logs` table in Supabase.
  */
 import type { Env } from '../env';
+import { clerkUserEmail } from './clerk-api';
 
 const RESEND_URL = 'https://api.resend.com/emails';
-const CLERK_API = 'https://api.clerk.com/v1/users';
 /**
  * Sender identity must match a domain verified in Resend. `noreply@valphasignet.xyz`
  * is rejected while that domain is unverified (Resend 403 — and the fallback
@@ -22,34 +23,16 @@ const emailFrom = (env: Env): string => env.ALERT_EMAIL_FROM || DEFAULT_FROM;
 const SITE_URL = 'https://www.valphasignet.xyz';
 const TIMEOUT_MS = 10_000;
 
-// ─── Clerk email lookup (cached per run) ─────────────────────
-
-const emailCache = new Map<string, string | null>();
+// ─── Clerk email lookup (shared lib/clerk-api cache) ─────────
 
 export async function getUserEmail(env: Env, userId: string): Promise<string | null> {
-	if (emailCache.has(userId)) return emailCache.get(userId)!;
-	let email: string | null = null;
 	try {
-		const res = await fetch(`${CLERK_API}/${userId}`, {
-			headers: { Authorization: `Bearer ${env.CLERK_SECRET_KEY}` },
-			signal: AbortSignal.timeout(TIMEOUT_MS),
-		});
-		if (res.ok) {
-			const user = (await res.json()) as {
-				primary_email_address_id?: string;
-				email_addresses?: { id: string; email_address: string }[];
-			};
-			const primary =
-				user.email_addresses?.find((e) => e.id === user.primary_email_address_id) ||
-				user.email_addresses?.[0];
-			email = primary?.email_address ?? null;
-		}
+		return await clerkUserEmail(env, userId);
 	} catch (e) {
 		// Mask the id in logs (PDPA log hygiene — docs/PDPA/data-inventory.md).
 		console.error(`[email-push] Clerk lookup failed for ${userId.slice(0, 10)}…:`, e);
+		return null;
 	}
-	emailCache.set(userId, email);
-	return email;
 }
 
 // ─── Once-per-day dedup ──────────────────────────────────────

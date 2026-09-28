@@ -5,6 +5,11 @@
 	"compatibility_date": "2025-09-01",
 	// Required by @sentry/cloudflare (its entry module imports node:async_hooks).
 	"compatibility_flags": ["nodejs_compat"],
+	// Build-time constant → gateway Sentry release tag (index.ts withSentry).
+	// Default marks local/unattributed deploys; override per deploy with the
+	// git sha so gateway events group under the same release as the app:
+	//   npx wrangler deploy --define __GATEWAY_RELEASE__:'"valphasignet@<sha>"'
+	"define": { "__GATEWAY_RELEASE__": "\"unreleased\"" },
 
 	"observability": {
 		"enabled": true

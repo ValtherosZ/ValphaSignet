@@ -23,8 +23,10 @@ ownership, and deployment map.
 npx tsc -p gateway/tsconfig.json    # gateway (Worker)
 npm run typecheck                    # app (svelte-check)
 
-# Deploy gateway (Worker — picks up wrangler.jsonc)
-npx wrangler deploy
+# Deploy gateway (Worker — picks up wrangler.jsonc). ALWAYS stamp the Sentry
+# release with the deployed sha so gateway events group with app deploys:
+npx wrangler deploy --define __GATEWAY_RELEASE__:'"valphasignet@$(git rev-parse HEAD)"'
+# (plain `npx wrangler deploy` works too — events then carry no release tag)
 
 # Regenerate the pnpm lockfile after ANY dependency change (Vercel builds with pnpm)
 pnpm install --lockfile-only
@@ -45,6 +47,8 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
 - **Finnhub budget** (`finnhub-budget.do.ts`): singleton DO, token-bucket (CAPACITY 55, REFILL 0.9/s ≈ 54/min). `fetchQuotes` retries (4× 800ms) on budget contention.
 - **Auth** (`auth.ts`): dual-mode — Clerk JWT (RS256/JWKS, cached 1h) OR `INTERNAL_API_SECRET` (BFF/cron). `c.set('auth', ctx)` exposes userId to handlers.
 - **Clerk proxy** (`routes/clerk-proxy.ts`): caches FAPI GETs in KV (`environment` 1h, `client` 5s). Upstream fetch bounded to 8s (`UPSTREAM_TIMEOUT_MS`).
+- **Clerk Backend API** (`lib/clerk-api.ts`): the ONE raw `api.clerk.com` client on the Worker (3s timeout, 1h cache + 60s negative cache). Any new management-API call belongs here, not inline in routes.
+- **Sentry relay** (`routes/sentry-tunnel.ts`): `POST /sentry-envelope` — the browser SDK's ingest tunnel (host-allowlisted, 256KB cap, IP rate-limited). Mirrors the BFF's `/api/sentry-tunnel` (kept as the VITE_WORKER_URL-unset fallback).
 - **Notifications/watchlist reads** (`routes/notifications.ts`, `routes/watchlist.ts`): user-scapped reads via PostgREST, JWT-authed (avoids Vercel cold starts).
 - **AI insights** (`lib/openrouter.ts`): shared client with model fallback chain (Nemotron → Llama 3.1 8B). Alert pipeline in `routes/alert-check.ts`.
 
@@ -70,6 +74,7 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
   Volume plumbing lives in `chartAction` (`volume` param) and passes through the `LightweightChart` wrapper (`volume`/`volumeOptions` props). Trade markers unchanged (`markers-overlay`).
 - **Tick table**: vanilla custom element `<vsl-tick-table>` (virtualized, client-sortable).
 - **AI Chat** (`/chat` → `api/chat`): SvelteKit route streams from **Vercel AI Gateway** (OpenAI-compatible, `AI_GATEWAY_API_KEY`) with model `inclusionai/ling-3.0-flash-fin` (free, finance-tuned, text-only). Portfolio-aware system prompt embeds `getActiveAssets` + `getWatchlist`. Daily quotas per tier via `ai_usage_daily` (migration 021, atomic `claim_ai_usage` RPC; limits live in `packages/shared/src/tiers.ts` `aiChat/aiFinancialAnalysis/aiPortfolioAnalysis/aiNewsAnalysis`). History is client-side localStorage (`vsl-chat-${userId}`, last 50) — quota can't be bypassed by clearing it. Worker OpenRouter insight pipeline is unchanged.
+- **Sentry**: DSN single-source = `src/lib/sentry-dsn.ts` fallback + `PUBLIC_SENTRY_DSN` override (must match wrangler.jsonc `SENTRY_DSN`). Releases: server + client share `valphasignet@<full-sha>` (client via vite `define` `__APP_RELEASE__`, server via `VERCEL_GIT_COMMIT_SHA`), gateway via wrangler `define` `__GATEWAY_RELEASE__` (stamp at deploy — see Commands). Client sourcemaps upload ONLY when `SENTRY_AUTH_TOKEN`+`SENTRY_ORG`+`SENTRY_PROJECT` are all set in Vercel (maps are deleted after upload; unset → no maps generated at all). Client ingest tunnels through the Worker `/sentry-envelope` (BFF `/api/sentry-tunnel` fallback). Clerk Backend API calls go through `lib/server/clerk-api.ts` (app) / `gateway/src/lib/clerk-api.ts` (Worker) — never inline in routes.
 - **Atomic trades**: `close_position` + `open_or_merge_position` Postgres RPCs (migration 012). Code falls back to multi-step if RPC unavailable.
 
 ## Critical env vars (Vercel Production)

@@ -2,18 +2,18 @@ import * as Sentry from '@sentry/sveltekit';
 import { sequence } from '@sveltejs/kit/hooks';
 import { withClerkHandler } from 'svelte-clerk/server';
 import { env } from '$env/dynamic/private';
+import { SENTRY_FALLBACK_DSN } from '$lib/sentry-dsn';
 
 // Server-side Sentry init MUST run at module load (before any request) —
 // @sentry/sveltekit's standard SvelteKit setup. Inert without PUBLIC_SENTRY_DSN.
 // Note: the previous `initCloudflareSentryHandle` from this package is built
 // for Workers runtimes; on Vercel/Node it resolved to a bare init()+resolve()
 // wrapper that captured NOTHING — server load/action errors were never reported.
-// Public DSN with a build-independent fallback (see hooks.client.ts) —
-// runtime env (Vercel) wins when present.
-const FALLBACK_DSN = 'https://4396049cd23f4b19a532392742ef8d1c@o4512122939768832.ingest.us.sentry.io/4512122962182144';
-if (env.PUBLIC_SENTRY_DSN || FALLBACK_DSN) {
+// Public DSN with a build-independent fallback (single source: lib/sentry-dsn)
+// — runtime env (Vercel) wins when present.
+if (env.PUBLIC_SENTRY_DSN || SENTRY_FALLBACK_DSN) {
 	Sentry.init({
-		dsn: env.PUBLIC_SENTRY_DSN || FALLBACK_DSN,
+		dsn: env.PUBLIC_SENTRY_DSN || SENTRY_FALLBACK_DSN,
 		tracesSampleRate: 0.1,
 		// Attribute events to the deploy (release) + Vercel stage. System
 		// vars Vercel injects per build — absent locally → dev fallback.

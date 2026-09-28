@@ -25,6 +25,7 @@
 		"@lucide/svelte": "^1.21.0",
 		"@sentry/cloudflare": "^10.70.0",
 		"@sentry/sveltekit": "^10.70.0",
+		"@sentry/vite-plugin": "^5.4.0",
 		"@supabase/supabase-js": "^2.105.1",
 		"@tanstack/charts": "0.14.0",
 		"@tanstack/markdown": "^0.0.13",

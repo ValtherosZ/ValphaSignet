@@ -42,6 +42,7 @@ import { handleWarm } from './routes/warm';
 import { handleWsQuotes } from './routes/ws-quotes';
 import { handleWsCrypto } from './routes/ws-crypto';
 import { handleClerkProxy } from './routes/clerk-proxy';
+import { handleSentryTunnel } from './routes/sentry-tunnel';
 import { handleNotifications } from './routes/notifications';
 import { handleWatchlist, handleWatchlistAdd, handleWatchlistRemove, handleWatchlistPatch } from './routes/watchlist';
 import {
@@ -183,6 +184,23 @@ app.post('/auth/token', async (c) => {
 
 // --- Clerk FAPI caching proxy (no auth — public pass-through with KV cache) ---
 app.all('/clerk-api/*', (c) => handleClerkProxy(c.env, new URL(c.req.url), c.req.raw));
+
+// --- Sentry ingest relay (no auth — host-allowlisted, IP rate-limited) ---
+// The browser SDK POSTs envelopes here (see hooks.client.ts `tunnel`), so
+// client telemetry rides the Worker edge instead of *.ingest.sentry.io
+// (CSP + ad-blocker immunity, no Vercel function per error). The handler
+// only ever relays to Sentry ingest hosts (envelope-embedded DSN). Rate
+// limit per IP, FAIL-OPEN on binding errors (same rationale as /auth/token).
+app.post('/sentry-envelope', async (c) => {
+	const ip = c.req.header('cf-connecting-ip') || 'unknown';
+	try {
+		const { success } = await c.env.RATE_LIMITER.limit({ key: `sentry:${ip}` });
+		if (!success) return rateLimited();
+	} catch (e) {
+		console.error('[ratelimit] binding failed, failing open:', e instanceof Error ? e.message : e);
+	}
+	return handleSentryTunnel(c.req.raw);
+});
 
 // --- real-time trade stream (WS upgrade; auth verified inside the handler) ---
 // Hono can't short-circuit a 101 Upgrade through JSON middleware, so this raw
@@ -422,6 +440,10 @@ export default Sentry.withSentry(
 					dsn: env.SENTRY_DSN,
 					tracesSampleRate: 0.1,
 					environment: 'production',
+					// Deploy attribution (WRAP-S1): `unreleased` marks local/unattributed
+					// deploys — the release is stamped per-deploy via wrangler `define`
+					// (see wrangler.jsonc + AGENTS.md deploy command).
+					release: __GATEWAY_RELEASE__ === 'unreleased' ? undefined : __GATEWAY_RELEASE__,
 					initialScope: { tags: { component: 'gateway' } }
 				}
 			: undefined,
