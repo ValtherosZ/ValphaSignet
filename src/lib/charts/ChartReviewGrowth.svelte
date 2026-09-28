@@ -5,6 +5,7 @@
 	import { scaleLinear } from '@tanstack/charts/scales/linear';
 	import { resolveCssVar } from '$lib/charts/theme-colors.svelte';
 	import { scaleUtc } from 'd3-scale';
+	import { t, lang, locale } from '$lib/i18n';
 	import type { DatedValue } from '$lib/analytics/types';
 
 	let {
@@ -31,7 +32,9 @@
 			portfolio: resolveCssVar('--chart-1', '#10b981', containerEl),
 			benchmark: resolveCssVar('--muted-foreground', '#94a3b8', containerEl),
 			hairline: resolveCssVar('--border', '#e2e8f0', containerEl),
-			ddRed: resolveCssVar('--red-500', '#ef4444', containerEl)
+			// NOTE: --red-500 doesn't exist in globals.css — --chart-5 is the
+			// theme's chart red (the old name always fell to the fallback).
+			ddRed: resolveCssVar('--chart-5', '#ef4444', containerEl)
 		};
 	});
 
@@ -136,10 +139,12 @@
 	);
 
 	// Landing header detail: the actual date window, e.g. "2 Jan — 14 Aug 2026".
+	// Locale follows the UI language (was hardcoded en-US).
 	const dateRange = $derived.by(() => {
 		if (!hasData) return '';
-		const dayMonth = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short' });
-		const dayMonthYear = new Intl.DateTimeFormat('en-US', {
+		const l = locale($lang);
+		const dayMonth = new Intl.DateTimeFormat(l, { day: 'numeric', month: 'short' });
+		const dayMonthYear = new Intl.DateTimeFormat(l, {
 			day: 'numeric',
 			month: 'short',
 			year: 'numeric'
@@ -249,7 +254,7 @@
 						spacing: 80,
 						size: 0,
 						format: (v: number | string | Date) =>
-							new Date(v).toLocaleDateString('en-US', { month: 'short' })
+							new Date(v).toLocaleDateString(locale($lang), { month: 'short' })
 					}
 				}
 			},
@@ -273,18 +278,18 @@
 			class="flex items-center justify-center text-sm text-muted-foreground"
 			style="height: {height}px"
 		>
-			Not enough history to chart growth.
+			{$t('page.analytics.growthEmpty')}
 		</div>
 	{:else}
 		<!-- Header: range label + live legend chips (landing 05 Review parity) -->
 		<div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
 			<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-				Growth of 100{dateRange ? ' · ' + dateRange : rangeLabel ? ' · ' + rangeLabel : ''}
+				{$t('page.analytics.growthOf100')}{dateRange ? ' · ' + dateRange : rangeLabel ? ' · ' + rangeLabel : ''}
 			</p>
 			<div class="flex items-center gap-5">
 				<span class="flex items-center gap-2 text-xs text-muted-foreground">
 					<span class="h-[2px] w-4 rounded-full bg-chart-1"></span>
-					Portfolio <span class="font-medium tabular-nums text-foreground {pctClass(portfolioReturn)}">{pct(portfolioReturn)}</span>
+					{$t('page.analytics.portfolio')} <span class="font-medium tabular-nums text-foreground {pctClass(portfolioReturn)}">{pct(portfolioReturn)}</span>
 				</span>
 				{#if growthBm.length >= 2}
 					<span class="flex items-center gap-2 text-xs text-muted-foreground">

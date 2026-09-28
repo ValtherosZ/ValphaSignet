@@ -42,6 +42,18 @@ export const GET: RequestHandler = async (event) => {
 			.limit(10_000)
 	]);
 
+	// Errors were silently swallowed: a DB outage returned 200 with empty data
+	// and /analytics rendered the "No performance history yet" onboarding CTA
+	// instead of an error state. 502 lets the client's error branch surface.
+	if (tradesRes.error || entriesRes.error) {
+		console.error(
+			'[api/equity] read failed:',
+			tradesRes.error?.message ?? '',
+			entriesRes.error?.message ?? ''
+		);
+		return Response.json({ error: 'equity_unavailable' }, { status: 502 });
+	}
+
 	const tradesAll = (tradesRes.data ?? []) as Record<string, unknown>[];
 	const entries = (entriesRes.data ?? []) as Record<string, unknown>[];
 
@@ -62,6 +74,13 @@ export const GET: RequestHandler = async (event) => {
 			trades: tradesAll.slice(0, 500),
 			totalTrades: tradesAll.length
 		},
-		{ headers: { 'Cache-Control': 'private, max-age=60' } }
+		{
+			// no-store (was private, max-age=60): the browser HTTP cache served
+			// the PRE-RESET digest for up to 60s after Reset Data invalidated
+			// the query cache (deleted trades stayed visible). In-session reuse
+			// is already covered by TanStack staleTime — HTTP caching here only
+			// added that staleness class.
+			headers: { 'Cache-Control': 'private, no-store' }
+		}
 	);
 };

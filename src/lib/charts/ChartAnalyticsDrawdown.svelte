@@ -4,7 +4,7 @@
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import type { DatedValue } from '$lib/analytics/types';
 	import type { ChartDataPoint } from '$lib/actions/chart';
-	import { lang, locale } from '$lib/i18n';
+	import { lang, locale, t } from '$lib/i18n';
 
 	let {
 		series = [],
@@ -15,8 +15,9 @@
 	} = $props();
 
 	// "max" = worst observed drawdown this range; "current" = the latest point
-	// (still-underwater or recovered). Toggling shows each prominently.
-	let activeKey = $state<'max' | 'current'>('max');
+	// (still-underwater or recovered). Rendered as twin stat blocks — a
+	// previous Max/Current toggle only restyled the buttons (the chart never
+	// changed), so the clickable affordance was decorative; plain stats now.
 
 	const chartData = $derived<ChartDataPoint[]>(
 		series
@@ -56,46 +57,36 @@
 <Card class="py-4 sm:py-0">
 	<CardHeader class="flex flex-col items-stretch border-b p-0! sm:flex-row">
 		<div class="flex flex-1 flex-col justify-center gap-1 px-6 pb-3 sm:pb-0">
-			<CardTitle>Drawdown</CardTitle>
-			<CardDescription>Underwater curve — peak-to-trough decline over the range</CardDescription>
+			<CardTitle>{$t('page.analytics.drawdown')}</CardTitle>
+			<CardDescription>{$t('page.analytics.drawdownDesc')}</CardDescription>
 		</div>
 		<div class="flex">
-			<button
-				type="button"
-				data-active={activeKey === 'max'}
-				class="flex flex-1 flex-col justify-center gap-1 border-t px-6 py-4 text-left even:border-l data-[active=true]:bg-muted/50 sm:border-t-0 sm:border-l sm:px-8 sm:py-6"
-				onclick={() => (activeKey = 'max')}
-			>
-				<span class="text-xs text-muted-foreground">Max</span>
+			<div class="flex flex-1 flex-col justify-center gap-1 border-t px-6 py-4 sm:border-t-0 sm:border-l sm:px-8 sm:py-6">
+				<span class="text-xs text-muted-foreground">{$t('page.analytics.drawdownMax')}</span>
 				<span class="text-lg font-bold leading-none tabular-nums text-red-500 sm:text-3xl">
 					{pct(maxDrawdownPct)}
 				</span>
-			</button>
-			<button
-				type="button"
-				data-active={activeKey === 'current'}
-				class="flex flex-1 flex-col justify-center gap-1 border-t border-l px-6 py-4 text-left data-[active=true]:bg-muted/50 sm:border-t-0 sm:border-l sm:px-8 sm:py-6"
-				onclick={() => (activeKey = 'current')}
-			>
-				<span class="text-xs text-muted-foreground">Current</span>
+			</div>
+			<div class="flex flex-1 flex-col justify-center gap-1 border-t border-l px-6 py-4 sm:border-t-0 sm:border-l sm:px-8 sm:py-6">
+				<span class="text-xs text-muted-foreground">{$t('page.analytics.drawdownCurrent')}</span>
 				<span
 					class="text-lg font-bold leading-none tabular-nums sm:text-3xl {currentDrawdownPct < 0 ? 'text-red-500' : 'text-muted-foreground'}"
 				>
 					{pct(currentDrawdownPct)}
 				</span>
-			</button>
+			</div>
 		</div>
 	</CardHeader>
 	<CardContent class="px-2 pt-4 sm:px-6 sm:pt-6">
 		{#if loading}
 			<Skeleton class="aspect-auto h-[180px] w-full" />
-		{:else if chartData.length < 2 || allFlat}
-			<div class="flex h-[180px] flex-col items-center justify-center gap-1 text-center text-sm text-muted-foreground">
-				<p>No drawdown to display for this range.</p>
-				{#if allFlat && chartData.length >= 2}
-					<p class="text-xs">Your equity hasn't dipped below its high-water mark — nice.</p>
-				{/if}
-			</div>
+	{:else if chartData.length < 2 || allFlat}
+		<div class="flex h-[180px] flex-col items-center justify-center gap-1 text-center text-sm text-muted-foreground">
+			<p>{$t('page.analytics.drawdownEmpty')}</p>
+			{#if allFlat && chartData.length >= 2}
+				<p class="text-xs">{$t('page.analytics.drawdownFlat')}</p>
+			{/if}
+		</div>
 		{:else}
 			<LightweightChart
 				type="area"

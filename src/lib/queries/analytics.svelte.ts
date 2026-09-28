@@ -10,7 +10,8 @@ import {
 	fetchBenchmark
 } from '$lib/analytics/benchmark';
 import { computePerformance } from '$lib/analytics/metrics';
-import type { DatedValue, PerformanceMetrics } from '$lib/analytics/types';
+import { rangeStart } from '$lib/analytics/ranges';
+import type { DatedValue, PerformanceMetrics, RangeKey } from '$lib/analytics/types';
 
 /**
  * Benchmark (SPY) price-history query. Not auth-scoped on the server (the BFF
@@ -112,12 +113,19 @@ export function useAnalytics(benchmarkSymbol: string = DEFAULT_BENCHMARK): Analy
 export function computeScopedMetrics(
 	equitySlice: EquityPoint[],
 	closedTrades: EquityTrade[],
-	benchmarkSlice: DatedValue[] | null
+	benchmarkSlice: DatedValue[] | null,
+	rangeKey: RangeKey = 'all'
 ): PerformanceMetrics {
-	const rangeStart = equitySlice.length > 0 ? equitySlice[0].date.getTime() : 0;
+	// ANTI-BASELINE-LEAK: sliceSeries prepends the pre-cutoff point as a value
+	// baseline (the day BEFORE the range starts) — filtering trades from
+	// equitySlice[0]'s date counted that baseline day's fills toward Win Rate
+	// / Profit Factor while their P&L was excluded from Total Return. Cut from
+	// the REAL range start; 'all' keeps every trade (rangeStart → null).
+	const cutoff =
+		rangeStart(rangeKey) ?? (equitySlice.length > 0 ? equitySlice[0].date.getTime() : 0);
 	const scopedTrades = closedTrades.filter((t) => {
 		const ts = new Date(t.closed_at).getTime();
-		return !Number.isNaN(ts) && ts >= rangeStart;
+		return !Number.isNaN(ts) && ts >= cutoff;
 	});
 	return computePerformance(equitySlice, scopedTrades, computeBenchmarkReturn(benchmarkSlice));
 }

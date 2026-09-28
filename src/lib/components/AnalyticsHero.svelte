@@ -115,7 +115,10 @@
 					</span>
 				{/if}
 			</div>
-			{#if alpha !== null && hasReturn}
+			{#if alpha !== null}
+				<!-- Branch on alpha alone: gating on `hasReturn` too made a
+				     flat-but-real period claim "benchmark unavailable" while
+				     SPY had loaded fine (0.00% alpha is a valid answer). -->
 				<span class="text-xs text-muted-foreground tabular-nums">
 					vs SPY:
 					<span class="font-medium {alpha >= 0 ? 'text-emerald-500' : 'text-red-500'}">
