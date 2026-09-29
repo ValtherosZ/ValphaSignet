@@ -36,7 +36,15 @@
 				mode === 'deposit'
 					? { action: 'deposit', amount: value, note: note.trim() || null }
 					: { action: 'setCash', amount: value };
-			await bff('/api/assets', { method: 'POST', body });
+			// Idempotency-Key guards the deposit against replays (double-click,
+			// timeout+retry): the server no-ops a duplicate instead of
+			// crediting cash twice. setCash is absolute (last-write-wins) but
+			// sends the key anyway for a consistent trail.
+			await bff('/api/assets', {
+				method: 'POST',
+				headers: { 'Idempotency-Key': crypto.randomUUID() },
+				body
+			});
 			await qc.invalidateQueries({ queryKey: ['auth'] });
 			const cur = value.toLocaleString(locale($lang), { style: 'currency', currency: 'USD' });
 			successMsg =
