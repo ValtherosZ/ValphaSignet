@@ -182,9 +182,14 @@
 
 		try {
 			// SDK transport: ApiError (an Error subclass) surfaces the server
-			// message to the outer catch below.
+			// message to the outer catch below. Idempotency-Key: a replay of
+			// THIS submit (double-click that beat the disabled flag, Enter
+			// auto-repeat, timeout+retry after a succeeded call) must no-op
+			// server-side — the merge RPC would otherwise double the position
+			// AND the cash debit.
 			await bff('/api/assets', {
 				method: 'POST',
+				headers: { 'Idempotency-Key': crypto.randomUUID() },
 				body: {
 					symbol: symbol.toUpperCase(),
 					quantity: qty,

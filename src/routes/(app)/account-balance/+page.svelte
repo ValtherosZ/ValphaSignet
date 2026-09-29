@@ -58,8 +58,13 @@
 		transferError = null;
 		try {
 			// SDK transport: ApiError message surfaces to the outer catch.
+			// Idempotency-Key: a replayed transfer (double-click that beat the
+			// disabled flag, timeout+retry after a succeeded call) must no-op —
+			// without it a duplicate withdrawal debited twice and wrote two
+			// ledger rows.
 			await bff('/api/assets', {
 				method: 'POST',
+				headers: { 'Idempotency-Key': crypto.randomUUID() },
 				body: {
 					action: transferType,
 					amount,

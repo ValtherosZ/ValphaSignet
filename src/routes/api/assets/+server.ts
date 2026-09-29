@@ -204,25 +204,63 @@ export const POST: RequestHandler = async (event) => {
 			}
 			const isWithdraw = body.action === 'withdraw';
 
-			let wallet = await getWalletSettings(userId);
-			if (!wallet) wallet = await initWallet(0, userId);
-			if (!wallet) return Response.json({ error: 'No wallet' }, { status: 500 });
-
-			if (isWithdraw && amount > wallet.cash_balance) {
-				return Response.json(
-					{
-						error: `Insufficient cash. Requested ${amount.toFixed(2)} but only ${wallet.cash_balance.toFixed(2)} available.`,
-					},
-					{ status: 402 },
-				);
+			// Idempotency (money guard): a replayed deposit/withdraw must not
+			// credit/debit twice or write duplicate ledger rows. Duplicate →
+			// report the first execution's success.
+			{
+				const { claimIdempotencyKey } = await import('@/lib/db/idempotency');
+				if (!(await claimIdempotencyKey(event.request.headers.get('idempotency-key'), userId))) {
+					return Response.json({ success: true, duplicate: true });
+				}
 			}
 
+			// Atomic cash adjustment (migration 026 adjust_cash): the
+			// sufficiency check and the update are one statement — two
+			// concurrent withdrawals can no longer both pass a stale read and
+			// drive cash negative. Falls back to the legacy read-then-update
+			// path when the RPC isn't applied yet.
 			const delta = isWithdraw ? -amount : amount;
-			await updateCashBalance(delta, userId);
+			let newBalance: number | null = null;
+			try {
+				const { supabaseAdmin } = await import('@/lib/db/supabase-client');
+				const { data, error: rpcError } = await (supabaseAdmin as any)
+					.rpc('adjust_cash', { p_user_id: userId, p_delta: delta, p_floor: 0 })
+					.single();
+				if (rpcError) throw rpcError;
+				newBalance = Number(data);
+			} catch (rpcErr: any) {
+				if (String(rpcErr?.message).includes('INSUFFICIENT_CASH')) {
+					let cashNow = 0;
+					const wallet = await getWalletSettings(userId).catch(() => null);
+					if (wallet) cashNow = wallet.cash_balance;
+					else await initWallet(0, userId).catch(() => null);
+					return Response.json(
+						{
+							error: `Insufficient cash. Requested ${amount.toFixed(2)} but only ${cashNow.toFixed(2)} available.`,
+						},
+						{ status: 402 }
+					);
+				}
+				// RPC unavailable (026 not applied) or transient — legacy path.
+				console.warn('[deposit/withdraw] adjust_cash unavailable, legacy path:', rpcErr?.message);
 
-			// Re-read to capture the post-update balance for the ledger entry.
-			wallet = await getWalletSettings(userId);
-			const newBalance = wallet?.cash_balance ?? 0;
+				let wallet = await getWalletSettings(userId);
+				if (!wallet) wallet = await initWallet(0, userId);
+				if (!wallet) return Response.json({ error: 'No wallet' }, { status: 500 });
+
+				if (isWithdraw && amount > wallet.cash_balance) {
+					return Response.json(
+						{
+							error: `Insufficient cash. Requested ${amount.toFixed(2)} but only ${wallet.cash_balance.toFixed(2)} available.`,
+						},
+						{ status: 402 }
+					);
+				}
+
+				await updateCashBalance(delta, userId);
+				const after = await getWalletSettings(userId);
+				newBalance = after?.cash_balance ?? 0;
+			}
 
 			// Ledger entry is non-blocking — the wallet update (above) is the
 			// critical operation. If the ledger fails we still return success
@@ -281,6 +319,17 @@ export const POST: RequestHandler = async (event) => {
 	// Tier-aware position limit — matrix + message from the shared single
 	// source (packages/shared/src/tiers.ts; null = unlimited).
 	{
+		// Idempotency FIRST (money guard): a replayed BUY (double-click that
+		// beat the disabled flag, Enter auto-repeat, timeout+retry after a
+		// SUCCEEDED server call, two tabs) must be a no-op — the merge RPC is
+		// deliberately non-idempotent, so a second execution silently doubles
+		// the position AND the cash debit. Duplicate → report success (the
+		// first execution's outcome is the truth).
+		const { claimIdempotencyKey } = await import('@/lib/db/idempotency');
+		if (!(await claimIdempotencyKey(event.request.headers.get('idempotency-key'), userId))) {
+			return Response.json({ ok: true, duplicate: true });
+		}
+
 		const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
 		const { tierLimits, limitReachedMessage } = await import('$shared/tiers');
 		const status = await getSubscriptionStatus(userId);

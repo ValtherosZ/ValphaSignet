@@ -699,6 +699,10 @@ export async function pruneRetention(env: Env): Promise<void> {
 	await rest(env, 'DELETE', `email_logs?sent_at=lt.${cutoff(90)}`).catch(() => {});
 	await rest(env, 'DELETE', `ai_user_usage?last_used_at=lt.${cutoff(365)}`).catch(() => {});
 	await rest(env, 'DELETE', `price_history?recorded_at=lt.${cutoff(180)}`).catch(() => {});
+	// Idempotency keys are single-use replay markers (migration 026) — a week
+	// is far beyond any plausible retry window. Swallowed when the table is
+	// absent (pre-migration).
+	await rest(env, 'DELETE', `idempotency_keys?created_at=lt.${cutoff(7)}`).catch(() => {});
 }
 
 // ─── Edge-reads: trades / equity (byte-compatible with the BFF routes) ─────
