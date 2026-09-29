@@ -117,7 +117,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	// Batched rule touches (P1-7): last_evaluated_value (every evaluated rule)
 	// + trigger_count bumps (triggered rules) coalesce into ONE
 	// batch_touch_rules RPC at flush time, falling back to per-rule PATCHes
-	// when migration 024 isn't applied yet. Was one PATCH per rule per minute.
+	// when migration 025 isn't applied yet. Was one PATCH per rule per minute.
 	const touches = new Map<string, RuleTouchPatch>();
 
 	for (const rule of rules) {
@@ -336,7 +336,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	// Flush batched rule touches: the per-minute last_evaluated_value writes
 	// (one per EVALUATED rule — the actual write amplification) coalesce into
 	// ONE batch_touch_rules RPC per tick, falling back to per-rule PATCHes
-	// when migration 024 isn't applied yet. Trigger-count bumps stay on the
+	// when migration 025 isn't applied yet. Trigger-count bumps stay on the
 	// legacy path (rare — only on actual triggers).
 	const patchList = [...touches.values()];
 	if (patchList.length > 0) {

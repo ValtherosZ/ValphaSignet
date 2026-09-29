@@ -1,5 +1,9 @@
 -- ============================================
 -- Migration 009: RSI cache (user-scoped, isolated)
+-- ⚠️ SUPERSEDED (do NOT re-run): `rsi_cache` was later DROPPED from the live
+-- database via the dashboard when the Go RSI microservice was retired — the
+-- live schema no longer has this table (verified 2026-09-28). File kept as
+-- historical documentation (AGENTS.md never-delete rule).
 -- Non-destructive: creates a NEW table only. No existing tables/columns are modified.
 -- Used by the standalone Go RSI microservice (go-services/rsi-service).
 -- Server writes via the `postgres` / service_role connection (bypasses RLS),

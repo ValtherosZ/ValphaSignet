@@ -158,7 +158,7 @@ export async function getActiveAlertRules(env: Env): Promise<AlertRuleRow[]> {
  * Drives the dynamic warm list so the cron refreshes exactly what users hold
  * — every user then hits L2 (D1), not L3 (Finnhub). RPC-first (DISTINCT in
  * Postgres; was a full assets-table scan deduped in JS, P1-7/F), falls back
- * to the legacy scan when migration 024 isn't applied. Capped; returns an
+ * to the legacy scan when migration 025 isn't applied. Capped; returns an
  * empty array on any failure (caller falls back to a hardcoded set).
  */
 export async function getHeldSymbols(env: Env): Promise<string[]> {
@@ -480,7 +480,7 @@ export async function countWatchlist(env: Env, userId: string): Promise<number> 
 	}
 }
 
-// ─── Postgres RPC helpers (migration 024) ───────────────────────────────────
+// ─── Postgres RPC helpers (migration 025) ───────────────────────────────────
 // The RPCs collapse multi-call patterns into one round-trip. Each caller
 // FALLS BACK to the legacy path when the RPC 404s (migration not yet applied
 // via the SQL editor) — so shipping this code is safe in either state.
@@ -531,7 +531,7 @@ export async function updateRulesBatch(env: Env, patches: RuleTouchPatch[]): Pro
 
 /** Insert a watchlist item appended at the bottom (sort_order = max + 1).
  *  RPC-first (atomic max+1; closes the concurrent-add duplicate-order race,
- *  P1-7/D); falls back to the legacy read-then-insert when migration 024
+ *  P1-7/D); falls back to the legacy read-then-insert when migration 025
  *  isn't applied yet. */
 export async function insertWatchlistItem(
 	env: Env,
@@ -574,7 +574,7 @@ export async function updateWatchlistNote(env: Env, userId: string, symbol: stri
 
 /** Rewrite sort_order from the given ordered symbol list (index = order).
  *  RPC-first (one UPDATE ... FROM unnest; was N parallel PATCHes, P1-7/E);
- *  falls back to the legacy fan-out when migration 024 isn't applied. */
+ *  falls back to the legacy fan-out when migration 025 isn't applied. */
 export async function reorderWatchlist(env: Env, userId: string, symbols: string[]): Promise<void> {
 	const rpc = await tryRpc(env, 'reorder_watchlist', {
 		p_user_id: userId,
