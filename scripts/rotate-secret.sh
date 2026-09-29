@@ -46,6 +46,10 @@ case "$NAME" in
 		VERCEL_TARGETS="production preview"; WORKER=true; GITHUB=true ;;
 	SUPABASE_SERVICE_KEY|RESEND_API_KEY)
 		VERCEL_TARGETS="production preview"; WORKER=true ;;
+	CRON_SECRET)
+		# Vercel Cron header secret — the Worker's 10-min evaluate-alerts ping
+		# must carry the SAME value (lib/schedule.ts tickEvaluateAlerts).
+		VERCEL_TARGETS="production preview"; WORKER=true ;;
 	OPENROUTER_API_KEY|LINE_CHANNEL_ACCESS_TOKEN|FINNHUB_API_KEY)
 		WORKER=true ;;
 	SUPABASE_ACCESS_TOKEN)

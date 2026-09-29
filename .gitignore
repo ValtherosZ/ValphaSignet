@@ -44,3 +44,4 @@ supabase/*.log
 .wrangler/
 .env*.local
 .env.vercel
+.env*
