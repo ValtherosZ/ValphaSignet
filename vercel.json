@@ -12,6 +12,10 @@
     { "path": "/api/cron/warm-sectors", "schedule": "30 13 * * 1-5" },
     { "path": "/api/cron/daily-digest", "schedule": "0 21 * * 1-5" },
     { "path": "/api/cron/big-moves", "schedule": "30 16 * * 1-5" },
-    { "path": "/api/cron/warm-economic", "schedule": "15 7 * * *" }
+    { "path": "/api/cron/warm-economic", "schedule": "15 7 * * *" },
+    {
+      "path": "/api/cron/evaluate-alerts",
+      "schedule": "*/10 * * * *"
+    }
   ]
 }
