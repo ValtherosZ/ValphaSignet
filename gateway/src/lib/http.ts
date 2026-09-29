@@ -17,6 +17,24 @@ export function rateLimited(): Response {
 	return Response.json({ error: 'rate_limited' }, { status: 429, headers: { 'Retry-After': '60' } });
 }
 
+/**
+ * Rate-limit rejection for WEB SOCKET handshakes. A plain 429/403 JSON is
+ * INVISIBLE to the browser WebSocket API (no status/reason on handshake
+ * failure) — the client just saw onerror/onclose and retried blindly, which
+ * fed the handshake storm. Instead: complete the upgrade, then immediately
+ * close with code 4001 — `CloseEvent.code` IS visible client-side, and the
+ * shared trade hub parks the socket for the bucket window (see
+ * src/lib/live/live-trade-hub.ts).
+ */
+export function rateLimitedWsClose(): Response {
+	const pair = new WebSocketPair();
+	const client = pair[0];
+	const server = pair[1];
+	server.accept();
+	server.close(4001, 'rate_limited');
+	return new Response(null, { status: 101, webSocket: client });
+}
+
 import { createMiddleware } from 'hono/factory';
 import type { AppEnv } from '../index';
 import type { Env } from '../env';

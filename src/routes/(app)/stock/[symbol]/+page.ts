@@ -1,13 +1,13 @@
 import type { OHLCVCandle } from '$lib/queries/history';
-import type { SymbolNewsResult } from '$lib/queries/news';
-import type { UnifiedNewsItem } from '$lib/api/news';
 
 export const ssr = false;
 
 interface LoadData {
+	/** Symbol the embedded history belongs to — consumers gate initialData on
+	 *  a match so a stale load for the PREVIOUS symbol can't seed the new
+	 *  symbol's chart (cross-symbol candle flash under rapid navigation). */
+	symbol?: string;
 	initialHistory?: OHLCVCandle[];
-	initialSymbolNews?: SymbolNewsResult;
-	initialFilings?: UnifiedNewsItem[];
 }
 
 export async function load({ params, fetch }): Promise<LoadData> {
@@ -33,7 +33,7 @@ export async function load({ params, fetch }): Promise<LoadData> {
 		if (res.ok) {
 			const json = await res.json();
 			if (Array.isArray(json) && json.length > 0) {
-				return { initialHistory: json };
+				return { symbol, initialHistory: json };
 			}
 		}
 	} catch {}

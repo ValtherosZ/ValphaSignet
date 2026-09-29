@@ -12,13 +12,15 @@
  */
 import type { Env } from '../env';
 import { resolveAuth } from '../auth';
-import { limitIp } from '../lib/http';
+import { limitIp, rateLimitedWsClose } from '../lib/http';
 
 export async function handleWsQuotes(env: Env, url: URL, req: Request): Promise<Response> {
 	// Per-IP limit BEFORE auth: a handshake flood costs a JWKS verify + DO
 	// fetch each — cheap to throttle first. FAIL-OPEN on limiter blips.
+	// Rejection uses a 4001 WS close (visible to the client hub) — see
+	// rateLimitedWsClose for why a plain 429/403 is useless over WS.
 	const limited = await limitIp(env, req, 'ws');
-	if (limited) return limited;
+	if (limited) return rateLimitedWsClose();
 
 	// Auth: prefer subprotocol, fall back to ?token= query.
 	const token =

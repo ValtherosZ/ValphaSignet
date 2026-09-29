@@ -463,16 +463,19 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 
 	// Symbol-union catch-up: with the fixed key (see keys.ts) a growing union
 	// no longer changes the key, so it wouldn't refetch on its own. When the
-	// union drifts from the set the last fetch used, fire ONE immediate
-	// refetch. Boot-stage churn is gone: cached→actual symbol transitions
-	// with identical sets produce zero extra requests, and all callers share
-	// the one query so concurrent refetch() calls coalesce.
+	// union drifts from the set the last fetch used, fire ONE refetch —
+	// DEBOUNCED 500ms trailing: rapid symbol switching (stock-page spam) used
+	// to cancel+restart the in-flight /quotes/batch on every click; the
+	// trailing edge coalesces a navigation burst into a single fetch of the
+	// final union. The effect cleanup cancels a pending timer when the union
+	// returns to equality or the component destroys.
 	$effect(() => {
 		const sig = unionSignature(currentUnionSymbols());
 		// Skip before the first real fetch lands (enabled/queryFn handle the
 		// initial run) and skip empty unions (signed out / no holdings).
 		if (lastFetchedSignature === '' || sig === '' || sig === lastFetchedSignature) return;
-		untrack(() => void query.refetch());
+		const timer = setTimeout(() => untrack(() => void query.refetch()), 500);
+		return () => clearTimeout(timer);
 	});
 
 	// Visible → instant catch-up (Yahoo-style): while hidden the poll backed

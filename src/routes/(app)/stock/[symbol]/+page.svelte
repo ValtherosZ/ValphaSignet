@@ -49,7 +49,15 @@
 	const auth = useAuth();
 	const candleQuery = createQuery(() => ({
 		...historyQueryOptions(symbol, range),
-		initialData: range === '1y' && data.initialHistory?.length ? data.initialHistory : undefined,
+		// GATED on the load's symbol matching the CURRENT symbol: after rapid
+		// /stock/A → /stock/B navigation the universal load for B may still be
+		// resolving while `data` still holds A's payload — seeding B's query
+		// with A's candles rendered the wrong chart under B's title (and the
+		// non-empty initialData suppressed the loading skeleton).
+		initialData:
+			range === '1y' && data.symbol === symbol && data.initialHistory?.length
+				? data.initialHistory
+				: undefined,
 	}));
 	const candleData = $derived(candleQuery.data ? candlesToCandles(candleQuery.data) : []);
 	// Volume bars for the StockChart lower pane (up/down tinted).
@@ -57,12 +65,10 @@
 		candlesToVolume(candleQuery.data ?? [], 'rgba(16, 185, 129, 0.5)', 'rgba(148, 163, 184, 0.5)')
 	);
 	const newsQuery = createQuery(() => ({
-		...symbolNewsQueryOptions(symbol),
-		initialData: data.initialSymbolNews,
+		...symbolNewsQueryOptions(symbol)
 	}));
 	const filingsQuery = createQuery(() => ({
-		...secFilingsQueryOptions(symbol, filingForm === 'all' ? undefined : filingForm),
-		initialData: filingForm === 'all' ? data.initialFilings : undefined,
+		...secFilingsQueryOptions(symbol, filingForm === 'all' ? undefined : filingForm)
 	}));
 
 	// Trade markers: buy (entry) from active positions, sell (exit) from closed trades.
