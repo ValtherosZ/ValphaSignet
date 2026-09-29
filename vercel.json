@@ -15,7 +15,7 @@
     { "path": "/api/cron/warm-economic", "schedule": "15 7 * * *" },
     {
       "path": "/api/cron/evaluate-alerts",
-      "schedule": "*/10 * * * *"
+      "schedule": "0 13 * * 1-5"
     }
   ]
 }
