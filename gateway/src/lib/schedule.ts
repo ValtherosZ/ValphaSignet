@@ -99,6 +99,47 @@ export async function tickEconomicCheck(env: Env): Promise<unknown> {
 	return r;
 }
 
+/**
+ * Drive the BFF's `/api/cron/evaluate-alerts` every 10 minutes (CR-2).
+ *
+ * Vercel Hobby only allows DAILY crons, but that route owns the alert classes
+ * the Worker can't evaluate — fundamentals (rsi, pe_ratio) + alert email
+ * delivery — and its own docs say the split is intentional ("the Vercel
+ * evaluate-alerts cron stays"). The Worker's every-minute cron therefore
+ * pings it with the Vercel CRON_SECRET. The route self-guards (skips
+ * price/change_percent rules to prevent double-fire, tryClaimRule cooldowns)
+ * so overlapping with the daily Vercel cron entry is safe.
+ *
+ * Skips entirely (no fetch, no stamp) when CRON_SECRET isn't configured on
+ * the Worker — graceful no-op like the other optional integrations.
+ */
+export async function tickEvaluateAlerts(env: Env): Promise<void> {
+	if (!env.CRON_SECRET) return;
+	// 10-min cadence with a 2-min catch-up window (same shape as
+	// tickRecordPrices): a stalled cron minute doesn't skip the run.
+	const now = new Date();
+	if (now.getUTCMinutes() % 10 >= 2) return;
+	if (!(await shouldRun(env, 'evaluate-alerts', 9 * 60_000))) return;
+
+	const base = 'https://www.valphasignet.xyz';
+	try {
+		const res = await fetch(`${base}/api/cron/evaluate-alerts`, {
+			headers: { Authorization: `Bearer ${env.CRON_SECRET}` },
+			signal: AbortSignal.timeout(30_000)
+		});
+		// The route answers 200 {ok:...} on success; 403/5xx means auth or the
+		// BFF is sick — surface it (was silent by default otherwise).
+		if (!res.ok) {
+			const detail = await res.text().catch(() => '');
+			throw new Error(`evaluate-alerts → ${res.status}: ${detail.slice(0, 120)}`);
+		}
+		await stampRun(env, 'evaluate-alerts');
+	} catch (e) {
+		console.error('[cron] evaluate-alerts ping failed:', e instanceof Error ? e.message : e);
+		captureCron('evaluate-alerts-ping', e);
+	}
+}
+
 /** Warm 1y history cache (Yahoo crumb first so the fetch doesn't stall). Window: every 15th minute. */
 export function tickWarmHistory(env: Env): Promise<unknown> {
 	return warmCrumb(env).then(() => warmHistory(env));

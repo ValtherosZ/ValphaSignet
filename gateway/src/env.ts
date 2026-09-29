@@ -59,6 +59,10 @@ export interface Env {
 	STRIPE_PRICE_INVESTOR_YEARLY?: string;
 	/** Sentry DSN (same project as the app) — SDK stays inert when unset. */
 	SENTRY_DSN?: string;
+	/** Vercel Cron secret — lets the Worker's tick drive the BFF
+	 *  `/api/cron/evaluate-alerts` route every 10 min (Hobby Vercel only
+	 *  allows daily crons; see lib/schedule.ts tickEvaluateAlerts). */
+	CRON_SECRET?: string;
 }
 
 /** `cached_quotes` row (snake_case, matches the D1 schema and client wire shape). */

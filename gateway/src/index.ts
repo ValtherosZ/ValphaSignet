@@ -19,6 +19,7 @@ import {
 	tickKeepVercelWarm,
 	tickRecordPrices,
 	tickEconomicCheck,
+	tickEvaluateAlerts,
 	tickWarmHistory,
 	tickDailyPrune,
 	isPriceRecordWindow,
@@ -446,6 +447,10 @@ const worker = {
 			if (isEconomicWindow(now)) ctx.waitUntil(tickEconomicCheck(env));
 			if (isHistoryWarmWindow(now)) ctx.waitUntil(tickWarmHistory(env));
 			if (isDailyPruneWindow(now)) ctx.waitUntil(tickDailyPrune(env));
+			// Every 10 min (window-gated inside): ping the BFF evaluate-alerts
+			// route — Vercel Hobby only allows daily crons, but fundamentals
+			// (rsi/pe_ratio) + alert emails need sub-daily coverage.
+			ctx.waitUntil(tickEvaluateAlerts(env));
 		}
 		// (The former 13:25 pre-market cron was removed: the every-minute cron
 		// already runs handleWarm continuously, so 13:25 double-fired a second
