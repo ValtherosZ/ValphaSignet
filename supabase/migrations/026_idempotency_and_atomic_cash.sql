@@ -32,6 +32,10 @@ CREATE INDEX IF NOT EXISTS idx_idempotency_keys_created ON idempotency_keys (cre
 --    p_user_id is TEXT — wallet_settings.user_id is TEXT (Clerk ids); a
 --    uuid param made every call fail with 42883 (operator text = uuid),
 --    silently forcing the legacy non-atomic fallback.
+--    Drop any earlier uuid-arg draft FIRST — CREATE OR REPLACE with a
+--    different signature would coexist as an overload and PostgREST may
+--    resolve the wrong one.
+DROP FUNCTION IF EXISTS adjust_cash(uuid, numeric, numeric);
 CREATE OR REPLACE FUNCTION adjust_cash(p_user_id text, p_delta numeric, p_floor numeric DEFAULT 0)
 RETURNS numeric
 LANGUAGE plpgsql
