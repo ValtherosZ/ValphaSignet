@@ -10,8 +10,11 @@
 --    insert hits the PK and is rejected server-side. Double-clicks, Enter
 --    auto-repeat, timeout-and-retry, and two-tab submits send the SAME
 --    client-generated key, so the second execution becomes a no-op.
+--    user_id is TEXT (Clerk `user_…` ids) — NOT uuid: every other user-keyed
+--    table in the schema is TEXT, and a uuid column rejects Clerk ids with
+--    22P02, silently disabling the guard (caught → degraded proceed).
 CREATE TABLE IF NOT EXISTS idempotency_keys (
-  user_id UUID NOT NULL,
+  user_id TEXT NOT NULL,
   key TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, key)
@@ -26,7 +29,10 @@ CREATE INDEX IF NOT EXISTS idx_idempotency_keys_created ON idempotency_keys (cre
 --    read and drive cash negative (the old read-then-act race). Raises
 --    INSUFFICIENT_CASH when the floor would be crossed; returns the new
 --    balance (also removes the post-update re-read the old path needed).
-CREATE OR REPLACE FUNCTION adjust_cash(p_user_id uuid, p_delta numeric, p_floor numeric DEFAULT 0)
+--    p_user_id is TEXT — wallet_settings.user_id is TEXT (Clerk ids); a
+--    uuid param made every call fail with 42883 (operator text = uuid),
+--    silently forcing the legacy non-atomic fallback.
+CREATE OR REPLACE FUNCTION adjust_cash(p_user_id text, p_delta numeric, p_floor numeric DEFAULT 0)
 RETURNS numeric
 LANGUAGE plpgsql
 AS $$
@@ -44,3 +50,8 @@ BEGIN
   RETURN new_balance;
 END;
 $$;
+
+-- 3) Corrective patch for instances that applied an earlier 026 draft with
+--    uuid types: the table is single-use markers (pruned at 7d) — dropping
+--    and recreating loses nothing and guarantees the TEXT shape.
+ALTER TABLE idempotency_keys ALTER COLUMN user_id TYPE text;

@@ -120,16 +120,21 @@
 	});
 
 	function exportHoldingsCsv(): void {
+		// Columns mirror HoldingsTable exactly (same labels, same fields) so
+		// the CSV always matches what's on screen — the old export lacked
+		// "Today's P&L" and labeled unrealizedPnl differently, which read as
+		// "the CSV doesn't match my app".
 		const cols: CsvColumn<Holding>[] = [
 			{ header: 'Symbol', value: (h) => h.symbol },
 			{ header: 'Name', value: (h) => h.name },
 			{ header: 'Shares', value: (h) => h.shares },
 			{ header: 'Price', value: (h) => h.price.toFixed(2) },
 			{ header: 'Change %', value: (h) => `${h.changePercent.toFixed(2)}` },
+			{ header: "Today's P&L", value: (h) => h.todayPnl.toFixed(2) },
 			{ header: 'Value', value: (h) => h.value.toFixed(2) },
 			{ header: 'Cost Basis', value: (h) => h.costBasis.toFixed(2) },
-			{ header: 'Unrealized P&L', value: (h) => h.unrealizedPnl.toFixed(2) },
-			{ header: 'Unrealized P&L %', value: (h) => h.unrealizedPnlPercent.toFixed(2) }
+			{ header: 'Total P&L', value: (h) => h.unrealizedPnl.toFixed(2) },
+			{ header: 'Total P&L %', value: (h) => h.unrealizedPnlPercent.toFixed(2) }
 		];
 		downloadCsv(`valphasignet-holdings-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(portfolio.holdings, cols));
 	}
