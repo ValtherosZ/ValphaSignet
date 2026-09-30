@@ -513,9 +513,13 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 
 	// Use actual symbols if available, fall back to cached symbols so
 	// the quotes query starts in parallel with the portfolio fetch.
-	const quotes = useQuotes(() =>
-		actualSymbols.length > 0 ? actualSymbols : getCachedSymbols()
-	);
+	// untrack: TanStack calls this accessor from its queryFn (a
+	// non-reactive context) — reading the $derived there logged
+	// `derived_inert` on every initial load.
+	const quotes = useQuotes(() => {
+		const syms = untrack(() => actualSymbols);
+		return syms.length > 0 ? syms : getCachedSymbols();
+	});
 
 	// Live WS trade stream (US market hours only). Trades update `price`
 	// tick-by-tick; `change`/`changePercent` are recomputed below from the

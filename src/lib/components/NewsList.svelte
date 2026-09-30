@@ -8,6 +8,7 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
 	import { lang, locale } from '$lib/i18n';
+	import { useNow } from '$lib/time/use-now.svelte';
 
 	let {
 		items = [],
@@ -41,9 +42,15 @@
 		return src.startsWith('http') ? `/api/news-image?url=${encodeURIComponent(src)}` : src;
 	}
 
+	// Hydration-stable clock (see use-now.svelte): Date.now() in render
+	// crossed unit boundaries between SSR and hydration → 6×
+	// hydration_mismatch on the dashboard card.
+	const clock = useNow();
+
 	function timeAgo(ts: number | null): string {
 		if (ts === null) return 'date unknown';
-		const diff = Date.now() - ts;
+		if (!clock.now) return '';
+		const diff = clock.now - ts;
 		const min = Math.floor(diff / 60_000);
 		if (min < 1) return 'just now';
 		if (min < 60) return `${min}m ago`;
