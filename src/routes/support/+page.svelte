@@ -53,6 +53,7 @@
 
 <svelte:head>
 	<title>Support — ValphaSignet</title>
+	<link rel="canonical" href="https://www.valphasignet.xyz/support" />
 	<meta name="description" content="Contact ValphaSignet support, request Investor plan activation, or browse the FAQ." />
 </svelte:head>
 
