@@ -42,7 +42,14 @@
 	import ChatWidget from '$lib/components/ChatWidget.svelte';
 	import { goto } from '$app/navigation';
 
-	let { children } = $props();
+	let { data, children } = $props();
+
+	// Header brand tagline shows the signed-in user's plan (fail-open 'free'
+	// on the server). Product names stay English in both locales, matching
+	// the pricing page's tier labels.
+	const planLabel = $derived(
+		data.tier === 'investor' ? 'Investor' : data.tier === 'premium' ? 'Premium' : 'Free'
+	);
 	const auth = useAuth();
 	let sidebarOpen = $state(false);
 	let paletteOpen = $state(false);
@@ -177,7 +184,7 @@
 	<div class="flex h-full flex-col">
 	<!-- Brand -->
 		<div class="flex items-center gap-2 px-4 py-3">
-			<Logo size="sm" showTagline linked={false} animate />
+			<Logo size="sm" showTagline tagline={planLabel} linked={false} animate />
 			<Button
 				variant="ghost"
 				size="icon"
