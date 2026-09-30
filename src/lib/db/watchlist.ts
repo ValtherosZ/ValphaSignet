@@ -63,6 +63,16 @@ export async function updateWatchlistNote(symbol: string, notes: string, userId?
 
 export async function reorderWatchlist(orderedSymbols: string[], userId?: string): Promise<void> {
   const uid = requireUserId(userId)
+  // Single-RPC reorder (migration 025) — collapses N per-symbol PATCHes into
+  // one round-trip; falls back to the legacy parallel updates if the RPC is
+  // unavailable (PGRST202 = function not found).
+  const { error } = await supabaseAdmin.rpc("reorder_watchlist", {
+    p_user_id: uid,
+    p_symbols: orderedSymbols.map((s) => s.toUpperCase()),
+  })
+  if (!error) return
+  if (error.code !== "PGRST202") throw error
+
   const updates = orderedSymbols.map((sym, i) =>
     supabaseAdmin
       .from("watchlist")

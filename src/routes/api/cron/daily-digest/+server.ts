@@ -1,7 +1,7 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import { supabaseAdmin } from '@/lib/db/supabase-client';
 import { getWorkerQuotes, workerBatchToFlat } from '@/lib/server/worker';
-import { createNotification } from '@/lib/db/alert-rules';
+import { createNotifications } from '@/lib/db/alert-rules';
 import { env } from '$env/dynamic/private';
 
 const CRON_SECRET = env.CRON_SECRET;
@@ -33,7 +33,6 @@ export const GET: RequestHandler = async ({ request }) => {
 	// Lazy imports for email pipeline (avoids loading Clerk/Resend on every cold start).
 	const { getDigestSubscribers } = await import('@/lib/db/notification-preferences');
 	const { getUserEmail } = await import('@/lib/server/clerk-user');
-	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
 	const { sendDigestEmail, isEmailConfigured } = await import('@/lib/email');
 
 	// Pre-fetch the set of users who want the digest email.
@@ -87,24 +86,58 @@ export const GET: RequestHandler = async ({ request }) => {
 		} catch {}
 	}
 
-	// 3. Per-user digest.
+	// 3. Batched dedupe: ONE query for today's daily_digest rows replaces a
+	// serial per-user count (one round-trip per user, every run).
 	const todayPrefix = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+	const { data: digestedToday } = await supabaseAdmin
+		.from('notifications')
+		.select('user_id')
+		.eq('type', 'daily_digest')
+		.gte('created_at', todayPrefix);
+	const alreadyDigested = new Set(
+		((digestedToday ?? []) as Array<{ user_id: string }>).map((r) => r.user_id)
+	);
+
+	// 3b. Batched tier lookup for email recipients (was one uncached
+	// getSubscriptionStatus round-trip per opted-in user).
+	const tiers = new Map<string, string>();
+	const tierTargets = [...emailWanted].filter((uid) => byUser.has(uid));
+	if (tierTargets.length > 0) {
+		const { data: profileRows } = await supabaseAdmin
+			.from('user_profiles')
+			.select('user_id,subscription_status')
+			.in('user_id', tierTargets);
+		for (const p of (profileRows ?? []) as Array<{ user_id: string; subscription_status: string }>) {
+			tiers.set(p.user_id, p.subscription_status);
+		}
+	}
+
 	const dateStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 	let digests = 0;
 	let skipped = 0;
-	let emailsSent = 0;
 	const errors: string[] = [];
+
+	// 4. Compose all digests first, insert in ONE batch, and only then send
+	// emails — an email must never go out before its dedupe row exists (a
+	// failed insert would otherwise re-email everyone on the re-run).
+	const inserts: Array<{
+		user_id: string;
+		symbol: string;
+		title: string;
+		message: string;
+		metric: 'change_percent';
+		current_value: number;
+		type: string;
+		severity: string;
+		action_url: string;
+		is_read: boolean;
+	}> = [];
+	const composed = new Map<string, { movers: DigestMover[]; bigMovers: DigestMover[] }>();
 
 	for (const [userId, symbols] of byUser) {
 		try {
 			// Dedupe: skip if a daily_digest from today already exists for this user.
-			const { count } = await supabaseAdmin
-				.from('notifications')
-				.select('id', { count: 'exact', head: true })
-				.eq('user_id', userId)
-				.eq('type', 'daily_digest')
-				.gte('created_at', todayPrefix);
-			if ((count ?? 0) > 0) {
+			if (alreadyDigested.has(userId)) {
 				skipped++;
 				continue;
 			}
@@ -142,63 +175,81 @@ export const GET: RequestHandler = async ({ request }) => {
 			// Severity reflects net direction of the top mover (cosmetic).
 			const severity = top.changePercent >= 0 ? 'info' : 'warning';
 
-			await createNotification(
-				{
-					symbol: top.symbol,
-					title: "Today's Movers",
-					message,
-					metric: 'change_percent',
-					current_value: top.changePercent,
-					type: 'daily_digest',
-					severity,
-					action_url: '/analytics'
-				},
-				userId
-			);
-			digests++;
-
-			// Email digest for users who opted in.
-			if (emailWanted.has(userId)) {
-				const to = await emailFor(userId);
-				if (to) {
-					const subStatus = await getSubscriptionStatus(userId);
-					const isFreeTier = subStatus === 'free';
-
-					if (isFreeTier) {
-						// Free: top 3 biggest movers by absolute % change.
-						const topMovers = [...movers]
-							.sort((a, b) => Math.abs(b.changePercent) - Math.abs(a.changePercent))
-							.slice(0, 3);
-						const result = await sendDigestEmail({
-							to,
-							date: dateStr,
-							gainers: topMovers as DigestMover[],
-							losers: [],
-							bigMovers: [],
-							isFreeTier: true,
-							totalHoldings: movers.length,
-							marketBriefing,
-						});
-						if (result.ok) emailsSent++;
-					} else {
-						// Premium: top 5 gainers + top 5 losers.
-						const gainers = movers.filter((m) => m.changePercent >= 0).slice(0, 5);
-						const losers = movers.filter((m) => m.changePercent < 0).slice(-5).reverse();
-						const result = await sendDigestEmail({
-							to,
-							date: dateStr,
-							gainers: gainers as DigestMover[],
-							losers: losers as DigestMover[],
-							bigMovers: bigMovers as DigestMover[],
-							isFreeTier: false,
-							marketBriefing,
-						});
-						if (result.ok) emailsSent++;
-					}
-				}
-			}
+			inserts.push({
+				user_id: userId,
+				symbol: top.symbol,
+				title: "Today's Movers",
+				message,
+				metric: 'change_percent',
+				current_value: top.changePercent,
+				type: 'daily_digest',
+				severity,
+				action_url: '/analytics',
+				is_read: false
+			});
+			composed.set(userId, { movers: movers as DigestMover[], bigMovers: bigMovers as DigestMover[] });
 		} catch (err) {
 			errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
+		}
+	}
+
+	digests = inserts.length;
+	if (digests > 0) {
+		try {
+			await createNotifications(inserts);
+		} catch (err) {
+			return Response.json(
+				{ ok: false, error: err instanceof Error ? err.message : String(err) },
+				{ status: 500 }
+			);
+		}
+	}
+
+	// 5. Emails — strictly after the dedupe rows exist (see step 4 note).
+	let emailsSent = 0;
+	if (emailWanted.size > 0) {
+		for (const userId of composed.keys()) {
+			if (!emailWanted.has(userId)) continue;
+			try {
+				const to = await emailFor(userId);
+				if (!to) continue;
+				const isFreeTier = (tiers.get(userId) ?? 'free') === 'free';
+				const { movers, bigMovers } = composed.get(userId)!;
+
+				if (isFreeTier) {
+					// Free: top 3 biggest movers by absolute % change.
+					const topMovers = [...movers]
+						.sort((a, b) => Math.abs(b.changePercent) - Math.abs(a.changePercent))
+						.slice(0, 3);
+					const result = await sendDigestEmail({
+						to,
+						date: dateStr,
+						gainers: topMovers,
+						losers: [],
+						bigMovers: [],
+						isFreeTier: true,
+						totalHoldings: movers.length,
+						marketBriefing
+					});
+					if (result.ok) emailsSent++;
+				} else {
+					// Premium: top 5 gainers + top 5 losers.
+					const gainers = movers.filter((m) => m.changePercent >= 0).slice(0, 5);
+					const losers = movers.filter((m) => m.changePercent < 0).slice(-5).reverse();
+					const result = await sendDigestEmail({
+						to,
+						date: dateStr,
+						gainers,
+						losers,
+						bigMovers,
+						isFreeTier: false,
+						marketBriefing
+					});
+					if (result.ok) emailsSent++;
+				}
+			} catch (err) {
+				errors.push(`email ${userId}: ${err instanceof Error ? err.message : String(err)}`);
+			}
 		}
 	}
 

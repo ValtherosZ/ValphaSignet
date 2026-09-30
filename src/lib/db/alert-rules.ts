@@ -142,6 +142,42 @@ export async function getAllNotifications(limit = 50, userId?: string): Promise<
   return data || []
 }
 
+/**
+ * Batched variant of createNotification for cron jobs (big-moves,
+ * daily-digest): one insert round-trip for N rows instead of N inserts.
+ * Throws on error — callers own the 500 mapping.
+ */
+export async function createNotifications(
+  rows: Array<{
+    user_id: string
+    symbol: string
+    title: string
+    message: string
+    metric: AlertMetric
+    current_value?: number
+    type?: string
+    severity?: string
+    action_url?: string | null
+  }>
+): Promise<void> {
+  if (rows.length === 0) return
+  const { error } = await supabaseAdmin.from("notifications").insert(
+    rows.map((n) => ({
+      user_id: n.user_id,
+      symbol: n.symbol,
+      title: n.title,
+      message: n.message,
+      metric: n.metric,
+      current_value: n.current_value ?? null,
+      is_read: false,
+      type: n.type || "smart",
+      severity: n.severity || "info",
+      action_url: n.action_url ?? null,
+    }))
+  )
+  if (error) throw error
+}
+
 export async function createNotification(n: {
   alert_rule_id?: string
   symbol: string

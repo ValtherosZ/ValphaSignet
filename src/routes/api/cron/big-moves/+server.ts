@@ -1,7 +1,7 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import { supabaseAdmin } from '@/lib/db/supabase-client';
 import { getWorkerQuotes, workerBatchToFlat } from '@/lib/server/worker';
-import { createNotification } from '@/lib/db/alert-rules';
+import { createNotifications } from '@/lib/db/alert-rules';
 import { env } from '$env/dynamic/private';
 
 const CRON_SECRET = env.CRON_SECRET;
@@ -49,9 +49,34 @@ export const GET: RequestHandler = async ({ request }) => {
 	const batch = await getWorkerQuotes(allSymbols).catch(() => null);
 	const quotes = batch ? workerBatchToFlat(batch) : {};
 
-	// 3. Per-user big-move detection.
+	// 3. Batched dedupe: ONE query for today's big_move rows replaces the
+	// serial per-user×symbol count (users × symbols round-trips stacked up
+	// linearly with the user base every 15 minutes).
 	const todayPrefix = new Date().toISOString().slice(0, 10);
-	let alerts = 0;
+	const { data: existingToday } = await supabaseAdmin
+		.from('notifications')
+		.select('user_id,symbol')
+		.eq('type', 'big_move')
+		.gte('created_at', todayPrefix);
+	const seen = new Set(
+		((existingToday ?? []) as Array<{ user_id: string; symbol: string }>).map(
+			(r) => `${r.user_id}|${r.symbol}`
+		)
+	);
+
+	// 4. Detect movers, then ONE batched insert (was an insert per candidate).
+	const inserts: Array<{
+		user_id: string;
+		symbol: string;
+		title: string;
+		message: string;
+		metric: 'change_percent';
+		current_value: number;
+		type: string;
+		severity: string;
+		action_url: string;
+		is_read: boolean;
+	}> = [];
 	let skipped = 0;
 
 	for (const [userId, symbols] of byUser) {
@@ -59,39 +84,43 @@ export const GET: RequestHandler = async ({ request }) => {
 			const q = quotes[sym];
 			if (!q || typeof q.changePercent !== 'number') continue;
 			if (Math.abs(q.changePercent) < MOVE_THRESHOLD_PCT) continue;
-
-			// Dedupe: skip if a big_move for this user+symbol already exists today.
-			const { count } = await supabaseAdmin
-				.from('notifications')
-				.select('id', { count: 'exact', head: true })
-				.eq('user_id', userId)
-				.eq('type', 'big_move')
-				.eq('symbol', sym)
-				.gte('created_at', todayPrefix);
-			if ((count ?? 0) > 0) {
+			// Dedupe: skip if a big_move for this user+symbol already exists
+			// today (DB rows + anything queued in this same run).
+			if (seen.has(`${userId}|${sym}`)) {
 				skipped++;
 				continue;
 			}
+			seen.add(`${userId}|${sym}`);
 
 			const pct = q.changePercent;
 			const isGain = pct >= 0;
 			const direction = isGain ? 'surged' : 'dropped';
 			const emoji = isGain ? '+' : '';
 
-			await createNotification(
-				{
-					symbol: sym,
-					title: `${sym} ${emoji}${pct.toFixed(1)}%`,
-					message: `${sym} ${direction} ${emoji}${pct.toFixed(1)}% today. Current price: $${q.price?.toFixed(2) ?? '—'}.`,
-					metric: 'change_percent',
-					current_value: pct,
-					type: 'big_move',
-					severity: isGain ? 'info' : 'warning',
-					action_url: `/stock/${sym}`
-				},
-				userId
+			inserts.push({
+				user_id: userId,
+				symbol: sym,
+				title: `${sym} ${emoji}${pct.toFixed(1)}%`,
+				message: `${sym} ${direction} ${emoji}${pct.toFixed(1)}% today. Current price: $${q.price?.toFixed(2) ?? '—'}.`,
+				metric: 'change_percent',
+				current_value: pct,
+				type: 'big_move',
+				severity: isGain ? 'info' : 'warning',
+				action_url: `/stock/${sym}`,
+				is_read: false
+			});
+		}
+	}
+
+	const alerts = inserts.length;
+	if (alerts > 0) {
+		try {
+			await createNotifications(inserts);
+		} catch (err) {
+			return Response.json(
+				{ ok: false, error: err instanceof Error ? err.message : String(err) },
+				{ status: 500 }
 			);
-			alerts++;
 		}
 	}
 
