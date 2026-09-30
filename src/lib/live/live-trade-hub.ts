@@ -99,6 +99,11 @@ function teardown(st: RouteState): void {
 	}
 	st.ready = false;
 	st.connecting = false;
+	// Fresh re-entry: a user returning after an idle teardown shouldn't
+	// inherit the escalated backoff ladder from a previous session's
+	// failures. (rateLimitedUntil deliberately persists — the IP bucket
+	// is still exhausted regardless of our socket state.)
+	st.attempts = 0;
 }
 
 function scheduleReconnect(route: TradeRoute, delayOverride?: number): void {
@@ -111,7 +116,9 @@ function scheduleReconnect(route: TradeRoute, delayOverride?: number): void {
 		// synchronized retries are what turned a hiccup into a storm.
 		delay = Math.round(base * (0.75 + Math.random() * 0.5));
 	}
-	st.attempts += 1;
+	// Organic backoff only — override-driven parks (rate-limit windows)
+	// aren't socket failures and must not escalate the ladder.
+	if (delay === undefined) st.attempts += 1;
 	st.reconnectTimer = setTimeout(() => {
 		st.reconnectTimer = null;
 		void connect(route);
@@ -152,6 +159,7 @@ async function connect(route: TradeRoute): Promise<void> {
 	// The gateway requires ≥1 symbol at handshake — seed with any current
 	// subscription; further symbols ride subscribe-deltas after open.
 	const first = [...st.subs.keys()][0];
+	const seeded = first; // counted server-side via the handshake tag — onopen must NOT re-assert it
 	const url = `${workerUrl}${path}?symbols=${encodeURIComponent(first)}&token=${encodeURIComponent(token)}`;
 
 	const ws = new WebSocket(url);
@@ -161,9 +169,14 @@ async function connect(route: TradeRoute): Promise<void> {
 	ws.onopen = () => {
 		st.ready = true;
 		st.attempts = 0;
-		// (Re)subscribe everything — after a reconnect the DO ref-counts were
-		// rebuilt server-side; subscribe is idempotent.
+		// (Re)subscribe everything EXCEPT the handshake-seeded symbol — the
+		// DO already counts it (seed tag), and re-asserting it would
+		// double-ref-count upstream (an unsubscribe delta only decrements
+		// back to 1, leaking one symbol of quota for the socket's life).
+		// After a reconnect the DO ref-counts were rebuilt server-side;
+		// subscribe is idempotent.
 		for (const sym of st.subs.keys()) {
+			if (sym === seeded) continue;
 			try {
 				ws.send(JSON.stringify({ action: 'subscribe', symbol: sym }));
 			} catch {
@@ -233,15 +246,22 @@ export function subscribeTrades(route: TradeRoute, symbol: string, sub: TradeSub
 	}
 	set.add(sub);
 
-	if (st.socket && st.ready) {
+	// The DOs accept subscribe deltas at ANY socket state — they ref-count
+	// immediately and their upstream-open handler replays every counted
+	// symbol. Gating on `st.ready` (which the DO's `status:'connecting'`
+	// messages ALSO clear during routine upstream reconnects) used to drop
+	// the delta with no replay — the symbol then streamed nothing for the
+	// socket's remaining lifetime while the Live badge showed healthy.
+	if (st.socket && st.socket.readyState === WebSocket.OPEN) {
 		try {
 			st.socket.send(JSON.stringify({ action: 'subscribe', symbol }));
 		} catch {
 			/* onclose path handles recovery */
 		}
-		sub.onStatus('open');
+		sub.onStatus(st.ready ? 'open' : 'connecting');
 	} else {
-		sub.onStatus(st.connecting ? 'connecting' : 'closed');
+		// Socket still handshaking (onopen replays all subs) or absent.
+		sub.onStatus(st.connecting || st.socket ? 'connecting' : 'closed');
 		void connect(route);
 	}
 }
@@ -250,10 +270,13 @@ export function unsubscribeTrades(route: TradeRoute, symbol: string, sub: TradeS
 	const st = routes[route];
 	const set = st.subs.get(symbol);
 	if (!set) return;
-	set.delete(sub);
+		set.delete(sub);
 	if (set.size === 0) {
 		st.subs.delete(symbol);
-		if (st.socket && st.ready) {
+		// Symmetric with subscribe: send whenever the wire is open (the DO
+		// ref-counts at any state), not only when `ready` — otherwise the
+		// upstream sub leaks until socket close.
+		if (st.socket && st.socket.readyState === WebSocket.OPEN) {
 			try {
 				st.socket.send(JSON.stringify({ action: 'unsubscribe', symbol }));
 			} catch {
