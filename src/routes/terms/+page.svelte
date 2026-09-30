@@ -5,6 +5,7 @@
 
 <svelte:head>
 	<title>Terms of Service — ValphaSignet</title>
+	<link rel="canonical" href="https://www.valphasignet.xyz/terms" />
 	<meta name="description" content="Terms of service for using ValphaSignet." />
 </svelte:head>
 

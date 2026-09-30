@@ -17,6 +17,7 @@
 
 <svelte:head>
 	<title>Privacy Policy — ValphaSignet</title>
+	<link rel="canonical" href="https://www.valphasignet.xyz/privacy" />
 	<meta name="description" content="How ValphaSignet collects, uses, and protects your personal data (PDPA Thailand)." />
 </svelte:head>
 

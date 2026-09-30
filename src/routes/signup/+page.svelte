@@ -22,6 +22,7 @@
 
 <svelte:head>
 	<link rel="prefetch" href="https://clerk.valphasignet.xyz/npm/@clerk/clerk-js@6/dist/clerk.browser.js" />
+	<link rel="canonical" href="https://www.valphasignet.xyz/signup" />
 	<title>Sign up — ValphaSignet</title>
 </svelte:head>
 

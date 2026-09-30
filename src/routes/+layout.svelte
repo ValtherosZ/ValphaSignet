@@ -8,12 +8,18 @@
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
 	import { landingTheme } from '$lib/theme.svelte';
+	import { env } from '$env/dynamic/public';
 	import '@fontsource-variable/geist';
 	import '@fontsource-variable/geist-mono';
 	import './globals.css';
 
 	const queryClient = getQueryClient();
 	let { children } = $props();
+
+	// Google Search Console ownership proof. The token is PUBLIC by design
+	// (it ships in the HTML head); the env var allows rotating it from the
+	// Vercel dashboard without a code change.
+	const gscVerification = env.PUBLIC_GSC_VERIFICATION || 'luZkZwra_a90WEZyUOL7DPAybt0oxUP28upfcaDNxQc';
 
 	// Remove the pre-paint boot splash (app.html) — the app is live now.
 	// Backstop only: the inline script removes it at DOMContentLoaded (the
@@ -37,6 +43,10 @@
 			: import.meta.env.PUBLIC_CLERK_PROXY_URL
 	);
 </script>
+
+<svelte:head>
+	<meta name="google-site-verification" content={gscVerification} />
+</svelte:head>
 
 <ClerkProvider proxyUrl={clerkProxyUrl} telemetry={false}>
 	<QueryClientProvider client={queryClient}>

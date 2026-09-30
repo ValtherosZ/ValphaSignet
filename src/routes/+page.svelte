@@ -45,6 +45,7 @@
 
 <svelte:head>
 	<title>ValphaSignet — Proactive portfolio intelligence</title>
+	<link rel="canonical" href="https://www.valphasignet.xyz/" />
 	<meta
 		name="description"
 		content="Track every stock, ETF and coin you own with real-time quotes, AI market explanations, and instant LINE + email alerts. Read-only portfolio tracking — no brokerage login."
@@ -68,6 +69,30 @@
 		content="Real-time quotes, AI market explanations, and instant LINE + email alerts. Read-only portfolio tracking."
 	/>
 	<meta name="twitter:image" content="https://www.valphasignet.xyz/og-landing.png" />
+
+	<!-- Structured data: rich-result eligibility (Organization + app) -->
+	<script type="application/ld+json">
+		{
+			"@context": "https://schema.org",
+			"@graph": [
+				{
+					"@type": "Organization",
+					"name": "ValphaSignet",
+					"url": "https://www.valphasignet.xyz/",
+					"logo": "https://www.valphasignet.xyz/logo-square.png"
+				},
+				{
+					"@type": "WebApplication",
+					"name": "ValphaSignet",
+					"url": "https://www.valphasignet.xyz/",
+					"applicationCategory": "FinanceApplication",
+					"operatingSystem": "Web",
+					"description": "Proactive portfolio intelligence — real-time quotes, AI market explanations, and instant LINE + email alerts. Read-only portfolio tracking.",
+					"offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+				}
+			]
+		}
+	</script>
 </svelte:head>
 
 <div class="landing-theme theme-{theme} antialiased">
