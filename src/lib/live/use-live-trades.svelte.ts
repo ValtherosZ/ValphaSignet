@@ -73,17 +73,31 @@ export function useLiveTrades(getSymbol: () => string): LiveTrades {
 			return;
 		}
 
+		// Non-reactive latest trade, flushed to the $state pair on the same
+		// FLUSH_MS throttle as the points — a $state write per trade made the
+		// chart header (currency Intl formatting + change recompute) churn on
+		// every tick of busy symbols. ~10 header updates/sec is visually
+		// identical and drops the reactive load to near zero.
+		let rawPrice: number | null = null;
+		let rawTradeAt: number | null = null;
+
 		// Fresh series per symbol.
 		points = [];
 		lastPrice = null;
 		lastTradeAt = null;
 		candle = null;
 		candleDirty = false;
+		rawPrice = null;
+		rawTradeAt = null;
 		status = 'connecting';
 
 		// Non-reactive trade buffer; flushed to `points` on a throttle.
 		let buffer: TradePoint[] = [];
 		const flushTimer = setInterval(() => {
+			if (rawPrice !== null && rawPrice !== lastPrice) {
+				lastPrice = rawPrice;
+				lastTradeAt = rawTradeAt;
+			}
 			if (!buffer.length) return;
 			const incoming = buffer;
 			buffer = [];
@@ -95,8 +109,8 @@ export function useLiveTrades(getSymbol: () => string): LiveTrades {
 		// history axis via toUnix). Mutate in place; the streaming loop
 		// drains it on the next frame.
 		const onTrade = (t: { price: number; time: number; volume: number }): void => {
-			lastPrice = t.price;
-			lastTradeAt = t.time;
+			rawPrice = t.price;
+			rawTradeAt = t.time;
 			buffer.push({ time: t.time, price: t.price });
 
 			const bucket = Math.floor(t.time / DAY_MS) * (DAY_MS / 1000);
