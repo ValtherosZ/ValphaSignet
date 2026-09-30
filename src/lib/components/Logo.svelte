@@ -6,12 +6,15 @@
 		size = 'md',
 		linked = true,
 		showTagline = false,
+		tagline,
 		wordmarkClass = '',
 		animate = false
 	}: {
 		size?: 'sm' | 'md' | 'lg' | 'xl';
 		linked?: boolean;
 		showTagline?: boolean;
+		/** Overrides the i18n tagline (e.g. the header's current-plan badge). */
+		tagline?: string;
 		wordmarkClass?: string;
 		/** Play the first-start entrance (once per tab session). */
 		animate?: boolean;
@@ -53,9 +56,9 @@
 			<span class="font-display {s.text} font-bold tracking-tight text-[var(--ls-text)]">
 				Valpha<span class="text-gradient-blue">Signet</span>
 			</span>
-			{#if showTagline}
-				<span class="{s.tagline} text-muted-foreground">{$t('brand.tagline')}</span>
-			{/if}
+		{#if showTagline}
+			<span class="{s.tagline} text-muted-foreground">{tagline ?? $t('brand.tagline')}</span>
+		{/if}
 		</div>
 	</div>
 {/snippet}
