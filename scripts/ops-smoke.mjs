@@ -12,7 +12,8 @@
  *   2. Coinbase public WS: BTC-USD/ETH-USD ticker trades flow (the /ws/crypto
  *      upstream) within 20s.
  *   3. Yahoo chart API: AAPL meta carries a positive regularMarketPrice (the
- *      crypto/stock fallback provider).
+ *     crypto/stock fallback provider).
+ *   4. LINE webhook: unsigned POST to the app must 401 (signature enforcement).
  *
  * Usage:  node scripts/ops-smoke.mjs
  * Env:    WORKER_URL (optional; defaults to the production gateway)
@@ -85,8 +86,25 @@ async function probeYahoo() {
 	}
 }
 
+// 4. LINE webhook boundary (app side): an unsigned POST must be rejected
+//    with 401 — proves the endpoint is live AND signature verification is
+//    enforcing. Sends no messages, needs no secrets.
+async function probeLineWebhook() {
+	const site = (process.env.SITE_URL || 'https://valphasignet.xyz').replace(/\/+$/, '');
+	const res = await fetch(`${site}/api/line/webhook`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: '{}',
+		signal: AbortSignal.timeout(10_000)
+	})
+		.then((r) => r.status)
+		.catch(() => 'error');
+	check('line webhook no-sig -> 401', res === 401, `got ${res}`);
+}
+
 console.log(`[ops-smoke] ${new Date().toISOString()} | ${WORKER}`);
 await probeGateway();
 await probeCoinbase();
 await probeYahoo();
+await probeLineWebhook();
 process.exit(pass ? 0 : 1);

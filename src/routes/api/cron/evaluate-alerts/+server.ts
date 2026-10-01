@@ -143,6 +143,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 	const { getUserEmail } = await import('@/lib/server/clerk-user');
 	const { sendAlertEmail, isEmailConfigured, wasEmailedToday, logEmailSent } = await import('@/lib/email');
 	const { getEmailOptedInUserIds, getLineLinkedUserMap } = await import('@/lib/db/notification-preferences');
+	const { sendText } = await import('@/lib/server/line');
 
 	// Resolve each user's email at most once per run.
 	const emailCache = new Map<string, string | null>();
@@ -176,7 +177,6 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		let unresolved = 0;
 		let skippedMacd = 0;
 		let linePushed = 0;
-		const LINE_TOKEN = env.LINE_CHANNEL_ACCESS_TOKEN || '';
 
 		for (const rule of rules) {
 			const sym = rule.symbol.toUpperCase();
@@ -263,29 +263,17 @@ export const GET: RequestHandler = async ({ request, url }) => {
 				}
 
 				// LINE push — simple text message for fundamental alerts (premium+ only).
-				if (rule.channels.includes('line') && LINE_TOKEN) {
+				if (rule.channels.includes('line')) {
 					const lineUserId = lineUsers.get(rule.user_id);
-					if (lineUserId) {
-						// Tier gate: LINE delivery requires premium or above.
-						const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
-						const userTier = await getSubscriptionStatus(rule.user_id).catch(() => 'free');
-						if (userTier === 'free') continue;
-						try {
-							const res = await fetch('https://api.line.me/v2/bot/message/push', {
-								method: 'POST',
-								headers: {
-									Authorization: `Bearer ${LINE_TOKEN}`,
-									'Content-Type': 'application/json',
-								},
-								body: JSON.stringify({
-									to: lineUserId,
-									messages: [{ type: 'text', text: `${title}\n${message}` }],
-								}),
-								signal: AbortSignal.timeout(8_000),
-							});
-							if (res.ok) linePushed++;
-						} catch {}
-					}
+					if (!lineUserId) continue;
+					// Tier gate: LINE delivery requires premium or above.
+					const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
+					const userTier = await getSubscriptionStatus(rule.user_id).catch(() => 'free');
+					if (userTier === 'free') continue;
+					// sendText returns a structured result and logs failures with
+					// the [line] prefix — no silent drops, no thrown errors.
+					const r = await sendText(lineUserId, `${title}\n${message}`);
+					if (r.ok) linePushed++;
 				}
 			} catch (e: any) {
 				console.error(`[cron/evaluate-alerts] rule ${rule.id} failed:`, e?.message || e);

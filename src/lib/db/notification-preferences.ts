@@ -1,4 +1,5 @@
 // @ts-nocheck — supabase-js v2 type inference workaround (same as alert-rules.ts)
+import { randomInt } from "node:crypto"
 import { supabaseAdmin, requireUserId } from "./supabase-client"
 import type { UserNotificationPreferences } from "./types"
 
@@ -53,19 +54,25 @@ export async function updateLineEnabled(userId: string, enabled: boolean): Promi
 }
 
 /**
- * Generate a 6-digit verification code and store it with a 10-minute expiry.
- * Returns the code.
+ * Generate a 6-digit verification code (CSPRNG) and store it with a
+ * 10-minute expiry. Retries on a unique-index collision (migration 027)
+ * so two users can never hold the same active code.
  */
 export async function generateLinkCode(userId: string): Promise<{ code: string; expires_at: string }> {
   await ensurePreferences(userId)
-  const code = String(Math.floor(100000 + Math.random() * 900000))
-  const expires_at = new Date(Date.now() + 10 * 60 * 1000).toISOString()
-  const { error } = await supabaseAdmin
-    .from("user_notification_preferences")
-    .update({ pending_link_code: code, pending_link_expires: expires_at })
-    .eq("user_id", userId)
-  if (error) throw error
-  return { code, expires_at }
+  let lastError = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const code = String(randomInt(100000, 1000000))
+    const expires_at = new Date(Date.now() + 10 * 60 * 1000).toISOString()
+    const { error } = await supabaseAdmin
+      .from("user_notification_preferences")
+      .update({ pending_link_code: code, pending_link_expires: expires_at })
+      .eq("user_id", userId)
+    if (!error) return { code, expires_at }
+    if (error.code !== "23505") throw error
+    lastError = error
+  }
+  throw lastError
 }
 
 export async function clearLinkCode(userId: string): Promise<void> {
@@ -91,22 +98,70 @@ export async function getByLinkCode(code: string): Promise<UserNotificationPrefe
   return data
 }
 
+export type LinkResult =
+  | { ok: true }
+  | { ok: false; reason: "code_invalid" | "line_account_in_use" | "db_error" }
+
 /**
- * Link a LINE userId to an app user. Called after successful code verification.
+ * Link a LINE userId to an app user, called after code verification.
+ * Never throws — returns a structured result for the webhook.
+ *
+ * Safety (prevents linking LINE user A to app user B without authorization):
+ *   1. Pre-check: if the LINE id is already linked to a DIFFERENT user,
+ *      reject (`line_account_in_use`) instead of violating the unique index.
+ *   2. Atomic redemption: the update is guarded by
+ *      `pending_link_code = code AND pending_link_expires > now()`, so an
+ *      expired, already-used, or racing code updates 0 rows → `code_invalid`.
+ *      This kills the read-then-write TOCTOU of the old getByLinkCode flow.
+ *   3. The partial unique index on line_user_id (migration 011) is the hard
+ *      backstop for concurrent links → 23505 → `line_account_in_use`.
  */
-export async function linkLineAccount(userId: string, lineUserId: string): Promise<void> {
-  const { error } = await supabaseAdmin
+export async function linkLineAccount(
+  userId: string,
+  lineUserId: string,
+  code: string
+): Promise<LinkResult> {
+  const { data: owner, error: ownerErr } = await supabaseAdmin
+    .from("user_notification_preferences")
+    .select("user_id")
+    .eq("line_user_id", lineUserId)
+    .maybeSingle()
+  if (ownerErr) {
+    console.error("[line] linkLineAccount owner lookup failed:", ownerErr.message)
+    return { ok: false, reason: "db_error" }
+  }
+  if (owner && owner.user_id !== userId) {
+    return { ok: false, reason: "line_account_in_use" }
+  }
+
+  const now = new Date().toISOString()
+  const { data, error } = await supabaseAdmin
     .from("user_notification_preferences")
     .update({
       line_user_id: lineUserId,
-      line_linked_at: new Date().toISOString(),
+      line_linked_at: now,
       pending_link_code: null,
       pending_link_expires: null,
     })
     .eq("user_id", userId)
-  if (error) throw error
-  const { logConsent } = await import("./consent-log")
-  await logConsent(userId, "line", "grant")
+    .eq("pending_link_code", code)
+    .gt("pending_link_expires", now)
+    .select("user_id")
+    .maybeSingle()
+  if (error) {
+    if (error.code === "23505") return { ok: false, reason: "line_account_in_use" }
+    console.error("[line] linkLineAccount db error:", error.message)
+    return { ok: false, reason: "db_error" }
+  }
+  if (!data) return { ok: false, reason: "code_invalid" }
+
+  try {
+    const { logConsent } = await import("./consent-log")
+    await logConsent(userId, "line", "grant")
+  } catch (e) {
+    console.error("[line] consent log failed (link succeeded):", e?.message || e)
+  }
+  return { ok: true }
 }
 
 /**
@@ -122,8 +177,12 @@ export async function unlinkLineAccount(userId: string): Promise<void> {
     })
     .eq("user_id", userId)
   if (error) throw error
-  const { logConsent } = await import("./consent-log")
-  await logConsent(userId, "line", "withdraw")
+  try {
+    const { logConsent } = await import("./consent-log")
+    await logConsent(userId, "line", "withdraw")
+  } catch (e) {
+    console.error("[line] consent log failed (unlink succeeded):", e?.message || e)
+  }
 }
 
 /**

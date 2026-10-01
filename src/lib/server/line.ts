@@ -1,99 +1,79 @@
-import { createHmac, timingSafeEqual } from "node:crypto"
+/**
+ * LINE Messaging API server helpers (SvelteKit side).
+ *
+ * All logic lives in `./line-core.ts` (pure, testable); this module only
+ * binds it to the runtime env via `$env/dynamic/private` and re-exports the
+ * same public API previous callers used:
+ *   - verifySignature(body, signature)          — webhook HMAC check
+ *   - sendPushMessage(lineUserId, messages)     — structured LineResult
+ *   - sendText(lineUserId, text)                — convenience wrapper
+ *   - replyMessage(replyToken, messages)        — structured LineResult (was void)
+ */
 import { env } from '$env/dynamic/private';
+import {
+	verifyLineSignature,
+	replyToLine,
+	pushToLine,
+	type LineMessage,
+	type LineTextMessage,
+	type LineResult
+} from './line-core';
+
+export type { LineMessage, LineTextMessage, LineResult };
 
 /** Read env vars lazily — serverless functions may not have them at module load. */
 function getSecret(): string {
-  return env.LINE_CHANNEL_SECRET || ""
+  return env.LINE_CHANNEL_SECRET || ''
 }
 
 function getAccessToken(): string {
-  return env.LINE_CHANNEL_ACCESS_TOKEN || ""
+  return env.LINE_CHANNEL_ACCESS_TOKEN || ''
 }
 
 export function isLineConfigured(): boolean {
   return !!getAccessToken() && !!getSecret()
 }
 
-export interface LineTextMessage {
-  type: "text"
-  text: string
+/** Webhook signature verification needs the channel secret specifically. */
+export function hasLineSecret(): boolean {
+  return !!getSecret()
 }
-
-export type LineMessage = LineTextMessage
 
 /**
  * Verify the X-Line-Signature header using HMAC-SHA256 with the channel secret.
- * LINE signs the raw request body (not headers).
+ * LINE signs the raw request body (not headers) — pass the unparsed body string.
  */
 export function verifySignature(body: string, signature: string): boolean {
-  const secret = getSecret()
-  if (!secret || !signature) return false
-  const hmac = createHmac("sha256", secret)
-  hmac.update(body)
-  const expected = hmac.digest("base64")
-  try {
-    return timingSafeEqual(Buffer.from(expected), Buffer.from(signature))
-  } catch {
-    return false
-  }
+  return verifyLineSignature(body, signature, getSecret())
 }
 
 /**
  * Send a push message to a specific LINE user (identified by lineUserId).
- * Uses the LINE Messaging API push endpoint.
+ * Returns a structured result: config / auth / bad_request / rate_limit /
+ * upstream / network failures are logged with the `[line]` prefix and carry
+ * an HTTP status — the token is never logged or returned.
  */
 export async function sendPushMessage(
   lineUserId: string,
   messages: LineMessage[]
-): Promise<{ ok?: true; error?: unknown }> {
-  const token = getAccessToken()
-  if (!token) {
-    console.error("[line] CHANNEL_ACCESS_TOKEN not configured")
-    return { error: "not configured" }
-  }
-  try {
-    const res = await fetch("https://api.line.me/v2/bot/message/push", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ to: lineUserId, messages }),
-    })
-    if (!res.ok) {
-      const text = await res.text()
-      console.error("[line] push failed:", res.status, text)
-      return { error: `HTTP ${res.status}: ${text}` }
-    }
-    return { ok: true }
-  } catch (e) {
-    console.error("[line] push threw:", e)
-    return { error: e }
-  }
+): Promise<LineResult> {
+  return pushToLine(getAccessToken(), lineUserId, messages)
 }
 
 /** Convenience: send a single text message. */
-export async function sendText(lineUserId: string, text: string) {
+export async function sendText(lineUserId: string, text: string): Promise<LineResult> {
   return sendPushMessage(lineUserId, [{ type: "text", text }])
 }
 
-/** Reply to a webhook event using a reply token (free, no push quota used). */
+/**
+ * Reply to a webhook event using a reply token (free, no push quota used).
+ * HTTP errors are captured and logged (`[line] reply failed: HTTP …`) —
+ * never silently ignored — and the structured result is returned so callers
+ * can react. Always safe to await: never throws.
+ */
 export async function replyMessage(
   replyToken: string,
   messages: LineMessage[]
-): Promise<void> {
-  const token = getAccessToken()
-  if (!token) return
-  try {
-    await fetch("https://api.line.me/v2/bot/message/reply", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ replyToken, messages }),
-    })
-  } catch (e) {
-    console.error("[line] reply threw:", e)
-  }
+): Promise<LineResult> {
+  return replyToLine(getAccessToken(), replyToken, messages)
 }
