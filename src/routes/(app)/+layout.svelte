@@ -78,8 +78,15 @@
 		// the mid-session extension kill the 15s boot timeout can't see.
 		if (browser) initClerkBlockDetector();
 	});
+	// SSR-proof fast path: this load only rendered because the (app) server
+	// layout authenticated the request (serverAuthed). While clerk-js is
+	// still booting there is no need to replace the SSR'd dashboard with the
+	// connecting shell — the first-login "loading page takes over the
+	// dashboard" flash. The 15s bootTimedOut recovery card below still
+	// covers a genuinely dead/blocked clerk-js (serverAuthed or not).
+	const serverAuthed = $derived(data.serverAuthed === true);
 	const showBootGate = $derived(
-		browser && mounted && !bootTimedOut && (!auth.isLoaded || !auth.isSignedIn)
+		browser && mounted && !bootTimedOut && !serverAuthed && (!auth.isLoaded || !auth.isSignedIn)
 	);
 	$effect(() => {
 		if (!browser || auth.isLoaded) return;
@@ -92,9 +99,23 @@
 		return () => clearTimeout(timer);
 	});
 	$effect(() => {
-		if (browser && auth.isLoaded && !auth.isSignedIn) {
+		if (!browser || !auth.isLoaded || auth.isSignedIn) return;
+		if (!serverAuthed) {
 			void goto('/login', { replaceState: true });
+			return;
 		}
+		// Server authenticated this load but clerk-js reports signed-out —
+		// the OAuth first-login client-session race. Give clerk-js a 2s
+		// grace to land the session (it typically flips to signed-in
+		// mid-boot), re-check once, then bounce. Without the grace this
+		// effect + the server 307 ping-pong /dashboard ↔ /login until
+		// clerk-js settles (the "loading page pops up and never clears").
+		const timer = setTimeout(() => {
+			if (auth.isLoaded && !auth.isSignedIn) {
+				void goto('/login', { replaceState: true });
+			}
+		}, 2_000);
+		return () => clearTimeout(timer);
 	});
 
 	// Lock body scroll when the mobile sidebar is open to prevent scroll
