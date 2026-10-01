@@ -41,7 +41,7 @@ export interface LineAlertData {
 /** Send a Flex Bubble push to a single LINE user. Returns true on success. */
 export async function sendLineAlert(env: Env, lineUserId: string, data: LineAlertData): Promise<boolean> {
 	if (!env.LINE_CHANNEL_ACCESS_TOKEN) {
-		console.warn('[line-push] LINE_CHANNEL_ACCESS_TOKEN not set');
+		console.warn('[line] LINE_CHANNEL_ACCESS_TOKEN not set');
 		return false;
 	}
 
@@ -275,12 +275,12 @@ export async function sendLineAlert(env: Env, lineUserId: string, data: LineAler
 		});
 		if (!res.ok) {
 			// Mask the LINE id in logs (PDPA log hygiene).
-			console.error(`[line-push] push to ${String(lineUserId).slice(0, 8)}… → ${res.status}: ${await res.text()}`);
+			console.error(`[line] push to ${String(lineUserId).slice(0, 8)}… → ${res.status}: ${await res.text()}`);
 			return false;
 		}
 		return true;
 	} catch (e) {
-		console.error('[line-push] threw:', e);
+		console.error('[line] threw:', e);
 		return false;
 	}
 }
@@ -441,12 +441,12 @@ export async function sendEconomicLineAlert(
 			signal: AbortSignal.timeout(5_000)
 		});
 		if (!res.ok) {
-			console.error(`[line-push] economic push → ${res.status}`);
+			console.error(`[line] economic push → ${res.status}`);
 			return false;
 		}
 		return true;
 	} catch (e) {
-		console.error('[line-push] economic threw:', e);
+		console.error('[line] economic threw:', e);
 		return false;
 	}
 }

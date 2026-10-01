@@ -89,6 +89,17 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
 | `PUBLIC_CLERK_PROXY_URL` | `https://valphasignet-gateway.napath8899.workers.dev/clerk-api` — routes ClerkJS through the Worker |
 | `INTERNAL_API_SECRET` | BFF→gateway auth (cron, warm, admin) |
 | `AI_GATEWAY_API_KEY` | Vercel AI Gateway key for `/api/chat` (Ling 3.0 Flash Fin) |
+| `LINE_CHANNEL_SECRET` | HMAC-SHA256 verification of the `/api/line/webhook` signature (Vercel only) |
+| `LINE_CHANNEL_ACCESS_TOKEN` | Messaging API push/reply token (set on BOTH Vercel and the Worker secret) |
+
+## LINE production checklist
+
+- **Vercel (Production env)**: `LINE_CHANNEL_SECRET` + `LINE_CHANNEL_ACCESS_TOKEN` set (`npx vercel env ls`).
+- **Cloudflare Worker**: `npx wrangler secret list` shows `LINE_CHANNEL_ACCESS_TOKEN` (push-only; the Worker never sees the secret).
+- **LINE Developer Console** (Messaging API channel): Webhook URL = `https://valphasignet.xyz/api/line/webhook`, "Use webhook" = ON, "Verify" button succeeds.
+- **Smoke**: `node scripts/ops-smoke.mjs` includes `line webhook no-sig -> 401` (live + signature-enforcing).
+- **Inbound path**: LINE → Vercel webhook ONLY (signature-verified, per-event error isolation). The Worker has NO webhook — outbound push only.
+- **Link flow**: 6-digit CSPRNG code, 10-min expiry, atomic single-use redemption (`linkLineAccount` guarded by code+expiry in the UPDATE) + unique partial indexes (`line_user_id` — migration 011; `pending_link_code` — migration 027, apply via SQL editor).
 
 ## Gotchas
 - **`vercel.json` `rewrites` is INCOMPATIBLE** with `"framework":"sveltekit"` — corrupts the route manifest → 500 on all routes. Use a SvelteKit route or the absolute Worker URL instead.
