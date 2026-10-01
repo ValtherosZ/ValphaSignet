@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { areaPath, linePath } from '$lib/chart';
-	import { drawIn } from '$lib/actions/draw-in';
 
 	let {
 		values,
@@ -46,6 +45,5 @@
 		stroke-linecap="round"
 		stroke-linejoin="round"
 		vector-effect="non-scaling-stroke"
-		use:drawIn={{ duration: 500 }}
 	></path>
 </svg>

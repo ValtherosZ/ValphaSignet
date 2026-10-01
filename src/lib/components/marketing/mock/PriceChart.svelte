@@ -103,21 +103,9 @@
 
 	// layerchart measures DOM geometry — client-only, skeleton during SSR
 	// (same guard the watchlist and analytics pages use).
-	// Sweep reveal: clip-path wipes left→right over ~1.1s after the chart
-	// mounts (the hero sits above the fold, so mount == visible). Reduced
-	// motion skips straight to the drawn state.
 	let chartMounted = $state(false);
-	let swept = $state(false);
 	onMount(() => {
 		chartMounted = true;
-		const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-		if (reduced) {
-			swept = true;
-			return;
-		}
-		requestAnimationFrame(() => {
-			swept = true;
-		});
 	});
 </script>
 
@@ -138,11 +126,7 @@
 					Not enough price history.
 				</div>
 		{:else}
-			<div
-				bind:this={containerEl}
-				class="aspect-auto h-[200px] w-full"
-				style={`clip-path: inset(0 ${swept ? 0 : 100}% 0 0); transition: clip-path 1100ms cubic-bezier(0.22,1,0.36,1)`}
-			>
+			<div bind:this={containerEl} class="aspect-auto h-[200px] w-full">
 				<Chart {definition} height={200} ariaLabel="NVDA 1-year illustrative price chart" />
 			</div>
 		{/if}

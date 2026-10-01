@@ -56,7 +56,7 @@
 			<div class="relative" use:motionReveal={{ delay: 150 }}>
 				<PriceChart />
 				<div class="pointer-events-none absolute inset-0" aria-hidden="true">
-					<div class="toast-float absolute -top-4 right-0 lg:-right-6" style="--i:0" use:motionReveal={{ delay: 450 }}>
+					<div class="absolute -top-4 right-0 lg:-right-6" use:motionReveal={{ delay: 450 }}>
 						<ToastPop
 							kind="alert"
 							title="NVDA · 208.48"
@@ -64,14 +64,14 @@
 							time="Now"
 						/>
 					</div>
-					<div class="toast-float absolute bottom-14 -left-4 lg:-left-12" style="--i:1" use:motionReveal={{ delay: 700 }}>
+					<div class="absolute bottom-14 -left-4 lg:-left-12" use:motionReveal={{ delay: 700 }}>
 						<ToastPop
 							kind="insight"
 							title="Likely: why it moved"
 							description="ASML guided Q3 above consensus — two target raises since 12 Aug."
 						/>
 					</div>
-					<div class="toast-float absolute -bottom-4 right-8 lg:right-2" style="--i:2" use:motionReveal={{ delay: 950 }}>
+					<div class="absolute -bottom-4 right-8 lg:right-2" use:motionReveal={{ delay: 950 }}>
 						<ToastPop
 							kind="line"
 							title="LINE · delivered"
@@ -84,26 +84,3 @@
 		</div>
 	</div>
 </section>
-
-<style>
-	/* After the staggered entrance settles, the toasts drift gently —
-	   sells the "something is watching" feel without stealing attention.
-	   Starts only after the last entrance (~1.5s). */
-	@keyframes toast-drift {
-		from {
-			transform: translateY(0);
-		}
-		to {
-			transform: translateY(-7px);
-		}
-	}
-	.toast-float {
-		animation: toast-drift 5s ease-in-out infinite alternate;
-		animation-delay: calc(1.6s + var(--i) * 0.9s);
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.toast-float {
-			animation: none;
-		}
-	}
-</style>

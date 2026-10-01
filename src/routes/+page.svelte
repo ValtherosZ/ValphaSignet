@@ -3,7 +3,6 @@
 	import Background from '$lib/components/marketing/Background.svelte';
 	import Nav from '$lib/components/marketing/Nav.svelte';
 	import Hero from '$lib/components/marketing/Hero.svelte';
-	import Ticker from '$lib/components/marketing/Ticker.svelte';
 	import Spine from '$lib/components/marketing/Spine.svelte';
 	import Pricing from '$lib/components/marketing/Pricing.svelte';
 	import CloseCta from '$lib/components/marketing/CloseCta.svelte';
@@ -102,7 +101,6 @@
 		<Nav />
 		<main id="main-content">
 			<Hero />
-			<Ticker />
 			<Spine />
 			<Pricing />
 			<CloseCta />

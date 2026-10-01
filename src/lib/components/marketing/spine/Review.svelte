@@ -2,7 +2,6 @@
 	import { benchmarkCurve, curveMonths, equityCurve, performance, trades } from '$lib/data/portfolio';
 	import { linePath, xAt } from '$lib/chart';
 	import { motionReveal } from '$lib/actions/motion-reveal';
-	import { drawIn, groupDraw } from '$lib/actions/draw-in';
 
 	const W = 800;
 	const H = 240;
@@ -63,49 +62,46 @@
 			</div>
 		{/each}
 
-	<div class="absolute inset-y-0 right-0 w-[calc(100%-2rem)]" use:groupDraw>
-		<svg
-			class="h-full w-full"
-			viewBox={`0 0 ${W} ${H}`}
-			preserveAspectRatio="none"
-			fill="none"
-			role="img"
-			aria-label="Illustrative growth of 100 invested on 2 January 2026: the portfolio ends at 128.9 and the S&P 500 benchmark at 119.5, with a drawdown between mid-March and late April."
-		>
-			<rect
-				class="dd-rect"
-				x={drawdownFrom}
-				y="0"
-				width={drawdownTo - drawdownFrom}
-				height={H}
-				fill="var(--ls-emphasis)"
-				fill-opacity="0.08"
-			></rect>
-			<path
-				d={linePath(benchmarkCurve, W, H, opts)}
-				stroke="var(--ls-content-muted)"
-				stroke-width="1.25"
-				stroke-dasharray="4 3"
-				vector-effect="non-scaling-stroke"
-				use:drawIn={{ delay: 300, duration: 1200 }}
-			></path>
-			<path
-				d={linePath(equityCurve, W, H, opts)}
-				stroke="var(--ls-status-positive)"
-				stroke-width="1.75"
-				stroke-linejoin="round"
-				vector-effect="non-scaling-stroke"
-				use:drawIn={{ duration: 1200 }}
-			></path>
-		</svg>
+		<div class="absolute inset-y-0 right-0 w-[calc(100%-2rem)]">
+			<svg
+				class="h-full w-full"
+				viewBox={`0 0 ${W} ${H}`}
+				preserveAspectRatio="none"
+				fill="none"
+				role="img"
+				aria-label="Illustrative growth of 100 invested on 2 January 2026: the portfolio ends at 128.9 and the S&P 500 benchmark at 119.5, with a drawdown between mid-March and late April."
+			>
+				<rect
+					x={drawdownFrom}
+					y="0"
+					width={drawdownTo - drawdownFrom}
+					height={H}
+					fill="var(--ls-emphasis)"
+					fill-opacity="0.08"
+				></rect>
+				<path
+					d={linePath(benchmarkCurve, W, H, opts)}
+					stroke="var(--ls-content-muted)"
+					stroke-width="1.25"
+					stroke-dasharray="4 3"
+					vector-effect="non-scaling-stroke"
+				></path>
+				<path
+					d={linePath(equityCurve, W, H, opts)}
+					stroke="var(--ls-status-positive)"
+					stroke-width="1.75"
+					stroke-linejoin="round"
+					vector-effect="non-scaling-stroke"
+				></path>
+			</svg>
 
-		<span
-			class="dd-note num absolute whitespace-nowrap pl-2 text-[0.625rem]"
-			style={`left:${(drawdownTo / W) * 100}%; top:4%; color: var(--ls-emphasis-strong)`}
-		>
-			Max drawdown −18.6%
-		</span>
-	</div>
+			<span
+				class="num absolute whitespace-nowrap pl-2 text-[0.625rem]"
+				style={`left:${(drawdownTo / W) * 100}%; top:4%; color: var(--ls-emphasis-strong)`}
+			>
+				Max drawdown −18.6%
+			</span>
+		</div>
 	</div>
 
 	<div class="ml-8 mt-2 flex justify-between">
@@ -176,39 +172,8 @@
 							? `+${trade.realized.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 							: '—'}
 					</td>
-			</tr>
-		{/each}
+				</tr>
+			{/each}
 		</tbody>
 	</table>
 </div>
-
-<style>
-	/* Staged after the line-draw: the drawdown wash fades in once the
-	   curves finish, then the annotation lifts into place. */
-	.dd-rect {
-		opacity: 0;
-		transition: opacity 650ms ease 1550ms;
-	}
-	.dd-note {
-		opacity: 0;
-		transition:
-			opacity 500ms ease 1850ms,
-			transform 500ms cubic-bezier(0.22, 1, 0.36, 1) 1850ms;
-		transform: translateY(5px);
-	}
-	:global(.drawn) .dd-rect {
-		opacity: 1;
-	}
-	:global(.drawn) .dd-note {
-		opacity: 1;
-		transform: none;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.dd-rect,
-		.dd-note {
-			opacity: 1;
-			transform: none;
-			transition: none;
-		}
-	}
-</style>
