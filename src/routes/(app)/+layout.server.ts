@@ -17,5 +17,9 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 	const tier = await withSsrTimeout(getSubscriptionStatus(auth.userId), 1_500, 'layout-tier').catch(
 		() => 'free'
 	);
-	return { userId: auth.userId, tier };
+	// Flag for the client boot guard: reaching this return means the server
+	// AUTHENTICATED this request (unauthenticated never gets past the 307
+	// above). The (app) shell uses it to skip the connecting-shell takeover
+	// while clerk-js boots on first login (SSR already proved auth).
+	return { userId: auth.userId, tier, serverAuthed: true };
 };

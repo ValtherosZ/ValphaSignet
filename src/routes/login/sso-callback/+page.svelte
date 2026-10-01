@@ -20,11 +20,13 @@
 	 * the session lands, and a timeout catches dead transfers.
 	 */
 	import { SignIn, useClerkContext } from 'svelte-clerk';
+	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { goto } from '$app/navigation';
 	import { browser } from '$app/environment';
 	import { Button } from '$lib/components/ui/button';
 
 	const ctx = useClerkContext();
+	const auth = useAuth();
 
 	let timedOut = $state(false);
 	// One retry, then start over: reload can only rescue a transfer that was
@@ -48,11 +50,31 @@
 
 	// Final hop: the moment ANY load of this page sees a live session in the
 	// context, the sign-in chain has succeeded → continue to the app.
+	// Before navigating, PROVE the session can actually mint a token
+	// (bounded 3s): navigating the instant ctx.session appears raced the
+	// (app) SSR guard — the fresh __session cookie wasn't always usable
+	// server-side yet → 307 back to /login → bounce loop on first login.
+	// getToken() also pre-warms the Worker app-token the dashboard's first
+	// live fetch needs. On timeout/failure we STILL navigate — the /login
+	// bounce guard (1.5s stable-session check) remains the backstop, so
+	// this can only make the happy path smoother, never strand the user.
 	// replaceState drops one-time transfer params from history (back button
 	// must not re-enter this URL — replaying a consumed JWT just errors).
+	let navigatingAway = false;
 	$effect(() => {
-		if (!ctx.isLoaded || !ctx.session) return;
-		void goto('/dashboard', { replaceState: true });
+		if (!ctx.isLoaded || !ctx.session || navigatingAway) return;
+		navigatingAway = true;
+		void (async () => {
+			try {
+				await Promise.race([
+					auth.getToken(),
+					new Promise<null>((resolve) => setTimeout(() => resolve(null), 3_000))
+				]);
+			} catch {
+				/* getToken never rejects by contract — belt and braces */
+			}
+			await goto('/dashboard', { replaceState: true });
+		})();
 	});
 </script>
 
