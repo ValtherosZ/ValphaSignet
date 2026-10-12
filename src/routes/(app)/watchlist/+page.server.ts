@@ -83,7 +83,13 @@ export const load: PageServerLoad = async ({ locals }) => {
 									signal: AbortSignal.timeout(TIMEOUT)
 								}
 							);
-							if (!res.ok) return {};
+							// THROW on failure (never return {}): this prefetch writes
+						// under the shared FIXED key ['quotes','batch'] — a cached
+						// empty object would pose as success for the 30s staleTime
+						// and blank every page that reads the union (dashboard
+						// included) until the next poll. prefetchQuery swallows
+						// the error; the client poll fills in.
+						if (!res.ok) throw new Error(`quotes-batch ${res.status}`);
 							const batch = (await res.json()) as { fresh?: WireQuote[]; stale?: WireQuote[] };
 							// camelCase map, fresh wins over stale (same merge
 							// semantics as engineBatchToQuotes).

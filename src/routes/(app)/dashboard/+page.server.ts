@@ -11,11 +11,12 @@ import type { PortfolioResponse } from '$lib/queries/portfolio.svelte';
  * it forwards cookies + dedupes with the client. The api-client SDK's bff()
  * uses global fetch and is browser-only by design.
  * Cap the SSR portfolio prefetch so a slow gateway never blocks first byte.
- * 2000ms: warm BFF is 200-300ms. A Hobby cold start (function boot + Supabase
- * roundtrips) can blow past that — aborting hands off to the client query,
- * which refetches in the background while the page paints its skeleton.
- * A visible skeleton at ~2s beats a frozen click for up to 5s. */
-const PORTFOLIO_PREFETCH_TIMEOUT_MS = 2000;
+ * 4000ms (matches the news budget): warm BFF is 200-300ms. A Hobby cold
+ * start (function boot + Supabase roundtrips + the 2.5s embedded-quotes
+ * race inside /api/assets) can blow past the old 2s cap — aborting at 2s
+ * guaranteed an empty first paint on every cold start. A visible skeleton
+ * at ~4s still beats a frozen click for up to 5s. */
+const PORTFOLIO_PREFETCH_TIMEOUT_MS = 4000;
 
 export const load: PageServerLoad = async ({ fetch, locals }) => {
 	const queryClient = makeQueryClient();
@@ -37,7 +38,7 @@ export const load: PageServerLoad = async ({ fetch, locals }) => {
 				// server fetch failed — the client query will retry from scratch
 			}),
 		// SSR-prefetch the portfolio. `/api/assets` already embeds last-known
-		// quotes (it races getWorkerQuotes against an 800ms cap), so this single
+		// quotes (it races getWorkerQuotes against a 2.5s cap), so this single
 		// prefetch lands BOTH the holdings and their prices in the initial HTML.
 		// The dashboard renders with data on first paint instead of waiting for a
 		// post-hydration portfolio fetch + quote fetch waterfall. The key mirrors

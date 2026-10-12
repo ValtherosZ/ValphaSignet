@@ -411,24 +411,28 @@ const worker = {
 		// free plan). Cheap gate (a Date check); the lock check + warm are
 		// non-blocking via waitUntil.
 		//
-		// PATH GATE: auth-critical AND hot serving routes are exempt. A warm
-		// shares its invocation's free-plan subrequest budget with the handler
-		// — during a Finnhub retry storm (2026-09-25 incident) a piggybacked
-		// warm could starve the very routes that authenticate everything: the
-		// Clerk FAPI proxy (clerk-js breaks → "Loading live prices…"
-		// dashboard freeze) and the WS upgrades (live streams drop). The
-		// serving routes are included because a single cold 16-symbol quotes
-		// batch already costs 3N+2 = 50 subrequests (the ENTIRE free-plan
-		// budget — see routes/quotes.ts BATCH_L1_LIMIT): any concurrent warm
-		// guarantees silent over-budget truncation of either the batch or the
-		// warm. The every-minute cron covers freshness; the warm skip here
-		// only delays self-heal by < 1 min for these paths.
+		// PATH GATE: auth-critical routes are exempt. A warm shares its
+		// invocation's free-plan subrequest budget with the handler — during a
+		// Finnhub retry storm (2026-09-25 incident) a piggybacked warm could
+		// starve the routes that authenticate everything: the Clerk FAPI proxy
+		// (clerk-js breaks → "Loading live prices…" dashboard freeze), the WS
+		// upgrades (live streams drop), and the Stripe webhooks.
+		//
+		// `/quotes/batch` is deliberately NOT exempt anymore: a cold first
+		// visit used to leave its own symbols un-warmed (the every-minute
+		// cron only covers held/alert symbols), so the first user request
+		// repeated all-`missing` until budget refill. The demand-warm is
+		// safely bounded here — per-isolate 2-min gate + cross-isolate KV
+		// lock, and handleWarm reads fresh rows first (near-no-op when the
+		// cron is healthy; it only fetches stale/missing symbols), so the
+		// subrequest fan-out only happens exactly when the batch needs it.
+		// `/assets` stays exempt (it embeds its own quote cascade internally
+		// — same batch budget — see routes/quotes.ts BATCH_L1_LIMIT).
 		const path = new URL(req.url).pathname;
 		const isAuthCritical =
 			path.startsWith('/clerk-api') ||
 			path.startsWith('/ws/') ||
 			path.startsWith('/auth-token') ||
-			path.startsWith('/quotes/batch') ||
 			path.startsWith('/assets') ||
 			path.startsWith('/stripe/');
 		const now = Date.now();

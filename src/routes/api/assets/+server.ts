@@ -24,7 +24,10 @@ const VALID_ACTIONS = new Set([
   'deposit', 'withdraw', 'reset',
 ]);
 
-const EMBEDDED_QUOTES_TIMEOUT = 800;
+// A cold gateway cascade (L1 miss → D1 → L3 fetch) takes 0.5–2s; the old
+// 800ms cap guaranteed quotes:{} on every cold start, forcing the first
+// dashboard load to render average_cost as the price with "—" P&L.
+const EMBEDDED_QUOTES_TIMEOUT = 2500;
 
 export const GET: RequestHandler = async (event) => {
 	const userId = getAuthUserId(event);
