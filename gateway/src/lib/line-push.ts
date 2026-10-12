@@ -53,15 +53,16 @@ export async function sendLineAlert(env: Env, lineUserId: string, data: LineAler
 	const accentColor = isUp ? '#22c55e' : '#f97316';
 	const absPctStr = `${Math.abs(data.changePercent).toFixed(2)}%`;
 	const isCrypto = isCryptoSymbol(data.symbol);
-	const thaiMove = isUp ? 'เพิ่มขึ้น' : 'ลดลง';
-	const thaiWindow = isCrypto ? 'ใน 24 ชั่วโมง' : 'วันนี้';
-	const trendLabel = isCrypto ? 'แนวโน้มราคา · 24H' : 'แนวโน้มราคา · วันนี้';
+	const moveWord = isUp ? 'up' : 'down';
+	const windowWord = isCrypto ? 'in the last 24 hours' : 'today';
+	const trendLabel = isCrypto ? 'Price Trend · 24H' : 'Price Trend · Today';
 	const trendText = data.changePercent > 0 ? 'Bullish' : data.changePercent < 0 ? 'Bearish' : 'Neutral';
-	const detectedAt = `${new Date().toLocaleTimeString('th-TH', {
+	const detectedAt = `${new Date().toLocaleTimeString('en-GB', {
 		hour: '2-digit',
 		minute: '2-digit',
+		hour12: false,
 		timeZone: 'Asia/Bangkok'
-	})} น.`;
+	})} ICT`;
 
 	// Day range position (0-100% where current price sits between low and high).
 	const rangeWidth = data.dayHigh - data.dayLow;
@@ -179,7 +180,7 @@ export async function sendLineAlert(env: Env, lineUserId: string, data: LineAler
 				},
 				{
 					type: 'text',
-					text: `${thaiMove} ${absPctStr} ${thaiWindow}`,
+					text: `${moveWord} ${absPctStr} ${windowWord}`,
 					size: 'sm',
 					color: '#64748b',
 					margin: 'none'
@@ -199,7 +200,7 @@ export async function sendLineAlert(env: Env, lineUserId: string, data: LineAler
 				},
 				{
 					type: 'text',
-					text: 'ราคาเข้าใกล้ระดับที่คุณติดตาม',
+					text: "Price approaching the level you're watching",
 					size: 'sm',
 					color: '#334155',
 					wrap: true,
@@ -207,7 +208,7 @@ export async function sendLineAlert(env: Env, lineUserId: string, data: LineAler
 				},
 				{
 					type: 'text',
-					text: `เป้าหมาย: ${data.condition} · ตรวจพบ ${detectedAt}`,
+					text: `Target: ${data.condition} · Detected ${detectedAt}`,
 					size: 'xs',
 					color: '#94a3b8',
 					wrap: true,
