@@ -7,9 +7,9 @@
 
 	let { form } = $props();
 
-	const lineUrl = 'https://line.me/R/ti/p/@valphasignet';
+	const lineUrl = 'https://line.me/R/ti/p/@355wfaqz';
 	const contactEmail = 'valtherosz@gmail.com';
-	const lineOaUrl = (import.meta.env.VITE_LINE_OA_URL as string | undefined) ?? 'https://line.me/R/ti/p/@valphasignet';
+	const lineOaUrl = (import.meta.env.VITE_LINE_OA_URL as string | undefined) ?? 'https://line.me/R/ti/p/@355wfaqz';
 
 	const cadences = [
 		{ value: 'Monthly $50', label: 'Monthly — $50/month' },

@@ -187,7 +187,7 @@
 							{:else}
 								<div class="flex flex-col items-center gap-2">
 									<div class="flex size-40 items-center justify-center rounded-lg border bg-muted/40 p-3 text-center">
-										<a href={LINE_OA_URL || 'https://line.me/R/ti/p/@valphasignet'} target="_blank" rel="noopener" class="text-xs text-primary underline">
+										<a href={LINE_OA_URL || 'https://line.me/R/ti/p/@355wfaqz'} target="_blank" rel="noopener" class="text-xs text-primary underline">
 											Add LINE OA
 										</a>
 									</div>

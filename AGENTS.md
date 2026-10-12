@@ -96,7 +96,8 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
 
 - **Vercel (Production env)**: `LINE_CHANNEL_SECRET` + `LINE_CHANNEL_ACCESS_TOKEN` set (`npx vercel env ls`).
 - **Cloudflare Worker**: `npx wrangler secret list` shows `LINE_CHANNEL_ACCESS_TOKEN` (push-only; the Worker never sees the secret).
-- **LINE Developer Console** (Messaging API channel): Webhook URL = `https://valphasignet.xyz/api/line/webhook`, "Use webhook" = ON, "Verify" button succeeds.
+- **LINE Developer Console** (Messaging API channel): Webhook URL = `https://www.valphasignet.xyz/api/line/webhook` (MUST be the www host — the apex 308-redirects to www and LINE does not follow redirects), "Use webhook" = ON, "Verify" button succeeds.
+- **OA friend-add URL** = `https://line.me/R/ti/p/@355wfaqz` (QR code + all marketing links + Vercel env `VITE_LINE_OA_URL`). `@valphasignet` is the OA display name only — as a URL it 404s (#110 regression, fixed 2026-10-12).
 - **Smoke**: `node scripts/ops-smoke.mjs` includes `line webhook no-sig -> 401` (live + signature-enforcing).
 - **Inbound path**: LINE → Vercel webhook ONLY (signature-verified, per-event error isolation). The Worker has NO webhook — outbound push only.
 - **Link flow**: 6-digit CSPRNG code, 10-min expiry, atomic single-use redemption (`linkLineAccount` guarded by code+expiry in the UPDATE) + unique partial indexes (`line_user_id` — migration 011; `pending_link_code` — migration 027, apply via SQL editor).

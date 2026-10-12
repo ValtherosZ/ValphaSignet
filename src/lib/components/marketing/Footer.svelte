@@ -6,7 +6,7 @@
 
 	// Env-gated like the Astro marketing site (PUBLIC_CONTACT_LINE_URL).
 	const lineUrl =
-		(import.meta.env.VITE_LINE_OA_URL as string | undefined) ?? 'https://line.me/R/ti/p/@valphasignet';
+		(import.meta.env.VITE_LINE_OA_URL as string | undefined) ?? 'https://line.me/R/ti/p/@355wfaqz';
 	const email = 'hello@valphasignet.xyz';
 
 	const product = [
