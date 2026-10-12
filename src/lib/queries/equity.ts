@@ -39,6 +39,24 @@ interface EquityDigestWire {
 	totalTrades: number;
 }
 
+/**
+ * Date revival at the consumption boundary. The client queryFn revives
+ * wire dates to real Dates, but the SSR prefetch (+page.server.ts) caches
+ * `res.json()` directly and SvelteKit re-serializes the dehydrated state
+ * to the browser — a hydrated-fresh cache entry (shared QueryClient
+ * singleton, SPA navigation) serves ISO STRINGS without re-running the
+ * queryFn, and any consumer's `date.getTime()` throws (#118; recurred on
+ * /wallet's ChartLineInteractive after an /analytics hop). EVERY
+ * useEquityCurve consumer must normalize through here, not just its
+ * queryFn.
+ */
+export function reviveEquitySeries(series: EquityPoint[] | undefined | null): EquityPoint[] {
+	return (series ?? []).map((p) => ({
+		...p,
+		date: p.date instanceof Date ? p.date : new Date(p.date)
+	}));
+}
+
 async function loadEquityCurve(): Promise<EquityCurve> {
 	// SDK transport: uniform timeouts + ApiError on failures.
 	const { bff } = await import('$lib/api-client/index');

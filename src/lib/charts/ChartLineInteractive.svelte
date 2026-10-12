@@ -10,7 +10,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import ShimmerPreload from '$lib/components/ShimmerPreload.svelte';
 	import { usePortfolio } from '$lib/queries/portfolio.svelte';
-	import { useEquityCurve } from '$lib/queries/equity';
+	import { useEquityCurve, reviveEquitySeries } from '$lib/queries/equity';
 	import type { EquityPoint } from '$lib/charts/equity-series';
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
@@ -72,7 +72,10 @@
 	const portfolio = usePortfolio();
 	const equity = useEquityCurve();
 
-	const dailySeries = $derived(equity.data?.series ?? []);
+	// Revive at the boundary (#118): a hydrated-fresh SSR cache entry (via
+	// /analytics + shared QueryClient singleton) serves ISO strings — the
+	// barY key accessor's `date.getTime()` throws on them.
+	const dailySeries = $derived(reviveEquitySeries(equity.data?.series));
 	const daily = $derived(
 		bucketDaily(dailySeries).filter(
 			(d) => Number.isFinite(d.deposits) && Number.isFinite(d.realizedPnl)
