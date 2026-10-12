@@ -23,7 +23,8 @@ import { lang, locale } from '$lib/i18n';
 	let {
 		holdings,
 		getLivePrice,
-		quotesLoaded = true
+		quotesLoaded = true,
+		staleSymbols = new Set<string>()
 	}: {
 		holdings: Holding[];
 		/** Accessor for the freshest live quote price for a symbol, if available.
@@ -33,6 +34,9 @@ import { lang, locale } from '$lib/i18n';
 		getLivePrice?: (symbol: string) => number | undefined;
 		/** When false, P&L columns show "—" instead of misleading $0.00. */
 		quotesLoaded?: boolean;
+		/** Symbols served from the gateway's stale tier — badged "delayed"
+		 *  (mirrors the watchlist) so a stale price never passes as live. */
+		staleSymbols?: ReadonlySet<string>;
 	} = $props();
 
 	type SortKey = 'symbol' | 'shares' | 'price' | 'todayPnl' | 'value' | 'unrealizedPnl';
@@ -324,7 +328,12 @@ import { lang, locale } from '$lib/i18n';
 						</a>
 						</td>
 						<td class="px-3 py-2 text-right tabular-nums">{h.shares}</td>
-					<td class="px-3 py-2 text-right tabular-nums">{formatPrice(h.price, h.symbol)}</td>
+					<td class="px-3 py-2 text-right align-middle tabular-nums">
+						{formatPrice(h.price, h.symbol)}
+						{#if staleSymbols.has(h.symbol) && getLivePrice?.(h.symbol) === undefined}
+							<span class="ml-1 align-middle text-[10px] text-muted-foreground">delayed</span>
+						{/if}
+					</td>
 					<td
 						class="px-3 py-2 text-right tabular-nums {quotesLoaded && h.todayPnl >= 0
 							? 'text-chart-1'

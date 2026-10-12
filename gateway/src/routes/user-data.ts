@@ -32,8 +32,10 @@ import { clerkUserEmail } from '../lib/clerk-api';
 /** Minimal execution-context shape — only `waitUntil` is used (non-blocking writes). */
 type ExecCtx = { waitUntil(promise: Promise<unknown>): void };
 
-/** Mirrors the BFF's EMBEDDED_QUOTES_TIMEOUT — quotes are best-effort. */
-const EMBEDDED_QUOTES_TIMEOUT = 800;
+/** Mirrors the BFF's EMBEDDED_QUOTES_TIMEOUT — quotes are best-effort.
+ * 2500ms: a cold L1→D1→L3 cascade takes 0.5–2s; the old 800ms cap stripped
+ * quotes from every cold first load. */
+const EMBEDDED_QUOTES_TIMEOUT = 2500;
 /** Max symbols per /quotes/batch call (routes/quotes.ts MAX_SYMBOLS). */
 const QUOTES_BATCH_CHUNK = 50;
 
@@ -127,7 +129,7 @@ export async function handleAssets(env: Env, userId: string, url: URL, ctx: Exec
 	]);
 
 	// Embedded quotes: reuse the same L1/L2/L3 cascade the browser poll uses.
-	// Best-effort with an 800ms cap, exactly like the BFF (portfolio still
+	// Best-effort with a 2.5s cap, exactly like the BFF (portfolio still
 	// returns without quotes when the gateway is slow or down).
 	// CHUNKED: /quotes/batch 400s above MAX_SYMBOLS=50, which used to
 	// silently drop embedded quotes for ANY portfolio over 50 positions.

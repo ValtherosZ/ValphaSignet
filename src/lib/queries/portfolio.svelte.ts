@@ -85,11 +85,20 @@ export interface PortfolioWithQuotes {
 	isDemo: boolean;
 	/** True once any real quote data is available (embedded or live). */
 	quotesLoaded: boolean;
+	/** Symbols served from the gateway's stale tier (20-min grace) — the
+	 *  dashboard marks their rows "delayed" so a stale price never silently
+	 *  passes as live (the watchlist already does this). */
+	staleSymbols: ReadonlySet<string>;
 	/** Live WS trade prices per symbol (only while the US market is open). */
 	livePrices: Readonly<Record<string, number>>;
 	/** Live stream connection state ('open' means the stream is active). */
 	liveStatus: 'idle' | 'connecting' | 'open' | 'closed';
 	refetch: () => Promise<void>;
+	/** Manual quotes retry (dashboard banner button): resets the circuit
+	 *  breaker first — an open circuit makes every refetch throw
+	 *  CircuitOpenError, so a user-tapped retry would silently no-op until
+	 *  the 2-min cooldown expired on its own. */
+	retryQuotes: () => Promise<void>;
 }
 
 // ---- Fetchers --------------------------------------------------------------
@@ -204,9 +213,18 @@ function isTransientQuoteError(err: unknown): boolean {
 // first-start API-hammering bug.
 let coldMissStreak = 0;
 const COLD_TRIP_THRESHOLD = 6;
-/** Escalation ceiling for the re-probe cadence while the streak builds. */
-const COLD_BACKOFF_MAX_MS = 120_000;
-/** Epoch ms of the last SUCCESSFUL quotes fetch (WS-drop backfill guard). */
+/** Misses below this stay at BASE cadence: a cold edge on first load is
+ *  normal (typical recovery is 1–2 probes once the budget refills / cron
+ *  lands) — the old doubling from miss #2 stretched a blip into minutes. */
+const COLD_ESCALATION_GRACE = 3;
+/** Escalation ceiling for the re-probe cadence while the streak builds.
+ *  60s (was 120s): escalation only engages past the grace above, i.e. for a
+ *  genuinely sick edge, where a 1-min ceiling still bounds the load. */
+const COLD_BACKOFF_MAX_MS = 60_000;
+/** Epoch ms of the last SUCCESSFUL quotes fetch (WS-drop backfill guard).
+ *  Lazily anchored to the FIRST fetch's start time (see queryFn): a socket
+ *  drop in the first 30s of a session used to read `now - 0 > 30s` as
+ *  trivially true and fire a redundant full refetch during boot. */
 let lastQuoteSuccessAt = 0;
 /** Hidden tabs throttle REST polling to >= this (Yahoo-style: the stream
  *  stays connected; polling only backs off; visible → instant refetch). */
@@ -220,8 +238,14 @@ function tabHidden(): boolean {
 
 /** Apply cold-start escalation + hidden-tab floor to a base poll cadence. */
 function applyIntervalGuards(base: number): number {
+	// Grace first (see COLD_ESCALATION_GRACE): base cadence for the opening
+	// misses, then double per additional miss up to the ceiling — 12s →
+	// 24s → 48s → 60s cap (stocks-open fallback base) instead of the old
+	// 12s → 36s → 84s → 180s curve that punished a single cold start.
 	const next =
-		coldMissStreak >= 2 ? Math.min(base * 2 ** Math.min(coldMissStreak - 1, 4), COLD_BACKOFF_MAX_MS) : base;
+		coldMissStreak > COLD_ESCALATION_GRACE
+			? Math.min(base * 2 ** Math.min(coldMissStreak - COLD_ESCALATION_GRACE, 4), COLD_BACKOFF_MAX_MS)
+			: base;
 	return tabHidden() ? Math.max(next, HIDDEN_MIN_INTERVAL_MS) : next;
 }
 
@@ -231,6 +255,18 @@ export function isCircuitOpen(): boolean {
 		state = 'probing';
 	}
 	return state === 'open';
+}
+
+/** Manually reset the breaker (user-tapped Retry): while open, the shared
+ *  quotes query throws CircuitOpenError on EVERY refetch, so a manual retry
+ *  would silently no-op until the 2-min cooldown expired. Reset + refetch
+ *  gives the tap immediate effect; a still-sick edge re-trips normally. */
+export function resetQuoteCircuit(): void {
+	state = 'closed';
+	openUntil = 0;
+	consecutiveFailures = 0;
+	probeFailures = 0;
+	coldMissStreak = 0;
 }
 
 function recordSuccess() {
@@ -401,6 +437,11 @@ export function useQuotes(getSymbols: () => string[]): CreateQueryResult<QuotesR
 				throw new QuotesAuthError();
 			}
 			try {
+				// Lazily anchor the WS-drop guard to the first fetch's start:
+				// before any REST success it reads 0, so a socket drop during
+				// the first 30s of a session computed `now - 0 > 30s` as
+				// trivially true and fired a redundant full refetch on boot.
+				if (lastQuoteSuccessAt === 0) lastQuoteSuccessAt = Date.now();
 				const result = await fetchEngineQuotes(symbols, token);
 				recordSuccess();
 				lastFetchedSignature = unionSignature(symbols);
@@ -628,9 +669,20 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 	const degraded = $derived(portfolio.data?.degraded ?? false);
 	const isDemo = $derived(positions.length > 0 && Object.keys(quoteMap).length === 0 && !quotes.isPending);
 	const quotesLoaded = $derived(Object.keys(quoteMap).length > 0);
+	// Symbols the gateway served from its stale tier — flagged "delayed" in
+	// the UI (mirror of the watchlist's badge) so a 20-min-grace price on a
+	// cold first load never silently passes as live.
+	const staleSymbols = $derived(
+		new Set(Object.entries(quoteMap).filter(([, q]) => q?._stale).map(([s]) => s))
+	);
 
 	async function refetch() {
 		await Promise.all([portfolio.refetch(), quotes.refetch()]);
+	}
+
+	async function retryQuotes() {
+		resetQuoteCircuit();
+		await quotes.refetch();
 	}
 
 	return {
@@ -651,8 +703,10 @@ export function usePortfolioWithQuotes(): PortfolioWithQuotes {
 		get degraded() { return degraded; },
 		get isDemo() { return isDemo; },
 		get quotesLoaded() { return quotesLoaded; },
+		get staleSymbols() { return staleSymbols; },
 		get livePrices() { return live.prices; },
 		get liveStatus() { return live.status; },
-		refetch
+		refetch,
+		retryQuotes
 	};
 }

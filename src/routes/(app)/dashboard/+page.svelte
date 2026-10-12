@@ -22,6 +22,7 @@
 	import { toCsv, downloadCsv, type CsvColumn } from '$lib/export/csv';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import { isMarketOpen } from '$lib/market-hours';
+	import { hasReloadedOnce, reloadOnce } from '$lib/one-shot-reload';
 	import { untrack } from 'svelte';
 
 	const auth = useAuth();
@@ -70,6 +71,33 @@
 			? 'US cash session 09:30-16:00 ET — stock prices stream live (crypto is 24/7)'
 			: 'Stock prices update at the next US session (21:30-04:00 Bangkok); crypto keeps streaming 24/7'
 	);
+
+	// --- First-load quotes guard ---------------------------------------------
+	// Signed-in user WITH holdings, but no quote has landed after ~25s (a
+	// cold edge + backoff can strand the very first visit on "—" P&L).
+	// Offer one-tap recovery: reload the page ONCE (loop-proof, the
+	// sso-callback pattern — a reload re-runs SSR embed + the whole cascade
+	// warm), then degrade to an in-page retry that resets the breaker.
+	const QUOTES_GUARD_MS = 25_000;
+	const QUOTES_RELOAD_FLAG = 'vs_quotes_reload';
+	let quotesGuardTripped = $state(false);
+	let quotesGuardCanReload = $state(false);
+	$effect(() => {
+		// Quotes landed (or nothing to price) → card stays hidden.
+		if (portfolio.quotesLoaded || portfolio.holdings.length === 0) {
+			quotesGuardTripped = false;
+			return;
+		}
+		// Timer restarts on any dependency change; the 25s clock only
+		// completes while quotes stay missing the whole time.
+		const timer = setTimeout(() => {
+			if (!portfolio.quotesLoaded) {
+				quotesGuardTripped = true;
+				quotesGuardCanReload = !hasReloadedOnce(QUOTES_RELOAD_FLAG);
+			}
+		}, QUOTES_GUARD_MS);
+		return () => clearTimeout(timer);
+	});
 
 	// Default to the user's largest holding (by position value) once the
 	// portfolio loads. Stops overriding after the user manually picks a symbol.
@@ -147,10 +175,12 @@
 	<BreakingNewsBanner />
 
 	<!-- Live prices paused (circuit breaker / token mint / provider failure).
-	     Previously these froze prices silently until a manual reload. -->
+	     Previously these froze prices silently until a manual reload. Manual
+	     Retry resets the breaker + refetches (an open circuit makes a plain
+	     refetch throw CircuitOpenError → silent no-op). -->
 	{#if portfolio.quotesError}
 		<div
-			class="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-600 dark:text-amber-400"
+			class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-600 dark:text-amber-400"
 			role="status"
 		>
 			<span class="inline-block size-2 shrink-0 animate-pulse rounded-full bg-amber-500"></span>
@@ -158,6 +188,33 @@
 				Live prices paused — reconnecting automatically. Data shown may be stale
 				(<span class="opacity-70">{portfolio.quotesError}</span>).
 			</span>
+			<Button variant="outline" size="sm" class="ml-auto shrink-0" onclick={() => void portfolio.retryQuotes()}>
+				Retry
+			</Button>
+		</div>
+	{/if}
+
+	<!-- First-load recovery: holdings exist but NO quote ever arrived (~25s).
+	     Reload once (loop-proof sessionStorage guard), then in-page Retry. -->
+	{#if quotesGuardTripped && !portfolio.quotesLoaded}
+		<div
+			class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-600 dark:text-amber-400"
+			role="alert"
+		>
+			<span class="inline-block size-2 shrink-0 animate-pulse rounded-full bg-amber-500"></span>
+			<span>
+				Live prices didn't load. Check your connection, then retry — or reload the page once.
+			</span>
+			<div class="ml-auto flex shrink-0 gap-2">
+				<Button variant="outline" size="sm" onclick={() => void portfolio.retryQuotes()}>
+					Retry
+				</Button>
+				{#if quotesGuardCanReload}
+					<Button variant="outline" size="sm" onclick={() => reloadOnce(QUOTES_RELOAD_FLAG)}>
+						Reload page
+					</Button>
+				{/if}
+			</div>
 		</div>
 	{/if}
 
@@ -334,7 +391,7 @@
 						No positions yet. Add one from the Wallet page.
 					</p>
 				{:else}
-					<HoldingsTable holdings={portfolio.holdings} getLivePrice={(sym) => portfolio.livePrices[sym] ?? portfolio.quotes.data?.[sym]?.price} quotesLoaded={portfolio.quotesLoaded} />
+					<HoldingsTable holdings={portfolio.holdings} getLivePrice={(sym) => portfolio.livePrices[sym] ?? portfolio.quotes.data?.[sym]?.price} quotesLoaded={portfolio.quotesLoaded} staleSymbols={portfolio.staleSymbols} />
 				{/if}
 			</CardContent>
 		</Card>
