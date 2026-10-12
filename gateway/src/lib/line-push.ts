@@ -8,6 +8,7 @@
  */
 import type { Env } from '../env';
 import type { EconomicEvent } from '../providers/forex-factory';
+import { isCryptoSymbol } from '../market-hours';
 
 const LINE_PUSH_URL = 'https://api.line.me/v2/bot/message/push';
 
@@ -50,8 +51,17 @@ export async function sendLineAlert(env: Env, lineUserId: string, data: LineAler
 	const changeColor = isUp ? '#16a34a' : '#ea580c';
 	const changeBg = isUp ? '#dcfce7' : '#ffedd5';
 	const accentColor = isUp ? '#22c55e' : '#f97316';
-	const pctStr = `${isUp ? '+' : ''}${data.changePercent.toFixed(2)}%`;
-	const dollarStr = `${isUp ? '+' : ''}$${Math.abs(data.dollarChange).toFixed(2)}`;
+	const absPctStr = `${Math.abs(data.changePercent).toFixed(2)}%`;
+	const isCrypto = isCryptoSymbol(data.symbol);
+	const thaiMove = isUp ? 'เพิ่มขึ้น' : 'ลดลง';
+	const thaiWindow = isCrypto ? 'ใน 24 ชั่วโมง' : 'วันนี้';
+	const trendLabel = isCrypto ? 'แนวโน้มราคา · 24H' : 'แนวโน้มราคา · วันนี้';
+	const trendText = data.changePercent > 0 ? 'Bullish' : data.changePercent < 0 ? 'Bearish' : 'Neutral';
+	const detectedAt = `${new Date().toLocaleTimeString('th-TH', {
+		hour: '2-digit',
+		minute: '2-digit',
+		timeZone: 'Asia/Bangkok'
+	})} น.`;
 
 	// Day range position (0-100% where current price sits between low and high).
 	const rangeWidth = data.dayHigh - data.dayLow;
@@ -96,75 +106,47 @@ export async function sendLineAlert(env: Env, lineUserId: string, data: LineAler
 			type: 'box',
 			layout: 'vertical',
 			backgroundColor: '#0d9488',
-			paddingAll: '0px',
+			paddingAll: '14px',
 			contents: [
 				{
+					type: 'text',
+					text: 'VALPHASIGNET · MARKET ALERT',
+					size: 'xs',
+					weight: 'bold',
+					color: '#99f6e4',
+					margin: 'none'
+				},
+				{
 					type: 'box',
-					layout: 'vertical',
-					paddingStart: '16px',
-					paddingEnd: '16px',
-					paddingTop: '14px',
-					paddingBottom: '4px',
-					borderWidth: 'bold',
-					borderColor: accentColor,
-					cornerRadius: '0px',
+					layout: 'horizontal',
+					margin: 'sm',
 					contents: [
 						{
-							type: 'box',
-							layout: 'horizontal',
-							contents: [
-								{
-									type: 'text',
-									text: data.symbol,
-									size: 'xl',
-									weight: 'bold',
-									color: '#ffffff',
-									flex: 3
-								},
-								{
-									type: 'box',
-									layout: 'horizontal',
-									backgroundColor: changeBg,
-									cornerRadius: 'md',
-									paddingStart: '10px',
-									paddingEnd: '10px',
-									paddingTop: '4px',
-									paddingBottom: '4px',
-									flex: 2,
-									contents: [
-										{
-											type: 'text',
-											text: `${pctStr} ${arrow}`,
-											size: 'sm',
-											weight: 'bold',
-											color: changeColor,
-											align: 'end'
-										}
-									]
-								}
-							]
+							type: 'text',
+							text: data.symbol,
+							size: 'xl',
+							weight: 'bold',
+							color: '#ffffff',
+							flex: 3
 						},
 						{
 							type: 'box',
 							layout: 'horizontal',
-							margin: 'sm',
+							backgroundColor: changeBg,
+							cornerRadius: 'md',
+							paddingStart: '10px',
+							paddingEnd: '10px',
+							paddingTop: '4px',
+							paddingBottom: '4px',
+							flex: 2,
 							contents: [
 								{
 									type: 'text',
-									text: data.priceLabel,
-									size: 'lg',
-									weight: 'bold',
-									color: '#e2e8f0',
-									flex: 0
-								},
-								{
-									type: 'text',
-									text: dollarStr,
+									text: `${arrow} ${absPctStr}`,
 									size: 'sm',
-									color: changeColor,
 									weight: 'bold',
-									margin: 'md',
-									flex: 0
+									color: changeColor,
+									align: 'end'
 								}
 							]
 						}
@@ -186,55 +168,81 @@ export async function sendLineAlert(env: Env, lineUserId: string, data: LineAler
 			paddingAll: '14px',
 			spacing: 'sm',
 			contents: [
-				// Trigger condition
+				// Price + Thai change subtitle
+				{
+					type: 'text',
+					text: data.priceLabel,
+					size: 'lg',
+					weight: 'bold',
+					color: '#0f172a',
+					margin: 'none'
+				},
+				{
+					type: 'text',
+					text: `${thaiMove} ${absPctStr} ${thaiWindow}`,
+					size: 'sm',
+					color: '#64748b',
+					margin: 'none'
+				},
+				{
+					type: 'separator',
+					margin: 'md'
+				},
+				// PRICE ALERT section
+				{
+					type: 'text',
+					text: 'PRICE ALERT',
+					size: 'xs',
+					weight: 'bold',
+					color: '#0d9488',
+					margin: 'md'
+				},
+				{
+					type: 'text',
+					text: 'ราคาเข้าใกล้ระดับที่คุณติดตาม',
+					size: 'sm',
+					color: '#334155',
+					wrap: true,
+					margin: 'none'
+				},
+				{
+					type: 'text',
+					text: `เป้าหมาย: ${data.condition} · ตรวจพบ ${detectedAt}`,
+					size: 'xs',
+					color: '#94a3b8',
+					wrap: true,
+					margin: 'none'
+				},
+				{
+					type: 'separator',
+					margin: 'md'
+				},
+				// Trend badge
 				{
 					type: 'box',
 					layout: 'horizontal',
+					margin: 'md',
 					contents: [
 						{
 							type: 'text',
-							text: '\u{1F3AF}',
-							size: 'sm',
-							flex: 0,
+							text: trendLabel,
+							size: 'xs',
+							color: '#94a3b8',
+							flex: 3,
 							margin: 'none'
 						},
 						{
 							type: 'text',
-							text: data.condition,
+							text: trendText,
 							size: 'sm',
-							color: '#475569',
 							weight: 'bold',
-							flex: 4,
-							margin: 'sm'
+							color: changeColor,
+							align: 'end',
+							flex: 2,
+							margin: 'none'
 						}
 					]
-				},
-					{
-					type: 'separator',
-					margin: 'md'
-				},
-				// AI insight — evidence-based, 20-30 words
-				{
-					type: 'text',
-					text: `\u{1F4AD} ${data.insight}`,
-					size: 'sm',
-					color: '#475569',
-					wrap: true,
-					margin: 'md'
-				},
-				// Confidence + sources
-				...(data.sources
-					? [
-							{
-								type: 'text',
-								text: `\u{1F4CA} ${data.newsCount ? `Based on ${data.newsCount} article${data.newsCount > 1 ? 's' : ''} · ` : ''}${data.sources}`,
-								size: 'xs',
-								color: '#94a3b8',
-								wrap: true,
-								margin: 'sm'
-							} as const
-						]
-					: [])
+				}
 			]
 		},
 		footer: {
@@ -250,11 +258,11 @@ export async function sendLineAlert(env: Env, lineUserId: string, data: LineAler
 					style: 'primary',
 					color: '#0d9488',
 					height: 'md',
-					action: {
-						type: 'uri',
-						label: `\u{1F4C8} View ${data.symbol} Chart`,
-						uri: `https://valphasignet.xyz/stock/${encodeURIComponent(data.symbol)}`
-					}
+				action: {
+					type: 'uri',
+					label: `Open ${data.symbol} Chart →`,
+					uri: `https://valphasignet.xyz/stock/${encodeURIComponent(data.symbol)}`
+				}
 				}
 			]
 		}
@@ -269,7 +277,7 @@ export async function sendLineAlert(env: Env, lineUserId: string, data: LineAler
 			},
 			body: JSON.stringify({
 				to: lineUserId,
-				messages: [{ type: 'flex', altText: `${data.symbol} ${pctStr} — ${data.condition}`, contents: bubble }]
+				messages: [{ type: 'flex', altText: `VALPHASIGNET · ${data.symbol} ${arrow} ${absPctStr} — Price Alert`, contents: bubble }]
 			}),
 			signal: AbortSignal.timeout(5_000)
 		});
