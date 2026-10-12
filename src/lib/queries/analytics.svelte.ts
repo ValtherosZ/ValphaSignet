@@ -1,7 +1,7 @@
 import { createAuthQuery } from '$lib/queries/create-auth-query';
 import { createQuery } from '@tanstack/svelte-query';
 import { queryKeys } from '$lib/queries/keys';
-import { useEquityCurve, type EquityTrade } from '$lib/queries/equity';
+import { useEquityCurve, reviveEquitySeries, type EquityTrade } from '$lib/queries/equity';
 import type { EquityPoint } from '$lib/charts/equity-series';
 import {
 	DEFAULT_BENCHMARK,
@@ -57,19 +57,11 @@ export function useAnalytics(benchmarkSymbol: string = DEFAULT_BENCHMARK): Analy
 	const closedTrades = $derived(equity.data?.trades ?? []);
 	const totalTrades = $derived(equity.data?.totalTrades ?? closedTrades.length);
 
-	// Date revival at the consumption boundary. The client queryFn revives
-	// wire dates to real Dates, but the SSR prefetch (+page.server.ts)
-	// caches res.json() directly and SvelteKit re-serializes the dehydrated
-	// state to the browser — so the first hydrated render feeds ISO STRINGS
-	// into range slicing / benchmark anchors / chart scales, and
-	// `date.getTime()` throws ("e[0].date.getTime is not a function").
-	// Normalizing here covers both shapes once, for every downstream consumer.
-	const equitySeries = $derived(
-		(equity.data?.series ?? []).map((p) => ({
-			...p,
-			date: p.date instanceof Date ? p.date : new Date(p.date)
-		}))
-	);
+	// Date revival at the consumption boundary (shared helper in
+	// equity.ts — see reviveEquitySeries for the full #118 rationale):
+	// the hydrated SSR entry carries ISO strings; normalize once here for
+	// every downstream consumer (slicing, anchors, chart scales).
+	const equitySeries = $derived(reviveEquitySeries(equity.data?.series));
 
 	const benchmarkSeries = $derived.by<DatedValue[] | null>(() => {
 		if (!benchmark.data || benchmark.data.length < 2 || equitySeries.length === 0) return null;
