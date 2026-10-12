@@ -93,9 +93,9 @@ export async function getByLinkCode(code: string): Promise<UserNotificationPrefe
     .select("user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled")
     .eq("pending_link_code", code)
     .gt("pending_link_expires", new Date().toISOString())
-    .maybeSingle()
+    .limit(1)
   if (error) throw error
-  return data
+  return data?.[0] ?? null
 }
 
 export type LinkResult =
@@ -121,16 +121,16 @@ export async function linkLineAccount(
   lineUserId: string,
   code: string
 ): Promise<LinkResult> {
-  const { data: owner, error: ownerErr } = await supabaseAdmin
+  const { data: owners, error: ownerErr } = await supabaseAdmin
     .from("user_notification_preferences")
     .select("user_id")
     .eq("line_user_id", lineUserId)
-    .maybeSingle()
+    .limit(2)
   if (ownerErr) {
     console.error("[line] linkLineAccount owner lookup failed:", ownerErr.message)
     return { ok: false, reason: "db_error" }
   }
-  if (owner && owner.user_id !== userId) {
+  if ((owners ?? []).some((o: { user_id: string }) => o.user_id !== userId)) {
     return { ok: false, reason: "line_account_in_use" }
   }
 
@@ -193,9 +193,9 @@ export async function getByLineUserId(lineUserId: string): Promise<UserNotificat
     .from("user_notification_preferences")
     .select("user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled")
     .eq("line_user_id", lineUserId)
-    .maybeSingle()
+    .limit(2)
   if (error) throw error
-  return data
+  return data?.[0] ?? null
 }
 
 /**
