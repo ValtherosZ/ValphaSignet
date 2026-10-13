@@ -33,7 +33,7 @@ export const GET: RequestHandler = async ({ request }) => {
 	// Lazy imports for email pipeline (avoids loading Clerk/Resend on every cold start).
 	const { getDigestSubscribers } = await import('@/lib/db/notification-preferences');
 	const { getUserEmail } = await import('@/lib/server/clerk-user');
-	const { sendDigestEmail, isEmailConfigured } = await import('@/lib/email');
+	const { sendDigestEmail, isEmailConfigured, fetchYahoo24h } = await import('@/lib/email');
 
 	// Pre-fetch the set of users who want the digest email.
 	const emailWanted = isEmailConfigured() ? new Set(await getDigestSubscribers()) : new Set<string>();
@@ -46,18 +46,18 @@ export const GET: RequestHandler = async ({ request }) => {
 	// 1. All users with open positions (distinct user_ids from assets).
 	const { data: userRows, error: userErr } = await supabaseAdmin
 		.from('assets')
-		.select('user_id, symbol')
+		.select('user_id, symbol, quantity, name')
 		.eq('is_active', true);
 	if (userErr) {
 		return Response.json({ ok: false, error: userErr.message }, { status: 500 });
 	}
 
-	// user_id → set of symbols
-	const byUser = new Map<string, Set<string>>();
-	for (const r of (userRows ?? []) as Array<{ user_id: string; symbol: string }>) {
+	// user_id → Map<symbol, { qty, name }>
+	const byUser = new Map<string, Map<string, { qty: number; name: string | null }>>();
+	for (const r of (userRows ?? []) as Array<{ user_id: string; symbol: string; quantity: number | null; name: string | null }>) {
 		if (!r.user_id || !r.symbol) continue;
-		if (!byUser.has(r.user_id)) byUser.set(r.user_id, new Set());
-		byUser.get(r.user_id)!.add(r.symbol.toUpperCase());
+		if (!byUser.has(r.user_id)) byUser.set(r.user_id, new Map());
+		byUser.get(r.user_id)!.set(r.symbol.toUpperCase(), { qty: Number(r.quantity ?? 0), name: r.name });
 	}
 
 	if (byUser.size === 0) {
@@ -65,9 +65,33 @@ export const GET: RequestHandler = async ({ request }) => {
 	}
 
 	// 2. Batch-fetch quotes for ALL symbols across users (one gateway call).
-	const allSymbols = [...new Set([...byUser.values()].flatMap((s) => [...s]))];
+	const allSymbols = [...new Set([...byUser.values()].flatMap((s) => [...s.keys()]))];
 	const batch = await getWorkerQuotes(allSymbols).catch(() => null);
 	const quotes = batch ? workerBatchToFlat(batch) : {};
+
+	// 2b. Market indices strip (shared across all recipients, fetched once per run).
+	const INDEX_DEFS: Array<{ symbol: string; label: string }> = [
+		{ symbol: 'BTC-USD', label: 'BTC' },
+		{ symbol: 'ETH-USD', label: 'ETH' },
+		{ symbol: '^IXIC', label: 'NASDAQ' },
+		{ symbol: '^GSPC', label: 'S&P 500' },
+		{ symbol: '^SET.BK', label: 'SET' }
+	];
+	const indices: Array<{ symbol: string; label: string; price?: number; changePercent?: number }> = [];
+	await Promise.all(
+		INDEX_DEFS.map(async (def) => {
+			const meta = await fetchYahoo24h(def.symbol).catch(() => null);
+			if (meta && (meta.price != null || meta.closes.length > 0)) {
+				indices.push({
+					symbol: def.symbol,
+					label: def.label,
+					price: meta.price ?? meta.closes[meta.closes.length - 1],
+					changePercent: meta.changePercent
+				});
+			}
+		})
+	);
+	const indicesSorted = INDEX_DEFS.map((d) => indices.find((i) => i.symbol === d.symbol)).filter((x): x is NonNullable<typeof x> => !!x);
 
 	// Fetch AI market briefing from the Worker (once-daily, cached per day).
 	let marketBriefing: string | null = null;
@@ -132,9 +156,9 @@ export const GET: RequestHandler = async ({ request }) => {
 		action_url: string;
 		is_read: boolean;
 	}> = [];
-	const composed = new Map<string, { movers: DigestMover[]; bigMovers: DigestMover[] }>();
+	const composed = new Map<string, { movers: DigestMover[]; bigMovers: DigestMover[]; portfolio?: { value: number; dayChangePct: number; dayChangeUsd: number } }>();
 
-	for (const [userId, symbols] of byUser) {
+	for (const [userId, holdings] of byUser) {
 		try {
 			// Dedupe: skip if a daily_digest from today already exists for this user.
 			if (alreadyDigested.has(userId)) {
@@ -142,12 +166,19 @@ export const GET: RequestHandler = async ({ request }) => {
 				continue;
 			}
 
-			// Build per-symbol % change list.
-			const movers: { symbol: string; changePercent: number; price?: number }[] = [];
-			for (const sym of symbols) {
+			// Build per-symbol % change list (+ portfolio totals from quantity × price).
+			const movers: { symbol: string; name?: string; changePercent: number; price?: number }[] = [];
+			let value = 0;
+			let prevValue = 0;
+			for (const [sym, info] of holdings) {
 				const q = quotes[sym];
 				if (q && typeof q.changePercent === 'number') {
-					movers.push({ symbol: sym, changePercent: q.changePercent, price: q.price });
+					movers.push({ symbol: sym, changePercent: q.changePercent, price: q.price, name: info.name ?? undefined });
+					const price = typeof q.price === 'number' ? q.price : 0;
+					// previous close implied from price and % change (approximation from batch quote).
+					const prevClose = q.changePercent > -100 ? price / (1 + q.changePercent / 100) : price;
+					value += info.qty * price;
+					prevValue += info.qty * prevClose;
 				}
 			}
 
@@ -155,6 +186,15 @@ export const GET: RequestHandler = async ({ request }) => {
 				skipped++;
 				continue;
 			}
+
+			const portfolio =
+				value > 0
+					? {
+							value,
+							dayChangeUsd: value - prevValue,
+							dayChangePct: prevValue > 0 ? ((value - prevValue) / prevValue) * 100 : 0
+						}
+					: undefined;
 
 			movers.sort((a, b) => b.changePercent - a.changePercent);
 			const top = movers[0];
@@ -187,7 +227,7 @@ export const GET: RequestHandler = async ({ request }) => {
 				action_url: '/analytics',
 				is_read: false
 			});
-			composed.set(userId, { movers: movers as DigestMover[], bigMovers: bigMovers as DigestMover[] });
+			composed.set(userId, { movers: movers as DigestMover[], bigMovers: bigMovers as DigestMover[], portfolio });
 		} catch (err) {
 			errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
 		}
@@ -214,7 +254,7 @@ export const GET: RequestHandler = async ({ request }) => {
 				const to = await emailFor(userId);
 				if (!to) continue;
 				const isFreeTier = (tiers.get(userId) ?? 'free') === 'free';
-				const { movers, bigMovers } = composed.get(userId)!;
+				const { movers, bigMovers, portfolio } = composed.get(userId)!;
 
 				if (isFreeTier) {
 					// Free: top 3 biggest movers by absolute % change.
@@ -229,7 +269,9 @@ export const GET: RequestHandler = async ({ request }) => {
 						bigMovers: [],
 						isFreeTier: true,
 						totalHoldings: movers.length,
-						marketBriefing
+						marketBriefing,
+						portfolio,
+						indices: indicesSorted
 					});
 					if (result.ok) emailsSent++;
 				} else {
@@ -243,7 +285,9 @@ export const GET: RequestHandler = async ({ request }) => {
 						losers,
 						bigMovers,
 						isFreeTier: false,
-						marketBriefing
+						marketBriefing,
+						portfolio,
+						indices: indicesSorted
 					});
 					if (result.ok) emailsSent++;
 				}

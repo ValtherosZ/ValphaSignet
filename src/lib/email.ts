@@ -110,6 +110,106 @@ function detectedAtIct(): string {
   })} ICT`
 }
 
+export interface TrendSeries {
+  name: string
+  times: number[]
+  closes: number[]
+  high?: number
+  low?: number
+  volume?: number
+  price?: number
+  changePercent?: number
+}
+
+/** Real 24h hourly series + meta from Yahoo (no API key). Null on failure. */
+export async function fetchYahoo24h(symbol: string): Promise<TrendSeries | null> {
+  try {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1h&range=1d`
+    const res = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; ValphaSignet/1.0)" },
+      signal: AbortSignal.timeout(6_000),
+    })
+    if (!res.ok) return null
+    const j = (await res.json()) as {
+      chart?: { result?: Array<{ timestamp?: number[]; indicators?: { quote?: Array<{ close?: (number | null)[] }> }; meta?: Record<string, unknown> }> }
+    }
+    const r = j.chart?.result?.[0]
+    if (!r) return null
+    const rawCloses = r.indicators?.quote?.[0]?.close ?? []
+    const times: number[] = []
+    const closes: number[] = []
+    for (let i = 0; i < rawCloses.length && i < (r.timestamp?.length ?? 0); i++) {
+      const v = rawCloses[i]
+      if (typeof v === "number" && Number.isFinite(v)) {
+        times.push(r.timestamp![i])
+        closes.push(v)
+      }
+    }
+    if (closes.length < 5) return null
+    const meta = r.meta ?? {}
+    const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined)
+    return {
+      name: (typeof meta.shortName === "string" && meta.shortName) || (typeof meta.longName === "string" && meta.longName) || symbol,
+      times,
+      closes,
+      high: num(meta.regularMarketDayHigh),
+      low: num(meta.regularMarketDayLow),
+      volume: num(meta.regularMarketVolume),
+      price: num(meta.regularMarketPrice),
+      changePercent: num(meta.regularMarketChangePercent),
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Compact USD: $42.68B / $1.2M / $980K. */
+export function fmtCompactUsd(n: number): string {
+  if (!Number.isFinite(n)) return "—"
+  if (Math.abs(n) >= 1e12) return `$${(n / 1e12).toFixed(2)}T`
+  if (Math.abs(n) >= 1e9) return `$${(n / 1e9).toFixed(2)}B`
+  if (Math.abs(n) >= 1e6) return `$${(n / 1e6).toFixed(2)}M`
+  if (Math.abs(n) >= 1e3) return `$${(n / 1e3).toFixed(2)}K`
+  return `$${n.toFixed(2)}`
+}
+
+/** Labeled 24h area chart (QuickChart). */
+export function buildTrendChartUrl(series: TrendSeries, isUp: boolean): string {
+  const accentColor = isUp ? "#16a34a" : "#ea580c"
+  const fillColor = isUp ? "rgba(22,163,74,0.10)" : "rgba(234,88,12,0.10)"
+  const step = Math.max(1, Math.ceil(series.closes.length / 7))
+  const labels = series.times.map((t, i) =>
+    i % step === 0
+      ? new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false })
+      : ""
+  )
+  const chartConfig = {
+    type: "line",
+    data: {
+      labels,
+      datasets: [{
+        data: series.closes,
+        borderColor: accentColor,
+        borderWidth: 2,
+        fill: true,
+        backgroundColor: fillColor,
+        pointRadius: 0,
+        tension: 0.35,
+      }],
+    },
+    options: {
+      legend: { display: false },
+      formatNumber: true,
+      scales: {
+        xAxes: [{ ticks: { fontColor: "#94a3b8", fontSize: 10, maxRotation: 0 }, gridLines: { display: false } }],
+        yAxes: [{ ticks: { fontColor: "#94a3b8", fontSize: 10, maxTicksLimit: 4 }, gridLines: { color: "#e2e8f0" } }],
+      },
+      layout: { padding: 6 },
+    },
+  }
+  return `https://quickchart.io/chart?c=${encodeURIComponent(JSON.stringify(chartConfig))}&w=440&h=190&bkg=white`
+}
+
 /** Derive the subject from live data; falls back to the caller's title. */
 function alertSubject(a: AlertEmail): string {
   if (a.changePercent == null) return a.title
@@ -118,72 +218,81 @@ function alertSubject(a: AlertEmail): string {
   return `VALPHASIGNET · ${a.symbol} ${arrow} ${absPct}% — Price Alert`
 }
 
-/** Brand header: square logo + wordmark, matching the web app navbar/sidebar. */
-function renderHeader(): string {
-  return `
-    <div style="padding:20px 24px;border-bottom:1px solid #1e293b">
-      <table cellpadding="0" cellspacing="0"><tr>
-        <td><img src="${SITE_URL}/logo-square.png" alt="" width="36" height="36" style="width:36px;height:36px;border-radius:9px;object-fit:cover;display:block"></td>
-        <td style="padding-left:10px"><span style="font-size:17px;font-weight:700;color:#fff;vertical-align:middle">ValphaSignet</span></td>
-      </tr></table>
-    </div>`
-}
-
-function renderHtml(a: AlertEmail): string {
+function renderHtml(a: AlertEmail, series: TrendSeries | null = null): string {
   const url = `${SITE_URL}${a.actionPath}`
-  const subtitle = [a.companyName, a.sector].filter(Boolean).join(" · ")
   const isUp = (a.changePercent ?? 0) >= 0
   const arrow = isUp ? "▲" : "▼"
   const changeColor = isUp ? "#16a34a" : "#ea580c"
-  const changeBg = isUp ? "#dcfce7" : "#ffedd5"
   const absPct = a.changePercent != null ? Math.abs(a.changePercent).toFixed(2) : null
+  const assetName = series?.name || [a.companyName, a.sector].filter(Boolean).join(" · ") || a.symbol
   const moveLine = absPct
     ? `${isUp ? "up" : "down"} ${absPct}% ${a.isCrypto ? "in the last 24 hours" : "today"}`
     : ""
-  const trendLabel = a.isCrypto ? "Price Trend · 24H" : "Price Trend · Today"
-  const trendText = (a.changePercent ?? 0) > 0 ? "Bullish" : (a.changePercent ?? 0) < 0 ? "Bearish" : "Neutral"
+  const nowStr = new Date().toLocaleString("en-GB", {
+    day: "numeric", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", hour12: false,
+    timeZone: "Asia/Bangkok",
+  })
+  const chartUrl = series ? buildTrendChartUrl(series, isUp) : null
+
+  const stat = (label: string, value: string): string =>
+    `<td style="padding:12px 8px;text-align:center;width:33%">
+      <span style="display:block;font-size:11px;color:#94a3b8;margin-bottom:2px">${label}</span>
+      <span style="display:block;font-size:15px;font-weight:700;color:#0f2e33">${value}</span>
+    </td>`
+  const high = series?.high
+  const low = series?.low
+  const vol = series?.volume
+  const statsRow =
+    high != null || low != null || vol != null
+      ? `<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;overflow:hidden;margin:0 0 20px"><tr>
+          ${stat("24h High", high != null ? fmtPrice(high) : "—")}
+          ${stat("24h Low", low != null ? fmtPrice(low) : "—")}
+          ${stat("24h Volume", vol != null ? fmtCompactUsd(vol) : "—")}
+        </tr></table>`
+      : ""
 
   return `
-  <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;background:#0f172a;border-radius:16px;overflow:hidden">
-    ${renderHeader()}
-    <div style="background:#0d9488;padding:20px 24px">
-      <span style="display:block;font-size:11px;font-weight:700;letter-spacing:.5px;color:#99f6e4;margin-bottom:6px">VALPHASIGNET · MARKET ALERT</span>
+  <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;background:#eef1f2;border-radius:16px;overflow:hidden">
+    <div style="background:#0f4d56;padding:18px 24px">
       <table style="width:100%;border-collapse:collapse"><tr>
-        <td style="vertical-align:middle">
-          <span style="display:block;font-size:24px;font-weight:800;color:#fff">${a.symbol}</span>
-          ${subtitle ? `<span style="display:block;font-size:12px;color:#ccfbf1;margin-top:2px">${subtitle}</span>` : ""}
+        <td><img src="${SITE_URL}/logo-square.png" alt="" width="30" height="30" style="width:30px;height:30px;border-radius:8px;object-fit:cover;display:block"></td>
+        <td style="padding-left:10px">
+          <span style="display:block;font-size:15px;font-weight:700;color:#fff">ValphaSignet · Price Alert</span>
+          <span style="display:block;font-size:11px;color:#99c9cc">Track everything, miss nothing.</span>
         </td>
-        <td style="vertical-align:middle;text-align:right">
-          <span style="display:inline-block;background:${changeBg};color:${changeColor};font-size:14px;font-weight:700;padding:5px 12px;border-radius:999px">${arrow}${absPct ?? ""}${absPct ? "%" : ""}</span>
+        <td style="text-align:right;vertical-align:top">
+          <span style="display:block;font-size:11px;color:#cde9eb">${nowStr} ICT</span>
         </td>
       </tr></table>
     </div>
     <div style="padding:24px">
-      ${a.price != null ? `<span style="display:block;font-size:28px;font-weight:800;color:#fff;margin-bottom:2px">${fmtPrice(a.price)}</span>` : ""}
-      ${moveLine ? `<span style="display:block;font-size:13px;color:#94a3b8;margin-bottom:18px">${moveLine}</span>` : ""}
-      <div style="border-top:1px solid #1e293b;padding-top:16px;margin-bottom:16px">
-        <span style="display:block;font-size:11px;font-weight:700;letter-spacing:.5px;color:#0d9488;text-transform:uppercase;margin-bottom:6px">Price Alert</span>
-        <span style="display:block;font-size:14px;color:#cbd5e1;line-height:1.5;margin-bottom:2px">Price approaching the level you're watching</span>
-        ${a.condition ? `<span style="display:block;font-size:12px;color:#94a3b8;margin-top:2px">Target: ${a.condition} · Detected ${detectedAtIct()}</span>` : ""}
-      </div>
-      <table style="width:100%;border-collapse:collapse;border-top:1px solid #1e293b;margin-bottom:20px"><tr>
-        <td style="padding-top:14px;font-size:12px;color:#94a3b8">${trendLabel}</td>
-        <td style="padding-top:14px;text-align:right;font-size:14px;font-weight:700;color:${changeColor}">${trendText}</td>
-      </tr></table>
-      <a href="${url}" style="display:block;text-align:center;background:#0d9488;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600">Open ${a.symbol} Chart →</a>
+      <span style="display:block;font-size:15px;font-weight:600;color:#0f2e33">${assetName}</span>
+      <span style="display:block;font-size:34px;font-weight:800;color:#0f172a;margin:2px 0 4px">${a.price != null ? fmtPrice(a.price) : ""} ${absPct ? `<span style="font-size:16px;font-weight:700;color:${changeColor}">${arrow} ${absPct}%</span>` : ""}</span>
+      ${moveLine ? `<span style="display:block;font-size:13px;color:#64748b;margin-bottom:4px">${moveLine}</span>` : ""}
+      <span style="display:block;font-size:13px;color:#475569;line-height:1.5;margin-bottom:4px">Price approaching the level you're watching</span>
+      ${a.condition ? `<span style="display:block;font-size:12px;color:#64748b;margin-bottom:16px">We alerted you as the price reached your target — <strong style="color:#0f4d56">${a.condition}</strong></span>` : '<span style="display:block;height:12px"></span>'}
+      ${chartUrl ? `<span style="display:block;font-size:11px;font-weight:700;letter-spacing:.5px;color:#0f4d56;text-transform:uppercase;margin-bottom:6px">Price Trend — 24H</span>
+      <div style="background:#fff;border-radius:12px;padding:8px;margin-bottom:12px;line-height:0"><img src="${chartUrl}" alt="${a.symbol} 24h trend" width="424" height="190" style="width:100%;max-width:424px;height:auto;display:block;border:0"></div>` : ""}
+      ${statsRow}
+      <a href="${url}" style="display:block;text-align:center;background:#2e8d90;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600">View ${a.symbol} Chart →</a>
     </div>
-    <div style="padding:14px 24px;background:#0b1120;text-align:center">
-      <a href="${SITE_URL}/settings" style="font-size:11px;color:#64748b;text-decoration:none">ValphaSignet · Manage alert preferences</a>
+    <div style="background:#0f4d56;padding:14px 24px;text-align:center">
+      <span style="display:block;font-size:11px;color:#cde9eb;line-height:1.5">This data is provided by ValphaSignet to help you track the market faster and see the big picture more easily.</span>
+      <span style="display:block;font-size:11px;font-weight:700;color:#fff;margin-top:4px">ValphaSignet — Smarter Insights. Better Decisions.</span>
     </div>
   </div>`
 }
 
-function renderText(a: AlertEmail): string {
+function renderText(a: AlertEmail, series: TrendSeries | null = null): string {
   const priceLine = a.price != null
     ? `\n${fmtPrice(a.price)}${a.changePercent != null ? ` (${fmtPercent(a.changePercent)} ${a.isCrypto ? "in the last 24 hours" : "today"})` : ""}`
     : ""
   const targetLine = a.condition ? `\nTarget: ${a.condition} · Detected ${detectedAtIct()}` : ""
-  return `${a.title}\n${a.symbol}${priceLine}${targetLine}\n\n${a.message}\n\n${SITE_URL}${a.actionPath}`
+  const stats = series
+    ? `\n24h High: ${series.high != null ? fmtPrice(series.high) : "—"} · 24h Low: ${series.low != null ? fmtPrice(series.low) : "—"} · 24h Volume: ${series.volume != null ? fmtCompactUsd(series.volume) : "—"}`
+    : ""
+  return `${a.title}\n${series?.name || a.symbol}${priceLine}${targetLine}${stats}\n\n${a.message}\n\n${SITE_URL}${a.actionPath}`
 }
 
 /** Send a single alert email. No-ops (returns skipped) if RESEND_API_KEY is unset. */
@@ -191,12 +300,13 @@ export async function sendAlertEmail(a: AlertEmail): Promise<{ ok?: true; skippe
   const c = getClient()
   if (!c) return { skipped: true }
   try {
+    const series = await fetchYahoo24h(a.symbol).catch(() => null)
     const { error } = await c.emails.send({
       from: FROM,
       to: a.to,
       subject: alertSubject(a),
-      html: renderHtml(a),
-      text: renderText(a),
+      html: renderHtml(a, series),
+      text: renderText(a, series),
     })
     if (error) {
       console.error("[email] send failed:", error)
@@ -220,6 +330,13 @@ export interface DigestMover {
   price?: number
 }
 
+export interface DigestIndex {
+  symbol: string
+  label: string
+  price?: number
+  changePercent?: number
+}
+
 export interface DigestEmail {
   to: string
   date: string
@@ -229,27 +346,30 @@ export interface DigestEmail {
   isFreeTier?: boolean
   totalHoldings?: number
   marketBriefing?: string | null
+  portfolio?: { value: number; dayChangePct: number; dayChangeUsd: number }
+  indices?: DigestIndex[]
 }
 
-function renderMoverRow(m: DigestMover): string {
+function renderMoverRow(m: DigestMover, opts: { light?: boolean } = {}): string {
   const up = m.changePercent >= 0
-  const color = up ? "#34d399" : "#f87171"
+  const color = up ? "#16a34a" : "#ea580c"
   const arrow = up ? "▲" : "▼"
   const priceStr = m.price != null ? `${fmtPrice(m.price)}` : ""
-  const nameStr = m.name ? `<span style="font-size:12px;color:#94a3b8;margin-left:6px">${m.name}</span>` : ""
+  const nameStr = m.name ? `<span style="display:block;font-size:11px;color:#94a3b8;margin-top:1px">${m.name}</span>` : ""
   return `
     <tr>
-      <td style="padding:8px 0;border-bottom:1px solid #1e293b">
-        <span style="font-weight:700;color:#fff">${m.symbol}</span>${nameStr}
+      <td style="padding:10px 0;border-bottom:1px solid #e8ecef">
+        <span style="display:block;font-weight:700;color:#0f2e33;font-size:14px">${m.symbol}</span>
+        ${nameStr}
       </td>
-      <td style="padding:8px 0;border-bottom:1px solid #1e293b;text-align:right">
-        ${priceStr ? `<span style="color:#cbd5e1;margin-right:10px">${priceStr}</span>` : ""}
-        <span style="font-weight:600;color:${color}">${arrow} ${fmtPercent(m.changePercent)}</span>
+      <td style="padding:10px 0;border-bottom:1px solid #e8ecef;text-align:right;vertical-align:top">
+        ${priceStr ? `<span style="color:#475569;margin-right:10px;font-size:13px">${priceStr}</span>` : ""}
+        <span style="font-weight:700;color:${color};font-size:13px">${arrow} ${fmtPercent(m.changePercent)}</span>
       </td>
     </tr>`
 }
 
-/** Convert the AI briefing (markdown-ish) to styled HTML for email. */
+/** Convert the AI briefing (markdown-ish) to styled HTML for email (light theme). */
 function renderBriefingHtml(briefing: string): string {
   const lines = briefing.split("\n").filter((l) => l.trim())
   const html: string[] = []
@@ -258,84 +378,150 @@ function renderBriefingHtml(briefing: string): string {
     const trimmed = line.trim()
     if (trimmed.startsWith("## ")) {
       if (inList) { html.push("</ul>"); inList = false }
-      html.push(`<p style="font-size:12px;font-weight:700;color:#f59e0b;text-transform:uppercase;letter-spacing:.5px;margin:16px 0 6px">${trimmed.slice(3)}</p>`)
+      html.push(`<p style="font-size:12px;font-weight:700;color:#0f4d56;text-transform:uppercase;letter-spacing:.5px;margin:16px 0 6px">${trimmed.slice(3)}</p>`)
     } else if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
       if (!inList) { html.push('<ul style="margin:0;padding:0;list-style:none">'); inList = true }
-      html.push(`<li style="font-size:13px;color:#cbd5e1;line-height:1.6;margin:0 0 6px;padding-left:14px;position:relative"><span style="position:absolute;left:0;color:#64748b">•</span>${trimmed.slice(2)}</li>`)
+      html.push(`<li style="font-size:13px;color:#334155;line-height:1.6;margin:0 0 6px;padding-left:14px;position:relative"><span style="position:absolute;left:0;color:#2e8d90">•</span>${trimmed.slice(2)}</li>`)
     } else if (trimmed) {
       if (inList) { html.push("</ul>"); inList = false }
-      html.push(`<p style="font-size:13px;color:#cbd5e1;line-height:1.6;margin:0 0 8px">${trimmed}</p>`)
+      html.push(`<p style="font-size:13px;color:#334155;line-height:1.6;margin:0 0 8px">${trimmed}</p>`)
     }
   }
   if (inList) html.push("</ul>")
   return html.join("\n")
 }
 
+function renderIndexCell(idx: DigestIndex): string {
+  const up = (idx.changePercent ?? 0) >= 0
+  const color = up ? "#16a34a" : "#ea580c"
+  const arrow = up ? "▲" : "▼"
+  return `<td style="width:20%;padding:10px 6px;text-align:center;background:#fff;border:1px solid #e8ecef">
+    <span style="display:block;font-size:10px;font-weight:700;color:#0f4d56;letter-spacing:.3px">${idx.label}</span>
+    <span style="display:block;font-size:12px;font-weight:700;color:#0f2e33;margin-top:3px">${idx.price != null ? fmtCompactUsd(idx.price) : "—"}</span>
+    ${idx.changePercent != null ? `<span style="display:block;font-size:10px;font-weight:700;color:${color};margin-top:2px">${arrow} ${fmtPercent(idx.changePercent)}</span>` : ""}
+  </td>`
+}
+
 function renderDigestHtml(d: DigestEmail): string {
+  const isUp = (d.portfolio?.dayChangePct ?? 0) >= 0
+  const changeColor = isUp ? "#16a34a" : "#ea580c"
+  const arrow = isUp ? "▲" : "▼"
+
+  const portfolioCard = d.portfolio
+    ? `<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px"><tr>
+        <td style="padding:16px 20px">
+          <span style="display:block;font-size:11px;font-weight:700;letter-spacing:.5px;color:#94a3b8;text-transform:uppercase">Total Portfolio Value</span>
+          <span style="display:block;font-size:30px;font-weight:800;color:#0f172a;margin:4px 0 2px">${fmtPrice(d.portfolio.value)}</span>
+          <span style="display:block;font-size:13px;font-weight:700;color:${changeColor}">${arrow} ${fmtPercent(d.portfolio.dayChangePct)} · ${d.portfolio.dayChangeUsd >= 0 ? "+" : "−"}${fmtPrice(Math.abs(d.portfolio.dayChangeUsd))} today</span>
+        </td>
+      </tr></table>`
+    : ""
+
+  const indicesStrip = d.indices && d.indices.length > 0
+    ? `<table style="width:100%;border-collapse:collapse;margin-bottom:16px"><tr>${d.indices.map(renderIndexCell).join("")}</tr></table>`
+    : ""
+
   // Free tier: single "Top Movers" list + upgrade CTA.
   if (d.isFreeTier) {
     const remaining = Math.max(0, (d.totalHoldings ?? 0) - d.gainers.length)
     return `
-    <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;background:#0f172a;border-radius:16px;overflow:hidden">
-      ${renderHeader()}
+    <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;background:#eef1f2;border-radius:16px;overflow:hidden">
+      <div style="background:#0f4d56;padding:18px 24px">
+        <table style="width:100%;border-collapse:collapse"><tr>
+          <td><img src="${SITE_URL}/logo-square.png" alt="" width="30" height="30" style="width:30px;height:30px;border-radius:8px;object-fit:cover;display:block"></td>
+          <td style="padding-left:10px">
+            <span style="display:block;font-size:15px;font-weight:700;color:#fff">ValphaSignet · Daily Digest</span>
+            <span style="display:block;font-size:11px;color:#99c9cc">Track everything, miss nothing.</span>
+          </td>
+          <td style="text-align:right;vertical-align:top"><span style="display:block;font-size:11px;color:#cde9eb">${d.date}</span></td>
+        </tr></table>
+      </div>
       <div style="padding:24px">
-        <div style="display:inline-block;background:#05966922;color:#10b981;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:4px 10px;border-radius:6px;margin-bottom:16px">Daily Digest</div>
-        <span style="display:block;font-size:22px;font-weight:700;color:#fff;margin-bottom:4px">${d.date}</span>
-        <span style="display:block;font-size:13px;color:#94a3b8;margin-bottom:24px">Your top ${d.gainers.length} portfolio movers today</span>
-        ${d.marketBriefing ? `<div style="background:#1e293b;border-radius:8px;padding:16px;margin-bottom:20px"><p style="font-size:14px;font-weight:700;color:#fff;margin:0 0 10px">📰 Market Briefing</p>${renderBriefingHtml(d.marketBriefing)}</div>` : ""}
-        <table style="width:100%;border-collapse:collapse;margin-bottom:20px">
-          <tr><td colspan="2" style="font-size:12px;font-weight:700;color:#f59e0b;text-transform:uppercase;letter-spacing:.5px;padding-bottom:4px">Biggest Movers</td></tr>
-          ${d.gainers.map(renderMoverRow).join("")}
+        <span style="display:block;font-size:20px;font-weight:800;color:#0f172a;margin-bottom:4px">Daily Market Summary (Market Close)</span>
+        <span style="display:block;font-size:13px;color:#64748b;margin-bottom:16px">Hello — here's your portfolio summary for today.</span>
+        ${portfolioCard}
+        ${indicesStrip}
+        <span style="display:block;font-size:15px;font-weight:700;color:#0f2e33;margin-bottom:8px">Top Movers in Your Portfolio</span>
+        <table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px">
+          <tr><td colspan="2" style="padding:12px 16px 0;font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.5px">Biggest Movers</td></tr>
+          ${d.gainers.map((m) => renderMoverRow(m, { light: true })).join("")}
+          <tr><td colspan="2" style="padding:4px 16px 12px"></td></tr>
         </table>
+        ${d.marketBriefing ? `<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px"><tr><td style="padding:14px 16px"><p style="font-size:13px;font-weight:700;color:#0f4d56;margin:0 0 8px">AI Market Insight</p>${renderBriefingHtml(d.marketBriefing)}</td></tr></table>` : ""}
         ${remaining > 0 ? `
         <a href="${SITE_URL}/settings" style="display:block;text-align:center;background:#f59e0b;color:#0f172a;text-decoration:none;padding:14px;border-radius:10px;font-size:14px;font-weight:700;margin-bottom:12px">
           You have ${remaining} more holdings — Upgrade to Premium →
         </a>` : ""}
-        <a href="${SITE_URL}/analytics" style="display:block;text-align:center;background:#059669;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600">View Dashboard →</a>
+        <a href="${SITE_URL}/analytics" style="display:block;text-align:center;background:#2e8d90;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600">View Portfolio & Charts →</a>
       </div>
-      <div style="padding:14px 24px;background:#0b1120;text-align:center">
-        <a href="${SITE_URL}/settings" style="font-size:11px;color:#64748b;text-decoration:none">Manage email preferences</a>
+      <div style="background:#0f4d56;padding:14px 24px;text-align:center">
+        <span style="display:block;font-size:11px;color:#cde9eb;line-height:1.5">This data is provided by ValphaSignet to help you track the market faster and see the big picture more easily.</span>
+        <span style="display:block;font-size:11px;font-weight:700;color:#fff;margin-top:4px">ValphaSignet — Smarter Insights. Better Decisions.</span>
       </div>
     </div>`
   }
 
-  // Premium: full gainers/losers breakdown.
-  const gainersHtml = d.gainers.length
-    ? `<table style="width:100%;border-collapse:collapse;margin-bottom:20px">
-         <tr><td colspan="2" style="font-size:12px;font-weight:700;color:#34d399;text-transform:uppercase;letter-spacing:.5px;padding-bottom:4px">Top Gainers</td></tr>
-         ${d.gainers.map(renderMoverRow).join("")}
-       </table>`
-    : ""
-  const losersHtml = d.losers.length
-    ? `<table style="width:100%;border-collapse:collapse;margin-bottom:20px">
-         <tr><td colspan="2" style="font-size:12px;font-weight:700;color:#f87171;text-transform:uppercase;letter-spacing:.5px;padding-bottom:4px">Top Losers</td></tr>
-         ${d.losers.map(renderMoverRow).join("")}
-       </table>`
+  // Premium: gainers + losers side-by-side (top 3 each, mockup layout).
+  const g = d.gainers.slice(0, 3)
+  const l = d.losers.slice(0, 3)
+  const moversCard = (g.length > 0 || l.length > 0)
+    ? `<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px">
+        <tr>
+          <td style="width:50%;padding:12px 16px 0;font-size:11px;font-weight:700;color:#16a34a;text-transform:uppercase;letter-spacing:.5px">Top Gainers</td>
+          <td style="width:50%;padding:12px 16px 0;font-size:11px;font-weight:700;color:#ea580c;text-transform:uppercase;letter-spacing:.5px">Top Losers</td>
+        </tr>
+        <tr>
+          <td style="vertical-align:top;padding:0 16px"><table style="width:100%;border-collapse:collapse">${g.map((m) => renderMoverRow(m, { light: true })).join("")}</table></td>
+          <td style="vertical-align:top;padding:0 16px"><table style="width:100%;border-collapse:collapse">${l.map((m) => renderMoverRow(m, { light: true })).join("")}</table></td>
+        </tr>
+      </table>`
     : ""
 
   return `
-  <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;background:#0f172a;border-radius:16px;overflow:hidden">
-    ${renderHeader()}
-    <div style="padding:24px">
-      <div style="display:inline-block;background:#05966922;color:#10b981;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:4px 10px;border-radius:6px;margin-bottom:16px">Daily Digest</div>
-      <span style="display:block;font-size:22px;font-weight:700;color:#fff;margin-bottom:4px">${d.date}</span>
-      <span style="display:block;font-size:13px;color:#94a3b8;margin-bottom:24px">Your portfolio movers at market close</span>
-      ${d.marketBriefing ? `<div style="background:#1e293b;border-radius:8px;padding:16px;margin-bottom:20px"><p style="font-size:14px;font-weight:700;color:#fff;margin:0 0 10px">📰 Market Briefing</p>${renderBriefingHtml(d.marketBriefing)}</div>` : ""}
-      ${gainersHtml}
-      ${losersHtml}
-      ${d.bigMovers.length > 0
-        ? `<p style="font-size:13px;color:#f59e0b;margin-bottom:20px">${d.bigMovers.length} position${d.bigMovers.length > 1 ? "s" : ""} moved <strong>more than 5%</strong> today</p>`
-        : ""}
-      <a href="${SITE_URL}/analytics" style="display:block;text-align:center;background:#059669;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600">View Dashboard →</a>
+  <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;background:#eef1f2;border-radius:16px;overflow:hidden">
+    <div style="background:#0f4d56;padding:18px 24px">
+      <table style="width:100%;border-collapse:collapse"><tr>
+        <td><img src="${SITE_URL}/logo-square.png" alt="" width="30" height="30" style="width:30px;height:30px;border-radius:8px;object-fit:cover;display:block"></td>
+        <td style="padding-left:10px">
+          <span style="display:block;font-size:15px;font-weight:700;color:#fff">ValphaSignet · Daily Digest</span>
+          <span style="display:block;font-size:11px;color:#99c9cc">Track everything, miss nothing.</span>
+        </td>
+        <td style="text-align:right;vertical-align:top"><span style="display:block;font-size:11px;color:#cde9eb">${d.date}</span></td>
+      </tr></table>
     </div>
-    <div style="padding:14px 24px;background:#0b1120;text-align:center">
-      <a href="${SITE_URL}/settings" style="font-size:11px;color:#64748b;text-decoration:none">Manage email preferences</a>
+    <div style="padding:24px">
+      <span style="display:block;font-size:20px;font-weight:800;color:#0f172a;margin-bottom:4px">Daily Market Summary (Market Close)</span>
+      <span style="display:block;font-size:13px;color:#64748b;margin-bottom:16px">Hello — here's your portfolio summary at market close.</span>
+      ${portfolioCard}
+      ${indicesStrip}
+      <table style="width:100%;border-collapse:collapse;margin-bottom:8px"><tr>
+        <td style="font-size:15px;font-weight:700;color:#0f2e33">Top Movers in Your Portfolio</td>
+        <td style="text-align:right"><a href="${SITE_URL}/analytics" style="font-size:12px;color:#2e8d90;text-decoration:none;font-weight:600">View all →</a></td>
+      </tr></table>
+      ${moversCard}
+      ${d.marketBriefing ? `<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px"><tr><td style="padding:14px 16px"><p style="font-size:13px;font-weight:700;color:#0f4d56;margin:0 0 8px">AI Market Insight</p>${renderBriefingHtml(d.marketBriefing)}</td></tr></table>` : ""}
+      ${d.bigMovers.length > 0
+        ? `<p style="font-size:12px;color:#b45309;margin-bottom:16px">${d.bigMovers.length} position${d.bigMovers.length > 1 ? "s" : ""} moved <strong>more than 5%</strong> today</p>`
+        : ""}
+      <a href="${SITE_URL}/analytics" style="display:block;text-align:center;background:#2e8d90;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600">View Portfolio & Charts →</a>
+    </div>
+    <div style="background:#0f4d56;padding:14px 24px;text-align:center">
+      <span style="display:block;font-size:11px;color:#cde9eb;line-height:1.5">This data is provided by ValphaSignet to help you track the market faster and see the big picture more easily.</span>
+      <span style="display:block;font-size:11px;font-weight:700;color:#fff;margin-top:4px">ValphaSignet — Smarter Insights. Better Decisions.</span>
     </div>
   </div>`
 }
 
 function renderDigestText(d: DigestEmail): string {
   const lines: string[] = [`Daily Digest — ${d.date}`, ""]
+  if (d.portfolio) {
+    lines.push(`Portfolio: ${fmtPrice(d.portfolio.value)} (${fmtPercent(d.portfolio.dayChangePct)} / ${d.portfolio.dayChangeUsd >= 0 ? "+" : "−"}${fmtPrice(Math.abs(d.portfolio.dayChangeUsd))} today)`)
+  }
+  if (d.indices && d.indices.length > 0) {
+    lines.push("", "Market:")
+    for (const i of d.indices) lines.push(`  ${i.label} ${i.price != null ? fmtPrice(i.price) : "—"}${i.changePercent != null ? ` (${fmtPercent(i.changePercent)})` : ""}`)
+  }
+  lines.push("")
   if (d.marketBriefing) {
     lines.push("=== Market Briefing ===")
     lines.push(d.marketBriefing)
@@ -371,7 +557,7 @@ export async function sendDigestEmail(d: DigestEmail): Promise<{ ok?: true; skip
     const { error } = await c.emails.send({
       from: FROM,
       to: d.to,
-      subject: `Daily Digest — ${d.date}`,
+      subject: `ValphaSignet Daily Digest — ${d.date}`,
       html: renderDigestHtml(d),
       text: renderDigestText(d),
     })

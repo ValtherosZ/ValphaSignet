@@ -130,7 +130,7 @@ export interface AlertEmailData {
 	previousClose?: number;
 }
 
-/** Day-shape sparkline (same 5-point shape as the LINE bubble hero). */
+/** Day-shape sparkline fallback (5-point) when the 24h series fetch fails. */
 function buildSparklineUrl(
 	ohlc: { dayLow: number; dayHigh: number; openPrice: number; previousClose: number },
 	currentPrice: number,
@@ -167,6 +167,110 @@ function buildSparklineUrl(
 	return `https://quickchart.io/chart?c=${encodeURIComponent(JSON.stringify(chartConfig))}&w=440&h=110&bkg=white`;
 }
 
+export interface TrendSeries {
+	name: string;
+	times: number[];
+	closes: number[];
+	high?: number;
+	low?: number;
+	volume?: number;
+	price?: number;
+	changePercent?: number;
+}
+
+/**
+ * Real 24h hourly series + meta from Yahoo (no API key). Used for the
+ * labeled trend chart and the 24h high/low/volume stat row. Returns null on
+ * any failure — callers fall back to the OHLC sparkline.
+ */
+export async function fetchYahoo24h(symbol: string): Promise<TrendSeries | null> {
+	try {
+		const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1h&range=1d`;
+		const res = await fetch(url, {
+			headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ValphaSignet/1.0)' },
+			signal: AbortSignal.timeout(6_000)
+		});
+		if (!res.ok) return null;
+		const j = (await res.json()) as {
+			chart?: { result?: Array<{ timestamp?: number[]; indicators?: { quote?: Array<{ close?: (number | null)[] }> }; meta?: Record<string, unknown> }> }
+		};
+		const r = j.chart?.result?.[0];
+		if (!r) return null;
+		const rawCloses = r.indicators?.quote?.[0]?.close ?? [];
+		const times: number[] = [];
+		const closes: number[] = [];
+		for (let i = 0; i < rawCloses.length && i < (r.timestamp?.length ?? 0); i++) {
+			const v = rawCloses[i];
+			if (typeof v === 'number' && Number.isFinite(v)) {
+				times.push(r.timestamp![i]);
+				closes.push(v);
+			}
+		}
+		if (closes.length < 5) return null;
+		const meta = r.meta ?? {};
+		const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+		return {
+			name: (typeof meta.shortName === 'string' && meta.shortName) || (typeof meta.longName === 'string' && meta.longName) || symbol,
+			times,
+			closes,
+			high: num(meta.regularMarketDayHigh),
+			low: num(meta.regularMarketDayLow),
+			volume: num(meta.regularMarketVolume),
+			price: num(meta.regularMarketPrice),
+			changePercent: num(meta.regularMarketChangePercent)
+		};
+	} catch {
+		return null;
+	}
+}
+
+/** Compact USD volume/price: $42.68B / $1.2M / $980K. */
+export function fmtCompactUsd(n: number): string {
+	if (!Number.isFinite(n)) return '—';
+	if (Math.abs(n) >= 1e12) return `$${(n / 1e12).toFixed(2)}T`;
+	if (Math.abs(n) >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
+	if (Math.abs(n) >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
+	if (Math.abs(n) >= 1e3) return `$${(n / 1e3).toFixed(2)}K`;
+	return `$${n.toFixed(2)}`;
+}
+
+/** Labeled 24h area chart (QuickChart) with time x-axis + comma y ticks. */
+export function buildTrendChartUrl(series: TrendSeries, isUp: boolean): string {
+	const accentColor = isUp ? '#16a34a' : '#ea580c';
+	const fillColor = isUp ? 'rgba(22,163,74,0.10)' : 'rgba(234,88,12,0.10)';
+	const step = Math.max(1, Math.ceil(series.closes.length / 7));
+	const labels = series.times.map((t, i) =>
+		i % step === 0
+			? new Date(t * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
+			: ''
+	);
+	const chartConfig = {
+		type: 'line',
+		data: {
+			labels,
+			datasets: [{
+				data: series.closes,
+				borderColor: accentColor,
+				borderWidth: 2,
+				fill: true,
+				backgroundColor: fillColor,
+				pointRadius: 0,
+				tension: 0.35
+			}]
+		},
+		options: {
+			legend: { display: false },
+			formatNumber: true,
+			scales: {
+				xAxes: [{ ticks: { fontColor: '#94a3b8', fontSize: 10, maxRotation: 0 }, gridLines: { display: false } }],
+				yAxes: [{ ticks: { fontColor: '#94a3b8', fontSize: 10, maxTicksLimit: 4 }, gridLines: { color: '#e2e8f0' } }]
+			},
+			layout: { padding: 6 }
+		}
+	};
+	return `https://quickchart.io/chart?c=${encodeURIComponent(JSON.stringify(chartConfig))}&w=440&h=190&bkg=white`;
+}
+
 /** Derive the subject from live data; falls back to the caller's title. */
 function alertSubject(a: AlertEmailData): string {
 	if (a.changePercent == null) return a.title;
@@ -177,8 +281,9 @@ function alertSubject(a: AlertEmailData): string {
 
 export async function sendAlertEmail(env: Env, data: AlertEmailData): Promise<boolean> {
 	if (!env.RESEND_API_KEY) return false;
-	const html = renderAlertHtml(data);
-	const text = renderAlertText(data);
+	const series = await fetchYahoo24h(data.symbol).catch(() => null);
+	const html = renderAlertHtml(data, series);
+	const text = renderAlertText(data, series);
 	try {
 		const res = await fetch(RESEND_URL, {
 			method: 'POST',
@@ -278,71 +383,86 @@ function renderHeader(wordmarkColor: string = '#fff'): string {
 	</div>`
 }
 
-function renderAlertHtml(a: AlertEmailData): string {
+function renderAlertHtml(a: AlertEmailData, series: TrendSeries | null): string {
 	const url = `${SITE_URL}${a.actionPath}`;
 	const isUp = (a.changePercent ?? 0) >= 0;
 	const arrow = isUp ? '▲' : '▼';
 	const changeColor = isUp ? '#16a34a' : '#ea580c';
-	const changeBg = isUp ? '#dcfce7' : '#ffedd5';
-	const subtitle = [a.companyName, a.sector].filter(Boolean).join(' · ');
 	const absPct = a.changePercent != null ? Math.abs(a.changePercent).toFixed(2) : null;
+	const assetName = series?.name || a.symbol;
 	const moveLine = absPct
 		? `${isUp ? 'up' : 'down'} ${absPct}% ${a.isCrypto ? 'in the last 24 hours' : 'today'}`
-		: null;
-	const trendLabel = a.isCrypto ? 'Price Trend · 24H' : 'Price Trend · Today';
-	const trendText =
-		(a.changePercent ?? 0) > 0 ? 'Bullish' : (a.changePercent ?? 0) < 0 ? 'Bearish' : 'Neutral';
-	const sparkline =
-		a.price != null && a.dayLow != null && a.dayHigh != null && a.openPrice != null && a.previousClose != null
-			? buildSparklineUrl(
-					{ dayLow: a.dayLow, dayHigh: a.dayHigh, openPrice: a.openPrice, previousClose: a.previousClose },
-					a.price,
-					isUp
-				)
+		: '';
+	const nowStr = new Date().toLocaleString('en-GB', {
+		day: 'numeric', month: 'short', year: 'numeric',
+		hour: '2-digit', minute: '2-digit', hour12: false,
+		timeZone: 'Asia/Bangkok'
+	});
+
+	const chartUrl = series
+		? buildTrendChartUrl(series, isUp)
+		: a.price != null && a.dayLow != null && a.dayHigh != null && a.openPrice != null && a.previousClose != null
+			? buildSparklineUrl({ dayLow: a.dayLow, dayHigh: a.dayHigh, openPrice: a.openPrice, previousClose: a.previousClose }, a.price, isUp)
 			: null;
 
-	return `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;background:#0f172a;border-radius:16px;overflow:hidden">
-	${renderHeader()}
-	<div style="background:#0d9488;padding:20px 24px">
-		<span style="display:block;font-size:11px;font-weight:700;letter-spacing:.5px;color:#99f6e4;margin-bottom:6px">VALPHASIGNET · MARKET ALERT</span>
+	const stat = (label: string, value: string): string =>
+		`<td style="padding:12px 8px;text-align:center;width:33%">
+			<span style="display:block;font-size:11px;color:#94a3b8;margin-bottom:2px">${label}</span>
+			<span style="display:block;font-size:15px;font-weight:700;color:#0f2e33">${value}</span>
+		</td>`;
+	const high = series?.high ?? a.dayHigh;
+	const low = series?.low ?? a.dayLow;
+	const vol = series?.volume;
+	const statsRow =
+		high != null || low != null || vol != null
+			? `<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;overflow:hidden;margin:0 0 20px"><tr>
+				${stat('24h High', high != null ? fmtPrice(high) : '—')}
+				${stat('24h Low', low != null ? fmtPrice(low) : '—')}
+				${stat('24h Volume', vol != null ? fmtCompactUsd(vol) : '—')}
+			</tr></table>`
+			: '';
+
+	return `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;background:#eef1f2;border-radius:16px;overflow:hidden">
+	<div style="background:#0f4d56;padding:18px 24px">
 		<table style="width:100%;border-collapse:collapse"><tr>
-			<td style="vertical-align:middle">
-				<span style="display:block;font-size:24px;font-weight:800;color:#fff">${a.symbol}</span>
-				${subtitle ? `<span style="display:block;font-size:12px;color:#ccfbf1;margin-top:2px">${subtitle}</span>` : ''}
+			<td><img src="${SITE_URL}/logo-square.png" alt="" width="30" height="30" style="width:30px;height:30px;border-radius:8px;object-fit:cover;display:block"></td>
+			<td style="padding-left:10px">
+				<span style="display:block;font-size:15px;font-weight:700;color:#fff">ValphaSignet · Price Alert</span>
+				<span style="display:block;font-size:11px;color:#99c9cc">Track everything, miss nothing.</span>
 			</td>
-			<td style="vertical-align:middle;text-align:right">
-				<span style="display:inline-block;background:${changeBg};color:${changeColor};font-size:14px;font-weight:700;padding:5px 12px;border-radius:999px">${arrow}${absPct ?? ''}${absPct ? '%' : ''}</span>
+			<td style="text-align:right;vertical-align:top">
+				<span style="display:block;font-size:11px;color:#cde9eb">${nowStr} ICT</span>
 			</td>
 		</tr></table>
 	</div>
-	${sparkline ? `<div style="background:#fff;line-height:0"><img src="${sparkline}" alt="${a.symbol} day chart" width="440" height="110" style="width:100%;max-width:440px;height:auto;display:block;border:0"></div>` : ''}
 	<div style="padding:24px">
-		${a.price != null ? `<span style="display:block;font-size:28px;font-weight:800;color:#fff;margin-bottom:2px">${fmtPrice(a.price)}</span>` : ''}
-		${moveLine ? `<span style="display:block;font-size:13px;color:#94a3b8;margin-bottom:18px">${moveLine}</span>` : ''}
-		<div style="border-top:1px solid #1e293b;padding-top:16px;margin-bottom:16px">
-			<span style="display:block;font-size:11px;font-weight:700;letter-spacing:.5px;color:#0d9488;text-transform:uppercase;margin-bottom:6px">Price Alert</span>
-			<span style="display:block;font-size:14px;color:#cbd5e1;line-height:1.5;margin-bottom:2px">Price approaching the level you're watching</span>
-			${a.condition ? `<span style="display:block;font-size:12px;color:#94a3b8;margin-top:2px">Target: ${a.condition} · Detected ${detectedAtIct()}</span>` : ''}
-		</div>
-		<table style="width:100%;border-collapse:collapse;border-top:1px solid #1e293b;margin-bottom:20px"><tr>
-			<td style="padding-top:14px;font-size:12px;color:#94a3b8">${trendLabel}</td>
-			<td style="padding-top:14px;text-align:right;font-size:14px;font-weight:700;color:${changeColor}">${trendText}</td>
-		</tr></table>
-		<a href="${url}" style="display:block;text-align:center;background:#0d9488;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600">Open ${a.symbol} Chart →</a>
+		<span style="display:block;font-size:15px;font-weight:600;color:#0f2e33">${assetName}</span>
+		<span style="display:block;font-size:34px;font-weight:800;color:#0f172a;margin:2px 0 4px">${a.price != null ? fmtPrice(a.price) : ''} ${absPct ? `<span style="font-size:16px;font-weight:700;color:${changeColor}">${arrow} ${absPct}%</span>` : ''}</span>
+		${moveLine ? `<span style="display:block;font-size:13px;color:#64748b;margin-bottom:4px">${moveLine}</span>` : ''}
+		<span style="display:block;font-size:13px;color:#475569;line-height:1.5;margin-bottom:4px">Price approaching the level you're watching</span>
+		${a.condition ? `<span style="display:block;font-size:12px;color:#64748b;margin-bottom:16px">We alerted you as the price reached your target — <strong style="color:#0f4d56">${a.condition}</strong></span>` : '<span style="display:block;height:12px"></span>'}
+		${chartUrl ? `<span style="display:block;font-size:11px;font-weight:700;letter-spacing:.5px;color:#0f4d56;text-transform:uppercase;margin-bottom:6px">Price Trend — 24H</span>
+		<div style="background:#fff;border-radius:12px;padding:8px;margin-bottom:12px;line-height:0"><img src="${chartUrl}" alt="${a.symbol} 24h trend" width="424" height="190" style="width:100%;max-width:424px;height:auto;display:block;border:0"></div>` : ''}
+		${statsRow}
+		<a href="${url}" style="display:block;text-align:center;background:#2e8d90;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600">View ${a.symbol} Chart →</a>
 	</div>
-	<div style="padding:14px 24px;background:#0b1120;text-align:center">
-		<a href="${SITE_URL}/settings" style="font-size:11px;color:#64748b;text-decoration:none">ValphaSignet · Manage alert preferences</a>
+	<div style="background:#0f4d56;padding:14px 24px;text-align:center">
+		<span style="display:block;font-size:11px;color:#cde9eb;line-height:1.5">This data is provided by ValphaSignet to help you track the market faster and see the big picture more easily.</span>
+		<span style="display:block;font-size:11px;font-weight:700;color:#fff;margin-top:4px">ValphaSignet — Smarter Insights. Better Decisions.</span>
 	</div>
 </div>`;
 }
 
-function renderAlertText(a: AlertEmailData): string {
+function renderAlertText(a: AlertEmailData, series: TrendSeries | null = null): string {
 	const priceLine =
 		a.price != null
 			? `\n${fmtPrice(a.price)}${a.changePercent != null ? ` (${fmtPercent(a.changePercent)} ${a.isCrypto ? 'in the last 24 hours' : 'today'})` : ''}`
 			: '';
 	const targetLine = a.condition ? `\nTarget: ${a.condition} · Detected ${detectedAtIct()}` : '';
-	return `${a.title}\n${a.symbol}${priceLine}${targetLine}\n\n${a.message}\n\n${SITE_URL}${a.actionPath}`;
+	const stats = series
+		? `\n24h High: ${series.high != null ? fmtPrice(series.high) : '—'} · 24h Low: ${series.low != null ? fmtPrice(series.low) : '—'} · 24h Volume: ${series.volume != null ? fmtCompactUsd(series.volume) : '—'}`
+		: '';
+	return `${a.title}\n${series?.name || a.symbol}${priceLine}${targetLine}${stats}\n\n${a.message}\n\n${SITE_URL}${a.actionPath}`;
 }
 
 function renderEconomicHtml(e: EconomicEmailData): string {
