@@ -9,7 +9,7 @@ const FROM = env.ALERT_EMAIL_FROM || "ValphaSignet Alerts <onboarding@resend.dev
 // clients can't load relative URLs).
 const SITE_URL = (env.PUBLIC_SITE_URL || "https://www.valphasignet.xyz").replace(/\/$/, "")
 
-type Severity = "info" | "warning" | "critical" | "danger"
+
 
 let client: Resend | null = null
 
@@ -86,17 +86,10 @@ export interface AlertEmail {
   sector?: string
   price?: number
   changePercent?: number
-}
-
-const SEVERITY_COLOR: Record<Severity, string> = {
-  info: "#10b981",
-  warning: "#f59e0b",
-  critical: "#94a3b8",
-  danger: "#94a3b8",
-}
-
-function severityColor(severity: string): string {
-  return SEVERITY_COLOR[severity as Severity] ?? SEVERITY_COLOR.info
+  /** Human-readable trigger condition, e.g. "> $1" or "crossed above $200". */
+  condition?: string
+  /** Crypto assets move 24/7 — switches the change window wording. */
+  isCrypto?: boolean
 }
 
 function fmtPrice(n: number): string {
@@ -105,6 +98,24 @@ function fmtPrice(n: number): string {
 
 function fmtPercent(n: number): string {
   return `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`
+}
+
+/** Bangkok-time detection stamp (matches the LINE bubble's "Detected … ICT"). */
+function detectedAtIct(): string {
+  return `${new Date().toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Bangkok",
+  })} ICT`
+}
+
+/** Derive the subject from live data; falls back to the caller's title. */
+function alertSubject(a: AlertEmail): string {
+  if (a.changePercent == null) return a.title
+  const arrow = a.changePercent >= 0 ? "▲" : "▼"
+  const absPct = Math.abs(a.changePercent).toFixed(2)
+  return `VALPHASIGNET · ${a.symbol} ${arrow} ${absPct}% — Price Alert`
 }
 
 /** Brand header: square logo + wordmark, matching the web app navbar/sidebar. */
@@ -118,52 +129,61 @@ function renderHeader(): string {
     </div>`
 }
 
-/** Optional price block — only shown when a live price is available. */
-function renderPrice(a: AlertEmail): string {
-  if (a.price == null) return ""
-  const up = (a.changePercent ?? 0) >= 0
-  const changeHtml =
-    a.changePercent == null
-      ? ""
-      : `<span style="display:block;font-size:14px;font-weight:600;color:${up ? "#34d399" : "#f87171"}">${up ? "▲" : "▼"} ${fmtPercent(a.changePercent)} today</span>`
-  return `
-    <div style="text-align:right">
-      <span style="display:block;font-size:24px;font-weight:800;color:#fff">${fmtPrice(a.price)}</span>
-      ${changeHtml}
-    </div>`
-}
-
 function renderHtml(a: AlertEmail): string {
-  const color = severityColor(a.severity)
   const url = `${SITE_URL}${a.actionPath}`
   const subtitle = [a.companyName, a.sector].filter(Boolean).join(" · ")
+  const isUp = (a.changePercent ?? 0) >= 0
+  const arrow = isUp ? "▲" : "▼"
+  const changeColor = isUp ? "#16a34a" : "#ea580c"
+  const changeBg = isUp ? "#dcfce7" : "#ffedd5"
+  const absPct = a.changePercent != null ? Math.abs(a.changePercent).toFixed(2) : null
+  const moveLine = absPct
+    ? `${isUp ? "up" : "down"} ${absPct}% ${a.isCrypto ? "in the last 24 hours" : "today"}`
+    : ""
+  const trendLabel = a.isCrypto ? "Price Trend · 24H" : "Price Trend · Today"
+  const trendText = (a.changePercent ?? 0) > 0 ? "Bullish" : (a.changePercent ?? 0) < 0 ? "Bearish" : "Neutral"
 
   return `
   <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;background:#0f172a;border-radius:16px;overflow:hidden">
     ${renderHeader()}
-    <div style="padding:24px">
-      <div style="display:inline-block;background:${color}22;color:${color};font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:4px 10px;border-radius:6px;margin-bottom:16px">${a.title}</div>
+    <div style="background:#0d9488;padding:20px 24px">
+      <span style="display:block;font-size:11px;font-weight:700;letter-spacing:.5px;color:#99f6e4;margin-bottom:6px">VALPHASIGNET · MARKET ALERT</span>
       <table style="width:100%;border-collapse:collapse"><tr>
-        <td style="vertical-align:top">
-          <span style="display:block;font-size:20px;font-weight:700;color:#fff">${a.symbol}</span>
-          ${subtitle ? `<span style="display:block;font-size:12px;color:#94a3b8;margin-top:2px">${subtitle}</span>` : ""}
+        <td style="vertical-align:middle">
+          <span style="display:block;font-size:24px;font-weight:800;color:#fff">${a.symbol}</span>
+          ${subtitle ? `<span style="display:block;font-size:12px;color:#ccfbf1;margin-top:2px">${subtitle}</span>` : ""}
         </td>
-        <td style="vertical-align:top">${renderPrice(a)}</td>
+        <td style="vertical-align:middle;text-align:right">
+          <span style="display:inline-block;background:${changeBg};color:${changeColor};font-size:14px;font-weight:700;padding:5px 12px;border-radius:999px">${arrow}${absPct ?? ""}${absPct ? "%" : ""}</span>
+        </td>
       </tr></table>
-      <p style="font-size:14px;line-height:1.6;color:#cbd5e1;margin:18px 0 24px">${a.message}</p>
-      <a href="${url}" style="display:block;text-align:center;background:#059669;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600">View ${a.symbol} →</a>
+    </div>
+    <div style="padding:24px">
+      ${a.price != null ? `<span style="display:block;font-size:28px;font-weight:800;color:#fff;margin-bottom:2px">${fmtPrice(a.price)}</span>` : ""}
+      ${moveLine ? `<span style="display:block;font-size:13px;color:#94a3b8;margin-bottom:18px">${moveLine}</span>` : ""}
+      <div style="border-top:1px solid #1e293b;padding-top:16px;margin-bottom:16px">
+        <span style="display:block;font-size:11px;font-weight:700;letter-spacing:.5px;color:#0d9488;text-transform:uppercase;margin-bottom:6px">Price Alert</span>
+        <span style="display:block;font-size:14px;color:#cbd5e1;line-height:1.5;margin-bottom:2px">Price approaching the level you're watching</span>
+        ${a.condition ? `<span style="display:block;font-size:12px;color:#94a3b8;margin-top:2px">Target: ${a.condition} · Detected ${detectedAtIct()}</span>` : ""}
+      </div>
+      <table style="width:100%;border-collapse:collapse;border-top:1px solid #1e293b;margin-bottom:20px"><tr>
+        <td style="padding-top:14px;font-size:12px;color:#94a3b8">${trendLabel}</td>
+        <td style="padding-top:14px;text-align:right;font-size:14px;font-weight:700;color:${changeColor}">${trendText}</td>
+      </tr></table>
+      <a href="${url}" style="display:block;text-align:center;background:#0d9488;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600">Open ${a.symbol} Chart →</a>
     </div>
     <div style="padding:14px 24px;background:#0b1120;text-align:center">
-      <span style="font-size:11px;color:#64748b">ValphaSignet · You set up an alert for this stock</span>
+      <a href="${SITE_URL}/settings" style="font-size:11px;color:#64748b;text-decoration:none">ValphaSignet · Manage alert preferences</a>
     </div>
   </div>`
 }
 
 function renderText(a: AlertEmail): string {
   const priceLine = a.price != null
-    ? `\n${fmtPrice(a.price)}${a.changePercent != null ? ` (${fmtPercent(a.changePercent)} today)` : ""}`
+    ? `\n${fmtPrice(a.price)}${a.changePercent != null ? ` (${fmtPercent(a.changePercent)} ${a.isCrypto ? "in the last 24 hours" : "today"})` : ""}`
     : ""
-  return `${a.title}\n${a.symbol}${priceLine}\n\n${a.message}\n\n${SITE_URL}${a.actionPath}`
+  const targetLine = a.condition ? `\nTarget: ${a.condition} · Detected ${detectedAtIct()}` : ""
+  return `${a.title}\n${a.symbol}${priceLine}${targetLine}\n\n${a.message}\n\n${SITE_URL}${a.actionPath}`
 }
 
 /** Send a single alert email. No-ops (returns skipped) if RESEND_API_KEY is unset. */
@@ -174,7 +194,7 @@ export async function sendAlertEmail(a: AlertEmail): Promise<{ ok?: true; skippe
     const { error } = await c.emails.send({
       from: FROM,
       to: a.to,
-      subject: a.title,
+      subject: alertSubject(a),
       html: renderHtml(a),
       text: renderText(a),
     })

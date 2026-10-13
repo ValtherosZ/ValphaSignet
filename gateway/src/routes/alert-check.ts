@@ -203,17 +203,22 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		if (rule.channels.includes('email') && emailUsers.has(rule.user_id) && !(await wasEmailedToday(env, rule.user_id, rule.id))) {
 			const email = await getUserEmail(env, rule.user_id);
 			if (email) {
-				const sent = await sendAlertEmail(env, {
-					to: email,
-					symbol: rule.symbol,
-					title,
-					message,
-					severity: isBigMove ? 'warning' : 'info',
-					actionPath: `/stock/${encodeURIComponent(rule.symbol)}`,
-					price: quote.price,
-					changePercent: quote.change_percent,
-					insight: fastInsight
-				});
+			const sent = await sendAlertEmail(env, {
+				to: email,
+				symbol: rule.symbol,
+				title,
+				message,
+				severity: isBigMove ? 'warning' : 'info',
+				actionPath: `/stock/${encodeURIComponent(rule.symbol)}`,
+				price: quote.price,
+				changePercent: quote.change_percent,
+				condition,
+				isCrypto: isCryptoSymbol(rule.symbol),
+				dayLow: quote.low,
+				dayHigh: quote.high,
+				openPrice: quote.open,
+				previousClose: quote.previous_close
+			});
 				if (sent) {
 					emailsSent++;
 					delivered.push('email');

@@ -240,18 +240,20 @@ export const GET: RequestHandler = async ({ request, url }) => {
 					if (isEmailConfigured() && !(await wasEmailedToday(rule.user_id, rule.id))) {
 						const to = await emailFor(rule.user_id);
 						if (to) {
-							const r = await sendAlertEmail({
-								to,
-								symbol: rule.symbol,
-								title,
-								message,
-								severity: 'warning',
-								actionPath: `/stock/${rule.symbol}`,
-								companyName: fund?.name,
-								sector: fund?.sector,
-								price: quote?.price ?? fund?.price,
-								changePercent: quote?.changePercent ?? fund?.changePercent,
-							});
+						const r = await sendAlertEmail({
+							to,
+							symbol: rule.symbol,
+							title,
+							message,
+							severity: 'warning',
+							actionPath: `/stock/${rule.symbol}`,
+							companyName: fund?.name,
+							sector: fund?.sector,
+							price: quote?.price ?? fund?.price,
+							changePercent: quote?.changePercent ?? fund?.changePercent,
+							condition: `${operatorLabel(rule.operator)} ${rule.threshold}`,
+							isCrypto: rule.symbol.toUpperCase().endsWith('-USD'),
+						});
 							if (r.ok) {
 								emailsSent++;
 								await logEmailSent(rule.user_id, rule.id, rule.symbol, quote?.price ?? fund?.price ?? null);
