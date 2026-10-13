@@ -348,6 +348,8 @@ export interface DigestEmail {
   marketBriefing?: string | null
   portfolio?: { value: number; dayChangePct: number; dayChangeUsd: number }
   indices?: DigestIndex[]
+  /** Tracked (watchlist) movers — symbols the user follows without owning. */
+  watchlist?: DigestMover[]
 }
 
 function renderMoverRow(m: DigestMover, opts: { light?: boolean } = {}): string {
@@ -392,14 +394,25 @@ function renderBriefingHtml(briefing: string): string {
 }
 
 function renderIndexCell(idx: DigestIndex): string {
-  const up = (idx.changePercent ?? 0) >= 0
-  const color = up ? "#16a34a" : "#ea580c"
-  const arrow = up ? "▲" : "▼"
-  return `<td style="width:20%;padding:10px 6px;text-align:center;background:#fff;border:1px solid #e8ecef">
+	const up = (idx.changePercent ?? 0) >= 0
+	const color = up ? "#16a34a" : "#ea580c"
+	const arrow = up ? "▲" : "▼"
+	return `<td style="width:20%;padding:10px 6px;text-align:center;background:#fff;border:1px solid #e8ecef">
     <span style="display:block;font-size:10px;font-weight:700;color:#0f4d56;letter-spacing:.3px">${idx.label}</span>
     <span style="display:block;font-size:12px;font-weight:700;color:#0f2e33;margin-top:3px">${idx.price != null ? fmtCompactUsd(idx.price) : "—"}</span>
     ${idx.changePercent != null ? `<span style="display:block;font-size:10px;font-weight:700;color:${color};margin-top:2px">${arrow} ${fmtPercent(idx.changePercent)}</span>` : ""}
   </td>`
+}
+
+/** Watchlist movers card — tracked stocks (not held). */
+function renderWatchlistCard(watchlist?: DigestMover[]): string {
+	if (!watchlist || watchlist.length === 0) return ""
+	return `
+	<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px">
+		<tr><td colspan="2" style="padding:12px 16px 0;font-size:11px;font-weight:700;color:#0f4d56;text-transform:uppercase;letter-spacing:.5px">Watchlist Movers — stocks you're tracking</td></tr>
+		${watchlist.slice(0, 3).map((m) => renderMoverRow(m, { light: true })).join("")}
+		<tr><td colspan="2" style="padding:4px 16px 12px"></td></tr>
+	</table>`
 }
 
 function renderDigestHtml(d: DigestEmail): string {
@@ -447,6 +460,7 @@ function renderDigestHtml(d: DigestEmail): string {
           ${d.gainers.map((m) => renderMoverRow(m, { light: true })).join("")}
           <tr><td colspan="2" style="padding:4px 16px 12px"></td></tr>
         </table>
+        ${renderWatchlistCard(d.watchlist)}
         ${d.marketBriefing ? `<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px"><tr><td style="padding:14px 16px"><p style="font-size:13px;font-weight:700;color:#0f4d56;margin:0 0 8px">AI Market Insight</p>${renderBriefingHtml(d.marketBriefing)}</td></tr></table>` : ""}
         ${remaining > 0 ? `
         <a href="${SITE_URL}/settings" style="display:block;text-align:center;background:#f59e0b;color:#0f172a;text-decoration:none;padding:14px;border-radius:10px;font-size:14px;font-weight:700;margin-bottom:12px">
@@ -499,6 +513,7 @@ function renderDigestHtml(d: DigestEmail): string {
         <td style="text-align:right"><a href="${SITE_URL}/analytics" style="font-size:12px;color:#2e8d90;text-decoration:none;font-weight:600">View all →</a></td>
       </tr></table>
       ${moversCard}
+      ${renderWatchlistCard(d.watchlist)}
       ${d.marketBriefing ? `<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px"><tr><td style="padding:14px 16px"><p style="font-size:13px;font-weight:700;color:#0f4d56;margin:0 0 8px">AI Market Insight</p>${renderBriefingHtml(d.marketBriefing)}</td></tr></table>` : ""}
       ${d.bigMovers.length > 0
         ? `<p style="font-size:12px;color:#b45309;margin-bottom:16px">${d.bigMovers.length} position${d.bigMovers.length > 1 ? "s" : ""} moved <strong>more than 5%</strong> today</p>`
@@ -545,6 +560,10 @@ function renderDigestText(d: DigestEmail): string {
   }
   if (d.bigMovers.length) {
     lines.push("", `${d.bigMovers.length} position(s) moved >5% today`)
+  }
+  if (d.watchlist && d.watchlist.length > 0) {
+    lines.push("", "Watchlist movers (tracked stocks):")
+    for (const m of d.watchlist.slice(0, 3)) lines.push(`  ${m.symbol} ${fmtPercent(m.changePercent)}`)
   }
   lines.push("", `${SITE_URL}/analytics`)
   return lines.join("\n")

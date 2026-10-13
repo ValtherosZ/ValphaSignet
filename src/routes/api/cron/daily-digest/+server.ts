@@ -60,14 +60,43 @@ export const GET: RequestHandler = async ({ request }) => {
 		byUser.get(r.user_id)!.set(r.symbol.toUpperCase(), { qty: Number(r.quantity ?? 0), name: r.name });
 	}
 
-	if (byUser.size === 0) {
+	// 1b. Watchlist items — stocks the user tracks without owning. Watch-only
+	// users also receive the digest (they "track" the market too).
+	const { data: watchRows } = await supabaseAdmin
+		.from('watchlist')
+		.select('user_id, symbol');
+	const watchByUser = new Map<string, Set<string>>();
+	for (const r of (watchRows ?? []) as Array<{ user_id: string; symbol: string }>) {
+		if (!r.user_id || !r.symbol) continue;
+		if (!watchByUser.has(r.user_id)) watchByUser.set(r.user_id, new Set());
+		watchByUser.get(r.user_id)!.add(r.symbol.toUpperCase());
+	}
+
+	if (byUser.size === 0 && watchByUser.size === 0) {
 		return Response.json({ ok: true, users: 0, digests: 0, emailsSent: 0, ms: Date.now() - start });
 	}
 
-	// 2. Batch-fetch quotes for ALL symbols across users (one gateway call).
-	const allSymbols = [...new Set([...byUser.values()].flatMap((s) => [...s.keys()]))];
+	// 2. Batch-fetch quotes for ALL symbols across users (one gateway call) —
+	// portfolio holdings ∪ watchlist items.
+	const allSymbols = [
+		...new Set([
+			...[...byUser.values()].flatMap((s) => [...s.keys()]),
+			...[...watchByUser.values()].flatMap((s) => [...s])
+		])
+	];
 	const batch = await getWorkerQuotes(allSymbols).catch(() => null);
 	const quotes = batch ? workerBatchToFlat(batch) : {};
+
+	// Display-name lookup for watchlist movers (assets already carry names) —
+	// resolved via the Yahoo meta and cached across the whole run.
+	const nameCache = new Map<string, string | null>();
+	async function lookupName(symbol: string): Promise<string | undefined> {
+		if (nameCache.has(symbol)) return nameCache.get(symbol) ?? undefined;
+		const meta = await fetchYahoo24h(symbol).catch(() => null);
+		const name = meta?.name ?? null;
+		nameCache.set(symbol, name);
+		return name ?? undefined;
+	}
 
 	// 2b. Market indices strip (shared across all recipients, fetched once per run).
 	const INDEX_DEFS: Array<{ symbol: string; label: string }> = [
@@ -156,15 +185,18 @@ export const GET: RequestHandler = async ({ request }) => {
 		action_url: string;
 		is_read: boolean;
 	}> = [];
-	const composed = new Map<string, { movers: DigestMover[]; bigMovers: DigestMover[]; portfolio?: { value: number; dayChangePct: number; dayChangeUsd: number } }>();
+	const composed = new Map<string, { movers: DigestMover[]; bigMovers: DigestMover[]; watchlist: DigestMover[]; portfolio?: { value: number; dayChangePct: number; dayChangeUsd: number } }>();
+	const allUsers = new Set([...byUser.keys(), ...watchByUser.keys()]);
 
-	for (const [userId, holdings] of byUser) {
+	for (const userId of allUsers) {
 		try {
 			// Dedupe: skip if a daily_digest from today already exists for this user.
 			if (alreadyDigested.has(userId)) {
 				skipped++;
 				continue;
 			}
+
+			const holdings = byUser.get(userId) ?? new Map<string, { qty: number; name: string | null }>();
 
 			// Build per-symbol % change list (+ portfolio totals from quantity × price).
 			const movers: { symbol: string; name?: string; changePercent: number; price?: number }[] = [];
@@ -182,7 +214,25 @@ export const GET: RequestHandler = async ({ request }) => {
 				}
 			}
 
-			if (movers.length === 0) {
+			// Watchlist movers — tracked symbols NOT already held (those show in
+			// the portfolio section). Top 3 by absolute % change.
+			const watchlist: { symbol: string; name?: string; changePercent: number; price?: number }[] = [];
+			for (const sym of watchByUser.get(userId) ?? new Set<string>()) {
+				if (holdings.has(sym)) continue;
+				const q = quotes[sym];
+				if (q && typeof q.changePercent === 'number') {
+					watchlist.push({ symbol: sym, changePercent: q.changePercent, price: q.price });
+				}
+			}
+			watchlist.sort((a, b) => Math.abs(b.changePercent) - Math.abs(a.changePercent));
+			const watchTop = watchlist.slice(0, 3);
+			await Promise.all(
+				watchTop.map(async (m) => {
+					m.name = await lookupName(m.symbol);
+				})
+			);
+
+			if (movers.length === 0 && watchTop.length === 0) {
 				skipped++;
 				continue;
 			}
@@ -196,9 +246,11 @@ export const GET: RequestHandler = async ({ request }) => {
 						}
 					: undefined;
 
-			movers.sort((a, b) => b.changePercent - a.changePercent);
-			const top = movers[0];
-			const bottom = movers[movers.length - 1];
+			// Summary line covers portfolio movers when present, else watchlist.
+			const summaryList = movers.length > 0 ? movers : watchTop;
+			summaryList.sort((a, b) => b.changePercent - a.changePercent);
+			const top = summaryList[0];
+			const bottom = summaryList[summaryList.length - 1];
 			const bigMovers = movers.filter((m) => Math.abs(m.changePercent) >= 5);
 
 			// Compose a compact summary line.
@@ -207,6 +259,7 @@ export const GET: RequestHandler = async ({ request }) => {
 			if (bottom.symbol !== top.symbol) {
 				parts.push(`${bottom.symbol} ${bottom.changePercent >= 0 ? '+' : ''}${bottom.changePercent.toFixed(1)}%`);
 			}
+			if (movers.length === 0) parts.push('watchlist');
 			if (bigMovers.length > 0) {
 				parts.push(`${bigMovers.length} moved >5%`);
 			}
@@ -227,7 +280,12 @@ export const GET: RequestHandler = async ({ request }) => {
 				action_url: '/analytics',
 				is_read: false
 			});
-			composed.set(userId, { movers: movers as DigestMover[], bigMovers: bigMovers as DigestMover[], portfolio });
+			composed.set(userId, {
+				movers: movers as DigestMover[],
+				bigMovers: bigMovers as DigestMover[],
+				watchlist: watchTop as DigestMover[],
+				portfolio
+			});
 		} catch (err) {
 			errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
 		}
@@ -254,7 +312,7 @@ export const GET: RequestHandler = async ({ request }) => {
 				const to = await emailFor(userId);
 				if (!to) continue;
 				const isFreeTier = (tiers.get(userId) ?? 'free') === 'free';
-				const { movers, bigMovers, portfolio } = composed.get(userId)!;
+				const { movers, bigMovers, watchlist, portfolio } = composed.get(userId)!;
 
 				if (isFreeTier) {
 					// Free: top 3 biggest movers by absolute % change.
@@ -271,7 +329,8 @@ export const GET: RequestHandler = async ({ request }) => {
 						totalHoldings: movers.length,
 						marketBriefing,
 						portfolio,
-						indices: indicesSorted
+						indices: indicesSorted,
+						watchlist
 					});
 					if (result.ok) emailsSent++;
 				} else {
@@ -287,7 +346,8 @@ export const GET: RequestHandler = async ({ request }) => {
 						isFreeTier: false,
 						marketBriefing,
 						portfolio,
-						indices: indicesSorted
+						indices: indicesSorted,
+						watchlist
 					});
 					if (result.ok) emailsSent++;
 				}
