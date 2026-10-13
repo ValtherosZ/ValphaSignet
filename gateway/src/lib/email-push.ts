@@ -234,6 +234,44 @@ export function fmtCompactUsd(n: number): string {
 	return `$${n.toFixed(2)}`;
 }
 
+// ─── Stock logos (email-safe PNGs — SVGs don't render in Gmail/Outlook) ────
+
+const FMP_IMAGE_BASE = 'https://financialmodelingprep.com/image-stock';
+
+/** Resolve an email-safe PNG logo for a symbol (stocks + crypto); null if none. */
+export async function resolveLogoUrl(symbol: string): Promise<string | null> {
+	try {
+		const url = `${FMP_IMAGE_BASE}/${encodeURIComponent(symbol.toUpperCase())}.png`;
+		const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(4_000) });
+		return res.ok && (res.headers.get('content-type') || '').includes('image') ? url : null;
+	} catch {
+		return null;
+	}
+}
+
+const BADGE_COLORS = ['#0d9488', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#65a30d', '#0284c7', '#4f46e5'];
+
+function badgeColor(seed: string): string {
+	let h = 0;
+	for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+	return BADGE_COLORS[h % BADGE_COLORS.length];
+}
+
+/** Colored initials badge (StockAvatar-style) — the no-logo fallback. */
+function badgeHtml(symbol: string, size: number): string {
+	const initials = symbol.replace(/[^A-Z0-9]/gi, '').slice(0, 2).toUpperCase() || '?';
+	const fontSize = Math.max(9, Math.round(size * 0.42));
+	return `<table style="border-collapse:separate"><tr><td width="${size}" height="${size}" style="width:${size}px;height:${size}px;background:${badgeColor(symbol)};border-radius:${Math.round(size / 4)}px;text-align:center;vertical-align:middle;font-size:${fontSize}px;font-weight:700;color:#fff;font-family:Arial,sans-serif">${initials}</td></tr></table>`;
+}
+
+/** Logo table cell: PNG when available, initials badge otherwise. */
+function logoCellHtml(logo: string | null | undefined, symbol: string, size: number): string {
+	const img = logo
+		? `<img src="${logo}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px;border-radius:${Math.round(size / 5)}px;display:block;border:0">`
+		: badgeHtml(symbol, size);
+	return `<td width="${size + 6}" style="width:${size + 6}px;vertical-align:top;padding-right:8px">${img}</td>`;
+}
+
 /** Labeled 24h area chart (QuickChart) with time x-axis + comma y ticks. */
 export function buildTrendChartUrl(series: TrendSeries, isUp: boolean): string {
 	const accentColor = isUp ? '#16a34a' : '#ea580c';
@@ -281,8 +319,11 @@ function alertSubject(a: AlertEmailData): string {
 
 export async function sendAlertEmail(env: Env, data: AlertEmailData): Promise<boolean> {
 	if (!env.RESEND_API_KEY) return false;
-	const series = await fetchYahoo24h(data.symbol).catch(() => null);
-	const html = renderAlertHtml(data, series);
+	const [series, logo] = await Promise.all([
+		fetchYahoo24h(data.symbol).catch(() => null),
+		resolveLogoUrl(data.symbol).catch(() => null)
+	]);
+	const html = renderAlertHtml(data, series, logo);
 	const text = renderAlertText(data, series);
 	try {
 		const res = await fetch(RESEND_URL, {
@@ -383,7 +424,7 @@ function renderHeader(wordmarkColor: string = '#fff'): string {
 	</div>`
 }
 
-function renderAlertHtml(a: AlertEmailData, series: TrendSeries | null): string {
+function renderAlertHtml(a: AlertEmailData, series: TrendSeries | null, logo: string | null = null): string {
 	const url = `${SITE_URL}${a.actionPath}`;
 	const isUp = (a.changePercent ?? 0) >= 0;
 	const arrow = isUp ? '▲' : '▼';
@@ -436,9 +477,14 @@ function renderAlertHtml(a: AlertEmailData, series: TrendSeries | null): string 
 		</tr></table>
 	</div>
 	<div style="padding:24px">
-		<span style="display:block;font-size:15px;font-weight:600;color:#0f2e33">${assetName}</span>
-		<span style="display:block;font-size:34px;font-weight:800;color:#0f172a;margin:2px 0 4px">${a.price != null ? fmtPrice(a.price) : ''} ${absPct ? `<span style="font-size:16px;font-weight:700;color:${changeColor}">${arrow} ${absPct}%</span>` : ''}</span>
-		${moveLine ? `<span style="display:block;font-size:13px;color:#64748b;margin-bottom:4px">${moveLine}</span>` : ''}
+		<table style="width:100%;border-collapse:collapse;margin-bottom:4px"><tr>
+			${logoCellHtml(logo, a.symbol, 30)}
+			<td style="vertical-align:middle">
+				<span style="display:block;font-size:15px;font-weight:600;color:#0f2e33">${assetName}</span>
+				<span style="display:block;font-size:34px;font-weight:800;color:#0f172a;margin:2px 0 4px">${a.price != null ? fmtPrice(a.price) : ''} ${absPct ? `<span style="font-size:16px;font-weight:700;color:${changeColor}">${arrow} ${absPct}%</span>` : ''}</span>
+				${moveLine ? `<span style="display:block;font-size:13px;color:#64748b;margin-bottom:4px">${moveLine}</span>` : ''}
+			</td>
+		</tr></table>
 		<span style="display:block;font-size:13px;color:#475569;line-height:1.5;margin-bottom:4px">Price approaching the level you're watching</span>
 		${a.condition ? `<span style="display:block;font-size:12px;color:#64748b;margin-bottom:16px">We alerted you as the price reached your target — <strong style="color:#0f4d56">${a.condition}</strong></span>` : '<span style="display:block;height:12px"></span>'}
 		${chartUrl ? `<span style="display:block;font-size:11px;font-weight:700;letter-spacing:.5px;color:#0f4d56;text-transform:uppercase;margin-bottom:6px">Price Trend — 24H</span>

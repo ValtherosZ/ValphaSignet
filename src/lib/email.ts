@@ -173,9 +173,46 @@ export function fmtCompactUsd(n: number): string {
   return `$${n.toFixed(2)}`
 }
 
+// ─── Stock logos (email-safe PNGs — SVGs don't render in Gmail/Outlook) ────
+
+const FMP_IMAGE_BASE = "https://financialmodelingprep.com/image-stock"
+
+/** Resolve an email-safe PNG logo for a symbol (stocks + crypto); null if none. */
+export async function resolveLogoUrl(symbol: string): Promise<string | null> {
+  try {
+    const url = `${FMP_IMAGE_BASE}/${encodeURIComponent(symbol.toUpperCase())}.png`
+    const res = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(4_000) })
+    return res.ok && (res.headers.get("content-type") || "").includes("image") ? url : null
+  } catch {
+    return null
+  }
+}
+
+const BADGE_COLORS = ["#0d9488", "#2563eb", "#7c3aed", "#db2777", "#ea580c", "#65a30d", "#0284c7", "#4f46e5"]
+
+function badgeColor(seed: string): string {
+  let h = 0
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0
+  return BADGE_COLORS[h % BADGE_COLORS.length]
+}
+
+/** Colored initials badge (StockAvatar-style) — the no-logo fallback. */
+function badgeHtml(symbol: string, size: number): string {
+  const initials = symbol.replace(/[^A-Z0-9]/gi, "").slice(0, 2).toUpperCase() || "?"
+  const fontSize = Math.max(9, Math.round(size * 0.42))
+  return `<table style="border-collapse:separate"><tr><td width="${size}" height="${size}" style="width:${size}px;height:${size}px;background:${badgeColor(symbol)};border-radius:${Math.round(size / 4)}px;text-align:center;vertical-align:middle;font-size:${fontSize}px;font-weight:700;color:#fff;font-family:Arial,sans-serif">${initials}</td></tr></table>`
+}
+
+/** Logo table cell: PNG when available, initials badge otherwise. */
+function logoCellHtml(logo: string | null | undefined, symbol: string, size: number): string {
+  const img = logo
+    ? `<img src="${logo}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px;border-radius:${Math.round(size / 5)}px;display:block;border:0">`
+    : badgeHtml(symbol, size)
+  return `<td width="${size + 6}" style="width:${size + 6}px;vertical-align:top;padding-right:8px">${img}</td>`
+}
+
 /** Labeled 24h area chart (QuickChart). */
-export function buildTrendChartUrl(series: TrendSeries, isUp: boolean): string {
-  const accentColor = isUp ? "#16a34a" : "#ea580c"
+export function buildTrendChartUrl(series: TrendSeries, isUp: boolean): string {  const accentColor = isUp ? "#16a34a" : "#ea580c"
   const fillColor = isUp ? "rgba(22,163,74,0.10)" : "rgba(234,88,12,0.10)"
   const step = Math.max(1, Math.ceil(series.closes.length / 7))
   const labels = series.times.map((t, i) =>
@@ -218,7 +255,7 @@ function alertSubject(a: AlertEmail): string {
   return `VALPHASIGNET · ${a.symbol} ${arrow} ${absPct}% — Price Alert`
 }
 
-function renderHtml(a: AlertEmail, series: TrendSeries | null = null): string {
+function renderHtml(a: AlertEmail, series: TrendSeries | null = null, logo: string | null = null): string {
   const url = `${SITE_URL}${a.actionPath}`
   const isUp = (a.changePercent ?? 0) >= 0
   const arrow = isUp ? "▲" : "▼"
@@ -267,9 +304,14 @@ function renderHtml(a: AlertEmail, series: TrendSeries | null = null): string {
       </tr></table>
     </div>
     <div style="padding:24px">
-      <span style="display:block;font-size:15px;font-weight:600;color:#0f2e33">${assetName}</span>
-      <span style="display:block;font-size:34px;font-weight:800;color:#0f172a;margin:2px 0 4px">${a.price != null ? fmtPrice(a.price) : ""} ${absPct ? `<span style="font-size:16px;font-weight:700;color:${changeColor}">${arrow} ${absPct}%</span>` : ""}</span>
-      ${moveLine ? `<span style="display:block;font-size:13px;color:#64748b;margin-bottom:4px">${moveLine}</span>` : ""}
+      <table style="width:100%;border-collapse:collapse;margin-bottom:4px"><tr>
+        ${logoCellHtml(logo, a.symbol, 30)}
+        <td style="vertical-align:middle">
+          <span style="display:block;font-size:15px;font-weight:600;color:#0f2e33">${assetName}</span>
+          <span style="display:block;font-size:34px;font-weight:800;color:#0f172a;margin:2px 0 4px">${a.price != null ? fmtPrice(a.price) : ""} ${absPct ? `<span style="font-size:16px;font-weight:700;color:${changeColor}">${arrow} ${absPct}%</span>` : ""}</span>
+          ${moveLine ? `<span style="display:block;font-size:13px;color:#64748b;margin-bottom:4px">${moveLine}</span>` : ""}
+        </td>
+      </tr></table>
       <span style="display:block;font-size:13px;color:#475569;line-height:1.5;margin-bottom:4px">Price approaching the level you're watching</span>
       ${a.condition ? `<span style="display:block;font-size:12px;color:#64748b;margin-bottom:16px">We alerted you as the price reached your target — <strong style="color:#0f4d56">${a.condition}</strong></span>` : '<span style="display:block;height:12px"></span>'}
       ${chartUrl ? `<span style="display:block;font-size:11px;font-weight:700;letter-spacing:.5px;color:#0f4d56;text-transform:uppercase;margin-bottom:6px">Price Trend — 24H</span>
@@ -300,12 +342,15 @@ export async function sendAlertEmail(a: AlertEmail): Promise<{ ok?: true; skippe
   const c = getClient()
   if (!c) return { skipped: true }
   try {
-    const series = await fetchYahoo24h(a.symbol).catch(() => null)
+    const [series, logo] = await Promise.all([
+      fetchYahoo24h(a.symbol).catch(() => null),
+      resolveLogoUrl(a.symbol).catch(() => null)
+    ])
     const { error } = await c.emails.send({
       from: FROM,
       to: a.to,
       subject: alertSubject(a),
-      html: renderHtml(a, series),
+      html: renderHtml(a, series, logo),
       text: renderText(a, series),
     })
     if (error) {
@@ -328,6 +373,8 @@ export interface DigestMover {
   name?: string
   changePercent: number
   price?: number
+  /** Email-safe PNG logo (resolved at digest-build time). */
+  logo?: string | null
 }
 
 export interface DigestIndex {
@@ -360,6 +407,7 @@ function renderMoverRow(m: DigestMover, opts: { light?: boolean } = {}): string 
   const nameStr = m.name ? `<span style="display:block;font-size:11px;color:#94a3b8;margin-top:1px">${m.name}</span>` : ""
   return `
     <tr>
+      ${logoCellHtml(m.logo, m.symbol, 22)}
       <td style="padding:10px 0;border-bottom:1px solid #e8ecef">
         <span style="display:block;font-weight:700;color:#0f2e33;font-size:14px">${m.symbol}</span>
         ${nameStr}

@@ -33,7 +33,7 @@ export const GET: RequestHandler = async ({ request }) => {
 	// Lazy imports for email pipeline (avoids loading Clerk/Resend on every cold start).
 	const { getDigestSubscribers } = await import('@/lib/db/notification-preferences');
 	const { getUserEmail } = await import('@/lib/server/clerk-user');
-	const { sendDigestEmail, isEmailConfigured, fetchYahoo24h } = await import('@/lib/email');
+	const { sendDigestEmail, isEmailConfigured, fetchYahoo24h, resolveLogoUrl } = await import('@/lib/email');
 
 	// Pre-fetch the set of users who want the digest email.
 	const emailWanted = isEmailConfigured() ? new Set(await getDigestSubscribers()) : new Set<string>();
@@ -96,6 +96,16 @@ export const GET: RequestHandler = async ({ request }) => {
 		const name = meta?.name ?? null;
 		nameCache.set(symbol, name);
 		return name ?? undefined;
+	}
+
+	// Logo lookup (email-safe PNGs) for DISPLAYED movers — cached across the
+	// whole run (most users share popular symbols).
+	const logoCache = new Map<string, string | null>();
+	async function lookupLogo(symbol: string): Promise<string | null> {
+		if (logoCache.has(symbol)) return logoCache.get(symbol) ?? null;
+		const logo = await resolveLogoUrl(symbol).catch(() => null);
+		logoCache.set(symbol, logo);
+		return logo;
 	}
 
 	// 2b. Market indices strip (shared across all recipients, fetched once per run).
@@ -199,7 +209,7 @@ export const GET: RequestHandler = async ({ request }) => {
 			const holdings = byUser.get(userId) ?? new Map<string, { qty: number; name: string | null }>();
 
 			// Build per-symbol % change list (+ portfolio totals from quantity × price).
-			const movers: { symbol: string; name?: string; changePercent: number; price?: number }[] = [];
+			const movers: { symbol: string; name?: string; changePercent: number; price?: number; logo?: string | null }[] = [];
 			let value = 0;
 			let prevValue = 0;
 			for (const [sym, info] of holdings) {
@@ -216,7 +226,7 @@ export const GET: RequestHandler = async ({ request }) => {
 
 			// Watchlist movers — tracked symbols NOT already held (those show in
 			// the portfolio section). Top 3 by absolute % change.
-			const watchlist: { symbol: string; name?: string; changePercent: number; price?: number }[] = [];
+			const watchlist: { symbol: string; name?: string; changePercent: number; price?: number; logo?: string | null }[] = [];
 			for (const sym of watchByUser.get(userId) ?? new Set<string>()) {
 				if (holdings.has(sym)) continue;
 				const q = quotes[sym];
@@ -226,9 +236,16 @@ export const GET: RequestHandler = async ({ request }) => {
 			}
 			watchlist.sort((a, b) => Math.abs(b.changePercent) - Math.abs(a.changePercent));
 			const watchTop = watchlist.slice(0, 3);
+			// Resolve names + logos for the rows that will actually display:
+			// top-5 portfolio movers by |%| and the top-3 watchlist rows.
+			const displaySet = [...movers]
+				.sort((a, b) => Math.abs(b.changePercent) - Math.abs(a.changePercent))
+				.slice(0, 5)
+				.concat(watchTop);
 			await Promise.all(
-				watchTop.map(async (m) => {
-					m.name = await lookupName(m.symbol);
+				displaySet.map(async (m) => {
+					if (!m.name) m.name = await lookupName(m.symbol);
+					m.logo = await lookupLogo(m.symbol);
 				})
 			);
 
