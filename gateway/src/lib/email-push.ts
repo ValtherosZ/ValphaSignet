@@ -269,7 +269,7 @@ function logoCellHtml(logo: string | null | undefined, symbol: string, size: num
 	const img = logo
 		? `<img src="${logo}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px;border-radius:${Math.round(size / 5)}px;display:block;border:0">`
 		: badgeHtml(symbol, size);
-	return `<td width="${size + 6}" style="width:${size + 6}px;vertical-align:top;padding-right:8px">${img}</td>`;
+	return `<td width="${size + 6}" style="width:${size + 6}px;vertical-align:middle;padding-right:8px">${img}</td>`;
 }
 
 /** Labeled 24h area chart (QuickChart) with time x-axis + comma y ticks. */

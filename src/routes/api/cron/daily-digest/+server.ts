@@ -235,12 +235,13 @@ export const GET: RequestHandler = async ({ request }) => {
 				}
 			}
 			watchlist.sort((a, b) => Math.abs(b.changePercent) - Math.abs(a.changePercent));
-			const watchTop = watchlist.slice(0, 3);
+			const watchTop = watchlist.slice(0, 5);
 			// Resolve names + logos for the rows that will actually display:
-			// top-5 portfolio movers by |%| and the top-3 watchlist rows.
+			// top-8 portfolio movers by |%| (covers 4 gainers + 4 losers) and
+			// the top-5 watchlist rows.
 			const displaySet = [...movers]
 				.sort((a, b) => Math.abs(b.changePercent) - Math.abs(a.changePercent))
-				.slice(0, 5)
+				.slice(0, 8)
 				.concat(watchTop);
 			await Promise.all(
 				displaySet.map(async (m) => {
@@ -332,10 +333,10 @@ export const GET: RequestHandler = async ({ request }) => {
 				const { movers, bigMovers, watchlist, portfolio } = composed.get(userId)!;
 
 				if (isFreeTier) {
-					// Free: top 3 biggest movers by absolute % change.
+					// Free: top 4 biggest movers by absolute % change.
 					const topMovers = [...movers]
 						.sort((a, b) => Math.abs(b.changePercent) - Math.abs(a.changePercent))
-						.slice(0, 3);
+						.slice(0, 4);
 					const result = await sendDigestEmail({
 						to,
 						date: dateStr,
@@ -351,9 +352,9 @@ export const GET: RequestHandler = async ({ request }) => {
 					});
 					if (result.ok) emailsSent++;
 				} else {
-					// Premium: top 5 gainers + top 5 losers.
-					const gainers = movers.filter((m) => m.changePercent >= 0).slice(0, 5);
-					const losers = movers.filter((m) => m.changePercent < 0).slice(-5).reverse();
+					// Premium: top 4 gainers + top 4 losers.
+					const gainers = movers.filter((m) => m.changePercent >= 0).slice(0, 4);
+					const losers = movers.filter((m) => m.changePercent < 0).slice(-4).reverse();
 					const result = await sendDigestEmail({
 						to,
 						date: dateStr,

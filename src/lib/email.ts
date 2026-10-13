@@ -208,7 +208,7 @@ function logoCellHtml(logo: string | null | undefined, symbol: string, size: num
   const img = logo
     ? `<img src="${logo}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px;border-radius:${Math.round(size / 5)}px;display:block;border:0">`
     : badgeHtml(symbol, size)
-  return `<td width="${size + 6}" style="width:${size + 6}px;vertical-align:top;padding-right:8px">${img}</td>`
+  return `<td width="${size + 6}" style="width:${size + 6}px;vertical-align:middle;padding-right:8px">${img}</td>`
 }
 
 /** Labeled 24h area chart (QuickChart). */
@@ -458,7 +458,7 @@ function renderWatchlistCard(watchlist?: DigestMover[]): string {
 	return `
 	<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px">
 		<tr><td colspan="2" style="padding:12px 16px 0;font-size:11px;font-weight:700;color:#0f4d56;text-transform:uppercase;letter-spacing:.5px">Watchlist Movers — stocks you're tracking</td></tr>
-		${watchlist.slice(0, 3).map((m) => renderMoverRow(m, { light: true })).join("")}
+		${watchlist.slice(0, 5).map((m) => renderMoverRow(m, { light: true })).join("")}
 		<tr><td colspan="2" style="padding:4px 16px 12px"></td></tr>
 	</table>`
 }
@@ -523,9 +523,9 @@ function renderDigestHtml(d: DigestEmail): string {
     </div>`
   }
 
-  // Premium: gainers + losers side-by-side (top 3 each, mockup layout).
-  const g = d.gainers.slice(0, 3)
-  const l = d.losers.slice(0, 3)
+  // Premium: gainers + losers side-by-side (top 4 each).
+  const g = d.gainers.slice(0, 4)
+  const l = d.losers.slice(0, 4)
   const moversCard = (g.length > 0 || l.length > 0)
     ? `<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px">
         <tr>
