@@ -457,9 +457,9 @@ function renderWatchlistCard(watchlist?: DigestMover[]): string {
 	if (!watchlist || watchlist.length === 0) return ""
 	return `
 	<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px">
-		<tr><td colspan="2" style="padding:12px 16px 0;font-size:11px;font-weight:700;color:#0f4d56;text-transform:uppercase;letter-spacing:.5px">Watchlist Movers — stocks you're tracking</td></tr>
+		<tr><td colspan="3" style="padding:12px 16px 0;font-size:11px;font-weight:700;color:#0f4d56;text-transform:uppercase;letter-spacing:.5px">Watchlist Movers — stocks you're tracking</td></tr>
 		${watchlist.slice(0, 5).map((m) => renderMoverRow(m, { light: true })).join("")}
-		<tr><td colspan="2" style="padding:4px 16px 12px"></td></tr>
+		<tr><td colspan="3" style="padding:4px 16px 12px"></td></tr>
 	</table>`
 }
 
@@ -504,9 +504,9 @@ function renderDigestHtml(d: DigestEmail): string {
         ${indicesStrip}
         <span style="display:block;font-size:15px;font-weight:700;color:#0f2e33;margin-bottom:8px">Top Movers in Your Portfolio</span>
         <table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px">
-          <tr><td colspan="2" style="padding:12px 16px 0;font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.5px">Biggest Movers</td></tr>
+          <tr><td colspan="3" style="padding:12px 16px 0;font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.5px">Biggest Movers</td></tr>
           ${d.gainers.map((m) => renderMoverRow(m, { light: true })).join("")}
-          <tr><td colspan="2" style="padding:4px 16px 12px"></td></tr>
+          <tr><td colspan="3" style="padding:4px 16px 12px"></td></tr>
         </table>
         ${renderWatchlistCard(d.watchlist)}
         ${d.marketBriefing ? `<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px"><tr><td style="padding:14px 16px"><p style="font-size:13px;font-weight:700;color:#0f4d56;margin:0 0 8px">AI Market Insight</p>${renderBriefingHtml(d.marketBriefing)}</td></tr></table>` : ""}
