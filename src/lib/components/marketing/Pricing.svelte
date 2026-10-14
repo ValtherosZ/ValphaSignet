@@ -20,13 +20,13 @@
 		{ label: 'landing.pricing.row.alertRules', values: ['1', '5', '10'] },
 		{ label: 'landing.pricing.row.briefing', values: ['Once daily — top 3 movers', 'Once daily — full', 'Once daily — full'] },
 		{ label: 'landing.pricing.row.inApp', values: [true, true, true] },
-		{ label: 'landing.pricing.row.email', values: [true, true, true] },
+		{ label: 'landing.pricing.row.email', values: ['1/day per rule', '5/day per rule', '10/day per rule'] },
 		{ label: 'landing.pricing.row.line', values: [false, true, true] },
 		{ label: 'landing.pricing.row.ai', values: [false, true, true] },
 		{ label: 'landing.pricing.row.export', values: [false, true, true] },
 		{ label: 'landing.pricing.row.advanced', values: [false, false, true] },
 		{ label: 'landing.pricing.row.fundamentals', values: [false, false, true] },
-		{ label: 'landing.pricing.row.support', values: [false, false, true] }
+		{ label: 'landing.pricing.row.support', values: [false, false, '⭐ In-app reports'] }
 	];
 
 	const price = (plan: (typeof plans)[number]) =>

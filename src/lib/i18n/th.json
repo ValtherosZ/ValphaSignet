@@ -196,7 +196,7 @@
   "landing.pricing.row.alertRules": "กฎการแจ้งเตือน",
   "landing.pricing.row.briefing": "สรุปรายวัน",
   "landing.pricing.row.inApp": "แจ้งเตือนในแอป",
-  "landing.pricing.row.email": "แจ้งเตือนอีเมล",
+  "landing.pricing.row.email": "อีเมลแจ้งเตือน / วัน",
   "landing.pricing.row.line": "แจ้งเตือน LINE",
   "landing.pricing.row.ai": "วิเคราะห์ด้วย AI",
   "landing.pricing.row.export": "ส่งออก CSV และ PDF",
