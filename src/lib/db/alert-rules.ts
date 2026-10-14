@@ -143,6 +143,28 @@ export async function getAllNotifications(limit = 50, userId?: string): Promise<
 }
 
 /**
+ * Today's (UTC) big_move row for this user+symbol, if any. The server-side
+ * authority for big-move dedupe: browsers dedupe in localStorage (per
+ * device/day — other devices or a fresh storage re-fire), and the
+ * big-moves cron dedupes only its own inserts, so the POST path must check
+ * the DB itself before inserting. Mirrors the cron's dedupe query.
+ */
+export async function findTodayBigMove(userId: string, symbol: string): Promise<Notification | null> {
+  const todayStart = new Date().toISOString().split("T")[0]
+  const { data, error } = await supabaseAdmin
+    .from("notifications")
+    .select("id,symbol,title,message,metric,current_value,threshold_value,is_read,type,severity,created_at,action_url,alert_rule_id")
+    .eq("user_id", userId)
+    .eq("type", "big_move")
+    .eq("symbol", symbol.toUpperCase())
+    .gte("created_at", todayStart)
+    .order("created_at", { ascending: false })
+    .limit(1)
+  if (error) throw error
+  return (data && data[0]) || null
+}
+
+/**
  * Batched variant of createNotification for cron jobs (big-moves,
  * daily-digest): one insert round-trip for N rows instead of N inserts.
  * Throws on error — callers own the 500 mapping.

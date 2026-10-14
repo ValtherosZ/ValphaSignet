@@ -37,6 +37,20 @@ export const POST: RequestHandler = async (event) => {
 	// big_move notifications get type='big_move' so NotificationWatcher can
 	// skip them (avoiding duplicate toasts with BigMoveWatcher).
 	const { createNotification } = await import('@/lib/db/alert-rules');
+
+	// Big-move dedupe — the DB is the single authority: browsers dedupe in
+	// localStorage (per device/day — a second device or fresh storage
+	// re-fires), and the big-moves cron only dedupes its own inserts. If a
+	// big_move row for this user+symbol already exists today (UTC), return
+	// it without inserting.
+	if (body.type === 'big_move' && body.symbol) {
+		const { findTodayBigMove } = await import('@/lib/db/alert-rules');
+		const existing = await findTodayBigMove(userId, body.symbol).catch(() => null);
+		if (existing) {
+			return Response.json({ ...existing, deduped: true });
+		}
+	}
+
 	const notification = await createNotification(
 		{
 			symbol: body.symbol.toUpperCase(),
