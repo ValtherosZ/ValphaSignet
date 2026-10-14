@@ -10,6 +10,7 @@
   "nav.news": "ข่าว",
   "nav.notifications": "การแจ้งเตือน",
   "nav.settings": "ตั้งค่า",
+  "nav.reportProblem": "แจ้งปัญหา",
   "nav.signOut": "ออกจากระบบ",
   "nav.searchPlaceholder": "ค้นหาหุ้น…",
   "section.navigation": "การนำทาง",
@@ -260,5 +261,18 @@
   "kpi.hint.grossWinLoss": "กำไรรวม / ขาดทุนรวม",
   "kpi.hint.benchmarkUnavailable": "ไม่มีข้อมูล Benchmark",
   "kpi.hint.winsLosses": "{w}ชนะ / {l}แพ้",
-  "kpi.hint.noTrades": "ยังไม่มีไม้ที่ปิด"
+  "kpi.hint.noTrades": "ยังไม่มีไม้ที่ปิด",
+
+  "report.title": "แจ้งปัญหา",
+  "report.description": "เล่าปัญหาที่พบ — เราจะตอบกลับไปที่อีเมลของบัญชีคุณ",
+  "report.nameLabel": "ชื่อ (ไม่บังคับ)",
+  "report.namePlaceholder": "ชื่อของคุณ",
+  "report.messageLabel": "ปัญหา",
+  "report.placeholder": "เกิดอะไรขึ้น? ระบุหน้าที่คุณใช้อยู่ด้วย…",
+  "report.tooShort": "กรุณาใส่รายละเอียดเพิ่มอีกนิด (อย่างน้อย 10 ตัวอักษร)",
+  "report.cancel": "ยกเลิก",
+  "report.submit": "ส่งรายงาน",
+  "report.sending": "กำลังส่ง…",
+  "report.success": "ส่งรายงานแล้ว — เราจะติดต่อกลับทางอีเมล",
+  "report.error": "ส่งรายงานไม่สำเร็จ กรุณาลองอีกครั้ง"
 }
