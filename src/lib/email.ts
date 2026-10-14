@@ -654,7 +654,11 @@ const SUPPORT_EMAIL = env.SUPPORT_EMAIL || "valtherosz@gmail.com"
 
 /**
  * Send a support / Investor-activation request to the owner's inbox.
- * `replyTo` is set to the sender's address so replies land with the requester.
+ * `replyTo` is set to the sender's address so replies land with the
+ * requester — BUT Resend overrides `reply_to` to the account owner when
+ * sending from the unverified onboarding@resend.dev address, so the
+ * sender's email is ALSO baked into the subject and the first body line
+ * (copy-pasteable no matter what the provider does with headers).
  */
 export async function sendSupportEmail(s: SupportEmail): Promise<{ ok?: true; skipped?: true; error?: unknown }> {
   const c = getClient()
@@ -664,8 +668,9 @@ export async function sendSupportEmail(s: SupportEmail): Promise<{ ok?: true; sk
       from: FROM,
       to: SUPPORT_EMAIL,
       replyTo: s.email,
-      subject: `[Support] ${s.topic} — ${s.name}`,
+      subject: `[Support] ${s.topic} — ${s.name} <${s.email}>`,
       text: [
+        `Reply to this address: ${s.email}`,
         `Topic: ${s.topic}`,
         s.cadence ? `Plan: Investor ${s.cadence}` : "",
         `Name: ${s.name}`,

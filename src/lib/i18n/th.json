@@ -263,7 +263,7 @@
   "kpi.hint.winsLosses": "{w}ชนะ / {l}แพ้",
   "kpi.hint.noTrades": "ยังไม่มีไม้ที่ปิด",
 
-  "report.title": "แจ้งปัญหา",
+  "report.title": "ช่วยเหลือและการสนับสนุน",
   "report.description": "เล่าปัญหาที่พบ — เราจะตอบกลับไปที่อีเมลของบัญชีคุณ",
   "report.nameLabel": "ชื่อ (ไม่บังคับ)",
   "report.namePlaceholder": "ชื่อของคุณ",
