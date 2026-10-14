@@ -17,8 +17,8 @@
 	const rows: { label: string; values: [Cell, Cell, Cell] }[] = [
 		{ label: 'landing.pricing.row.positions', values: ['5', '10', 'Unlimited'] },
 		{ label: 'landing.pricing.row.watchlist', values: ['3', '10', 'Unlimited'] },
-		{ label: 'landing.pricing.row.alertRules', values: ['3', '5', 'Unlimited'] },
-		{ label: 'landing.pricing.row.briefing', values: ['Top 3 movers', 'Full', 'Full'] },
+		{ label: 'landing.pricing.row.alertRules', values: ['1', '5', '10'] },
+		{ label: 'landing.pricing.row.briefing', values: ['Once daily — top 3 movers', 'Once daily — full', 'Once daily — full'] },
 		{ label: 'landing.pricing.row.inApp', values: [true, true, true] },
 		{ label: 'landing.pricing.row.email', values: [true, true, true] },
 		{ label: 'landing.pricing.row.line', values: [false, true, true] },

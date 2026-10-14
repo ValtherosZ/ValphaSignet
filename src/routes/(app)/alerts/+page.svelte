@@ -51,7 +51,7 @@
 	// query is pending/errored — the free fallback must never gate a paid
 	// tier mid-load ("Plan limit reached" flash).
 	const tierReady = $derived(!subscription.isPending && !subscription.isError);
-	const ruleLimit = $derived(limitOr(subscription.data?.limits?.alertRules, 3));
+	const ruleLimit = $derived(limitOr(subscription.data?.limits?.alertRules, 1));
 	const atLimit = $derived(tierReady && ruleLimit !== null && allRules.length >= ruleLimit);
 
 	const METRIC_LABEL: Record<AlertMetric, string> = {

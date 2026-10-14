@@ -29,7 +29,7 @@ export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
 	free: {
 		positions: 5,
 		watchlist: 3,
-		alertRules: 3,
+		alertRules: 1,
 		aiChat: 5,
 		aiFinancialAnalysis: 3,
 		aiPortfolioAnalysis: 1,
@@ -51,7 +51,7 @@ export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
 	investor: {
 		positions: null,
 		watchlist: null,
-		alertRules: null,
+		alertRules: 10,
 		aiChat: null,
 		aiFinancialAnalysis: 50,
 		aiPortfolioAnalysis: 20,
