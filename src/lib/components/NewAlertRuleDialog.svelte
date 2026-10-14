@@ -6,7 +6,8 @@
 	import { Label } from '$lib/components/ui/label';
 	import { Badge } from '$lib/components/ui/badge';
 	import Plus from '@lucide/svelte/icons/plus';
-	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
+	import { useWatchlist } from '$lib/queries/watchlist.svelte';
+	import { usePortfolio } from '$lib/queries/portfolio.svelte';
 	import { useAlertRuleMutations, type NewAlertRuleInput } from '$lib/queries/alert-rules.svelte';
 	import { useNotificationPreferences } from '$lib/queries/notification-preferences.svelte';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
@@ -17,7 +18,6 @@
 	let open = $state(false);
 
 	let symbol = $state('');
-	let name = $state('');
 	let metric = $state<AlertMetric>('price');
 	let operator = $state<AlertOperator>('gt');
 	let threshold = $state<number | ''>('');
@@ -29,6 +29,21 @@
 	const mutations = useAlertRuleMutations();
 	const notifPrefs = useNotificationPreferences();
 	const isLineLinked = $derived(!!notifPrefs.data?.line_user_id);
+
+	// Symbol choices are scoped to what the user already tracks — watchlist
+	// ∪ open positions (stocks AND crypto). Deduped by symbol, sorted.
+	const watchlistQ = useWatchlist();
+	const portfolioQ = usePortfolio();
+	const trackedSymbols = $derived.by(() => {
+		const map = new Map<string, string>();
+		for (const r of watchlistQ.data ?? []) map.set(r.symbol.toUpperCase(), r.name ?? r.symbol);
+		for (const p of portfolioQ.data?.positions ?? []) {
+			if (p.is_active) map.set(p.symbol.toUpperCase(), p.name ?? p.symbol);
+		}
+		return [...map.entries()]
+			.map(([symbol, name]) => ({ symbol, name }))
+			.sort((a, b) => a.symbol.localeCompare(b.symbol));
+	});
 
 	const METRICS: { value: AlertMetric; label: string; hint: string }[] = [
 		{ value: 'price', label: 'Price', hint: 'Last trade price ($)' },
@@ -68,17 +83,12 @@
 
 	const canSubmit = $derived(
 		!!symbol &&
+			trackedSymbols.length > 0 &&
 			threshold !== '' &&
 			Number.isFinite(Number(threshold)) &&
 			channels.size > 0 &&
 			!submitting
 	);
-
-	function onPick(r: { symbol: string; name?: string | null }): void {
-		symbol = r.symbol;
-		name = r.name ?? r.symbol;
-		error = null;
-	}
 
 	function toggleChannel(c: AlertChannel): void {
 		const next = new Set(channels);
@@ -89,7 +99,6 @@
 
 	function reset(): void {
 		symbol = '';
-		name = '';
 		metric = 'price';
 		operator = 'gt';
 		threshold = '';
@@ -145,12 +154,28 @@
 		</Dialog.Header>
 
 		<form onsubmit={submit} class="flex flex-col gap-4">
-			<!-- Symbol -->
+			<!-- Symbol — scoped to what the user tracks (watchlist + positions) -->
 			<div class="flex flex-col gap-1.5">
 				<Label>Symbol</Label>
-				<SymbolSearch onselect={onPick} />
-				{#if symbol}
-					<p class="text-xs text-muted-foreground">{name}</p>
+				{#if watchlistQ.isPending || portfolioQ.isPending}
+					<p class="text-xs text-muted-foreground">Loading your symbols…</p>
+				{:else if trackedSymbols.length === 0}
+					<p class="rounded-md bg-muted/50 p-2.5 text-xs text-muted-foreground">
+						Track a stock or crypto first — add one to your watchlist or open a position,
+						then create an alert on it.
+					</p>
+				{:else}
+					<Select.Root type="single" bind:value={symbol}>
+						<Select.Trigger class="w-full">
+							{symbol || 'Pick a symbol you track…'}
+						</Select.Trigger>
+						<Select.Content>
+							{#each trackedSymbols as t (t.symbol)}
+								<Select.Item value={t.symbol} label={t.symbol}>{t.symbol} — {t.name}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+					<p class="text-xs text-muted-foreground">Only symbols you track (watchlist + positions)</p>
 				{/if}
 			</div>
 

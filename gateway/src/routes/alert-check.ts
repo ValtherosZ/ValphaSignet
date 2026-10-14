@@ -21,7 +21,8 @@
 import type { CachedQuote, Env, NewsItem } from '../env';
 import { getActiveAlertRules, getLineLinkedUsers, getEmailOptedInUsers, getAlertRuleSymbols, createNotification, updateRule, updateRulesBatch, tryClaimRule, getUserSubscriptionStatus, type RuleTouchPatch } from '../lib/supabase-rest';
 import { sendLineAlert } from '../lib/line-push';
-import { getUserEmail, sendAlertEmail, wasEmailedToday, logEmailSent } from '../lib/email-push';
+import { tierLimits } from '../lib/tiers';
+	import { getUserEmail, sendAlertEmail, emailCountToday, logEmailSent } from '../lib/email-push';
 import { isMarketOpen, isCryptoSymbol } from '../market-hours';
 import { withBudget } from '../providers/finnhub';
 import { getLlamaInsight } from '../lib/llama-ai';
@@ -119,6 +120,9 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	// batch_touch_rules RPC at flush time, falling back to per-rule PATCHes
 	// when migration 025 isn't applied yet. Was one PATCH per rule per minute.
 	const touches = new Map<string, RuleTouchPatch>();
+	// Per-run subscription-status cache for the tiered email cap — a user
+	// with several triggered rules resolves their tier once per tick.
+	const tierCache = new Map<string, string>();
 
 	for (const rule of rules) {
 		const sym = rule.symbol.toUpperCase();
@@ -198,31 +202,41 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		const delivered: string[] = [];
 		let bestInsight = fastInsight;
 
-		// Send email — only if the user opted into email globally AND the rule
-		// selected the email channel, and not already sent today.
-		if (rule.channels.includes('email') && emailUsers.has(rule.user_id) && !(await wasEmailedToday(env, rule.user_id, rule.id))) {
-			const email = await getUserEmail(env, rule.user_id);
-			if (email) {
-			const sent = await sendAlertEmail(env, {
-				to: email,
-				symbol: rule.symbol,
-				title,
-				message,
-				severity: isBigMove ? 'warning' : 'info',
-				actionPath: `/stock/${encodeURIComponent(rule.symbol)}`,
-				price: quote.price,
-				changePercent: quote.change_percent,
-				condition,
-				isCrypto: isCryptoSymbol(rule.symbol),
-				dayLow: quote.low,
-				dayHigh: quote.high,
-				openPrice: quote.open,
-				previousClose: quote.previous_close
-			});
-				if (sent) {
-					emailsSent++;
-					delivered.push('email');
-					await logEmailSent(env, rule.user_id, rule.id, rule.symbol, quote.price);
+		// Send email — only if the user opted into email globally, the rule
+		// selected the email channel, and today's per-rule count is still
+		// under the tier cap (free 1 / premium 5 / investor 10).
+		if (rule.channels.includes('email') && emailUsers.has(rule.user_id)) {
+			// Per-run tier cache: a user with several triggered rules resolves once.
+			let tier = tierCache.get(rule.user_id);
+			if (tier === undefined) {
+				tier = await getUserSubscriptionStatus(env, rule.user_id).catch(() => 'free');
+				tierCache.set(rule.user_id, tier);
+			}
+			const sentToday = await emailCountToday(env, rule.user_id, rule.id);
+			if (sentToday < tierLimits(tier).alertEmailsPerDay) {
+				const email = await getUserEmail(env, rule.user_id);
+				if (email) {
+					const sent = await sendAlertEmail(env, {
+						to: email,
+						symbol: rule.symbol,
+						title,
+						message,
+						severity: isBigMove ? 'warning' : 'info',
+						actionPath: `/stock/${encodeURIComponent(rule.symbol)}`,
+						price: quote.price,
+						changePercent: quote.change_percent,
+						condition,
+						isCrypto: isCryptoSymbol(rule.symbol),
+						dayLow: quote.low,
+						dayHigh: quote.high,
+						openPrice: quote.open,
+						previousClose: quote.previous_close
+					});
+					if (sent) {
+						emailsSent++;
+						delivered.push('email');
+						await logEmailSent(env, rule.user_id, rule.id, rule.symbol, quote.price);
+					}
 				}
 			}
 		}
