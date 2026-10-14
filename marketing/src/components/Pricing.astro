@@ -5,6 +5,8 @@ const dashboardUrl =
 	import.meta.env.PUBLIC_DASHBOARD_URL ||
 	'https://www.valphasignet.xyz/dashboard';
 
+const pricingUrl = dashboardUrl.replace(/\/dashboard$/, '/pricing');
+
 const plans = [
 	{
 		name: 'Free',
@@ -36,9 +38,9 @@ const plans = [
 		yearly: '$41.50',
 		monthlyNote: 'Per month',
 		yearlyNote: '$498 billed yearly — 2 months free',
-		blurb: 'Unlock everything. Activated manually.',
-		cta: 'Request Investor',
-		href: '/support#investor',
+		blurb: 'Unlock everything.',
+		cta: 'Get Investor',
+		href: pricingUrl,
 		primary: false,
 		popular: false,
 	},
@@ -208,12 +210,10 @@ const rows: { label: string; values: [Cell, Cell, Cell] }[] = [
 				</div>
 			</div>
 
-			<p class="mt-5 max-w-[46rem] text-[0.8125rem] leading-relaxed text-ink-3">
-				Prices in USD. No card is required to start on Free, yearly billing
-				saves 17%, and a subscription can be cancelled from Settings. Investor
-				is activated manually — message us on LINE or by email and we will set
-				it up.
-			</p>
+		<p class="mt-5 max-w-[46rem] text-[0.8125rem] leading-relaxed text-ink-3">
+			Prices in USD. No card is required to start on Free, yearly billing
+			saves 17%, and a subscription can be cancelled from Settings.
+		</p>
 		</div>
 	</div>
 </section>

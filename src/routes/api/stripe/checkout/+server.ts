@@ -18,12 +18,18 @@ export const POST: RequestHandler = async (event) => {
 	const body = await event.request.json().catch(() => ({}));
 	const plan = body.plan;
 	const cadence = body.cadence === 'yearly' ? 'yearly' : 'monthly';
-	// Investor is manual/contact-us only — not available via self-serve checkout.
-	if (plan !== 'premium') {
-		return Response.json({ error: 'Only Premium is available via checkout. Contact us for Investor.' }, { status: 400 });
+	if (plan !== 'premium' && plan !== 'investor') {
+		return Response.json({ error: 'Unknown plan. Available plans: Premium and Investor.' }, { status: 400 });
 	}
 
-	const priceId = cadence === 'yearly' ? PRICE_IDS.premiumYearly() : PRICE_IDS.premiumMonthly();
+	const priceId =
+		plan === 'investor'
+			? cadence === 'yearly'
+				? PRICE_IDS.investorYearly()
+				: PRICE_IDS.investorMonthly()
+			: cadence === 'yearly'
+				? PRICE_IDS.premiumYearly()
+				: PRICE_IDS.premiumMonthly();
 	if (!priceId) {
 		return Response.json({ error: 'Price not configured for this plan/cadence' }, { status: 503 });
 	}
