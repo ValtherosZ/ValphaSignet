@@ -17,7 +17,7 @@ test('tierLimits returns the exact matrix for each status', () => {
 	assert.deepEqual(tierLimits('free'), {
 		positions: 5,
 		watchlist: 3,
-		alertRules: 3,
+		alertRules: 1,
 		aiChat: 5,
 		aiFinancialAnalysis: 3,
 		aiPortfolioAnalysis: 1,
@@ -39,7 +39,7 @@ test('tierLimits returns the exact matrix for each status', () => {
 	assert.deepEqual(tierLimits('investor'), {
 		positions: null,
 		watchlist: null,
-		alertRules: null,
+		alertRules: 10,
 		aiChat: null,
 		aiFinancialAnalysis: 50,
 		aiPortfolioAnalysis: 20,
