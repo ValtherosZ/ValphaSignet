@@ -30,29 +30,22 @@ import {
 
 /**
  * `POST /stripe/checkout` — body `{ plan, cadence }`.
- * Both `premium` and `investor` are self-serve. `client_reference_id` +
- * subscription metadata carry the Clerk user id so the webhook can map the
- * subscription back to the user.
+ * Only `premium` is self-serve (investor is contact-us), matching the
+ * SvelteKit route. `client_reference_id` + subscription metadata carry the
+ * Clerk user id so the webhook can map the subscription back to the user.
  */
 export async function handleStripeCheckout(env: Env, userId: string, req: Request): Promise<Response> {
 	const body = (await req.json().catch(() => ({}))) as { plan?: string; cadence?: string };
 	const plan = body.plan;
 	const cadence = body.cadence === 'yearly' ? 'yearly' : 'monthly';
-	if (plan !== 'premium' && plan !== 'investor') {
+	if (plan !== 'premium') {
 		return Response.json(
-			{ error: 'Unknown plan. Available plans: Premium and Investor.' },
+			{ error: 'Only Premium is available via checkout. Contact us for Investor.' },
 			{ status: 400 }
 		);
 	}
 
-	const priceId =
-		plan === 'investor'
-			? cadence === 'yearly'
-				? env.STRIPE_PRICE_INVESTOR_YEARLY
-				: env.STRIPE_PRICE_INVESTOR_MONTHLY
-			: cadence === 'yearly'
-				? env.STRIPE_PRICE_PREMIUM_YEARLY
-				: env.STRIPE_PRICE_PREMIUM_MONTHLY;
+	const priceId = cadence === 'yearly' ? env.STRIPE_PRICE_PREMIUM_YEARLY : env.STRIPE_PRICE_PREMIUM_MONTHLY;
 	if (!priceId) {
 		return Response.json({ error: 'Price not configured for this plan/cadence' }, { status: 503 });
 	}

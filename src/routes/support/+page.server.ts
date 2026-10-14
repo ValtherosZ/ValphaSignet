@@ -14,6 +14,33 @@ function validate(input: Record<string, string>): string | null {
 }
 
 export const actions: Actions = {
+	investor: async ({ request }) => {
+		const fd = await request.formData();
+		const raw = {
+			name: String(fd.get('name') ?? ''),
+			email: String(fd.get('email') ?? ''),
+			cadence: String(fd.get('cadence') ?? ''),
+			message: String(fd.get('message') ?? ''),
+			website: String(fd.get('website') ?? ''),
+		};
+		if (raw.website) return { success: true, action: 'investor' as const };
+		const error = validate(raw);
+		if (error) return fail(400, { error, action: 'investor', values: raw });
+		if (!['Monthly $50', 'Yearly $498'].includes(raw.cadence)) return fail(400, { error: 'Please choose a plan cadence.', action: 'investor', values: raw });
+		const result = await sendSupportEmail({
+			name: raw.name.trim(),
+			email: raw.email.trim(),
+			topic: 'Investor activation request',
+			cadence: raw.cadence,
+			message: raw.message.trim(),
+		});
+		if (result.error) {
+			console.error('[support] investor send failed:', result.error);
+			return fail(500, { error: 'Something went wrong sending your request. Try again or contact us on LINE.', action: 'investor', values: raw });
+		}
+		return { success: true, action: 'investor' };
+	},
+
 	general: async ({ request }) => {
 		const fd = await request.formData();
 		const raw = {
@@ -36,7 +63,7 @@ export const actions: Actions = {
 		});
 		if (result.error) {
 			console.error('[support] general send failed:', result.error);
-			return fail(500, { error: 'Something went wrong sending your message. Please try again or email us directly.', action: 'general', values: raw });
+			return fail(500, { error: 'Something went wrong sending your message. Try again or contact us on LINE.', action: 'general', values: raw });
 		}
 		return { success: true, action: 'general' };
 	},

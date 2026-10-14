@@ -7,7 +7,14 @@
 
 	let { form } = $props();
 
+	const lineUrl = 'https://line.me/R/ti/p/@355wfaqz';
 	const contactEmail = 'valtherosz@gmail.com';
+	const lineOaUrl = (import.meta.env.VITE_LINE_OA_URL as string | undefined) ?? 'https://line.me/R/ti/p/@355wfaqz';
+
+	const cadences = [
+		{ value: 'Monthly $50', label: 'Monthly — $50/month' },
+		{ value: 'Yearly $498', label: 'Yearly — $498/year (save 17%)' },
+	];
 
 	const topics = [
 		{ value: 'Billing', label: 'Billing' },
@@ -23,7 +30,7 @@
 		},
 		{
 			q: 'How do I get the Investor plan?',
-			a: 'Subscribe instantly from the Pricing page — choose monthly ($50) or yearly ($498) and pay by card. Your tier activates immediately after checkout, and you can cancel anytime from Settings.',
+			a: 'The Investor plan is activated manually. Send a request through the form on this page (choose your monthly or yearly cadence), and we will reply with the next steps and activate your account.',
 		},
 		{
 			q: 'How do I link my LINE account for alerts?',
@@ -47,7 +54,7 @@
 <svelte:head>
 	<title>Support — ValphaSignet</title>
 	<link rel="canonical" href="https://www.valphasignet.xyz/support" />
-	<meta name="description" content="Contact ValphaSignet support or browse the FAQ." />
+	<meta name="description" content="Contact ValphaSignet support, request Investor plan activation, or browse the FAQ." />
 </svelte:head>
 
 <div class="bg-background min-h-screen">
@@ -55,11 +62,18 @@
 		<header class="mb-10 text-center">
 			<h1 class="text-3xl font-bold md:text-4xl">Support</h1>
 			<p class="text-muted-foreground mt-3 text-sm md:text-base">
-				Questions or issues — we reply by email.
+				Questions, issues, or Investor plan requests — we reply by email. For the fastest
+				response, message us on LINE.
 			</p>
 			<div class="mt-5 flex flex-wrap items-center justify-center gap-3">
+				<a href={lineUrl} target="_blank" rel="noopener" class="inline-flex h-9 items-center rounded-lg bg-[#06C755] px-4 text-sm font-semibold text-white hover:opacity-90">
+					Chat on LINE
+				</a>
 				<a href={`mailto:${contactEmail}`} class="border-input inline-flex h-9 items-center rounded-lg border px-4 text-sm font-semibold hover:bg-muted">
 					Email us
+				</a>
+				<a href={lineOaUrl} target="_blank" rel="noopener" class="border-input inline-flex h-9 items-center rounded-lg border px-4 text-sm font-semibold hover:bg-muted">
+					Add LINE OA
 				</a>
 			</div>
 		</header>
@@ -67,16 +81,52 @@
 		<section id="investor" class="mb-8 scroll-mt-8">
 			<Card>
 				<CardHeader>
-					<CardTitle>Investor plan</CardTitle>
+					<CardTitle>Request Investor plan activation</CardTitle>
 					<CardDescription>
-						Available to purchase instantly on the Pricing page — monthly or yearly,
-						cancel anytime from Settings.
+						Investor is activated manually. Tell us which cadence you want and we will
+						reply with the payment link and activate your tier.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<a href="/pricing" class="block sm:inline-block">
-						<Button class="w-full sm:w-auto">Go to Pricing</Button>
-					</a>
+					{#if form?.success && form?.action === 'investor'}
+						<div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm">
+							<p class="font-semibold text-emerald-600">Request sent!</p>
+							<p class="text-muted-foreground mt-1">
+								We received your Investor request and will reply to your email with the
+								next steps.
+							</p>
+						</div>
+					{:else}
+						<form method="POST" action="?/investor" class="space-y-4">
+							<input type="text" name="website" class="hidden" tabindex="-1" autocomplete="off" aria-hidden="true" />
+							{#if form?.error && form?.action === 'investor'}
+								<p class="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{form.error}</p>
+							{/if}
+							<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+								<div class="space-y-1.5">
+									<Label for="inv-name">Name</Label>
+									<Input id="inv-name" name="name" placeholder="Your name" required maxlength={80} value={form?.values?.name ?? ''} />
+								</div>
+								<div class="space-y-1.5">
+									<Label for="inv-email">Email</Label>
+									<Input id="inv-email" name="email" type="email" placeholder="you@example.com" required value={form?.values?.email ?? ''} />
+								</div>
+							</div>
+							<div class="space-y-1.5">
+								<Label for="inv-cadence">Plan</Label>
+								<select id="inv-cadence" name="cadence" class="border-input bg-transparent flex h-9 w-full items-center rounded-lg border px-3 text-sm" required>
+									{#each cadences as c}
+										<option value={c.value} selected={(form?.values as { cadence?: string } | undefined)?.cadence === c.value}>{c.label}</option>
+									{/each}
+								</select>
+							</div>
+							<div class="space-y-1.5">
+								<Label for="inv-message">Message</Label>
+								<Textarea id="inv-message" name="message" placeholder="Anything we should know (optional but helpful)…" maxlength={4000} required value={form?.values?.message ?? ''} />
+							</div>
+							<Button type="submit" class="w-full sm:w-auto">Send Investor request</Button>
+						</form>
+					{/if}
 				</CardContent>
 			</Card>
 		</section>

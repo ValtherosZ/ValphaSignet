@@ -108,7 +108,7 @@ export const pricingPlans: LandingSection<PricingPlan[]> = {
 			monthlyNoteKey: 'landing.pricing.investor.note',
 			yearlyNoteKey: 'landing.pricing.yearlyNote',
 			ctaKey: 'landing.pricing.investor.cta',
-			href: '/pricing',
+			href: '/support#investor',
 			primary: false,
 			popular: false,
 			checkout: 'NONE'
