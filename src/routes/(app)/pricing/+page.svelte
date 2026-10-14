@@ -12,8 +12,6 @@
 	import X from '@lucide/svelte/icons/x';
 	import Crown from '@lucide/svelte/icons/crown';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
-	import MessageCircle from '@lucide/svelte/icons/message-circle';
-	import Mail from '@lucide/svelte/icons/mail';
 	import AlertCircle from '@lucide/svelte/icons/alert-circle';
 	import Lock from '@lucide/svelte/icons/lock';
 	import { page } from '$app/state';
@@ -59,7 +57,7 @@
 		{
 			name: 'Investor',
 			price: { monthly: 50, yearly: 498 },
-			description: 'Unlock everything. Contact us.',
+			description: 'Unlock everything.',
 			features: [
 				{ label: 'Unlimited positions', included: true },
 				{ label: 'Unlimited watchlist', included: true },
@@ -75,9 +73,6 @@
 		},
 	];
 
-	const contactEmail = 'valtherosz@gmail.com';
-	const contactLine = 'https://line.me/ti/p/~napath8899';
-
 	/**
 	 * Features that gate-redirect here with `?locked=<key>` (e.g. analytics
 	 * +page.server.ts → `/pricing?locked=analytics`). Maps the key to the
@@ -88,11 +83,6 @@
 		analytics: { label: 'Advanced analytics', tier: 'investor' }
 	};
 	const lockedInfo = $derived(LOCKED_FEATURES[page.url.searchParams.get('locked') ?? ''] ?? null);
-	// Investor is manually activated — prefill the email subject with the
-	// locked feature so the operator knows what to switch on.
-	const mailSubject = $derived(
-		lockedInfo ? `Investor Plan — unlock ${lockedInfo.label}` : 'Investor Plan'
-	);
 
 	// When arriving from a gate-redirect, scroll the unlocking tier into view.
 	$effect(() => {
@@ -165,8 +155,8 @@
 			<Alert.Title>{lockedInfo.label} is an Investor feature</Alert.Title>
 			<Alert.Description>
 				That page redirected you here because your current plan doesn't include
-				{lockedInfo.label.toLowerCase()}. It's unlocked by the Investor plan — activated
-				manually, so message us on LINE or by email below and we'll switch it on for you.
+				{lockedInfo.label.toLowerCase()}. It's unlocked by the Investor plan — upgrade
+				below and it switches on instantly.
 			</Alert.Description>
 		</Alert.Root>
 	{/if}
@@ -249,39 +239,18 @@
 							<Button class="w-full" variant="outline" disabled>
 								Current Plan
 							</Button>
-						{:else if tier.name === 'Free'}
-							<a href="/dashboard" class="block">
-								<Button class="w-full" variant="outline">Get Started</Button>
-							</a>
-					{:else if tier.name === 'Investor'}
-						<div class="flex flex-col gap-2">
-							<a href="/support#investor" class="block">
-								<Button class="w-full gap-1.5">
-									<MessageCircle class="size-4" />
-									Request Investor
-								</Button>
-							</a>
-							<a href={contactLine} target="_blank" rel="noopener">
-								<Button class="w-full gap-1.5" variant="outline">
-									<MessageCircle class="size-4" />
-									DM on LINE
-								</Button>
-							</a>
-							<a href={`mailto:${contactEmail}?subject=${encodeURIComponent(mailSubject)}`} class="block">
-								<Button class="w-full gap-1.5" variant="outline">
-									<Mail class="size-4" />
-									Email Us
-								</Button>
-							</a>
-						</div>
-						{:else}
+				{:else if tier.name === 'Free'}
+						<a href="/dashboard" class="block">
+							<Button class="w-full" variant="outline">Get Started</Button>
+						</a>
+					{:else}
 							<Button
 								class="w-full"
 								variant="default"
 								disabled={checkoutLoading}
 								onclick={async () => {
 									checkoutLoading = true;
-									await upgrade('premium', yearly ? 'yearly' : 'monthly');
+									await upgrade(tier.name.toLowerCase(), yearly ? 'yearly' : 'monthly');
 									checkoutLoading = false;
 								}}
 							>
