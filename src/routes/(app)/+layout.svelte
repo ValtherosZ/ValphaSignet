@@ -32,7 +32,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import Newspaper from '@lucide/svelte/icons/newspaper';
 	import Settings from '@lucide/svelte/icons/settings';
-	import LifeBuoy from '@lucide/svelte/icons/life-buoy';
+	import CircleHelp from '@lucide/svelte/icons/circle-help';
 	import Crown from '@lucide/svelte/icons/crown';
 	import Menu from '@lucide/svelte/icons/menu';
 	import Search from '@lucide/svelte/icons/search';
@@ -266,7 +266,7 @@
 				onclick={() => (reportOpen = true)}
 				class="flex w-full items-center gap-3 rounded-md px-2 py-2 text-sm font-medium text-sidebar-foreground/80 transition-colors hover:bg-accent hover:text-accent-foreground"
 			>
-				<LifeBuoy class="h-4 w-4 shrink-0" />
+				<CircleHelp class="h-4 w-4 shrink-0" />
 				<span>{$t('nav.reportProblem')}</span>
 			</button>
 		</div>
