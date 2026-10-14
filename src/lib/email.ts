@@ -24,14 +24,14 @@ export function isEmailConfigured(): boolean {
 }
 
 /**
- * Once-per-day email dedup for alert rules. Mirrors the Worker's
- * `gateway/src/lib/email-push.ts:wasEmailedToday` — checks the `email_logs`
- * table for an existing send to this user+rule today. Prevents fundamentals
- * rules (rsi/pe/…) from emailing on every cooldown re-trigger.
- *
- * Returns false on any error so a transient DB failure never blocks a send.
+ * Alert emails sent today (rolling UTC day) for this user+rule — the caller
+ * applies the tier cap (shared TIER_LIMITS.alertEmailsPerDay: free 1,
+ * premium 5, investor 10). Mirrors the Worker's
+ * `gateway/src/lib/email-push.ts:emailCountToday`, but keeps this side's
+ * fail-open posture: returns 0 on error so a transient DB failure never
+ * blocks a send.
  */
-export async function wasEmailedToday(userId: string, ruleId: string): Promise<boolean> {
+export async function emailCountToday(userId: string, ruleId: string): Promise<number> {
   const todayStart = new Date().toISOString().split("T")[0]
   try {
     const { supabaseAdmin } = await import("@/lib/db/supabase-client")
@@ -42,15 +42,15 @@ export async function wasEmailedToday(userId: string, ruleId: string): Promise<b
       .eq("user_id", userId)
       .eq("alert_rule_id", ruleId)
       .gte("sent_at", todayStart)
-    if (error) return false
-    return (count ?? 0) > 0
+    if (error) return 0
+    return count ?? 0
   } catch {
-    return false
+    return 0
   }
 }
 
 /**
- * Record a sent alert email so `wasEmailedToday` can dedup the rest of today.
+ * Record a sent alert email so `emailCountToday` can count the rest of today.
  * Mirrors the Worker's `logEmailSent`. Best-effort: never throws.
  */
 export async function logEmailSent(

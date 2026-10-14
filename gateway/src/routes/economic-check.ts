@@ -15,7 +15,7 @@ import { analyzeEconomicLlama } from '../lib/llama-ai';
 import { getCachedInsight, cacheInsight, economicCacheKey } from '../lib/ai-cache';
 import { sendEconomicLineAlert } from '../lib/line-push';
 import { getLineLinkedUsers, getAllUserNotifPrefs, getPremiumUserIds, createNotification } from '../lib/supabase-rest';
-import { getUserEmail, sendEconomicEmail, logEmailSent, wasEmailedToday } from '../lib/email-push';
+	import { getUserEmail, sendEconomicEmail, logEmailSent, emailCountToday } from '../lib/email-push';
 
 const FREE_TIER_DAILY_LIMIT = 3;
 /**
@@ -231,7 +231,7 @@ export async function handleEconomicCheck(env: Env): Promise<{
 				prefs.emailEnabled &&
 				emailsSentToday + emailsSentThisTick < RESEND_DAILY_CAP &&
 				emailsSentThisTick < RESEND_TICK_CAP &&
-				!(await wasEmailedToday(env, userId, null))
+				(await emailCountToday(env, userId, null)) < 1
 			) {
 				const email = await getUserEmail(env, userId);
 				if (email) {

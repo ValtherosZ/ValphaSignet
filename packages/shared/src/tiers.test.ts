@@ -22,7 +22,8 @@ test('tierLimits returns the exact matrix for each status', () => {
 		aiFinancialAnalysis: 3,
 		aiPortfolioAnalysis: 1,
 		aiNewsAnalysis: 5,
-		aiBudgetThb: 50
+		aiBudgetThb: 50,
+		alertEmailsPerDay: 1
 	});
 	assert.deepEqual(tierLimits('premium'), {
 		positions: 10,
@@ -32,7 +33,8 @@ test('tierLimits returns the exact matrix for each status', () => {
 		aiFinancialAnalysis: 20,
 		aiPortfolioAnalysis: 5,
 		aiNewsAnalysis: 30,
-		aiBudgetThb: 200
+		aiBudgetThb: 200,
+		alertEmailsPerDay: 5
 	});
 	assert.deepEqual(tierLimits('investor'), {
 		positions: null,
@@ -42,8 +44,14 @@ test('tierLimits returns the exact matrix for each status', () => {
 		aiFinancialAnalysis: 50,
 		aiPortfolioAnalysis: 20,
 		aiNewsAnalysis: 100,
-		aiBudgetThb: null
+		aiBudgetThb: null,
+		alertEmailsPerDay: 10
 	});
+});
+
+test('alert email daily caps escalate monotonically with tier', () => {
+	assert.ok(TIER_LIMITS.free.alertEmailsPerDay < TIER_LIMITS.premium.alertEmailsPerDay);
+	assert.ok(TIER_LIMITS.premium.alertEmailsPerDay < TIER_LIMITS.investor.alertEmailsPerDay);
 });
 
 test('tierLimits maps unknown/missing status to free', () => {

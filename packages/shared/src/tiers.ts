@@ -21,6 +21,8 @@ export interface TierLimitSet {
 	aiNewsAnalysis: number | null;
 	/** Lifetime AI spend budget in THB (cost accrues only on paid models). null = unlimited. */
 	aiBudgetThb: number | null;
+	/** Daily alert emails per rule (rolling UTC day). LINE/in-app are not capped by this. */
+	alertEmailsPerDay: number;
 }
 
 export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
@@ -32,7 +34,8 @@ export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
 		aiFinancialAnalysis: 3,
 		aiPortfolioAnalysis: 1,
 		aiNewsAnalysis: 5,
-		aiBudgetThb: 50
+		aiBudgetThb: 50,
+		alertEmailsPerDay: 1
 	},
 	premium: {
 		positions: 10,
@@ -42,7 +45,8 @@ export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
 		aiFinancialAnalysis: 20,
 		aiPortfolioAnalysis: 5,
 		aiNewsAnalysis: 30,
-		aiBudgetThb: 200
+		aiBudgetThb: 200,
+		alertEmailsPerDay: 5
 	},
 	investor: {
 		positions: null,
@@ -52,7 +56,8 @@ export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
 		aiFinancialAnalysis: 50,
 		aiPortfolioAnalysis: 20,
 		aiNewsAnalysis: 100,
-		aiBudgetThb: null
+		aiBudgetThb: null,
+		alertEmailsPerDay: 10
 	}
 };
 
@@ -83,7 +88,11 @@ const KIND_NOUN: Record<keyof TierLimitSet, string> = {
 	aiFinancialAnalysis: 'AI financial analyses',
 	aiPortfolioAnalysis: 'AI portfolio analyses',
 	aiNewsAnalysis: 'AI news analyses',
-	aiBudgetThb: 'THB of AI credit'
+	aiBudgetThb: 'THB of AI credit',
+	// Not surfaced via limitReachedMessage (enforced silently in the alert
+	// email pipelines, not a client plan-limit 403) — noun kept for type
+	// completeness if that ever changes.
+	alertEmailsPerDay: 'alert emails per day'
 };
 
 /**

@@ -6,7 +6,8 @@
  * resolved via the shared `lib/clerk-api` client (single timeout + cache +
  * negative cache policy for the whole Worker).
  *
- * Once-per-day dedup is enforced via the `email_logs` table in Supabase.
+ * Daily tier-based caps are enforced via the `email_logs` table in Supabase
+ * (see emailCountToday + shared TIER_LIMITS.alertEmailsPerDay).
  */
 import type { Env } from '../env';
 import { clerkUserEmail } from './clerk-api';
@@ -35,17 +36,22 @@ export async function getUserEmail(env: Env, userId: string): Promise<string | n
 	}
 }
 
-// ─── Once-per-day dedup ──────────────────────────────────────
+// ─── Daily email count (tier-based cap) ──────────────────────
 
-export async function wasEmailedToday(
-	env: Env,
-	userId: string,
-	ruleId: string | null
-): Promise<boolean> {
+/**
+ * Alert emails sent today (rolling UTC day) for this user+rule. Tier caps
+ * are applied by the caller (shared TIER_LIMITS.alertEmailsPerDay: free 1,
+ * premium 5, investor 10). FAIL-CLOSED (returns Infinity on error): a
+ * Supabase blip returning "0 sent" made a trigger burst re-send to every
+ * affected user (duplicate alerts + Resend free-tier exhaustion). A
+ * sustained outage now suppresses email instead — strictly better.
+ * In-app + LINE notifications are unaffected.
+ */
+export async function emailCountToday(env: Env, userId: string, ruleId: string | null): Promise<number> {
 	const todayStart = new Date().toISOString().split('T')[0];
 	const query = ruleId
-		? `?user_id=eq.${encodeURIComponent(userId)}&alert_rule_id=eq.${encodeURIComponent(ruleId)}&sent_at=gte.${todayStart}&limit=1`
-		: `?user_id=eq.${encodeURIComponent(userId)}&alert_rule_id=is.null&sent_at=gte.${todayStart}&limit=1`;
+		? `?select=id&user_id=eq.${encodeURIComponent(userId)}&alert_rule_id=eq.${encodeURIComponent(ruleId)}&sent_at=gte.${todayStart}`
+		: `?select=id&user_id=eq.${encodeURIComponent(userId)}&alert_rule_id=is.null&sent_at=gte.${todayStart}`;
 	try {
 		const res = await fetch(
 			`${env.SUPABASE_URL}/rest/v1/email_logs${query}`,
@@ -58,19 +64,14 @@ export async function wasEmailedToday(
 			}
 		);
 		if (!res.ok) {
-			// FAIL-CLOSED (treat as "already emailed today"): a Supabase blip
-			// returning "not emailed" made a trigger burst re-send to every
-			// affected user (duplicate alerts + Resend free-tier exhaustion).
-			// A sustained outage now suppresses email instead — strictly
-			// better. In-app + LINE notifications are unaffected.
-			console.error(`[email-push] dedup check failed → ${res.status} (fail-closed)`);
-			return true;
+			console.error(`[email-push] daily-count check failed → ${res.status} (fail-closed)`);
+			return Number.POSITIVE_INFINITY;
 		}
 		const rows = (await res.json()) as unknown[];
-		return rows.length > 0;
+		return Array.isArray(rows) ? rows.length : Number.POSITIVE_INFINITY;
 	} catch (e) {
-		console.error('[email-push] dedup check threw (fail-closed):', e instanceof Error ? e.message : e);
-		return true;
+		console.error('[email-push] daily-count check threw (fail-closed):', e instanceof Error ? e.message : e);
+		return Number.POSITIVE_INFINITY;
 	}
 }
 

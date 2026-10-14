@@ -141,9 +141,11 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		updateEvaluatedValue,
 	} = await import('@/lib/db/alert-rules');
 	const { getUserEmail } = await import('@/lib/server/clerk-user');
-	const { sendAlertEmail, isEmailConfigured, wasEmailedToday, logEmailSent } = await import('@/lib/email');
+	const { sendAlertEmail, isEmailConfigured, emailCountToday, logEmailSent } = await import('@/lib/email');
 	const { getEmailOptedInUserIds, getLineLinkedUserMap } = await import('@/lib/db/notification-preferences');
 	const { sendText } = await import('@/lib/server/line');
+	const { tierLimits } = await import('$shared/tiers');
+	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
 
 	// Resolve each user's email at most once per run.
 	const emailCache = new Map<string, string | null>();
@@ -152,6 +154,15 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		const e = await getUserEmail(userId);
 		emailCache.set(userId, e);
 		return e;
+	}
+
+	// Resolve each user's tier at most once per run (tiered email cap).
+	const tierCache = new Map<string, string>();
+	async function tierFor(userId: string): Promise<string> {
+		if (tierCache.has(userId)) return tierCache.get(userId)!;
+		const t = await getSubscriptionStatus(userId).catch(() => 'free');
+		tierCache.set(userId, t);
+		return t;
 	}
 
 	try {
@@ -233,11 +244,14 @@ export const GET: RequestHandler = async ({ request, url }) => {
 					);
 				}
 
-				// Email — only if user opted into email globally AND rule selected email,
-				// AND not already emailed for this rule today (once-per-day dedup, mirrors
-				// the Worker's alert-check path so fundamentals rules don't spam).
+				// Email — only if user opted into email globally AND rule selected
+				// email, AND today's per-rule count is under the tier cap
+				// (free 1 / premium 5 / investor 10 — mirrors the Worker's
+				// alert-check path so both pipelines stay in lockstep).
 				if (rule.channels.includes('email') && emailOptedIn.has(rule.user_id)) {
-					if (isEmailConfigured() && !(await wasEmailedToday(rule.user_id, rule.id))) {
+					const userTier = await tierFor(rule.user_id);
+					const sentToday = await emailCountToday(rule.user_id, rule.id);
+					if (isEmailConfigured() && sentToday < tierLimits(userTier).alertEmailsPerDay) {
 						const to = await emailFor(rule.user_id);
 						if (to) {
 						const r = await sendAlertEmail({
@@ -269,8 +283,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 					const lineUserId = lineUsers.get(rule.user_id);
 					if (!lineUserId) continue;
 					// Tier gate: LINE delivery requires premium or above.
-					const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
-					const userTier = await getSubscriptionStatus(rule.user_id).catch(() => 'free');
+					const userTier = await tierFor(rule.user_id);
 					if (userTier === 'free') continue;
 					// sendText returns a structured result and logs failures with
 					// the [line] prefix — no silent drops, no thrown errors.
