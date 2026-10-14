@@ -19,7 +19,7 @@
 	import { Textarea } from '$lib/components/ui/textarea';
 	import { bff } from '$lib/api-client/index';
 	import { toast } from 'svelte-sonner';
-	import LifeBuoy from '@lucide/svelte/icons/life-buoy';
+	import CircleHelp from '@lucide/svelte/icons/circle-help';
 	import { t } from '$lib/i18n';
 
 	let { open = $bindable(false) } = $props();
@@ -68,7 +68,7 @@
 	<DialogContent class="max-w-md">
 		<Header>
 			<Title class="flex items-center gap-2">
-				<LifeBuoy class="size-4 shrink-0" />
+				<CircleHelp class="size-4 shrink-0" />
 				{$t('report.title')}
 			</Title>
 			<Description>{$t('report.description')}</Description>
