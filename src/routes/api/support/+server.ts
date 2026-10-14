@@ -27,11 +27,18 @@ export const POST: RequestHandler = async (event) => {
 		return Response.json({ error: 'No email address on file for your account.' }, { status: 400 });
 	}
 
+	// "Priority support" is an Investor perk — flag the report so the owner
+	// can triage it first in their inbox.
+	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
+	const tier = await getSubscriptionStatus(userId).catch(() => 'free');
+
 	const result = await sendSupportEmail({
 		name,
 		email,
 		topic: 'Problem report (in-app)',
-		message
+		message,
+		priority: tier === 'investor',
+		tierLabel: tier
 	});
 
 	if (result.error) {

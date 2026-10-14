@@ -31,7 +31,7 @@
 		},
 		{
 			q: 'Why am I not receiving email alerts?',
-			a: 'Check that your alert rule has Email enabled and that you are on Premium or Investor for LINE delivery (email works on all tiers). Each rule also has a daily email cap that resets at midnight UTC: 1 per day on Free, 5 on Premium, 10 on Investor. Also check your spam folder — alerts are sent from onboarding@resend.dev until we verify a custom sending domain.',
+			a: 'Check that your alert rule has Email enabled and that you are on Premium or Investor for LINE delivery (email works on all tiers). Each rule also has a daily email cap that resets at midnight UTC: 1 per day on Free, 5 on Premium, 10 on Investor. Also check your spam folder — alerts are sent from no-reply@valphasignet.xyz.',
 		},
 		{
 			q: 'Where does the market data come from?',

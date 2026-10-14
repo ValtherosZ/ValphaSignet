@@ -648,6 +648,10 @@ export interface SupportEmail {
   message: string
   /** Optional plan cadence for Investor activation requests. */
   cadence?: string
+  /** Investor-tier "priority support" — ⭐ prefix + plan line in the body. */
+  priority?: boolean
+  /** Sender's plan label, surfaced in the body for triage context. */
+  tierLabel?: string
 }
 
 const SUPPORT_EMAIL = env.SUPPORT_EMAIL || "valtherosz@gmail.com"
@@ -668,13 +672,14 @@ export async function sendSupportEmail(s: SupportEmail): Promise<{ ok?: true; sk
       from: FROM,
       to: SUPPORT_EMAIL,
       replyTo: s.email,
-      subject: `[Support] ${s.topic} — ${s.name} <${s.email}>`,
+      subject: `[Support]${s.priority ? " ⭐ PRIORITY" : ""} ${s.topic} — ${s.name} <${s.email}>`,
       text: [
         `Reply to this address: ${s.email}`,
         `Topic: ${s.topic}`,
         s.cadence ? `Plan: Investor ${s.cadence}` : "",
         `Name: ${s.name}`,
         `Email: ${s.email}`,
+        s.tierLabel ? `Sender plan: ${s.tierLabel}` : "",
         "",
         s.message,
       ].filter(Boolean).join("\n"),
