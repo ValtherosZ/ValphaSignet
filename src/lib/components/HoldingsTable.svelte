@@ -288,7 +288,7 @@ import { lang, locale } from '$lib/i18n';
 				<tr class="border-b text-left">
 					{#each [{ k: 'symbol' as const, label: 'Symbol', align: 'left' }, { k: 'shares' as const, label: 'Shares', align: 'right' }, { k: 'price' as const, label: 'Price', align: 'right' }, { k: 'todayPnl' as const, label: "Today's P&L", align: 'right' }, { k: 'value' as const, label: 'Value', align: 'right' }, { k: 'unrealizedPnl' as const, label: 'Total P&L', align: 'right' }] as col (col.k)}
 					{@const Icon = sortIcon(col.k)}
-						<th class="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+						<th class="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground {col.align === 'right' ? 'text-right' : ''}">
 							<button
 								type="button"
 								class="inline-flex items-center gap-1 hover:text-foreground {col.align === 'right'
