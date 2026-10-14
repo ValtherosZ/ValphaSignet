@@ -321,8 +321,10 @@
 	<NotificationWatcher />
 	<BigMoveWatcher />
 	<EarningsWatcher />
-	<!-- Desktop sidebar -->
-	<aside class="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar md:block">
+	<!-- Desktop sidebar — sticky + viewport height so the nav stays pinned
+	     while pages scroll under it; long nav lists scroll internally (the
+	     nav element is already overflow-y-auto). -->
+	<aside class="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar md:sticky md:top-0 md:block md:h-dvh">
 		{@render sidebarContent()}
 	</aside>
 

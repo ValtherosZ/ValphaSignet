@@ -263,7 +263,7 @@
   "kpi.hint.winsLosses": "{w}W / {l}L",
   "kpi.hint.noTrades": "No closed trades",
 
-  "report.title": "Report a problem",
+  "report.title": "Help & Support",
   "report.description": "Tell us what went wrong — we'll reply to your account email.",
   "report.nameLabel": "Name (optional)",
   "report.namePlaceholder": "Your name",
