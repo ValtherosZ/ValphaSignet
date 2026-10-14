@@ -32,6 +32,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import Newspaper from '@lucide/svelte/icons/newspaper';
 	import Settings from '@lucide/svelte/icons/settings';
+	import LifeBuoy from '@lucide/svelte/icons/life-buoy';
 	import Crown from '@lucide/svelte/icons/crown';
 	import Menu from '@lucide/svelte/icons/menu';
 	import Search from '@lucide/svelte/icons/search';
@@ -40,6 +41,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import SymbolSearch from '$lib/components/SymbolSearch.svelte';
 	import ChatWidget from '$lib/components/ChatWidget.svelte';
+	import ReportProblemDialog from '$lib/components/ReportProblemDialog.svelte';
 	import { goto } from '$app/navigation';
 
 	let { data, children } = $props();
@@ -53,6 +55,7 @@
 	const auth = useAuth();
 	let sidebarOpen = $state(false);
 	let paletteOpen = $state(false);
+	let reportOpen = $state(false);
 
 	// ---- Auth boot guard ----------------------------------------------------
 	// The (app) group's server layout already 307s unauthenticated requests
@@ -254,6 +257,19 @@
 				</div>
 			{/each}
 		</nav>
+		<!-- Report a problem — styled as a nav row but opens the popup
+		     (POST /api/support), not a route. Inside the shared snippet so
+		     the desktop sidebar AND the mobile drawer both get it. -->
+		<div class="px-2 pb-2">
+			<button
+				type="button"
+				onclick={() => (reportOpen = true)}
+				class="flex w-full items-center gap-3 rounded-md px-2 py-2 text-sm font-medium text-sidebar-foreground/80 transition-colors hover:bg-accent hover:text-accent-foreground"
+			>
+				<LifeBuoy class="h-4 w-4 shrink-0" />
+				<span>{$t('nav.reportProblem')}</span>
+			</button>
+		</div>
 		<Separator />
 		<!-- Footer -->
 		<div class="p-3">
@@ -418,6 +434,9 @@
 
 	<!-- Floating AI Chat — draggable bubble on every app page -->
 	<ChatWidget />
+
+	<!-- In-app problem report — opened from the sidebar nav button -->
+	<ReportProblemDialog bind:open={reportOpen} />
 </div>
 {/if}
 

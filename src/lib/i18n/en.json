@@ -10,6 +10,7 @@
   "nav.news": "News",
   "nav.notifications": "Notifications",
   "nav.settings": "Settings",
+  "nav.reportProblem": "Report a problem",
   "nav.signOut": "Sign out",
   "nav.searchPlaceholder": "Search stocks…",
   "section.navigation": "Navigation",
@@ -260,5 +261,18 @@
   "kpi.hint.grossWinLoss": "Gross win / loss",
   "kpi.hint.benchmarkUnavailable": "Benchmark unavailable",
   "kpi.hint.winsLosses": "{w}W / {l}L",
-  "kpi.hint.noTrades": "No closed trades"
+  "kpi.hint.noTrades": "No closed trades",
+
+  "report.title": "Report a problem",
+  "report.description": "Tell us what went wrong — we'll reply to your account email.",
+  "report.nameLabel": "Name (optional)",
+  "report.namePlaceholder": "Your name",
+  "report.messageLabel": "Problem",
+  "report.placeholder": "What happened? Include the page you were on…",
+  "report.tooShort": "Please add a bit more detail (at least 10 characters).",
+  "report.cancel": "Cancel",
+  "report.submit": "Send report",
+  "report.sending": "Sending…",
+  "report.success": "Report sent — we'll get back to you by email.",
+  "report.error": "Couldn't send your report. Please try again."
 }
