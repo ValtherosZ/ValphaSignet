@@ -65,7 +65,10 @@ export function tickWarmAndAlerts(env: Env): Promise<void> {
 		});
 }
 
-/** Keep Vercel functions warm (Hobby cold starts 8-10s). Bounded 8s, best-effort. */
+/** Keep Vercel functions warm (Hobby cold starts 8-10s). Bounded 8s, best-effort.
+ * Runs on the exclusive-slot minute :x3 (every 5 min) — was every minute, but
+ * 4 fetches stacked onto every core tick crowded the free-plan subrequest
+ * budget; a 5-min ping cadence still outlives Hobby's cold-start idle window. */
 export function tickKeepVercelWarm(): Promise<unknown> {
 	// /api/screener is the heaviest user-facing BFF route (TradingView scan —
 	// can't move to the Worker, TV blocks CF IPs) so it's the one worth
