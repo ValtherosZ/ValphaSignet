@@ -24,12 +24,22 @@ export const POST: RequestHandler = async (event) => {
 	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
 	const { getAllAlertRules } = await import('@/lib/db/alert-rules');
 	const status = await getSubscriptionStatus(userId);
-	const ruleLimit = tierLimits(status).alertRules;
-	if (ruleLimit !== null) {
-		const existing = await getAllAlertRules(userId);
-		if (existing.length >= ruleLimit) {
-			return Response.json({ error: limitReachedMessage('alertRules', ruleLimit) }, { status: 403 });
-		}
+	const limits = tierLimits(status);
+	const existing = await getAllAlertRules(userId);
+	if (limits.alertRules !== null && existing.length >= limits.alertRules) {
+		return Response.json({ error: limitReachedMessage('alertRules', limits.alertRules) }, { status: 403 });
+	}
+	// Per-channel ceilings (free tier split: 1 LINE + 3 email). A rule that
+	// selects BOTH channels consumes one slot from each budget. null = the
+	// tier has no per-channel cap (paid tiers use the total above).
+	const chans = (body.channels ?? []) as string[];
+	const lineCount = existing.filter((r) => (r.channels ?? []).includes('line')).length;
+	const emailCount = existing.filter((r) => (r.channels ?? []).includes('email')).length;
+	if (chans.includes('line') && limits.lineAlertRules !== null && lineCount >= limits.lineAlertRules) {
+		return Response.json({ error: limitReachedMessage('lineAlertRules', limits.lineAlertRules) }, { status: 403 });
+	}
+	if (chans.includes('email') && limits.emailAlertRules !== null && emailCount >= limits.emailAlertRules) {
+		return Response.json({ error: limitReachedMessage('emailAlertRules', limits.emailAlertRules) }, { status: 403 });
 	}
 
 	const { createAlertRule, updateEvaluatedValue } = await import('@/lib/db/alert-rules');

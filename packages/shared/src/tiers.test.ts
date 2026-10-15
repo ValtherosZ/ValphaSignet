@@ -17,39 +17,52 @@ test('tierLimits returns the exact matrix for each status', () => {
 	assert.deepEqual(tierLimits('free'), {
 		positions: 5,
 		watchlist: 3,
-		alertRules: 1,
+		alertRules: 4,
+		lineAlertRules: 1,
+		emailAlertRules: 3,
 		aiChat: 5,
 		aiFinancialAnalysis: 3,
 		aiPortfolioAnalysis: 1,
 		aiNewsAnalysis: 5,
 		aiBudgetThb: 50,
-		alertEmailsPerDay: 1
+		alertEmailsPerDay: 1,
+		lineAlertsPerDay: 1
 	});
 	assert.deepEqual(tierLimits('premium'), {
 		positions: 10,
 		watchlist: 10,
 		alertRules: 5,
+		lineAlertRules: null,
+		emailAlertRules: null,
 		aiChat: 20,
 		aiFinancialAnalysis: 20,
 		aiPortfolioAnalysis: 5,
 		aiNewsAnalysis: 30,
 		aiBudgetThb: 200,
-		alertEmailsPerDay: 5
+		alertEmailsPerDay: 5,
+		lineAlertsPerDay: 5
 	});
 	assert.deepEqual(tierLimits('investor'), {
 		positions: null,
 		watchlist: null,
 		alertRules: 10,
+		lineAlertRules: null,
+		emailAlertRules: null,
 		aiChat: null,
 		aiFinancialAnalysis: 50,
 		aiPortfolioAnalysis: 20,
 		aiNewsAnalysis: 100,
 		aiBudgetThb: null,
-		alertEmailsPerDay: 10
+		alertEmailsPerDay: 10,
+		lineAlertsPerDay: 10
 	});
 });
 
 test('alert email daily caps escalate monotonically with tier', () => {
+	assert.ok(TIER_LIMITS.free.lineAlertsPerDay < TIER_LIMITS.premium.lineAlertsPerDay);
+	assert.ok(TIER_LIMITS.premium.lineAlertsPerDay < TIER_LIMITS.investor.lineAlertsPerDay);
+	// Free channel split: 1 LINE + 3 email must fit inside the total ceiling.
+	assert.ok(TIER_LIMITS.free.lineAlertRules! + TIER_LIMITS.free.emailAlertRules! <= TIER_LIMITS.free.alertRules!);
 	assert.ok(TIER_LIMITS.free.alertEmailsPerDay < TIER_LIMITS.premium.alertEmailsPerDay);
 	assert.ok(TIER_LIMITS.premium.alertEmailsPerDay < TIER_LIMITS.investor.alertEmailsPerDay);
 });

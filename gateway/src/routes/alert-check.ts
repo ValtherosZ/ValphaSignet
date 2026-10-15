@@ -22,7 +22,7 @@ import type { CachedQuote, Env, NewsItem } from '../env';
 import { getActiveAlertRules, getLineLinkedUsers, getEmailOptedInUsers, getAlertRuleSymbols, createNotification, updateRule, updateRulesBatch, tryClaimRule, getUserSubscriptionStatus, type RuleTouchPatch } from '../lib/supabase-rest';
 import { sendLineAlert } from '../lib/line-push';
 import { tierLimits } from '../lib/tiers';
-	import { getUserEmail, sendAlertEmail, emailCountToday, logEmailSent } from '../lib/email-push';
+	import { getUserEmail, sendAlertEmail, emailCountToday, logEmailSent, lineCountToday, logLineSent } from '../lib/email-push';
 import { isMarketOpen, isCryptoSymbol } from '../market-hours';
 import { withBudget } from '../providers/finnhub';
 import { getLlamaInsight } from '../lib/llama-ai';
@@ -249,12 +249,16 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 			// past this block: the in-app insert + trigger bookkeeping
 			// below must still run.
 			const lineUserId = lineUsers.get(rule.user_id);
-			const userTier = lineUserId
-				? await getUserSubscriptionStatus(env, rule.user_id).catch(() => 'free')
-				: 'free';
-			// Tier gate: LINE delivery is premium+ — free users still get
-			// in-app + email via the other blocks.
-			if (lineUserId && userTier !== 'free') {
+			let userTier = tierCache.get(rule.user_id);
+			if (userTier === undefined) {
+				userTier = await getUserSubscriptionStatus(env, rule.user_id).catch(() => 'free');
+				tierCache.set(rule.user_id, userTier);
+			}
+			// Tiered LINE delivery (was premium-only): the free tier's 1 LINE
+			// rule delivers too — capped per day via the line_logs ledger
+			// (free 1 / premium 5 / investor 10). Fail-closed ledger.
+			const lineSentToday = await lineCountToday(env, rule.user_id, rule.id);
+			if (lineUserId && lineSentToday < tierLimits(userTier).lineAlertsPerDay) {
 				let lineInsight = fastInsight;
 				let lineSources = sources;
 				let lineNewsCount = newsCount;
@@ -304,6 +308,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 					linePushed++;
 					delivered.push('line');
 					bestInsight = lineInsight;
+					await logLineSent(env, rule.user_id, rule.id, rule.symbol);
 				}
 			}
 		}

@@ -17,11 +17,11 @@
 	const rows: { label: string; values: [Cell, Cell, Cell] }[] = [
 		{ label: 'landing.pricing.row.positions', values: ['5', '10', 'Unlimited'] },
 		{ label: 'landing.pricing.row.watchlist', values: ['3', '10', 'Unlimited'] },
-		{ label: 'landing.pricing.row.alertRules', values: ['1', '5', '10'] },
+		{ label: 'landing.pricing.row.alertRules', values: ['1 LINE + 3 email', '5', '10'] },
 		{ label: 'landing.pricing.row.briefing', values: ['Once daily — top 3 movers', 'Once daily — full', 'Once daily — full'] },
 		{ label: 'landing.pricing.row.inApp', values: [true, true, true] },
 		{ label: 'landing.pricing.row.email', values: ['1/day per rule', '5/day per rule', '10/day per rule'] },
-		{ label: 'landing.pricing.row.line', values: [false, true, true] },
+		{ label: 'landing.pricing.row.line', values: ['1 rule · 1/day', true, true] },
 		{ label: 'landing.pricing.row.ai', values: ['5 chats + analyses/day', true, true] },
 		{ label: 'landing.pricing.row.export', values: [false, true, true] },
 		{ label: 'landing.pricing.row.advanced', values: [false, false, true] },
