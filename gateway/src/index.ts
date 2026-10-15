@@ -62,6 +62,7 @@ import { handleAuthToken } from './routes/auth-token';
 import { handleTestLine } from './routes/test-line';
 import { handleTestLineAi } from './routes/test-line-ai';
 import { handleTestEmail } from './routes/test-email';
+import { handleOpsStats } from './routes/ops-stats';
 import { handlePurgeUser } from './routes/purge-user';
 import { handleAlertCheck } from './routes/alert-check';
 import { handleStripeCheckout, handleStripePortal, handleStripeWebhook } from './routes/stripe';
@@ -273,6 +274,11 @@ app.get('/logoid/:symbol', requireAuth, (c) => handleLogoid(c.env, c.req.param('
 	app.get('/test-email', requireAuth, adminOnly, (c) =>
 		handleTestEmail(c.env, new URL(c.req.url).searchParams)
 	);
+
+	// --- Ops dashboard stats (admin) ---
+	// Read-only launch-capacity + pipeline-health metrics (warm heartbeat,
+	// quotes freshness, cron-stamp ages, AI insight counts) for /ops.
+	app.get('/ops-stats', requireAuth, adminOnly, (c) => handleOpsStats(c.env));
 
 	// --- Account deletion D1 purge (internal-only) ---
 	// Called by the BFF /api/account/delete flow with the shared secret.
