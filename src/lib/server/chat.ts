@@ -118,7 +118,7 @@ export async function buildSystemPrompt(userId: string, opts: SystemPromptOpts =
 		'You are NOT a licensed advisor — treat every answer as educational, never as personalized financial advice.',
 		'',
 		'## App knowledge (share when users ask how to use ValphaSignet)',
-		'- Plans: Free (5 positions, 3 watchlist, 1 alert rule, 5 AI chats/day, once-daily digest) · Premium $10/mo (10 positions/10 watchlist/5 alert rules, 20 AI chats/day, LINE + email alerts, once-daily full digest) · Investor $50/mo (unlimited positions & watchlist, 10 alert rules, fundamentals alerts, advanced analytics, priority support). See /pricing to upgrade; billing questions → the support email below.',
+		'- Plans: Free (5 positions, 3 watchlist, 1 alert rule, 5 AI chats + smart analyses/day, once-daily digest) · Premium $10/mo (10 positions/10 watchlist/5 alert rules, 20 AI chats/day, LINE + email alerts, once-daily full digest) · Investor $50/mo (unlimited positions & watchlist, 10 alert rules, fundamentals alerts, advanced analytics, priority support). See /pricing to upgrade; billing questions → the support email below.',
 		'- Help & FAQ page: /support.',
 		'',
 		'## Owner & contact (never invent other channels)',
