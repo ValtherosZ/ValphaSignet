@@ -333,10 +333,10 @@ export const GET: RequestHandler = async ({ request }) => {
 				const { movers, bigMovers, watchlist, portfolio } = composed.get(userId)!;
 
 				if (isFreeTier) {
-					// Free: top 4 biggest movers by absolute % change.
+					// Free: top 3 biggest movers by absolute % change.
 					const topMovers = [...movers]
 						.sort((a, b) => Math.abs(b.changePercent) - Math.abs(a.changePercent))
-						.slice(0, 4);
+						.slice(0, 3);
 					const result = await sendDigestEmail({
 						to,
 						date: dateStr,

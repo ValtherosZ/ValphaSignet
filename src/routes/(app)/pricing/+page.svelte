@@ -30,7 +30,7 @@
 				{ label: 'Track 5 positions', included: true },
 				{ label: 'Watchlist (3 items)', included: true },
 				{ label: '1 alert rule', included: true },
-				{ label: 'Daily digest — once daily (4 movers)', included: true },
+				{ label: 'Daily digest — once daily (3 movers)', included: true },
 				{ label: 'In-app + email alerts (1/day per rule)', included: true },
 				{ label: 'LINE alerts', included: false },
 				{ label: 'AI chat + AI analyses (5/day)', included: true },
