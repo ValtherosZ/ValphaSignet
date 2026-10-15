@@ -7,7 +7,7 @@
 
 	let { form } = $props();
 
-	const contactEmail = 'valtherosz@gmail.com';
+	const contactEmail = 'hello@valphasignet.xyz';
 
 	const topics = [
 		{ value: 'Billing', label: 'Billing' },

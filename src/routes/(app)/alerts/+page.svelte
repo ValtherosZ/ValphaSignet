@@ -247,9 +247,9 @@
 										: $t('page.alerts.empty.title')}
 							</p>
 							<p class="text-sm text-muted-foreground">
-								{filter === 'paused'
+								{filter === 'all'
 									? $t('page.alerts.empty.body')
-									: $t('page.alerts.empty.body')}
+									: $t('page.alerts.empty.filteredBody')}
 							</p>
 						</div>
 					</div>

@@ -142,7 +142,9 @@
 			<CardContent class="flex flex-col items-center gap-2 py-16">
 				<CircleCheck class="h-8 w-8 text-muted-foreground/60" />
 				<p class="text-sm text-muted-foreground">
-					{view === 'unread' ? $t('page.notifications.empty') : $t('page.notifications.empty')}
+					{view === 'unread'
+						? $t('page.notifications.empty')
+						: $t('page.notifications.emptyAll')}
 				</p>
 			</CardContent>
 		</Card>
