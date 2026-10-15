@@ -65,7 +65,10 @@ export function tickWarmAndAlerts(env: Env): Promise<void> {
 		});
 }
 
-/** Keep Vercel functions warm (Hobby cold starts 8-10s). Bounded 8s, best-effort. */
+/** Keep Vercel functions warm (Hobby cold starts 8-10s). Bounded 8s, best-effort.
+ * Runs on the exclusive-slot minute :x3 (every 5 min) — was every minute, but
+ * 4 fetches stacked onto every core tick crowded the free-plan subrequest
+ * budget; a 5-min ping cadence still outlives Hobby's cold-start idle window. */
 export function tickKeepVercelWarm(): Promise<unknown> {
 	// /api/screener is the heaviest user-facing BFF route (TradingView scan —
 	// can't move to the Worker, TV blocks CF IPs) so it's the one worth
@@ -125,7 +128,12 @@ export async function tickEvaluateAlerts(env: Env): Promise<void> {
 	try {
 		const res = await fetch(`${base}/api/cron/evaluate-alerts`, {
 			headers: { Authorization: `Bearer ${env.CRON_SECRET}` },
-			signal: AbortSignal.timeout(30_000)
+			// 55s, not 30: the authed route evaluates fundamentals (FMP) and
+			// sends alert emails — on a Hobby function that legitimately runs
+			// 30-55s, and a 30s client abort made EVERY ping "fail" (no KV
+			// stamp ever wrote) while the route actually completed server-side.
+			// 55s stays under Vercel's 60s function ceiling.
+			signal: AbortSignal.timeout(55_000)
 		});
 		// The route answers 200 {ok:...} on success; 403/5xx means auth or the
 		// BFF is sick — surface it (was silent by default otherwise).

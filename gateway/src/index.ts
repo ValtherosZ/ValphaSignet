@@ -385,21 +385,24 @@ async function demandWarm(env: Env): Promise<void> {
 }
 
 /**
- * Worker entry. Cron Triggers invoke `scheduled` (not `fetch`), so the
- * handlers are wired here directly — they bypass HTTP auth since the platform
- * is the caller.
- *
- * Two cron triggers (see wrangler.jsonc `["25 13 * * 1-5", "* * * * *"]`):
- *   - `* * * * *`       every minute      → handleWarm → handleAlertCheck,
- *                                          plus gated sub-jobs: price recording
- *                                          (every 5m), economic-check (every 4h),
- *                                          history warm (every 15m). Alert-check
- *                                          self-skips when the market is closed
- *                                          or Supabase isn't configured.
- *   - `25 13 * * 1-5`   pre-market weekday → warmCrumb → handleWarm.
- *
- * The `.cron` string on the controller routes each invocation to its handler.
- */
+  * Worker entry. Cron Triggers invoke `scheduled` (not `fetch`), so the
+  * handlers are wired here directly — they bypass HTTP auth since the platform
+  * is the caller.
+  *
+  * One cron trigger (`* * * * *`, see wrangler.jsonc). Each minute:
+  *   - Core chain (every tick): handleWarm → handleAlertCheck. Alert-check
+  *     self-skips stock rules when the market is closed.
+  *   - Alert-email driver (every tick, self-gated to ~10 min): ping the BFF
+  *     evaluate-alerts route. One bounded fetch — stays a sibling.
+  *   - Exclusive heavy slot (AT MOST ONE per tick): prune > economic >
+  *     history > prices > keep-warm, by priority. Stacking several of these
+  *     with the core chain in one invocation was the "Exceeded CPU Limit"
+  *     kill pattern on the free plan (a tick's concurrent waitUntil tasks
+  *     share one CPU budget). A deferred job self-heals: each is KV-stamp
+  *     deduped and its widened window re-admits a later tick.
+  *
+  * The `.cron` string on the controller routes each invocation to its handler.
+  */
 const worker = {
 	fetch: (req: Request, env: Env, ctx: ExecutionContext) => {
 		// Demand-warm: if this isolate hasn't triggered a warm in 2 min, race
@@ -444,17 +447,30 @@ const worker = {
 	},
 	async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
 		if (controller.cron === '* * * * *') {
+			// Core chain — every minute, alone in its budget except the cheap
+			// evaluate-alerts ping.
 			ctx.waitUntil(tickWarmAndAlerts(env));
-			ctx.waitUntil(tickKeepVercelWarm());
-			const now = new Date();
-			if (isPriceRecordWindow(now)) ctx.waitUntil(tickRecordPrices(env));
-			if (isEconomicWindow(now)) ctx.waitUntil(tickEconomicCheck(env));
-			if (isHistoryWarmWindow(now)) ctx.waitUntil(tickWarmHistory(env));
-			if (isDailyPruneWindow(now)) ctx.waitUntil(tickDailyPrune(env));
-			// Every 10 min (window-gated inside): ping the BFF evaluate-alerts
-			// route — Vercel Hobby only allows daily crons, but fundamentals
-			// (rsi/pe_ratio) + alert emails need sub-daily coverage.
 			ctx.waitUntil(tickEvaluateAlerts(env));
+			// Exclusive heavy slot — at most ONE auxiliary job per tick
+			// (free-plan CPU/subrequest budget: the previous unconditional
+			// stacking of keep-warm + price-record + economic + history in
+			// one invocation killed the tick mid-flight with "Exceeded CPU
+			// Limit", taking warm, alert evaluation and the alert-email ping
+			// down with it). Priority: prune > economic > history > prices >
+			// keep-warm; deferred jobs catch up on a later tick via their KV
+			// stamps + widened windows.
+			const now = new Date();
+			if (isDailyPruneWindow(now)) {
+				ctx.waitUntil(tickDailyPrune(env));
+			} else if (isEconomicWindow(now)) {
+				ctx.waitUntil(tickEconomicCheck(env));
+			} else if (isHistoryWarmWindow(now)) {
+				ctx.waitUntil(tickWarmHistory(env));
+			} else if (isPriceRecordWindow(now)) {
+				ctx.waitUntil(tickRecordPrices(env));
+			} else if (now.getUTCMinutes() % 5 === 3) {
+				ctx.waitUntil(tickKeepVercelWarm());
+			}
 		}
 		// (The former 13:25 pre-market cron was removed: the every-minute cron
 		// already runs handleWarm continuously, so 13:25 double-fired a second
