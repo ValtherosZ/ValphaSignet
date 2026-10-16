@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { SignUp } from 'svelte-clerk';
+	import { SignUp, ClerkLoaded, ClerkLoading } from 'svelte-clerk';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import AuthCardSkeleton from '$lib/components/AuthCardSkeleton.svelte';
 
 	const auth = useAuth();
 
@@ -38,7 +39,12 @@
 		</div>
 	{:else}
 		<div class="w-full max-w-md space-y-4">
-			<SignUp mode="redirect" fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signInUrl="/login" />
+			<ClerkLoading>
+				<AuthCardSkeleton heading="h-7 w-48" sub="h-3 w-60" rows={2} />
+			</ClerkLoading>
+			<ClerkLoaded>
+				<SignUp mode="redirect" fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signInUrl="/login" />
+			</ClerkLoaded>
 			<p class="text-center text-sm text-muted-foreground">
 				Already have an account?
 				<a href="/login" class="font-medium text-primary hover:underline">Sign in</a>

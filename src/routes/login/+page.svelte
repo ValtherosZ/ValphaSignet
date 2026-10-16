@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { SignIn } from 'svelte-clerk';
+	import { SignIn, ClerkLoaded, ClerkLoading } from 'svelte-clerk';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import AuthCardSkeleton from '$lib/components/AuthCardSkeleton.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { reportDiagnostic } from '$lib/diagnostics';
@@ -153,7 +154,12 @@
 					{$t('auth.notice.expired')}
 				</div>
 			{/if}
-			<SignIn mode="redirect" fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signUpUrl="/signup" />
+			<ClerkLoading>
+				<AuthCardSkeleton heading="h-7 w-52" sub="h-3 w-64" rows={2} />
+			</ClerkLoading>
+			<ClerkLoaded>
+				<SignIn mode="redirect" fallbackRedirectUrl="/dashboard" forceRedirectUrl="/dashboard" signUpUrl="/signup" />
+			</ClerkLoaded>
 		</div>
 	{/if}
 </div>
