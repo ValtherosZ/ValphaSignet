@@ -19,8 +19,9 @@
  * based metrics (rsi, pe_ratio, …). Cooldown prevents double in-app.
  */
 import type { CachedQuote, Env, NewsItem } from '../env';
-import { getActiveAlertRules, getLineLinkedUsers, getEmailOptedInUsers, getAlertRuleSymbols, createNotification, updateRule, updateRulesBatch, tryClaimRule, getUserSubscriptionStatus, type RuleTouchPatch } from '../lib/supabase-rest';
+import { getActiveAlertRules, getLineLinkedUsers, getWhatsappLinkedUsers, getEmailOptedInUsers, getAlertRuleSymbols, createNotification, updateRule, updateRulesBatch, tryClaimRule, getUserSubscriptionStatus, type RuleTouchPatch } from '../lib/supabase-rest';
 import { sendLineAlert } from '../lib/line-push';
+import { sendWhatsAppAlert, whatsappCountToday, logWhatsappSent } from '../lib/whatsapp-push';
 import { tierLimits } from '../lib/tiers';
 	import { getUserEmail, sendAlertEmail, emailCountToday, logEmailSent, lineCountToday, logLineSent } from '../lib/email-push';
 import { isMarketOpen, isCryptoSymbol } from '../market-hours';
@@ -49,6 +50,7 @@ export interface AlertCheckResult {
 	evaluated: number;
 	triggered: number;
 	linePushed: number;
+	whatsappPushed: number;
 	emailsSent: number;
 	aiAnalyzed: number;
 	errors: number;
@@ -63,7 +65,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	// Skip when Supabase isn't configured.
 	if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) {
 		const result: AlertCheckResult = {
-			ok: false, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, emailsSent: 0, aiAnalyzed: 0, errors: 0,
+			ok: false, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, whatsappPushed: 0, emailsSent: 0, aiAnalyzed: 0, errors: 0,
 			ms: Date.now() - start, skipped: true, reason: 'SUPABASE_URL / SUPABASE_SERVICE_KEY not set'
 		};
 		return Response.json(result);
@@ -74,10 +76,11 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	// budget and avoid stale-quote alerts. The partition is applied below after
 	// the rule fetch. (force=true from the HTTP test path bypasses the gate.)
 
-	// --- Fetch rules + LINE users + email opt-ins in parallel ---
-	const [allRules, lineUsers, emailUsers] = await Promise.all([
+	// --- Fetch rules + LINE/WhatsApp users + email opt-ins in parallel ---
+	const [allRules, lineUsers, whatsappUsers, emailUsers] = await Promise.all([
 		getActiveAlertRules(env),
 		getLineLinkedUsers(env),
+		getWhatsappLinkedUsers(env),
 		getEmailOptedInUsers(env)
 	]);
 
@@ -92,7 +95,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		: workerRules.filter((r) => isCryptoSymbol(r.symbol));
 	if (rules.length === 0) {
 		const result: AlertCheckResult = {
-			ok: true, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, emailsSent: 0, aiAnalyzed: 0, errors: 0,
+			ok: true, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, whatsappPushed: 0, emailsSent: 0, aiAnalyzed: 0, errors: 0,
 			ms: Date.now() - start,
 			...(marketOpen ? {} : { skipped: true, reason: 'market closed (no crypto rules)' })
 		};
@@ -107,6 +110,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	let evaluated = 0;
 	let triggeredCount = 0;
 	let linePushed = 0;
+	let whatsappPushed = 0;
 	let emailsSent = 0;
 	let aiAnalyzed = 0;
 	let errors = 0;
@@ -313,6 +317,38 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 			}
 		}
 
+		// Send WhatsApp push — mirrors the LINE tiered delivery via the
+		// whatsapp_logs ledger (free 1 / premium 5 / investor 10, fail-closed).
+		// Reuses bestInsight (Nemotron when the LINE path fetched it — no
+		// extra AI call). Outbound only: the phone was linked in Settings via
+		// the verification-code template (flow B), no webhook involved.
+		if (rule.channels.includes('whatsapp')) {
+			// Unlinked user → skip the WhatsApp push only — never `continue`
+			// past this block: the in-app insert + trigger bookkeeping below
+			// must still run.
+			const waPhone = whatsappUsers.get(rule.user_id);
+			let waTier = tierCache.get(rule.user_id);
+			if (waTier === undefined) {
+				waTier = await getUserSubscriptionStatus(env, rule.user_id).catch(() => 'free');
+				tierCache.set(rule.user_id, waTier);
+			}
+			const waSentToday = await whatsappCountToday(env, rule.user_id, rule.id);
+			if (waPhone && waSentToday < tierLimits(waTier).whatsappAlertsPerDay) {
+				const sent = await sendWhatsAppAlert(env, waPhone, {
+					symbol: rule.symbol,
+					condition,
+					priceLabel,
+					changeLabel: `${quote.change_percent >= 0 ? '+' : ''}${quote.change_percent.toFixed(2)}%`,
+					insight: bestInsight
+				});
+				if (sent) {
+					whatsappPushed++;
+					delivered.push('whatsapp');
+					await logWhatsappSent(env, rule.user_id, rule.id, rule.symbol);
+				}
+			}
+		}
+
 		// Create in-app notification — after the sends so `channels` records
 		// what actually delivered (mock parity: "LINE · delivered 14:32").
 		// Only when the user selected the in-app channel (email/LINE-only
@@ -382,13 +418,14 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		evaluated,
 		triggered: triggeredCount,
 		linePushed,
+		whatsappPushed,
 		emailsSent,
 		aiAnalyzed,
 		errors,
 		ms
 	};
 	console.log(
-		`[alert-check] ${rules.length} rules | eval ${evaluated} | trig ${triggeredCount} | LINE ${linePushed} | email ${emailsSent} | AI ${aiAnalyzed} | ${ms}ms`
+		`[alert-check] ${rules.length} rules | eval ${evaluated} | trig ${triggeredCount} | LINE ${linePushed} | WA ${whatsappPushed} | email ${emailsSent} | AI ${aiAnalyzed} | ${ms}ms`
 	);
 	return Response.json(result);
 }

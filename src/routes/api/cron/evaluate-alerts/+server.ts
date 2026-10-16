@@ -142,8 +142,9 @@ export const GET: RequestHandler = async ({ request, url }) => {
 	} = await import('@/lib/db/alert-rules');
 	const { getUserEmail } = await import('@/lib/server/clerk-user');
 	const { sendAlertEmail, isEmailConfigured, emailCountToday, logEmailSent } = await import('@/lib/email');
-	const { getEmailOptedInUserIds, getLineLinkedUserMap } = await import('@/lib/db/notification-preferences');
+	const { getEmailOptedInUserIds, getLineLinkedUserMap, getWhatsappLinkedUserMap } = await import('@/lib/db/notification-preferences');
 	const { sendText } = await import('@/lib/server/line');
+	const { sendPriceAlert, isWhatsappConfigured } = await import('@/lib/server/whatsapp');
 	const { tierLimits } = await import('$shared/tiers');
 	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
 
@@ -175,11 +176,12 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		}
 
 		const symbols = [...new Set(rules.map((r) => r.symbol.toUpperCase()))];
-		const [quotes, fundamentals, emailOptedIn, lineUsers] = await Promise.all([
+		const [quotes, fundamentals, emailOptedIn, lineUsers, whatsappUsers] = await Promise.all([
 			fetchQuotes(symbols),
 			fetchFundamentals(symbols),
 			getEmailOptedInUserIds(),
 			getLineLinkedUserMap(),
+			getWhatsappLinkedUserMap(),
 		]);
 
 		let triggeredCount = 0;
@@ -188,6 +190,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		let unresolved = 0;
 		let skippedMacd = 0;
 		let linePushed = 0;
+		let waPushed = 0;
 
 		for (const rule of rules) {
 			const sym = rule.symbol.toUpperCase();
@@ -290,6 +293,29 @@ export const GET: RequestHandler = async ({ request, url }) => {
 					const r = await sendText(lineUserId, `${title}\n${message}`);
 					if (r.ok) linePushed++;
 				}
+
+				// WhatsApp push — price_alert template (business-initiated
+				// messages require a template outside the 24h reply window, so
+				// no free-form text here). Mirrors the LINE sibling: premium+.
+				// The Worker pipeline (routes/alert-check.ts) is the primary
+				// WhatsApp path with the full tiered whatsapp_logs ledger caps.
+				if (rule.channels.includes('whatsapp') && isWhatsappConfigured()) {
+					const waPhone = whatsappUsers.get(rule.user_id);
+					if (waPhone) {
+						const waTier = await tierFor(rule.user_id);
+						if (waTier !== 'free') {
+							const pct = quote?.changePercent ?? fund?.changePercent;
+							const r = await sendPriceAlert(waPhone, {
+								symbol: rule.symbol,
+								condition: `${operatorLabel(rule.operator)} ${rule.threshold}`,
+								priceLabel: `$${(quote?.price ?? fund?.price ?? 0).toFixed(2)}`,
+								changeLabel: `${(pct ?? 0) >= 0 ? '+' : ''}${(pct ?? 0).toFixed(2)}%`,
+								insight: message
+							});
+							if (r.ok) waPushed++;
+						}
+					}
+				}
 			} catch (e: any) {
 				console.error(`[cron/evaluate-alerts] rule ${rule.id} failed:`, e?.message || e);
 			}
@@ -304,6 +330,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 			emailsSent,
 			emailsSkippedChannel,
 			linePushed,
+			waPushed,
 			unresolved,
 			skippedMacd,
 			ms,

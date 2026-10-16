@@ -102,6 +102,15 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
 - **Inbound path**: LINE → Vercel webhook ONLY (signature-verified, per-event error isolation). The Worker has NO webhook — outbound push only.
 - **Link flow**: 6-digit CSPRNG code, 10-min expiry, atomic single-use redemption (`linkLineAccount` guarded by code+expiry in the UPDATE) + unique partial indexes (`line_user_id` — migration 011; `pending_link_code` — migration 027, apply via SQL editor).
 
+## WhatsApp production checklist
+
+- **Supabase (SQL editor first!)**: apply `supabase/migrations/029_whatsapp_notifications.sql` — `ALTER TYPE alert_channel ADD VALUE 'whatsapp'` MUST run before any client writes the channel (run it standalone — ADD VALUE can't run in a transaction), then the preference columns + `whatsapp_logs` ledger.
+- **Meta templates (WhatsApp Manager → Message templates, live on WABA 988886257577953)**: `valpha_price_alert` (UTILITY — 5 body params: symbol/condition/price/change/insight, static header + static URL button) + `valpha_otp` (AUTHENTICATION — Meta's standard OTP body + COPY_CODE button) must be APPROVED — business-initiated messages require a template; param order is load-bearing (see `whatsapp-core.ts` / `whatsapp-push.ts` headers). Template NAMES are category-locked forever — never delete-and-recreate under an old name expecting a new category.
+- **Secrets**: Worker `npx wrangler secret put WHATSAPP_ACCESS_TOKEN` (permanent System User token — the API Setup temp token dies in 24h); `WHATSAPP_PHONE_NUMBER_ID` lives in `wrangler.jsonc` vars (test 1437152816138307 / production 1595350230329110, +66 66 132 5891). Vercel: both via `npx vercel env add`.
+- **No webhook**: linking is "flow B" — phone entered in Settings → code via the `verification_code` template → verified in-app (`verifyWhatsappCode` atomic code+expiry guard; unique partial index on verified `whatsapp_phone`). Both alert pipelines are outbound-only.
+- **Delivery caps**: Worker path tiers via the `whatsapp_logs` ledger (`whatsappAlertsPerDay` free 1 / premium 5 / investor 10, fail-closed); the Vercel fundamentals cron mirrors its LINE sibling (premium+). Free tier max 1 WhatsApp rule (`whatsappAlertRules`).
+- **Meta side**: payment method required before business-initiated sends; business verification unlocks >250 recipients/24h. Phones are masked (`+66•••••xxxx`) in every log line — PII rule same as LINE ids.
+
 ## Gotchas
 - **`vercel.json` `rewrites` is INCOMPATIBLE** with `"framework":"sveltekit"` — corrupts the route manifest → 500 on all routes. Use a SvelteKit route or the absolute Worker URL instead.
 - **Cloudflare cron `* * * * *`** stalls periodically (platform throttle). The demand-warm on the fetch path (`index.ts`) self-heals it.
