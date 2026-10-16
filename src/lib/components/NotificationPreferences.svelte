@@ -378,7 +378,7 @@
 								<Input
 									type="text"
 									inputmode="numeric"
-									maxlength="6"
+									maxlength={6}
 									placeholder="123456"
 									bind:value={waCodeInput}
 									class="h-9 font-mono tracking-[0.3em]"
