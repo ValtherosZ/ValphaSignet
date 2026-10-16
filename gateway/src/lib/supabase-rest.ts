@@ -679,6 +679,57 @@ export async function deleteAlertRuleRow(env: Env, userId: string, id: string): 
  * unread older than 30 days (unread stay visible longer, but eventually go
  * too — the table is append-only otherwise and grows unbounded per user).
  */
+// ─── Quota monitoring (owner /ops + LINE alerts) ─────────────────────
+
+export interface QuotaUsage {
+	/** Successful email sends today (UTC). */
+	emailToday: number;
+	/** LINE pushes this calendar month. */
+	lineMonth: number;
+	/** Top consumers by send volume (bounded row fetch, grouped in JS). */
+	topEmail: Array<{ user_id: string; n: number }>;
+	topLine: Array<{ user_id: string; n: number }>;
+}
+
+/**
+ * Aggregate the two send ledgers for the /ops dashboard + the owner quota
+ * guard. Bounded fetches (a day of email rows / a month of LINE rows) —
+ * at launch scale these are dozens of rows; at ~50k/month email the day
+ * slice is still ~1.6k rows, well inside one REST page (fail-soft to zeros).
+ */
+export async function readQuotaUsage(env: Env): Promise<QuotaUsage | null> {
+	const todayStart = new Date().toISOString().slice(0, 10);
+	const monthStart = `${todayStart.slice(0, 7)}-01`;
+	try {
+		const [emailRows, lineRows] = await Promise.all([
+			rest<unknown[]>(env, 'GET', `email_logs?select=user_id&sent_at=gte.${todayStart}&limit=10000`).catch(() => null),
+			rest<unknown[]>(env, 'GET', `line_logs?select=user_id&sent_at=gte.${monthStart}&limit=10000`).catch(() => null)
+		]);
+		const email = (emailRows ?? []) as Array<{ user_id?: string }>;
+		const line = (lineRows ?? []) as Array<{ user_id?: string }>;
+		const top = (rows: Array<{ user_id?: string }>) => {
+			const m = new Map<string, number>();
+			for (const r of rows) {
+				const u = r.user_id ?? 'unknown';
+				m.set(u, (m.get(u) ?? 0) + 1);
+			}
+			return [...m.entries()]
+				.map(([user_id, n]) => ({ user_id, n }))
+				.sort((a, b) => b.n - a.n)
+				.slice(0, 5);
+		};
+		return {
+			emailToday: email.length,
+			lineMonth: line.length,
+			topEmail: top(email),
+			topLine: top(line)
+		};
+	} catch (e) {
+		console.error('[quota] readQuotaUsage failed:', e);
+		return null;
+	}
+}
+
 export async function pruneNotifications(env: Env): Promise<void> {
 	const cutoff = (days: number) =>
 		new Date(Date.now() - days * 86_400_000).toISOString();

@@ -4,9 +4,13 @@
 
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
+	import { useQueryClient } from '@tanstack/svelte-query';
+	import { toast } from 'svelte-sonner';
 	import { Card, CardContent, CardHeader } from '$lib/components/ui/card';
 	import { Badge } from '$lib/components/ui/badge';
+	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 
 	interface OpsStats {
 		ok: boolean;
@@ -16,12 +20,31 @@
 			quotes: { total: number; latest: string | null; stale5m: number; stale1h: number } | null;
 			aiToday: { total: number; daily: number; economic: number; stock: number } | null;
 			stamps: Array<{ job: string; lastRunMs: number | null; ageMs: number | null; maxAgeMs: number }>;
+			quota: {
+				emailToday: number;
+				lineMonth: number;
+				topEmail: Array<{ user_id: string; n: number }>;
+				topLine: Array<{ user_id: string; n: number }>;
+			} | null;
+			vercel: { warmFails: number; reachable: boolean } | null;
 		} | null;
 		emails: { today: number; alert: number; economic: number; cap: number } | null;
 		prefs: { emailOptedIn: number; digestOptedIn: number; lineLinked: number; total: number } | null;
 		tiers: Record<string, number> | null;
 		notifications: { today: number; byType: Record<string, number> } | null;
+		users: Array<{
+			userId: string;
+			email: string;
+			tier: string;
+			stripe: boolean;
+			created: string | null;
+			emailsToday: number;
+			lineMonth: number;
+		}> | null;
+		adminId: string | null;
 	}
+
+	const qc = useQueryClient();
 
 	const query = createQuery(() => ({
 		queryKey: ['ops'],
@@ -68,11 +91,44 @@
 	}
 
 	const emailPct = $derived(d?.emails ? Math.min(100, (d.emails.today / d.emails.cap) * 100) : 0);
+	const lineMonth = $derived(d?.worker?.quota?.lineMonth ?? 0);
+	const linePct = $derived(Math.min(100, (lineMonth / 200) * 100));
 	const warmAge = $derived(ageMsOf(d?.worker?.warm?.latest ?? null));
 	const warmTone = $derived(
 		warmAge == null ? 'text-red-500' : warmAge < 3 * 60_000 ? 'text-emerald-600' : warmAge < 10 * 60_000 ? 'text-amber-500' : 'text-red-500'
 	);
 	const quotesAge = $derived(ageMsOf(d?.worker?.quotes?.latest ?? null));
+
+	// Users card
+	let userTab = $state<'paying' | 'all'>('paying');
+	const shownUsers = $derived.by(() => {
+		const all = d?.users ?? [];
+		return userTab === 'paying' ? all.filter((u) => u.tier !== 'free') : all;
+	});
+	let deleting = $state<string | null>(null);
+
+	async function deleteUser(userId: string, email: string) {
+		const label = email === '(no cached email)' ? userId.slice(0, 14) + '…' : email;
+		if (!window.confirm(`Delete ${label}?\n\nThis cancels their Stripe subscription and permanently erases ALL data (PDPA). This cannot be undone.`)) return;
+		deleting = userId;
+		try {
+			const res = await fetch('/api/admin/delete-user', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ userId, confirm: 'DELETE' })
+			});
+			if (!res.ok) {
+				const body = await res.json().catch(() => ({}));
+				throw new Error(body.error ?? `HTTP ${res.status}`);
+			}
+			toast.success(`User ${label} deleted.`);
+			qc.invalidateQueries({ queryKey: ['ops'] });
+		} catch (e) {
+			toast.error(`Delete failed: ${e instanceof Error ? e.message : 'unknown'}`);
+		} finally {
+			deleting = null;
+		}
+	}
 </script>
 
 <div class="space-y-4">
@@ -246,5 +302,155 @@
 				{/if}
 			</CardContent>
 		</Card>
+
+		<!-- LINE quota (month) -->
+		<Card>
+			<CardHeader class="pb-2">
+				<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">LINE quota (month)</p>
+			</CardHeader>
+			<CardContent>
+				{#if d?.worker?.quota}
+					<div class="flex items-baseline justify-between">
+						<span class="text-2xl font-semibold {toneText(linePct)}">{d.worker.quota.lineMonth}</span>
+						<span class="text-xs text-muted-foreground">/ 200 OA messages</span>
+					</div>
+					<div class="mt-2 h-2 rounded-full bg-muted">
+						<div class="h-2 rounded-full {barTone(linePct)}" style="width:{Math.max(2, linePct)}%"></div>
+					</div>
+					<p class="mt-2 text-[11px] text-muted-foreground">Owner LINE alert at ≥150.</p>
+				{:else}
+					<Skeleton class="h-8 w-24" />
+				{/if}
+			</CardContent>
+		</Card>
+
+		<!-- Vercel health -->
+		<Card>
+			<CardHeader class="pb-2">
+				<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Vercel health</p>
+			</CardHeader>
+			<CardContent>
+				{#if d?.worker?.vercel}
+					<div class="flex items-center justify-between gap-2">
+						<Badge variant={chipTone(d.worker.vercel.reachable)}>
+							{d.worker.vercel.reachable ? 'reachable' : 'unreachable'}
+						</Badge>
+						<span class="text-xs text-muted-foreground">{d.worker.vercel.warmFails} warm-fail streak</span>
+					</div>
+					<p class="mt-2 text-[11px] leading-snug text-muted-foreground">
+						Keep-warm pings every 5 min; ≥3 consecutive failures alert you on LINE. Digest cron-misses also alert (catch-up covers delivery).
+					</p>
+				{:else}
+					<Skeleton class="h-8 w-24" />
+				{/if}
+			</CardContent>
+		</Card>
+
+		<!-- Top consumers -->
+		<Card>
+			<CardHeader class="pb-2">
+				<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Top consumers</p>
+			</CardHeader>
+			<CardContent class="space-y-3">
+				{#if d?.worker?.quota}
+					<div>
+						<p class="mb-1 text-[11px] text-muted-foreground">Email today ({d.worker.quota.emailToday})</p>
+						{#each d.worker.quota.topEmail as t (t.user_id)}
+							<div class="flex items-center justify-between text-xs">
+								<span class="font-mono">{t.user_id.slice(0, 14)}…</span>
+								<span class="num">{t.n}</span>
+							</div>
+						{:else}
+							<p class="text-xs text-muted-foreground">none</p>
+						{/each}
+					</div>
+					<div>
+						<p class="mb-1 text-[11px] text-muted-foreground">LINE this month ({d.worker.quota.lineMonth})</p>
+						{#each d.worker.quota.topLine as t (t.user_id)}
+							<div class="flex items-center justify-between text-xs">
+								<span class="font-mono">{t.user_id.slice(0, 14)}…</span>
+								<span class="num">{t.n}</span>
+							</div>
+						{:else}
+							<p class="text-xs text-muted-foreground">none</p>
+						{/each}
+					</div>
+				{:else}
+					<Skeleton class="h-20 w-full" />
+				{/if}
+			</CardContent>
+		</Card>
 	</div>
+
+	<!-- Users & plans (full width) -->
+	<Card class="mt-4">
+		<CardHeader class="pb-2">
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Users &amp; plans</p>
+				<div class="flex rounded-md border">
+					<button
+						type="button"
+						class="rounded-md px-3 py-1 text-xs font-medium transition-colors {userTab === 'paying'
+							? 'bg-foreground text-background'
+							: 'text-muted-foreground hover:text-foreground'}"
+						onclick={() => (userTab = 'paying')}
+					>
+						Paying
+					</button>
+					<button
+						type="button"
+						class="rounded-md px-3 py-1 text-xs font-medium transition-colors {userTab === 'all'
+							? 'bg-foreground text-background'
+							: 'text-muted-foreground hover:text-foreground'}"
+						onclick={() => (userTab = 'all')}
+					>
+						All
+					</button>
+				</div>
+			</div>
+		</CardHeader>
+		<CardContent>
+			{#if d?.users}
+				{#if shownUsers.length === 0}
+					<p class="py-6 text-center text-sm text-muted-foreground">
+						{userTab === 'paying' ? 'No paying users yet.' : 'No users.'}
+					</p>
+				{:else}
+					<div class="divide-y">
+						{#each shownUsers as u (u.userId)}
+							<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+								<div class="min-w-0 flex-1">
+									<p class="truncate text-sm font-medium">{u.email}</p>
+									<p class="font-mono text-[10px] text-muted-foreground">{u.userId}</p>
+								</div>
+								<div class="flex flex-wrap items-center gap-1.5">
+									<Badge variant={u.tier === 'investor' ? 'default' : 'secondary'}>{u.tier}</Badge>
+									{#if u.stripe}<Badge variant="outline">stripe</Badge>{/if}
+									{#if u.emailsToday > 0}<Badge variant="secondary">✉ {u.emailsToday}</Badge>{/if}
+									{#if u.lineMonth > 0}<Badge variant="secondary">LINE {u.lineMonth}</Badge>{/if}
+									{#if u.userId !== d.adminId}
+										<Button
+											variant="ghost"
+											size="sm"
+											aria-label="Delete user"
+											title="Delete user (Stripe cancelled, all data erased)"
+											disabled={deleting === u.userId}
+											onclick={() => deleteUser(u.userId, u.email)}
+										>
+											<Trash2 class="h-3.5 w-3.5 text-red-500" />
+										</Button>
+									{/if}
+								</div>
+							</div>
+						{/each}
+					</div>
+					<p class="mt-2 text-[11px] text-muted-foreground">
+						Delete = Stripe cancel + full PDPA erasure (Supabase cascade, D1 purge, Clerk account). Your own row has no delete.
+					</p>
+				{/if}
+			{:else}
+				<Skeleton class="h-32 w-full" />
+			{/if}
+		</CardContent>
+	</Card>
 </div>

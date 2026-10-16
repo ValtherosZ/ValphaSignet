@@ -63,11 +63,12 @@ export const GET: RequestHandler = async (event) => {
 		}
 	}
 
-	const [emailRows, prefRows, profileRows, notifRows] = await Promise.all([
-		countRows('email_logs', 'alert_rule_id,sent_at'),
+	const [emailRows, prefRows, profileRows, notifRows, lineRows] = await Promise.all([
+		countRows('email_logs', 'user_id,alert_rule_id,sent_at'),
 		countRows('user_notification_preferences', 'email_enabled,email_digest_enabled,line_user_id'),
-		countRows('user_profiles', 'subscription_status'),
-		countRows('notifications', 'type,created_at')
+		countRows('user_profiles', 'subscription_status,email,stripe_customer_id,created_at'),
+		countRows('notifications', 'type,created_at'),
+		countRows('line_logs', 'user_id,sent_at')
 	]);
 
 	let emails = null;
@@ -123,6 +124,52 @@ export const GET: RequestHandler = async (event) => {
 		notifications = { today: today.length, byType };
 	}
 
+	// Users & plans — the /ops user-management card (email from the cached
+	// profile, tier, Stripe link, today's email + this month's LINE sends
+	// joined from the ledgers). Paying users sort first.
+	let users = null;
+	if (profileRows) {
+		const monthPrefix = todayPrefix.slice(0, 7);
+		const emailBy = new Map<string, number>();
+		for (const r of emailRows ?? []) {
+			const row = r as { user_id?: string; sent_at?: string };
+			if (String(row.sent_at ?? '').slice(0, 10) === todayPrefix && row.user_id) {
+				emailBy.set(row.user_id, (emailBy.get(row.user_id) ?? 0) + 1);
+			}
+		}
+		const lineBy = new Map<string, number>();
+		for (const r of lineRows ?? []) {
+			const row = r as { user_id?: string; sent_at?: string };
+			if (String(row.sent_at ?? '').slice(0, 7) === monthPrefix && row.user_id) {
+				lineBy.set(row.user_id, (lineBy.get(row.user_id) ?? 0) + 1);
+			}
+		}
+		const tierRank: Record<string, number> = { investor: 0, premium: 1, free: 2 };
+		users = profileRows
+			.map((r) => {
+				const row = r as {
+					user_id?: string;
+					subscription_status?: string;
+					email?: string | null;
+					stripe_customer_id?: string | null;
+					created_at?: string;
+				};
+				return {
+					userId: row.user_id ?? '',
+					email: row.email ?? '(no cached email)',
+					tier: row.subscription_status ?? 'free',
+					stripe: !!row.stripe_customer_id,
+					created: row.created_at ?? null,
+					emailsToday: emailBy.get(row.user_id ?? '') ?? 0,
+					lineMonth: lineBy.get(row.user_id ?? '') ?? 0
+				};
+			})
+			.sort(
+				(a, b) =>
+					(tierRank[a.tier] ?? 3) - (tierRank[b.tier] ?? 3) || b.lineMonth - a.lineMonth
+			);
+	}
+
 	return Response.json({
 		ok: true,
 		ts: new Date().toISOString(),
@@ -130,6 +177,8 @@ export const GET: RequestHandler = async (event) => {
 		emails,
 		prefs,
 		tiers,
-		notifications
+		notifications,
+		users,
+		adminId: admins[0] ?? null
 	});
 };

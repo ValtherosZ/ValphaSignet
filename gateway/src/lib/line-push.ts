@@ -459,3 +459,34 @@ export async function sendEconomicLineAlert(
 		return false;
 	}
 }
+
+/**
+ * Plain-text push for OWNER ops alerts (quota thresholds, Vercel health).
+ * No Flex markup — these are operational notices, not product alerts.
+ * Returns true on success.
+ */
+export async function sendOwnerLineText(env: Env, lineUserId: string, text: string): Promise<boolean> {
+	if (!env.LINE_CHANNEL_ACCESS_TOKEN || !lineUserId) return false;
+	try {
+		const res = await fetch(LINE_PUSH_URL, {
+			method: 'POST',
+			headers: {
+				Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}`,
+				'Content-Type': 'application/json'
+			},
+			body: JSON.stringify({
+				to: lineUserId,
+				messages: [{ type: 'text', text }]
+			}),
+			signal: AbortSignal.timeout(10_000)
+		});
+		if (!res.ok) {
+			console.error(`[line] owner text push failed → ${res.status}`);
+			return false;
+		}
+		return true;
+	} catch (e) {
+		console.error('[line] owner text push threw:', e);
+		return false;
+	}
+}
