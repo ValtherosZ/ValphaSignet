@@ -15,7 +15,7 @@ export interface TierLimitSet {
 	watchlist: number | null;
 	/** Concurrent alert rules (total ceiling). null = unlimited. */
 	alertRules: number | null;
-	/** Per-channel rule ceilings (free tier split: 1 LINE + 3 email). null = no per-channel cap (paid tiers use the total). */
+	/** Per-channel rule ceilings (free tier: at most 1 LINE rule). null = no per-channel cap (paid tiers use the total). */
 	lineAlertRules: number | null;
 	emailAlertRules: number | null;
 	/** Daily alert emails per rule (rolling UTC day). LINE/in-app are not capped by this. */
@@ -35,7 +35,7 @@ export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
 	free: {
 		positions: 5,
 		watchlist: 3,
-		alertRules: 4,
+		alertRules: 3,
 		lineAlertRules: 1,
 		emailAlertRules: 3,
 		aiChat: 5,

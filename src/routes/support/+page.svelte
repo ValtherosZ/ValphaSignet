@@ -19,7 +19,7 @@
 	const faqs = [
 		{
 			q: 'What are the plans?',
-			a: 'Free — up to 5 positions, 3 watchlist items, 1 LINE + 3 email alert rules and 5 AI chats/day. Premium ($10/month or $100/year) — 10 positions, 10 watchlist items, 5 alert rules, full daily digest, LINE + email alerts and AI insights. Investor ($50/month or $498/year) — unlimited positions and watchlist, 10 alert rules, fundamentals alerts, advanced analytics and priority support. The daily digest email arrives once per day after the US market close on every plan.',
+			a: 'Free — up to 5 positions, 3 watchlist items, up to 3 alert rules (one can be a LINE rule) and 5 AI chats/day. Premium ($10/month or $100/year) — 10 positions, 10 watchlist items, 5 alert rules, full daily digest, LINE + email alerts and AI insights. Investor ($50/month or $498/year) — unlimited positions and watchlist, 10 alert rules, fundamentals alerts, advanced analytics and priority support. The daily digest email arrives once per day after the US market close on every plan.',
 		},
 		{
 			q: 'How do I get the Investor plan?',

@@ -17,7 +17,7 @@ test('tierLimits returns the exact matrix for each status', () => {
 	assert.deepEqual(tierLimits('free'), {
 		positions: 5,
 		watchlist: 3,
-		alertRules: 4,
+		alertRules: 3,
 		lineAlertRules: 1,
 		emailAlertRules: 3,
 		aiChat: 5,
@@ -61,8 +61,10 @@ test('tierLimits returns the exact matrix for each status', () => {
 test('alert email daily caps escalate monotonically with tier', () => {
 	assert.ok(TIER_LIMITS.free.lineAlertsPerDay < TIER_LIMITS.premium.lineAlertsPerDay);
 	assert.ok(TIER_LIMITS.premium.lineAlertsPerDay < TIER_LIMITS.investor.lineAlertsPerDay);
-	// Free channel split: 1 LINE + 3 email must fit inside the total ceiling.
-	assert.ok(TIER_LIMITS.free.lineAlertRules! + TIER_LIMITS.free.emailAlertRules! <= TIER_LIMITS.free.alertRules!);
+	// Free tier shape: total 3 rules, at most 1 with LINE, email-only users
+	// may spend all 3 slots on email (1 LINE + 3 email = 4 must NOT fit).
+	assert.ok(TIER_LIMITS.free.lineAlertRules! <= 1);
+	assert.ok(TIER_LIMITS.free.emailAlertRules! >= TIER_LIMITS.free.alertRules!);
 	assert.ok(TIER_LIMITS.free.alertEmailsPerDay < TIER_LIMITS.premium.alertEmailsPerDay);
 	assert.ok(TIER_LIMITS.premium.alertEmailsPerDay < TIER_LIMITS.investor.alertEmailsPerDay);
 });
