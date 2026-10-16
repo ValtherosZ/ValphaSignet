@@ -15,9 +15,12 @@ export async function load({ params, fetch }): Promise<LoadData> {
 	if (!symbol) return {};
 
 	try {
-		// Abort the fetch when the 2s race loses — previously the losing
+		// Abort the fetch when the 3s race loses — previously the losing
 		// request kept running in the background (wasted connection, and its
-		// response body was never consumed).
+		// response body was never consumed). 2s→3s (2026-10-16): the BFF
+		// history route serves a 5-min-s-maxage cache but cold proxies still
+		// breached 2s, sending first paint to the skeleton and popping the
+		// chart in late — 3s wins the race far more often on first visits.
 		const controller = new AbortController();
 		const res = await Promise.race([
 			fetch(`/api/yf/history?symbol=${encodeURIComponent(symbol)}&range=1y&interval=1d`, {
@@ -27,7 +30,7 @@ export async function load({ params, fetch }): Promise<LoadData> {
 				setTimeout(() => {
 					controller.abort();
 					reject(new Error('timeout'));
-				}, 2000)
+				}, 3000)
 			),
 		]);
 		if (res.ok) {
