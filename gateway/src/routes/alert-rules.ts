@@ -48,11 +48,15 @@ export async function handleAlertRuleCreate(env: Env, userId: string, req: Reque
 	const chans = channels ?? [];
 	const lineCount = existing.filter((r) => (r.channels ?? []).includes('line')).length;
 	const emailCount = existing.filter((r) => (r.channels ?? []).includes('email')).length;
+	const waCount = existing.filter((r) => (r.channels ?? []).includes('whatsapp')).length;
 	if (chans.includes('line') && limits.lineAlertRules !== null && lineCount >= limits.lineAlertRules) {
 		return Response.json({ error: limitReachedMessage('lineAlertRules', limits.lineAlertRules) }, { status: 403 });
 	}
 	if (chans.includes('email') && limits.emailAlertRules !== null && emailCount >= limits.emailAlertRules) {
 		return Response.json({ error: limitReachedMessage('emailAlertRules', limits.emailAlertRules) }, { status: 403 });
+	}
+	if (chans.includes('whatsapp') && limits.whatsappAlertRules !== null && waCount >= limits.whatsappAlertRules) {
+		return Response.json({ error: limitReachedMessage('whatsappAlertRules', limits.whatsappAlertRules) }, { status: 403 });
 	}
 
 	const rule = await insertAlertRule(env, userId, {
