@@ -13,7 +13,15 @@ export type TierStatus = 'free' | 'premium' | 'investor';
 export interface TierLimitSet {
 	positions: number | null;
 	watchlist: number | null;
+	/** Concurrent alert rules (total ceiling). null = unlimited. */
 	alertRules: number | null;
+	/** Per-channel rule ceilings (free tier split: 1 LINE + 3 email). null = no per-channel cap (paid tiers use the total). */
+	lineAlertRules: number | null;
+	emailAlertRules: number | null;
+	/** Daily alert emails per rule (rolling UTC day). LINE/in-app are not capped by this. */
+	alertEmailsPerDay: number;
+	/** Daily LINE pushes per rule (rolling UTC day), counted via the line_logs ledger. */
+	lineAlertsPerDay: number;
 	/** Daily AI quotas (messages / analyses per rolling UTC day). null = unlimited. */
 	aiChat: number | null;
 	aiFinancialAnalysis: number | null;
@@ -21,43 +29,50 @@ export interface TierLimitSet {
 	aiNewsAnalysis: number | null;
 	/** Lifetime AI spend budget in THB (cost accrues only on paid models). null = unlimited. */
 	aiBudgetThb: number | null;
-	/** Daily alert emails per rule (rolling UTC day). LINE/in-app are not capped by this. */
-	alertEmailsPerDay: number;
 }
 
 export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
 	free: {
 		positions: 5,
 		watchlist: 3,
-		alertRules: 1,
+		alertRules: 4,
+		lineAlertRules: 1,
+		emailAlertRules: 3,
 		aiChat: 5,
 		aiFinancialAnalysis: 3,
 		aiPortfolioAnalysis: 1,
 		aiNewsAnalysis: 5,
 		aiBudgetThb: 50,
-		alertEmailsPerDay: 1
+		alertEmailsPerDay: 1,
+		lineAlertsPerDay: 1
 	},
 	premium: {
 		positions: 10,
 		watchlist: 10,
 		alertRules: 5,
+		lineAlertRules: null,
+		emailAlertRules: null,
 		aiChat: 20,
 		aiFinancialAnalysis: 20,
 		aiPortfolioAnalysis: 5,
 		aiNewsAnalysis: 30,
 		aiBudgetThb: 200,
-		alertEmailsPerDay: 5
+		alertEmailsPerDay: 5,
+		lineAlertsPerDay: 5
 	},
 	investor: {
 		positions: null,
 		watchlist: null,
 		alertRules: 10,
+		lineAlertRules: null,
+		emailAlertRules: null,
 		aiChat: null,
 		aiFinancialAnalysis: 50,
 		aiPortfolioAnalysis: 20,
 		aiNewsAnalysis: 100,
 		aiBudgetThb: null,
-		alertEmailsPerDay: 10
+		alertEmailsPerDay: 10,
+		lineAlertsPerDay: 10
 	}
 };
 
@@ -84,6 +99,8 @@ const KIND_NOUN: Record<keyof TierLimitSet, string> = {
 	positions: 'positions',
 	watchlist: 'watchlist items',
 	alertRules: 'alert rules',
+	lineAlertRules: 'LINE alert rules',
+	emailAlertRules: 'email alert rules',
 	aiChat: 'AI chat messages',
 	aiFinancialAnalysis: 'AI financial analyses',
 	aiPortfolioAnalysis: 'AI portfolio analyses',
@@ -92,7 +109,8 @@ const KIND_NOUN: Record<keyof TierLimitSet, string> = {
 	// Not surfaced via limitReachedMessage (enforced silently in the alert
 	// email pipelines, not a client plan-limit 403) — noun kept for type
 	// completeness if that ever changes.
-	alertEmailsPerDay: 'alert emails per day'
+	alertEmailsPerDay: 'alert emails per day',
+	lineAlertsPerDay: 'LINE alerts per day'
 };
 
 /**

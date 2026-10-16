@@ -36,12 +36,23 @@ export async function handleAlertRuleCreate(env: Env, userId: string, req: Reque
 	const { symbol, metric, operator, threshold, channels, cooldown_minutes: cooldown } = b;
 
 	const status = await getUserSubscriptionStatus(env, userId).catch(() => 'free');
-	const limit = tierLimits(status).alertRules;
-	if (limit !== null) {
-		const existing = await getAllUserAlertRules(env, userId).catch(() => [] as unknown[]);
-		if (existing.length >= limit) {
-			return Response.json({ error: limitReachedMessage('alertRules', limit) }, { status: 403 });
-		}
+	const limits = tierLimits(status);
+	const existing = (await getAllUserAlertRules(env, userId).catch(
+		() => [] as Array<{ channels?: string[] }>
+	)) as Array<{ channels?: string[] }>;
+	if (limits.alertRules !== null && existing.length >= limits.alertRules) {
+		return Response.json({ error: limitReachedMessage('alertRules', limits.alertRules) }, { status: 403 });
+	}
+	// Per-channel ceilings (free tier split: 1 LINE + 3 email) — a rule with
+	// both channels consumes one slot from each budget. Mirrors the BFF check.
+	const chans = channels ?? [];
+	const lineCount = existing.filter((r) => (r.channels ?? []).includes('line')).length;
+	const emailCount = existing.filter((r) => (r.channels ?? []).includes('email')).length;
+	if (chans.includes('line') && limits.lineAlertRules !== null && lineCount >= limits.lineAlertRules) {
+		return Response.json({ error: limitReachedMessage('lineAlertRules', limits.lineAlertRules) }, { status: 403 });
+	}
+	if (chans.includes('email') && limits.emailAlertRules !== null && emailCount >= limits.emailAlertRules) {
+		return Response.json({ error: limitReachedMessage('emailAlertRules', limits.emailAlertRules) }, { status: 403 });
 	}
 
 	const rule = await insertAlertRule(env, userId, {

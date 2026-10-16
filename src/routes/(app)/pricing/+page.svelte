@@ -29,10 +29,10 @@
 			features: [
 				{ label: 'Track 5 positions', included: true },
 				{ label: 'Watchlist (3 items)', included: true },
-				{ label: '1 alert rule', included: true },
+				{ label: 'Alert rules — 1 LINE + 3 email', included: true },
 				{ label: 'Daily digest — once daily (3 movers)', included: true },
 				{ label: 'In-app + email alerts (1/day per rule)', included: true },
-				{ label: 'LINE alerts', included: false },
+				{ label: 'LINE alerts (1 rule, 1 push/day)', included: true },
 				{ label: 'AI chat + AI analyses (5/day)', included: true },
 				{ label: 'Export', included: false },
 				{ label: 'Advanced analytics', included: false },

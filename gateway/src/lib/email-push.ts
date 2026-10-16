@@ -106,6 +106,55 @@ export async function logEmailSent(
 	}
 }
 
+// ─── LINE push ledger (migration 028) ──────────────────────────────
+// Mirrors the email twins for the LINE channel: counts today's pushes per
+// (user, rule) against TIER_LIMITS.lineAlertsPerDay (free 1 / premium 5 /
+// investor 10). Fail-closed like emailCountToday — a broken ledger must
+// never oversend LINE pushes.
+
+export async function lineCountToday(env: Env, userId: string, ruleId: string | null): Promise<number> {
+	const todayStart = new Date().toISOString().split('T')[0];
+	const query = ruleId
+		? `?select=id&user_id=eq.${encodeURIComponent(userId)}&alert_rule_id=eq.${encodeURIComponent(ruleId)}&sent_at=gte.${todayStart}`
+		: `?select=id&user_id=eq.${encodeURIComponent(userId)}&alert_rule_id=is.null&sent_at=gte.${todayStart}`;
+	try {
+		const res = await fetch(`${env.SUPABASE_URL}/rest/v1/line_logs${query}`, {
+			headers: {
+				apikey: env.SUPABASE_SERVICE_KEY,
+				Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`
+			},
+			signal: AbortSignal.timeout(8_000)
+		});
+		if (!res.ok) {
+			console.error(`[line-ledger] daily-count check failed → ${res.status} (fail-closed)`);
+			return Number.POSITIVE_INFINITY;
+		}
+		const rows = (await res.json()) as unknown[];
+		return Array.isArray(rows) ? rows.length : Number.POSITIVE_INFINITY;
+	} catch (e) {
+		console.error('[line-ledger] daily-count check threw (fail-closed):', e instanceof Error ? e.message : e);
+		return Number.POSITIVE_INFINITY;
+	}
+}
+
+export async function logLineSent(env: Env, userId: string, ruleId: string, symbol: string): Promise<void> {
+	try {
+		await fetch(`${env.SUPABASE_URL}/rest/v1/line_logs`, {
+			method: 'POST',
+			headers: {
+				apikey: env.SUPABASE_SERVICE_KEY,
+				Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`,
+				'Content-Type': 'application/json',
+				Prefer: 'return=minimal'
+			},
+			body: JSON.stringify({ user_id: userId, alert_rule_id: ruleId, symbol }),
+			signal: AbortSignal.timeout(8_000)
+		});
+	} catch (e) {
+		console.error('[line-ledger] logLineSent failed:', e);
+	}
+}
+
 // ─── Resend send ─────────────────────────────────────────────
 
 export interface AlertEmailData {
