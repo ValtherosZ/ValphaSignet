@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { useUnreadNotifications } from '$lib/queries/notifications.svelte';
 	import type { Notification } from '$lib/db/types';
+	import { wasRulePoppedRecently } from './rule-pop-store';
 
 	const query = useUnreadNotifications();
 
@@ -32,6 +33,9 @@
 			// Skip big_move type — BigMoveWatcher handles those in real-time
 			// to avoid double-popups when the cron also creates a row.
 			if (n.type === 'big_move') continue;
+			// Skip rule hits RuleHitWatcher already popped from the live
+			// stream (<5 min ago) — the row is still new/unread, just silent.
+			if (n.type === 'price_alert' && wasRulePoppedRecently(n.alert_rule_id)) continue;
 			fireToast(n);
 		}
 	});
