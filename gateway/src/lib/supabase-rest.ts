@@ -682,6 +682,13 @@ export async function deleteAlertRuleRow(env: Env, userId: string, id: string): 
 export async function pruneNotifications(env: Env): Promise<void> {
 	const cutoff = (days: number) =>
 		new Date(Date.now() - days * 86_400_000).toISOString();
+	// Digest rows are ephemeral day-summaries (the email is the record) — a
+	// 3-day TTL keeps the notifications list from stacking one "Today's
+	// Movers" per weekday forever.
+	await rest(env, 'DELETE', `notifications?type=eq.daily_digest&created_at=lt.${cutoff(3)}`).catch(() => {});
+	// Badge hygiene: unread older than 7 days reads itself — the bell counts
+	// only recent events while the rows stay listable until the deletes below.
+	await rest(env, 'PATCH', `notifications?is_read=eq.false&created_at=lt.${cutoff(7)}`, { is_read: true }).catch(() => {});
 	// PostgREST DELETE with filters — empty body, matching rows removed.
 	await rest(env, 'DELETE', `notifications?is_read=eq.true&created_at=lt.${cutoff(90)}`);
 	await rest(env, 'DELETE', `notifications?is_read=eq.false&created_at=lt.${cutoff(30)}`);

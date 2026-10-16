@@ -84,3 +84,27 @@ export const PUT: RequestHandler = async (event) => {
 	}
 	return Response.json({ error: 'id or markAllRead required' }, { status: 400 });
 };
+
+/**
+ * `DELETE /api/notifications?id=<uuid>` — hover-dismiss one row.
+ * `DELETE /api/notifications?read=all` — bulk clear every READ row.
+ * Both user-scoped; unread rows are never bulk-deleted (only the single-id
+ * path may remove an unread row, always an explicit user action).
+ */
+export const DELETE: RequestHandler = async (event) => {
+	const { getAuthUserId } = await import('@/lib/server/auth');
+	const userId = await getAuthUserId(event);
+	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
+	const { deleteNotification, deleteReadNotifications } = await import('@/lib/db/alert-rules');
+
+	if (event.url.searchParams.get('read') === 'all') {
+		await deleteReadNotifications(userId);
+		return Response.json({ ok: true, cleared: 'read' });
+	}
+	const id = event.url.searchParams.get('id');
+	if (id) {
+		await deleteNotification(id, userId);
+		return Response.json({ ok: true });
+	}
+	return Response.json({ error: 'id or read=all required' }, { status: 400 });
+};

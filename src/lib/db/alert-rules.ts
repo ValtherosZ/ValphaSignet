@@ -290,3 +290,23 @@ export async function markAllNotificationsRead(userId?: string) {
     .eq("is_read", false)
   if (error) throw error
 }
+
+/** User-scoped single-notification delete (hover-dismiss). */
+export async function deleteNotification(id: string, userId?: string) {
+  const { error } = await supabaseAdmin
+    .from("notifications")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", requireUserId(userId))
+  if (error) throw error
+}
+
+/** Bulk delete of everything already read (Clear read button). */
+export async function deleteReadNotifications(userId?: string) {
+  const { error } = await supabaseAdmin
+    .from("notifications")
+    .delete()
+    .eq("user_id", requireUserId(userId))
+    .eq("is_read", true)
+  if (error) throw error
+}
