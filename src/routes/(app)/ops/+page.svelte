@@ -34,12 +34,16 @@
 		notifications: { today: number; byType: Record<string, number> } | null;
 		users: Array<{
 			userId: string;
+			name: string | null;
 			email: string;
 			tier: string;
 			stripe: boolean;
 			created: string | null;
 			emailsToday: number;
 			lineMonth: number;
+			lastActiveMs: number | null;
+			presence: 'online' | 'recent' | 'idle' | 'unknown';
+			noClerk: boolean;
 		}> | null;
 		adminId: string | null;
 	}
@@ -100,12 +104,22 @@
 	const quotesAge = $derived(ageMsOf(d?.worker?.quotes?.latest ?? null));
 
 	// Users card
-	let userTab = $state<'paying' | 'all'>('paying');
+	let userTab = $state<'paying' | 'online' | 'all'>('paying');
 	const shownUsers = $derived.by(() => {
 		const all = d?.users ?? [];
-		return userTab === 'paying' ? all.filter((u) => u.tier !== 'free') : all;
+		if (userTab === 'paying') return all.filter((u) => u.tier !== 'free');
+		if (userTab === 'online') return all.filter((u) => u.presence === 'online');
+		return all;
 	});
+	const onlineCount = $derived((d?.users ?? []).filter((u) => u.presence === 'online').length);
 	let deleting = $state<string | null>(null);
+
+	function presenceMeta(p: string): { dot: string; label: string } {
+		if (p === 'online') return { dot: 'bg-emerald-500', label: 'online now' };
+		if (p === 'recent') return { dot: 'bg-amber-400', label: 'active <1h' };
+		if (p === 'idle') return { dot: 'bg-muted-foreground/40', label: 'idle' };
+		return { dot: 'bg-muted-foreground/20', label: 'unknown' };
+	}
 
 	async function deleteUser(userId: string, email: string) {
 		const label = email === '(no cached email)' ? userId.slice(0, 14) + '…' : email;
@@ -399,6 +413,15 @@
 					</button>
 					<button
 						type="button"
+						class="rounded-md px-3 py-1 text-xs font-medium transition-colors {userTab === 'online'
+							? 'bg-foreground text-background'
+							: 'text-muted-foreground hover:text-foreground'}"
+						onclick={() => (userTab = 'online')}
+					>
+						Online {onlineCount}
+					</button>
+					<button
+						type="button"
 						class="rounded-md px-3 py-1 text-xs font-medium transition-colors {userTab === 'all'
 							? 'bg-foreground text-background'
 							: 'text-muted-foreground hover:text-foreground'}"
@@ -413,15 +436,26 @@
 			{#if d?.users}
 				{#if shownUsers.length === 0}
 					<p class="py-6 text-center text-sm text-muted-foreground">
-						{userTab === 'paying' ? 'No paying users yet.' : 'No users.'}
+						{userTab === 'paying' ? 'No paying users yet.' : userTab === 'online' ? 'Nobody online right now.' : 'No users.'}
 					</p>
 				{:else}
 					<div class="divide-y">
 						{#each shownUsers as u (u.userId)}
+							{@const p = presenceMeta(u.presence)}
 							<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
-								<div class="min-w-0 flex-1">
-									<p class="truncate text-sm font-medium">{u.email}</p>
-									<p class="font-mono text-[10px] text-muted-foreground">{u.userId}</p>
+								<div class="flex min-w-0 flex-1 items-center gap-2.5">
+									<span class="relative flex size-2.5 shrink-0" title={p.label}>
+										<span class="absolute inline-flex h-full w-full rounded-full opacity-60 {p.dot}"></span>
+									</span>
+									<div class="min-w-0">
+										<p class="truncate text-sm font-medium">
+											{u.name ?? u.email.split('@')[0]}
+											{#if u.noClerk}<span class="ml-1 text-[10px] text-red-500">no Clerk ⚠</span>{/if}
+										</p>
+										<p class="truncate text-[11px] text-muted-foreground">
+											{u.email} · <span class="font-mono">{u.userId.slice(0, 14)}…</span> · {p.label}
+										</p>
+									</div>
 								</div>
 								<div class="flex flex-wrap items-center gap-1.5">
 									<Badge variant={u.tier === 'investor' ? 'default' : 'secondary'}>{u.tier}</Badge>
@@ -445,7 +479,7 @@
 						{/each}
 					</div>
 					<p class="mt-2 text-[11px] text-muted-foreground">
-						Delete = Stripe cancel + full PDPA erasure (Supabase cascade, D1 purge, Clerk account). Your own row has no delete.
+						Presence from Clerk last-active (green &lt;5m, amber &lt;1h). Delete = Stripe cancel + full PDPA erasure. Your own row has no delete.
 					</p>
 				{/if}
 			{:else}
