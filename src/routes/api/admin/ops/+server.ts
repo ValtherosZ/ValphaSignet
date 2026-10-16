@@ -124,12 +124,16 @@ export const GET: RequestHandler = async (event) => {
 		notifications = { today: today.length, byType };
 	}
 
-	// Users & plans — the /ops user-management card (email from the cached
-	// profile, tier, Stripe link, today's email + this month's LINE sends
-	// joined from the ledgers). Paying users sort first.
+	// Users & plans — the /ops user-management card. Profile rows (tier,
+	// cached email, Stripe link) merged with a Clerk snapshot (display name,
+	// verified email, last-active presence). Presence buckets: online < 5m,
+	// recent < 1h, else idle. Orphans (profile without a Clerk account) get
+	// a noClerk mark — deletable cleanup path.
 	let users = null;
 	if (profileRows) {
 		const monthPrefix = todayPrefix.slice(0, 7);
+		const { clerkUsersSnapshot } = await import('@/lib/server/clerk-api');
+		const clerkUsers = await clerkUsersSnapshot();
 		const emailBy = new Map<string, number>();
 		for (const r of emailRows ?? []) {
 			const row = r as { user_id?: string; sent_at?: string };
@@ -144,30 +148,68 @@ export const GET: RequestHandler = async (event) => {
 				lineBy.set(row.user_id, (lineBy.get(row.user_id) ?? 0) + 1);
 			}
 		}
+		const now = Date.now();
 		const tierRank: Record<string, number> = { investor: 0, premium: 1, free: 2 };
-		users = profileRows
-			.map((r) => {
-				const row = r as {
-					user_id?: string;
-					subscription_status?: string;
-					email?: string | null;
-					stripe_customer_id?: string | null;
-					created_at?: string;
-				};
-				return {
-					userId: row.user_id ?? '',
-					email: row.email ?? '(no cached email)',
-					tier: row.subscription_status ?? 'free',
-					stripe: !!row.stripe_customer_id,
-					created: row.created_at ?? null,
-					emailsToday: emailBy.get(row.user_id ?? '') ?? 0,
-					lineMonth: lineBy.get(row.user_id ?? '') ?? 0
-				};
-			})
-			.sort(
-				(a, b) =>
-					(tierRank[a.tier] ?? 3) - (tierRank[b.tier] ?? 3) || b.lineMonth - a.lineMonth
-			);
+		const usersOut = profileRows.map((r) => {
+			const row = r as {
+				user_id?: string;
+				subscription_status?: string;
+				email?: string | null;
+				stripe_customer_id?: string | null;
+				created_at?: string;
+			};
+			const clerk = clerkUsers?.get(row.user_id ?? '');
+			const lastActive = clerk?.lastActiveMs ?? null;
+			const presence =
+				lastActive == null ? 'unknown' : now - lastActive < 300_000 ? 'online' : now - lastActive < 3_600_000 ? 'recent' : 'idle';
+			return {
+				userId: row.user_id ?? '',
+				name: clerk?.name ?? null,
+				email: clerk?.email ?? row.email ?? '(no cached email)',
+				tier: row.subscription_status ?? 'free',
+				stripe: !!row.stripe_customer_id,
+				created: row.created_at ?? null,
+				emailsToday: emailBy.get(row.user_id ?? '') ?? 0,
+				lineMonth: lineBy.get(row.user_id ?? '') ?? 0,
+				lastActiveMs: lastActive,
+				presence,
+				noClerk: !!clerkUsers && !clerk
+			};
+		});
+		// Clerk-only users (signed up, no profile row yet) appended as free.
+		if (clerkUsers) {
+			const known = new Set(usersOut.map((u) => u.userId));
+			for (const [uid, c] of clerkUsers) {
+				if (known.has(uid)) continue;
+				usersOut.push({
+					userId: uid,
+					name: c.name,
+					email: c.email ?? '(no email)',
+					tier: 'free',
+					stripe: false,
+					created: null,
+					emailsToday: 0,
+					lineMonth: 0,
+					lastActiveMs: c.lastActiveMs,
+					presence:
+						c.lastActiveMs == null
+							? 'unknown'
+							: now - c.lastActiveMs < 300_000
+								? 'online'
+								: now - c.lastActiveMs < 3_600_000
+									? 'recent'
+									: 'idle',
+					noClerk: false
+				});
+			}
+		}
+		const presenceRank: Record<string, number> = { online: 0, recent: 1, idle: 2, unknown: 3 };
+		users = usersOut.sort(
+			(a, b) =>
+				(tierRank[a.tier] ?? 3) - (tierRank[b.tier] ?? 3) ||
+				(presenceRank[a.presence] ?? 4) - (presenceRank[b.presence] ?? 4) ||
+				b.lineMonth - a.lineMonth
+		);
 	}
 
 	return Response.json({
