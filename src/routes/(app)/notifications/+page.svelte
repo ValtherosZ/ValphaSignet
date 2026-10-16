@@ -162,6 +162,7 @@
 					{$t('page.notifications.clearRead')}
 				</Button>
 			{/if}
+			</div>
 		</div>
 	</div>
 
