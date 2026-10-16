@@ -68,7 +68,7 @@ export const POST: RequestHandler = async (event) => {
 		.eq('user_id', userId)
 		.maybeSingle()) as {
 		data: { stripe_subscription_id?: string | null; email?: string | null } | null;
-	} | null;
+	};
 
 	// 2. Stop future billing before data goes away.
 	let stripeCancelled = false;
