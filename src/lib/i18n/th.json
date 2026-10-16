@@ -96,6 +96,7 @@
   "page.notifications.empty": "ไม่มีการแจ้งเตือนใหม่",
   "page.notifications.emptyAll": "ยังไม่มีการแจ้งเตือน",
   "page.notifications.markAllRead": "ทำเครื่องหมายว่าอ่านแล้วทั้งหมด",
+  "page.notifications.clearRead": "ล้างที่อ่านแล้ว",
   "page.settings.title": "ตั้งค่า",
   "page.settings.subtitle": "จัดการบัญชีและการตั้งค่าของคุณ",
   "page.settings.language": "ภาษา",

@@ -15,6 +15,7 @@
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import { t } from '$lib/i18n';
 	import CheckCheck from '@lucide/svelte/icons/check-check';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 
 	const auth = useAuth();
 	const qc = useQueryClient();
@@ -30,6 +31,7 @@
 	const query = $derived(view === 'unread' ? unreadQ : allQ);
 	const items = $derived(query.data ?? []);
 	const unreadCount = $derived(items.filter((n) => !n.is_read).length);
+	const readCount = $derived(items.filter((n) => n.is_read).length);
 
 	// Mark-read is a minor toggle: silent on success, toast on failure.
 	async function markAllRead() {
@@ -44,6 +46,40 @@
 		} catch {
 			if (prev) qc.setQueryData(key, prev);
 			toast.error("Couldn't mark notifications as read.");
+		} finally {
+			qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
+		}
+	}
+
+	function activeKey() {
+		return view === 'unread' ? queryKeys.notifications.unread() : queryKeys.notifications.allItems();
+	}
+
+	// Hover-dismiss one row (works on unread too — explicit user action).
+	async function dismissOne(n: Notification) {
+		const key = activeKey();
+		const prev = qc.getQueryData<Notification[]>(key);
+		if (prev) qc.setQueryData(key, prev.filter((x) => x.id !== n.id));
+		try {
+			await bff(`/api/notifications?id=${encodeURIComponent(n.id)}`, { method: 'DELETE' });
+		} catch {
+			if (prev) qc.setQueryData(key, prev);
+			toast.error("Couldn't dismiss the notification.");
+		} finally {
+			qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
+		}
+	}
+
+	// Clear every READ row in one click.
+	async function clearRead() {
+		const key = activeKey();
+		const prev = qc.getQueryData<Notification[]>(key);
+		if (prev) qc.setQueryData(key, prev.filter((n) => !n.is_read));
+		try {
+			await bff('/api/notifications?read=all', { method: 'DELETE' });
+		} catch {
+			if (prev) qc.setQueryData(key, prev);
+			toast.error("Couldn't clear read notifications.");
 		} finally {
 			qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
 		}
@@ -113,10 +149,17 @@
 					All
 				</button>
 			</div>
-		{#if unreadCount > 0}
+		<div class="flex flex-wrap items-center gap-2">
+			{#if unreadCount > 0}
 				<Button variant="outline" size="sm" onclick={markAllRead}>
 					<CheckCheck class="h-3.5 w-3.5" />
 					{$t('page.notifications.markAllRead')}
+				</Button>
+			{/if}
+			{#if readCount > 0}
+				<Button variant="outline" size="sm" onclick={clearRead}>
+					<Trash2 class="h-3.5 w-3.5" />
+					{$t('page.notifications.clearRead')}
 				</Button>
 			{/if}
 		</div>
@@ -156,6 +199,7 @@
 						{n}
 						time={n.created_at ? relativeTime(n.created_at) : undefined}
 						onclick={clickNotification}
+						ondismiss={dismissOne}
 					/>
 				</div>
 			{/each}

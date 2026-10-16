@@ -13,12 +13,14 @@
 	import MessageSquare from '@lucide/svelte/icons/message-square';
 	import Mail from '@lucide/svelte/icons/mail';
 	import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
+	import X from '@lucide/svelte/icons/x';
 
 	let {
 		n,
 		time,
 		compact = false,
-		onclick
+		onclick,
+		ondismiss
 	}: {
 		n: Notification;
 		/** Preformatted time string (relative or HH:mm) — the caller owns the format. */
@@ -26,6 +28,8 @@
 		/** Dropdown variant: tighter rows, hides the insight clamp at 1 line. */
 		compact?: boolean;
 		onclick?: (n: Notification) => void;
+		/** Hover-dismiss (X) — omit to render a plain card. */
+		ondismiss?: (n: Notification) => void;
 	} = $props();
 
 	// ── Accent (matches the previous dropdown/page severity logic) ──
@@ -106,12 +110,13 @@
 	{/if}
 {/snippet}
 
-<button
-	type="button"
-	class="group w-full cursor-pointer rounded-md border-l-[3px] {accent.border} bg-card px-2.5
-		{compact ? 'py-2' : 'py-3'} text-left transition-colors hover:bg-accent"
-	onclick={() => onclick?.(n)}
->
+<div class="group relative">
+	<button
+		type="button"
+		class="group/card w-full cursor-pointer rounded-md border-l-[3px] {accent.border} bg-card px-2.5
+			{compact ? 'py-2' : 'py-3'} text-left transition-colors hover:bg-accent"
+		onclick={() => onclick?.(n)}
+	>
 	<!-- Row 1: rule chip (mock: "Rule armed · Last ≥ 178.00") + time -->
 	<div class="flex items-center justify-between gap-2">
 		<span class="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -158,4 +163,24 @@
 	{/if}
 
 	{@render deliveryTag()}
-</button>
+	</button>
+
+	{#if ondismiss}
+		<!-- Hover-dismiss: revealed on hover (desktop) / always (touch), focusable. -->
+		<button
+			type="button"
+			class="absolute top-1.5 right-1.5 z-10 rounded-md bg-background/80 p-1
+				text-muted-foreground/70 opacity-0 backdrop-blur-sm transition-opacity
+				hover:bg-destructive/10 hover:text-foreground
+				focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+			aria-label="Dismiss notification"
+			title="Dismiss"
+			onclick={(e) => {
+				e.stopPropagation();
+				ondismiss(n);
+			}}
+		>
+			<X class="size-3.5" aria-hidden="true" />
+		</button>
+	{/if}
+</div>

@@ -96,6 +96,7 @@
   "page.notifications.empty": "You're all caught up.",
   "page.notifications.emptyAll": "No notifications yet.",
   "page.notifications.markAllRead": "Mark all read",
+  "page.notifications.clearRead": "Clear read",
   "page.settings.title": "Settings",
   "page.settings.subtitle": "Manage your account and preferences.",
   "page.settings.language": "Language",
