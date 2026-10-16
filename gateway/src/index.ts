@@ -22,10 +22,12 @@ import {
 	tickEvaluateAlerts,
 	tickWarmHistory,
 	tickDailyPrune,
+	tickDigestCatchup,
 	isPriceRecordWindow,
 	isEconomicWindow,
 	isHistoryWarmWindow,
-	isDailyPruneWindow
+	isDailyPruneWindow,
+	isDigestCatchupWindow
 } from './lib/schedule';
 import { forbidden, rateLimited, clerkOnly, internalOnly, adminOnly, limitIp } from './lib/http';
 import { handleQuotesBatch } from './routes/quotes';
@@ -470,6 +472,8 @@ const worker = {
 				ctx.waitUntil(tickDailyPrune(env));
 			} else if (isEconomicWindow(now)) {
 				ctx.waitUntil(tickEconomicCheck(env));
+			} else if (isDigestCatchupWindow(now)) {
+				ctx.waitUntil(tickDigestCatchup(env));
 			} else if (isHistoryWarmWindow(now)) {
 				ctx.waitUntil(tickWarmHistory(env));
 			} else if (isPriceRecordWindow(now)) {

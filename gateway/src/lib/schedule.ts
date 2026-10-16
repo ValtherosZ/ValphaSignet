@@ -154,6 +154,42 @@ export function tickWarmHistory(env: Env): Promise<unknown> {
 }
 
 /**
+ * Digest catch-up ping — Vercel Hobby crons are documented as delayable and
+ * are observably skippable (2026-10-15: the 21:00 UTC daily-digest never
+ * invoked; a manual trigger later ran the pipeline clean — users 13, digests
+ * 16, errors 0). Belt-and-suspenders: on weekday evenings the Worker pings
+ * the digest route itself. The route's per-user per-UTC-day dedupe is the
+ * idempotency guard — when the Vercel cron already ran, the ping no-ops
+ * (every user skipped); when it missed, the ping delivers the digest.
+ *
+ * Window: 21:05–21:14 UTC, Mon–Fri (matches the `0 21 * * 1-5` schedule
+ * with the same widened-window + KV-stamp catch-up shape as economic-check).
+ */
+export async function tickDigestCatchup(env: Env): Promise<void> {
+	if (!env.CRON_SECRET) return;
+	if (!(await shouldRun(env, 'digest-catchup', 23 * 3_600_000))) return;
+	const base = 'https://www.valphasignet.xyz';
+	try {
+		const res = await fetch(`${base}/api/cron/daily-digest`, {
+			headers: { Authorization: `Bearer ${env.CRON_SECRET}` },
+			// 55s — the route legitimately runs 15-20s today and grows with
+			// the user base; a 30s client abort would false-fail every ping
+			// (same lesson as the evaluate-alerts timeout fix).
+			signal: AbortSignal.timeout(55_000)
+		});
+		if (!res.ok) {
+			const detail = await res.text().catch(() => '');
+			throw new Error(`daily-digest catch-up → ${res.status}: ${detail.slice(0, 120)}`);
+		}
+		await stampRun(env, 'digest-catchup');
+		console.log('[cron] digest catch-up ping ok (route deduped if the Vercel cron already ran)');
+	} catch (e) {
+		console.error('[cron] digest catch-up ping failed:', e instanceof Error ? e.message : e);
+		captureCron('digest-catchup-ping', e);
+	}
+}
+
+/**
  * Daily D1 + Supabase housekeeping (prune warm_runs/ai_insights/etc, old
  * notifications, PDPA retention). Window: the full 03:00-03:59 UTC hour
  * (was 4 minutes — a stalled cron used to cost a full day of growth). The
@@ -192,6 +228,10 @@ export function isPriceRecordWindow(now: Date): boolean {
 }
 export function isEconomicWindow(now: Date): boolean {
 	return now.getUTCHours() % 4 === 0 && now.getUTCMinutes() < 15;
+}
+export function isDigestCatchupWindow(now: Date): boolean {
+	const day = now.getUTCDay();
+	return day >= 1 && day <= 5 && now.getUTCHours() === 21 && now.getUTCMinutes() >= 5 && now.getUTCMinutes() < 15;
 }
 export function isHistoryWarmWindow(now: Date): boolean {
 	return now.getUTCMinutes() % 15 === 0;
