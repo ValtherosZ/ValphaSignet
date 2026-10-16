@@ -68,18 +68,35 @@ export function tickWarmAndAlerts(env: Env): Promise<void> {
 /** Keep Vercel functions warm (Hobby cold starts 8-10s). Bounded 8s, best-effort.
  * Runs on the exclusive-slot minute :x3 (every 5 min) — was every minute, but
  * 4 fetches stacked onto every core tick crowded the free-plan subrequest
- * budget; a 5-min ping cadence still outlives Hobby's cold-start idle window. */
-export function tickKeepVercelWarm(): Promise<unknown> {
+ * budget; a 5-min ping cadence still outlives Hobby's cold-start idle window.
+ * Doubles as Vercel availability telemetry: ALL pings failing increments a KV
+ * consecutive-failure counter (any success resets it) — tickQuotaGuard turns
+ * ≥3 consecutive into an owner LINE alert. */
+export async function tickKeepVercelWarm(env: Env): Promise<unknown> {
 	// /api/screener is the heaviest user-facing BFF route (TradingView scan —
 	// can't move to the Worker, TV blocks CF IPs) so it's the one worth
 	// keeping warm. /api/equity was sunset in PR #74 and 403'd.
 	const PATHS = ['/api/health', '/api/market-news?limit=5', '/api/assets', '/api/screener?mode=sectors'];
-	return Promise.all(
+	const results = await Promise.all(
 		PATHS.map(
 			(path) =>
-				fetch(`https://www.valphasignet.xyz${path}`, { signal: AbortSignal.timeout(8_000) }).catch(() => {})
+				fetch(`https://www.valphasignet.xyz${path}`, { signal: AbortSignal.timeout(8_000) })
+					.then(() => true)
+					.catch(() => false)
 		)
 	);
+	const anyOk = results.some(Boolean);
+	try {
+		if (anyOk) {
+			await env.API_CACHE.put('vercel:warm-fails', '0', { expirationTtl: 86_400 });
+		} else {
+			const cur = Number((await env.API_CACHE.get('vercel:warm-fails')) ?? '0');
+			await env.API_CACHE.put('vercel:warm-fails', String(cur + 1), { expirationTtl: 86_400 });
+		}
+	} catch {
+		/* telemetry only */
+	}
+	return results;
 }
 
 /** Record prices to Supabase (sparklines). ~5-min cadence, stamp-guarded so
@@ -182,10 +199,122 @@ export async function tickDigestCatchup(env: Env): Promise<void> {
 			throw new Error(`daily-digest catch-up → ${res.status}: ${detail.slice(0, 120)}`);
 		}
 		await stampRun(env, 'digest-catchup');
+		const out = (await res.json().catch(() => null)) as { digests?: number; ms?: number } | null;
 		console.log('[cron] digest catch-up ping ok (route deduped if the Vercel cron already ran)');
+		// Vercel-cron-miss + Hobby-timeout telemetry (owner LINE, once each
+		// per day — the catch-up stamp itself guarantees one run per day).
+		if (out && typeof out.digests === 'number' && out.digests > 0) {
+			await notifyOwner(
+				env,
+				`quota:digest-miss:${new Date().toISOString().slice(0, 10)}`,
+				3_600_000 * 24,
+				`⚠️ Vercel cron missed the 21:00 UTC digest — catch-up delivered ${out.digests} digest(s). Hobby cron reliability issue, not a route failure.`
+			);
+		}
+		if (out && typeof out.ms === 'number' && out.ms > 45_000) {
+			await notifyOwner(
+				env,
+				`quota:digest-slow:${new Date().toISOString().slice(0, 10)}`,
+				3_600_000 * 24,
+				`⚠️ Digest run took ${Math.round(out.ms / 1000)}s — approaching the 60s Hobby function ceiling (~50-60 users). Time for the batched-sends PR / Vercel Pro.`
+			);
+		}
 	} catch (e) {
 		console.error('[cron] digest catch-up ping failed:', e instanceof Error ? e.message : e);
 		captureCron('digest-catchup-ping', e);
+	}
+}
+
+/**
+ * Owner notification — ONE LINE text to the first ADMIN_USER_IDS entry
+ * (resolved to their linked LINE account), KV-stamp deduped. Falls back to
+ * an in-app critical notification row when the owner isn't LINE-linked, so
+ * the signal is never lost. Used by quota thresholds + Vercel health.
+ */
+async function notifyOwner(env: Env, stampKey: string, stampGapMs: number, text: string): Promise<void> {
+	try {
+		if (!(await shouldRun(env, stampKey, stampGapMs))) return;
+		await stampRun(env, stampKey);
+		const ownerId = (env.ADMIN_USER_IDS || '').split(',')[0]?.trim();
+		if (!ownerId) return;
+		const { sendOwnerLineText } = await import('./line-push');
+		const { getLineLinkedUsers, createNotification } = await import('./supabase-rest');
+		const linked = await getLineLinkedUsers(env).catch(() => new Map<string, string>());
+		const lineId = linked.get(ownerId);
+		if (lineId && (await sendOwnerLineText(env, lineId, text))) return;
+		// Fallback (or LINE push failed): an in-app row for the owner.
+		await createNotification(env, {
+			user_id: ownerId,
+			alert_rule_id: null,
+			symbol: '',
+			title: 'Ops alert',
+			message: text,
+			metric: 'price',
+			current_value: null,
+			threshold_value: null,
+			is_read: false,
+			type: 'smart',
+			severity: 'critical',
+			action_url: '/ops'
+		}).catch(() => {});
+	} catch (e) {
+		console.error('[quota] notifyOwner failed:', e);
+	}
+}
+
+/** Resend free-tier daily email ceiling (100) — warn with headroom. */
+const EMAIL_DAY_WARN = 80;
+/** LINE OA free plan monthly ceiling (200) — warn with headroom. */
+const LINE_MONTH_WARN = 150;
+/** Consecutive keep-warm failures before "Vercel down". */
+const VERCEL_DOWN_FAILS = 3;
+
+/**
+ * Quota + Vercel health guard (every ~10 min, exclusive slot :x8). Reads
+ * the two send ledgers, the warm-fail counter, and alerts the owner once
+ * per threshold per day (KV-deduped inside notifyOwner).
+ */
+export async function tickQuotaGuard(env: Env): Promise<void> {
+	const { readQuotaUsage } = await import('./supabase-rest');
+	const usage = await readQuotaUsage(env);
+	if (usage) {
+		if (usage.emailToday >= EMAIL_DAY_WARN) {
+			const top = usage.topEmail
+				.slice(0, 3)
+				.map((t) => `${t.user_id.slice(0, 10)}… ${t.n}`)
+				.join(' · ');
+			await notifyOwner(
+				env,
+				`quota:email-warn:${new Date().toISOString().slice(0, 10)}`,
+				3_600_000 * 24,
+				`⚠️ Resend quota — ${usage.emailToday}/100 emails today.${top ? ` Top: ${top}` : ''}`
+			);
+		}
+		if (usage.lineMonth >= LINE_MONTH_WARN) {
+			const top = usage.topLine
+				.slice(0, 3)
+				.map((t) => `${t.user_id.slice(0, 10)}… ${t.n}`)
+				.join(' · ');
+			await notifyOwner(
+				env,
+				`quota:line-warn:${new Date().toISOString().slice(0, 10)}`,
+				3_600_000 * 24,
+				`⚠️ LINE quota — ${usage.lineMonth}/200 pushes this month.${top ? ` Top: ${top}` : ''}`
+			);
+		}
+	}
+	try {
+		const fails = Number((await env.API_CACHE.get('vercel:warm-fails')) ?? '0');
+		if (fails >= VERCEL_DOWN_FAILS) {
+			await notifyOwner(
+				env,
+				`quota:vercel-down:${Math.floor(Date.now() / 3_600_000)}`,
+				3_600_000,
+				`⚠️ Vercel unreachable — ${fails} consecutive keep-warm failures (~${fails * 5} min). Check Vercel status / redeploy.`
+			);
+		}
+	} catch {
+		/* telemetry read only */
 	}
 }
 
@@ -232,6 +361,10 @@ export function isEconomicWindow(now: Date): boolean {
 export function isDigestCatchupWindow(now: Date): boolean {
 	const day = now.getUTCDay();
 	return day >= 1 && day <= 5 && now.getUTCHours() === 21 && now.getUTCMinutes() >= 5 && now.getUTCMinutes() < 15;
+}
+export function isQuotaGuardWindow(now: Date): boolean {
+	const m = now.getUTCMinutes();
+	return m % 10 === 8 || m % 10 === 9;
 }
 export function isHistoryWarmWindow(now: Date): boolean {
 	return now.getUTCMinutes() % 15 === 0;

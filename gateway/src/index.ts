@@ -23,11 +23,13 @@ import {
 	tickWarmHistory,
 	tickDailyPrune,
 	tickDigestCatchup,
+	tickQuotaGuard,
 	isPriceRecordWindow,
 	isEconomicWindow,
 	isHistoryWarmWindow,
 	isDailyPruneWindow,
-	isDigestCatchupWindow
+	isDigestCatchupWindow,
+	isQuotaGuardWindow
 } from './lib/schedule';
 import { forbidden, rateLimited, clerkOnly, internalOnly, adminOnly, limitIp } from './lib/http';
 import { handleQuotesBatch } from './routes/quotes';
@@ -474,12 +476,14 @@ const worker = {
 				ctx.waitUntil(tickEconomicCheck(env));
 			} else if (isDigestCatchupWindow(now)) {
 				ctx.waitUntil(tickDigestCatchup(env));
+			} else if (isQuotaGuardWindow(now)) {
+				ctx.waitUntil(tickQuotaGuard(env));
 			} else if (isHistoryWarmWindow(now)) {
 				ctx.waitUntil(tickWarmHistory(env));
 			} else if (isPriceRecordWindow(now)) {
 				ctx.waitUntil(tickRecordPrices(env));
 			} else if (now.getUTCMinutes() % 5 === 3) {
-				ctx.waitUntil(tickKeepVercelWarm());
+				ctx.waitUntil(tickKeepVercelWarm(env));
 			}
 		}
 		// (The former 13:25 pre-market cron was removed: the every-minute cron

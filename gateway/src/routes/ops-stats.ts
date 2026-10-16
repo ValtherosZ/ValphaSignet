@@ -8,6 +8,7 @@
  * Supabase-side metrics (email_logs, prefs, tiers) on top.
  */
 import type { Env } from '../env';
+import { readQuotaUsage } from '../lib/supabase-rest';
 
 /** KV cron-stamp jobs → expected max age (ms) before the chip goes red. */
 const STAMP_JOBS: Array<{ job: string; maxAgeMs: number }> = [
@@ -30,7 +31,7 @@ export async function handleOpsStats(env: Env): Promise<Response> {
 	const hourAgo5 = new Date(now - 3_600_000).toISOString();
 	const todayPrefix = new Date(now).toISOString().slice(0, 10);
 
-	const [warm, quotes, ai, stampList] = await Promise.all([
+	const [warm, quotes, ai, stampList, quota, warmFails] = await Promise.all([
 		env.DB
 			.prepare(
 				`SELECT COUNT(*) AS n, MAX(started_at) AS latest,
@@ -72,7 +73,9 @@ export async function handleOpsStats(env: Env): Promise<Response> {
 					maxAgeMs
 				};
 			})
-		)
+		),
+		readQuotaUsage(env),
+		env.API_CACHE.get('vercel:warm-fails').catch(() => null)
 	]);
 
 	return Response.json({
@@ -92,6 +95,11 @@ export async function handleOpsStats(env: Env): Promise<Response> {
 		aiToday: ai
 			? { total: ai.n ?? 0, daily: ai.daily ?? 0, economic: ai.economic ?? 0, stock: ai.stock ?? 0 }
 			: null,
+		quota,
+		vercel: {
+			warmFails: Number(warmFails ?? '0') || 0,
+			reachable: Number(warmFails ?? '0') < 3
+		},
 		stamps: stampList
 	});
 }
