@@ -6,7 +6,9 @@ import { worker, workerConfigured } from '$lib/api-client/index';
 import { reportDiagnostic } from '$lib/diagnostics';
 
 const STALE = 60_000;
-const REFETCH = 60_000;
+/** Visible-tab poll: 30s so server-created rule rows surface fast even for
+ * symbols outside the WS cap (RuleHitWatcher covers streamed symbols live). */
+const REFETCH = 30_000;
 /** Hidden tabs poll the badge at half rate — nothing is watching the UI. */
 const REFETCH_HIDDEN = 120_000;
 

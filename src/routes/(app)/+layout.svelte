@@ -16,6 +16,7 @@
 	import NewTradeDialog from '$lib/components/NewTradeDialog.svelte';
 	import NotificationsDropdown from '$lib/components/NotificationsDropdown.svelte';
 	import NotificationWatcher from '$lib/components/NotificationWatcher.svelte';
+	import RuleHitWatcher from '$lib/components/RuleHitWatcher.svelte';
 	import BigMoveWatcher from '$lib/components/BigMoveWatcher.svelte';
 	import EarningsWatcher from '$lib/components/EarningsWatcher.svelte';
 	import QuoteErrorBanner from '$lib/components/QuoteErrorBanner.svelte';
@@ -320,6 +321,7 @@
 <div use:hotkeys={hotkeyTable} class="dashboard-theme flex min-h-screen bg-background text-foreground">
 	<NotificationWatcher />
 	<BigMoveWatcher />
+	<RuleHitWatcher />
 	<EarningsWatcher />
 	<!-- Desktop sidebar — sticky + viewport height so the nav stays pinned
 	     while pages scroll under it; long nav lists scroll internally (the
