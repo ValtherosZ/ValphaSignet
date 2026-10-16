@@ -29,7 +29,7 @@
 			features: [
 				{ label: 'Track 5 positions', included: true },
 				{ label: 'Watchlist (3 items)', included: true },
-				{ label: 'Alert rules — 1 LINE + 3 email', included: true },
+				{ label: 'Alert rules — up to 3 (1 can be LINE)', included: true },
 				{ label: 'Daily digest — once daily (3 movers)', included: true },
 				{ label: 'In-app + email alerts (1/day per rule)', included: true },
 				{ label: 'LINE alerts (1 rule, 1 push/day)', included: true },
