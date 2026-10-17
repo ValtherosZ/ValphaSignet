@@ -907,7 +907,7 @@ export async function getNotificationPreferences(
 	const res = await rest<Record<string, unknown>[]>(env, 'GET', 'user_notification_preferences', undefined, {
 		user_id: `eq.${userId}`,
 		select:
-			'user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled,pending_link_code,pending_link_expires'
+			'user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled,pending_link_code,pending_link_expires,telegram_enabled,telegram_chat_id,telegram_linked_at'
 	});
 	if (res?.[0]) return res[0];
 	return {
@@ -918,6 +918,9 @@ export async function getNotificationPreferences(
 		email_enabled: false,
 		email_digest_enabled: false,
 		pending_link_code: null,
-		pending_link_expires: null
+		pending_link_expires: null,
+		telegram_enabled: false,
+		telegram_chat_id: null,
+		telegram_linked_at: null
 	};
 }
