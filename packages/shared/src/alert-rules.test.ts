@@ -18,7 +18,8 @@ test('create: applies documented defaults (channels, cooldown)', () => {
 		operator: 'crosses_above',
 		threshold: 100,
 		channels: ['in_app'],
-		cooldown_minutes: 60
+		cooldown_minutes: 60,
+		one_shot: false
 	});
 });
 test('create: filters channels to the known set and rejects empty results', () => {
