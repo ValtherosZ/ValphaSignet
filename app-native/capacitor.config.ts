@@ -15,6 +15,9 @@ const config: CapacitorConfig = {
 	appId: 'xyz.valphasignet.app',
 	appName: 'ValphaSignet',
 	webDir: 'www',
+	// Marks every WebView request so the site can skip the marketing
+	// landing inside the app (unauthenticated → straight to /login).
+	appendUserAgent: 'ValphaSignetApp',
 	server: {
 		url: 'https://www.valphasignet.xyz',
 		allowNavigation: [
