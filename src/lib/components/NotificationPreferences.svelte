@@ -8,6 +8,7 @@
 	} from '$lib/queries/notification-preferences.svelte';
 	import { createForm } from '@tanstack/svelte-form';
 	import Bell from '@lucide/svelte/icons/bell';
+	import BellRing from '@lucide/svelte/icons/bell-ring';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Send from '@lucide/svelte/icons/send';
 	import Mail from '@lucide/svelte/icons/mail';
@@ -17,6 +18,14 @@
 	import QrCode from '@lucide/svelte/icons/qr-code';
 	import QRCode from 'qrcode';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import {
+		isPushSupported,
+		isStandaloneDisplay,
+		permissionState,
+		isSubscribedLocally,
+		enableDevicePush,
+		disableDevicePush
+	} from '$lib/push/web-push';
 	import { onMount } from 'svelte';
 
 	const LINE_OA_URL = import.meta.env.VITE_LINE_OA_URL || '';
@@ -91,8 +100,7 @@
 		await mutations.unlink.mutateAsync();
 	}
 
-	// ─── Telegram (1-tap deep link: t.me/<bot>?start=<code>) ───────────
-	const isTgLinked = $derived(!!prefs.data?.telegram_chat_id);
+	// ─── Telegram (1-tap deep link: t.me/<bot>?start=<code>) ───────────	const isTgLinked = $derived(!!prefs.data?.telegram_chat_id);
 	const isTgEnabled = $derived(prefs.data?.telegram_enabled ?? false);
 	const tgLink = $derived(mutations.startTgLink.data);
 
@@ -113,6 +121,39 @@
 		await mutations.unlinkTelegram.mutateAsync();
 		mutations.startTgLink.reset();
 		tgUnlinkOpen = false;
+	}
+
+	// ─── Device Push (Web Push / VAPID — rides on the in-app channel) ──
+	let pushEnabled = $state(false);
+	let pushBusy = $state(false);
+	let pushSupported = $state(true);
+	let pushDenied = $state(false);
+	let iosNeedsInstall = $state(false);
+
+	$effect(() => {
+		pushSupported = isPushSupported();
+		pushDenied = permissionState() === 'denied';
+		// Local check only (the server may know more devices, but the card
+		// reflects THIS browser — the device where you enable/disable).
+		isSubscribedLocally().then((s) => (pushEnabled = s));
+	});
+
+	async function handleEnablePush() {
+		pushBusy = true;
+		iosNeedsInstall = false;
+		const result = await enableDevicePush();
+		pushBusy = false;
+		pushEnabled = result === 'granted';
+		pushDenied = result === 'denied';
+		// iOS Safari only pushes for installed PWAs — surface the hint.
+		iosNeedsInstall = result === 'denied' && isStandaloneDisplay() === false && /iphone|ipad|ipod/i.test(navigator.userAgent);
+	}
+
+	async function handleDisablePush() {
+		pushBusy = true;
+		await disableDevicePush();
+		pushEnabled = false;
+		pushBusy = false;
 	}
 
 	// Unlinking stops LINE alert delivery — destructive, so confirm first.
@@ -384,6 +425,58 @@
 
 			{#if mutations.toggleTelegram.isError}
 				<p class="text-xs text-destructive">Failed to update. Please try again.</p>
+			{/if}
+		</div>
+
+		<!-- Device Push Section (Web Push / VAPID) -->
+		<div class="rounded-lg border p-4 space-y-4">
+			<div class="flex items-start justify-between gap-3">
+				<div class="flex items-start gap-3">
+					<div class="mt-0.5 flex size-9 items-center justify-center rounded-lg bg-violet-500/10">
+						<BellRing class="size-5 text-violet-600" />
+					</div>
+					<div>
+						<div class="flex items-center gap-2">
+							<span class="font-medium text-sm">Device Notifications</span>
+							{#if pushEnabled}
+								<Badge variant="secondary" class="text-[10px] gap-0.5 bg-violet-500/15 text-violet-600">
+									<CheckCircle2 class="size-3"></CheckCircle2>
+									On
+								</Badge>
+							{/if}
+						</div>
+						<p class="text-xs text-muted-foreground mt-0.5">
+							Push alerts to this device even when the app is closed. Rides on the In-app channel.
+						</p>
+					</div>
+				</div>
+
+				<button
+					type="button"
+					role="switch"
+					aria-checked={pushEnabled}
+					aria-label="Toggle device notifications"
+					disabled={!pushSupported || pushDenied || pushBusy}
+					onclick={() => (pushEnabled ? handleDisablePush() : handleEnablePush())}
+					class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors
+						{pushEnabled ? 'bg-primary' : 'bg-input'} disabled:cursor-not-allowed disabled:opacity-50"
+				>
+					<span
+						class="pointer-events-none inline-block size-5 transform rounded-full bg-background shadow-lg ring-0 transition-transform
+							{pushEnabled ? 'translate-x-5' : 'translate-x-0'}"
+					></span>
+				</button>
+			</div>
+
+			{#if !pushSupported}
+				<p class="text-xs text-muted-foreground">This browser doesn't support web push notifications.</p>
+			{:else if pushDenied}
+				<p class="text-xs text-amber-600 dark:text-amber-400">
+					Notifications are blocked for this site — allow them in your browser settings, then reload.
+					{#if iosNeedsInstall}
+						On iPhone/iPad, first add the app to your Home Screen (Share → Add to Home Screen), then enable notifications inside it.
+					{/if}
+				</p>
 			{/if}
 		</div>
 

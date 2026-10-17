@@ -112,6 +112,8 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	let linePushed = 0;
 	let telegramPushed = 0;
 	let emailsSent = 0;
+	// Device-push payloads (in-app rides) — one BFF dispatch per tick.
+	const pushItems: Array<{ user_id: string; title: string; body: string; url: string; tag: string }> = [];
 	let aiAnalyzed = 0;
 	let errors = 0;
 	// Non-blocking D1 writes (last_evaluated_value + trigger_count) collected
@@ -355,6 +357,17 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		// Only when the user selected the in-app channel (email/LINE-only
 		// rules must not spam the bell).
 		if (rule.channels.includes('in_app')) {
+			// Device push rides on the in-app channel — collected here, one
+			// batched dispatch to the BFF after the loop (web-push needs Node
+			// crypto, which the Worker doesn't have; INTERNAL_API_SECRET
+			// mirrors the evaluate-alerts tick pattern).
+			pushItems.push({
+				user_id: rule.user_id,
+				title,
+				body: `${rule.symbol} ${condition} — now ${priceLabel}`,
+				url: `/stock/${encodeURIComponent(rule.symbol)}`,
+				tag: `rule:${rule.id}`
+			});
 			try {
 				await createNotification(env, {
 					user_id: rule.user_id,
@@ -392,6 +405,25 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		);
 
 		triggeredCount++;
+	}
+
+	// --- Device push dispatch (one batched BFF call per tick) ---
+	// Non-blocking by design: a slow/failed push fan-out must never delay
+	// rule bookkeeping. Fire-and-forget with a catch — failures only log.
+	if (pushItems.length > 0 && env.INTERNAL_API_SECRET && env.SITE_ORIGIN) {
+		try {
+			await fetch(`${env.SITE_ORIGIN}/api/push/dispatch`, {
+				method: 'POST',
+				headers: {
+					Authorization: `Bearer ${env.INTERNAL_API_SECRET}`,
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({ items: pushItems.slice(0, 50) }),
+				signal: AbortSignal.timeout(8_000)
+			});
+		} catch (e) {
+			console.error('[alert-check] push dispatch failed:', e);
+		}
 	}
 
 	// Flush batched rule touches: the per-minute last_evaluated_value writes
