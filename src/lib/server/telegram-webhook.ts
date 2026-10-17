@@ -16,7 +16,7 @@
  *   - `/start` plain → welcome + instructions
  *   - my_chat_member → kicked (user blocked the bot) → unlink
  */
-import { extractLinkCode, isBotBlocked, maskChatId, type TelegramResult } from './telegram-core.ts'
+import { extractLinkCode, isBotBlocked, chatIdFrom, maskChatId, type TelegramResult } from './telegram-core.ts'
 
 export type TelegramLinkOutcome =
   | { ok: true }
@@ -66,7 +66,7 @@ export async function handleTelegramWebhook(
     return respond(401, { error: 'Invalid secret token' })
   }
 
-  let update: Record<string, unknown>
+  let update: TelegramWebhookUpdate
   try {
     update = JSON.parse(input.body)
   } catch {
@@ -85,12 +85,12 @@ export async function handleTelegramWebhook(
 }
 
 async function processUpdate(
-  update: Record<string, unknown>,
+  update: TelegramWebhookUpdate,
   deps: TelegramWebhookDeps
 ): Promise<void> {
   // --- User blocked the bot → unlink (mirrors LINE unfollow). ---
-  if (isBotBlocked(update as never)) {
-    const chatId = String((update as never).my_chat_member?.from?.id ?? '')
+  if (isBotBlocked(update)) {
+    const chatId = chatIdFrom(update)
     if (!chatId) return
     const prefs = await deps.getByTelegramChatId(chatId)
     if (!prefs) return
@@ -100,10 +100,9 @@ async function processUpdate(
   }
 
   // --- Message flows (link code / welcome). ---
-  const message = update.message as { text?: string; chat?: { id?: number | string } } | undefined
-  if (!message?.chat?.id) return
-  const chatId = String(message.chat.id)
-  const text = (message.text ?? '').trim()
+  const chatId = chatIdFrom(update)
+  if (!update.message || !chatId) return
+  const text = (update.message.text ?? '').trim()
 
   // Anything else (non-start commands, media, chatter) — skip safely.
   if (text.startsWith('/start') || /^\d{6}$/.test(text)) {
