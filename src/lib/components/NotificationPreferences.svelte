@@ -100,7 +100,8 @@
 		await mutations.unlink.mutateAsync();
 	}
 
-	// ─── Telegram (1-tap deep link: t.me/<bot>?start=<code>) ───────────	const isTgLinked = $derived(!!prefs.data?.telegram_chat_id);
+	// ─── Telegram (1-tap deep link: t.me/<bot>?start=<code>) ───────────
+	const isTgLinked = $derived(!!prefs.data?.telegram_chat_id);
 	const isTgEnabled = $derived(prefs.data?.telegram_enabled ?? false);
 	const tgLink = $derived(mutations.startTgLink.data);
 

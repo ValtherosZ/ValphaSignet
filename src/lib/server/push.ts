@@ -61,8 +61,7 @@ export async function pushToUser(userId: string, payload: PushPayload): Promise<
 		return 0;
 	}
 
-	const { data: subs, error } = await supabaseAdmin
-		.from('push_subscriptions')
+	const { data: subs, error } = await (supabaseAdmin.from('push_subscriptions') as any)
 		.select('id,endpoint,p256dh,auth')
 		.eq('user_id', userId)
 		.limit(10);
@@ -82,7 +81,9 @@ export async function pushToUser(userId: string, payload: PushPayload): Promise<
 			const status = (e as { statusCode?: number }).statusCode;
 			if (status === 404 || status === 410) {
 				// Gone — prune so the table self-cleans.
-				await supabaseAdmin.from('push_subscriptions').delete().eq('id', sub.id);
+				await (supabaseAdmin.from('push_subscriptions') as any)
+					.delete()
+					.eq('id', sub.id);
 				console.log(`[push] pruned dead subscription (status ${status})`);
 			} else {
 				console.error(`[push] send failed (status ${status ?? 'n/a'}):`, (e as Error)?.message);
@@ -91,11 +92,15 @@ export async function pushToUser(userId: string, payload: PushPayload): Promise<
 	}
 
 	if (delivered > 0) {
-		await supabaseAdmin
-			.from('push_subscriptions')
-			.update({ last_used_at: new Date().toISOString() })
-			.eq('user_id', userId)
-			.catch(() => {});
+		// (from() as any — supabase-js generic resolution on this Database
+		// shape requires per-call casts; same reason email.ts does this.)
+		try {
+			await (supabaseAdmin.from('push_subscriptions') as any)
+				.update({ last_used_at: new Date().toISOString() })
+				.eq('user_id', userId);
+		} catch {
+			/* telemetry only */
+		}
 	}
 	return delivered;
 }

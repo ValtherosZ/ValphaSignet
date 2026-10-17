@@ -34,12 +34,12 @@ export const POST: RequestHandler = async (event) => {
 	const { supabaseAdmin } = await import('@/lib/db/supabase-client');
 
 	// Same browser re-subscribing (permission churn) → upsert on endpoint.
-	const { error: upsertErr } = await supabaseAdmin
-		.from('push_subscriptions')
-		.upsert(
-			{ user_id: userId, endpoint, p256dh: keys.p256dh, auth: keys.auth, platform },
-			{ onConflict: 'endpoint' }
-		);
+	// (from() as any — supabase-js generic resolution on this Database shape
+	// requires per-call casts; same reason email.ts does this.)
+	const { error: upsertErr } = await (supabaseAdmin.from('push_subscriptions') as any).upsert(
+		{ user_id: userId, endpoint, p256dh: keys.p256dh, auth: keys.auth, platform },
+		{ onConflict: 'endpoint' }
+	);
 	if (upsertErr) {
 		console.error('[push] register failed:', upsertErr.message);
 		return Response.json({ error: 'db_error' }, { status: 500 });
@@ -47,17 +47,15 @@ export const POST: RequestHandler = async (event) => {
 
 	// Device cap: keep the newest MAX_DEVICES (a subscription moved to
 	// another account no longer belongs to this user — delete theirs only).
-	const { data: mine } = await supabaseAdmin
-		.from('push_subscriptions')
+	const { data: mine } = await (supabaseAdmin.from('push_subscriptions') as any)
 		.select('id,created_at')
 		.eq('user_id', userId)
 		.order('created_at', { ascending: false });
 	const extra = (mine ?? []).slice(MAX_DEVICES);
 	if (extra.length > 0) {
-		await supabaseAdmin
-			.from('push_subscriptions')
+		await (supabaseAdmin.from('push_subscriptions') as any)
 			.delete()
-			.in('id', extra.map((r) => r.id));
+			.in('id', extra.map((r: { id: string }) => r.id));
 	}
 
 	return Response.json({ ok: true });
@@ -72,8 +70,7 @@ export const DELETE: RequestHandler = async (event) => {
 	if (!parsed.success) return Response.json({ error: 'invalid_endpoint' }, { status: 400 });
 
 	const { supabaseAdmin } = await import('@/lib/db/supabase-client');
-	await supabaseAdmin
-		.from('push_subscriptions')
+	await (supabaseAdmin.from('push_subscriptions') as any)
 		.delete()
 		.eq('user_id', userId)
 		.eq('endpoint', parsed.data.endpoint);
