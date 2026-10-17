@@ -86,12 +86,14 @@ export async function tickKeepVercelWarm(env: Env): Promise<unknown> {
 		)
 	);
 	const anyOk = results.some(Boolean);
+	// KV write diet (#218): only WRITE when the value actually changes —
+	// success ('0') was writing every 5-min tick (288/day for a constant).
+	// The 24h TTL means the key self-cleans when writes stop.
 	try {
-		if (anyOk) {
-			await env.API_CACHE.put('vercel:warm-fails', '0', { expirationTtl: 86_400 });
-		} else {
-			const cur = Number((await env.API_CACHE.get('vercel:warm-fails')) ?? '0');
-			await env.API_CACHE.put('vercel:warm-fails', String(cur + 1), { expirationTtl: 86_400 });
+		const cur = Number((await env.API_CACHE.get('vercel:warm-fails')) ?? '0');
+		const next = anyOk ? 0 : cur + 1;
+		if (next !== cur) {
+			await env.API_CACHE.put('vercel:warm-fails', String(next), { expirationTtl: 86_400 });
 		}
 	} catch {
 		/* telemetry only */

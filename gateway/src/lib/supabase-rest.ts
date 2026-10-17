@@ -12,7 +12,7 @@ import { kvGet, kvPut } from './kv-cache';
 
 const REST_TIMEOUT_MS = 8_000;
 /** TTL for the every-minute preference-map caches (warm + alert ticks). */
-const PREFS_CACHE_TTL_SEC = 60;
+const PREFS_CACHE_TTL_SEC = 300;
 
 /** Minimal alert-rule shape needed for evaluation (mirrors the DB row). */
 export interface AlertRuleRow {
