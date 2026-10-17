@@ -39,6 +39,8 @@ export interface Env {
 	SUPABASE_SERVICE_KEY: string;
 	/** LINE Messaging API channel access token — for push notifications. */
 	LINE_CHANNEL_ACCESS_TOKEN: string;
+	/** Telegram Bot token (@BotFather) — free-form alert pushes + webhook replies. */
+	TELEGRAM_BOT_TOKEN?: string;
 	/** OpenRouter API key — for Nemotron AI news analysis on big moves. */
 	OPENROUTER_API_KEY: string;
 	/** Resend API key — for email alert delivery. */

@@ -56,6 +56,24 @@ export async function unlinkLine(): Promise<void> {
 	await bff('/api/notification-preferences/line', { method: 'DELETE' });
 }
 
+export async function updateTelegramEnabled(telegram_enabled: boolean): Promise<UserNotificationPreferences> {
+	return bff<UserNotificationPreferences>('/api/notification-preferences', {
+		method: 'PUT',
+		body: { telegram_enabled }
+	});
+}
+
+/** Telegram link step: mint a code + the 1-tap t.me deep-link URL. */
+export async function startTelegramLink(): Promise<{ code: string; expires_at: string; url: string }> {
+	return bff<{ code: string; expires_at: string; url: string }>('/api/notification-preferences/telegram', {
+		method: 'POST'
+	});
+}
+
+export async function unlinkTelegram(): Promise<void> {
+	await bff('/api/notification-preferences/telegram', { method: 'DELETE' });
+}
+
 // ---- Hooks ------------------------------------------------------------------
 
 export function useNotificationPreferences() {
@@ -95,6 +113,20 @@ export function useNotificationPreferencesMutations() {
 
 		unlink: createMutation(() => ({
 			mutationFn: () => unlinkLine(),
+			onSuccess: () => invalidate(),
+		})),
+
+		toggleTelegram: createMutation(() => ({
+			mutationFn: (enabled: boolean) => updateTelegramEnabled(enabled),
+			onSuccess: (data: UserNotificationPreferences) => qc.setQueryData(key(), data),
+		})),
+
+		startTgLink: createMutation(() => ({
+			mutationFn: () => startTelegramLink(),
+		})),
+
+		unlinkTelegram: createMutation(() => ({
+			mutationFn: () => unlinkTelegram(),
 			onSuccess: () => invalidate(),
 		})),
 	};

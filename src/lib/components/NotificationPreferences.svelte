@@ -9,6 +9,7 @@
 	import { createForm } from '@tanstack/svelte-form';
 	import Bell from '@lucide/svelte/icons/bell';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
+	import Send from '@lucide/svelte/icons/send';
 	import Mail from '@lucide/svelte/icons/mail';
 	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import Unlink from '@lucide/svelte/icons/unlink';
@@ -88,6 +89,30 @@
 
 	async function handleUnlink() {
 		await mutations.unlink.mutateAsync();
+	}
+
+	// ─── Telegram (1-tap deep link: t.me/<bot>?start=<code>) ───────────
+	const isTgLinked = $derived(!!prefs.data?.telegram_chat_id);
+	const isTgEnabled = $derived(prefs.data?.telegram_enabled ?? false);
+	const tgLink = $derived(mutations.startTgLink.data);
+
+	let tgUnlinkOpen = $state(false);
+
+	async function handleStartTgLink() {
+		await mutations.startTgLink.mutateAsync();
+		if (mutations.startTgLink.data) {
+			startCountdown(mutations.startTgLink.data.expires_at);
+		}
+	}
+
+	async function handleTgToggle(enabled: boolean) {
+		await mutations.toggleTelegram.mutateAsync(enabled);
+	}
+
+	async function confirmTgUnlink(): Promise<void> {
+		await mutations.unlinkTelegram.mutateAsync();
+		mutations.startTgLink.reset();
+		tgUnlinkOpen = false;
 	}
 
 	// Unlinking stops LINE alert delivery — destructive, so confirm first.
@@ -249,6 +274,119 @@
 			{/if}
 		</div>
 
+		<!-- Telegram Section (1-tap deep link) -->
+		<div class="rounded-lg border p-4 space-y-4">
+			<div class="flex items-start justify-between gap-3">
+				<div class="flex items-start gap-3">
+					<div class="mt-0.5 flex size-9 items-center justify-center rounded-lg bg-sky-500/10">
+						<Send class="size-5 text-sky-500" />
+					</div>
+					<div>
+						<div class="flex items-center gap-2">
+							<span class="font-medium text-sm">Telegram Alerts</span>
+							{#if isTgLinked}
+								<Badge variant="secondary" class="text-[10px] gap-0.5 bg-sky-500/15 text-sky-600">
+									<CheckCircle2 class="size-3"></CheckCircle2>
+									Linked
+								</Badge>
+							{/if}
+						</div>
+						<p class="text-xs text-muted-foreground mt-0.5">
+							Receive alerts via Telegram — free and instant.
+						</p>
+					</div>
+				</div>
+
+				<!-- Toggle (only meaningful once linked) -->
+				<button
+					type="button"
+					role="switch"
+					aria-checked={isTgEnabled}
+					aria-label="Toggle Telegram notifications"
+					disabled={!isTgLinked || mutations.toggleTelegram.isPending}
+					onclick={() => handleTgToggle(!isTgEnabled)}
+					class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors
+						{isTgEnabled ? 'bg-primary' : 'bg-input'} disabled:cursor-not-allowed disabled:opacity-50"
+				>
+					<span
+						class="pointer-events-none inline-block size-5 transform rounded-full bg-background shadow-lg ring-0 transition-transform
+							{isTgEnabled ? 'translate-x-5' : 'translate-x-0'}"
+					></span>
+				</button>
+			</div>
+
+			<!-- Linking flow -->
+			{#if !isTgLinked}
+				<div class="border-t pt-4 space-y-3">
+					{#if !tgLink}
+						<div class="flex flex-col items-center gap-3 py-2">
+							<p class="text-sm text-muted-foreground text-center">
+								Open our Telegram bot — your code is applied automatically.
+							</p>
+							<Button onclick={handleStartTgLink} disabled={mutations.startTgLink.isPending}>
+								<Send class="size-4" />
+								{#if mutations.startTgLink.isPending}Preparing…{:else}Link Telegram{/if}
+							</Button>
+						</div>
+					{:else}
+						<div class="space-y-3">
+							<div>
+								<span class="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+									Verification Code
+								</span>
+								<div class="mt-1 font-mono text-3xl font-bold tracking-[0.3em] tabular-nums">
+									{tgLink.code}
+								</div>
+								{#if tgLink.expires_at}
+									<span class="text-xs text-muted-foreground">
+										Expires in {formattedCountdown}
+									</span>
+								{/if}
+							</div>
+							<div class="flex gap-2">
+								<Button onclick={() => window.open(tgLink.url, '_blank', 'noopener')}>
+									<Send class="size-4" />
+									Open Telegram
+								</Button>
+								<Button
+									variant="outline"
+									size="sm"
+									onclick={handleStartTgLink}
+									disabled={mutations.startTgLink.isPending}
+								>
+									<RefreshCw class="size-3" />
+									New Code
+								</Button>
+							</div>
+							<p class="text-xs text-muted-foreground">
+								The bot links your account automatically when it opens. Done? <button
+									type="button"
+									class="text-primary underline"
+									onclick={() => prefs.refetch()}>Check again</button
+								>
+							</p>
+						</div>
+					{/if}
+				</div>
+			{:else}
+				<!-- Linked state -->
+				<div class="border-t pt-4 flex items-center justify-between gap-3">
+					<div class="flex items-center gap-2 text-sm text-muted-foreground">
+						<CheckCircle2 class="size-4 text-sky-500" />
+						<span>Connected to Telegram</span>
+					</div>
+					<Button variant="outline" size="sm" onclick={() => (tgUnlinkOpen = true)} disabled={mutations.unlinkTelegram.isPending}>
+						<Unlink class="size-3" />
+						Unlink
+					</Button>
+				</div>
+			{/if}
+
+			{#if mutations.toggleTelegram.isError}
+				<p class="text-xs text-destructive">Failed to update. Please try again.</p>
+			{/if}
+		</div>
+
 		<!-- Email Section -->
 		<div class="rounded-lg border p-4 space-y-4">
 			<!-- Alert emails -->
@@ -325,4 +463,13 @@
 	confirmLabel="Unlink"
 	pending={mutations.unlink.isPending}
 	onconfirm={confirmUnlink}
+/>
+
+<ConfirmDialog
+	bind:open={tgUnlinkOpen}
+	title="Unlink Telegram?"
+	description="You'll stop receiving Telegram alerts immediately. You can re-link anytime with a new code."
+	confirmLabel="Unlink"
+	pending={mutations.unlinkTelegram.isPending}
+	onconfirm={confirmTgUnlink}
 />

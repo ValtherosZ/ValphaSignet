@@ -142,7 +142,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 	} = await import('@/lib/db/alert-rules');
 	const { getUserEmail } = await import('@/lib/server/clerk-user');
 	const { sendAlertEmail, isEmailConfigured, emailCountToday, logEmailSent } = await import('@/lib/email');
-	const { getEmailOptedInUserIds, getLineLinkedUserMap } = await import('@/lib/db/notification-preferences');
+	const { getEmailOptedInUserIds, getLineLinkedUserMap, getTelegramLinkedUserMap } = await import('@/lib/db/notification-preferences');
 	const { sendText } = await import('@/lib/server/line');
 	const { tierLimits } = await import('$shared/tiers');
 	const { getSubscriptionStatus } = await import('@/lib/db/user-profiles');
@@ -175,11 +175,12 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		}
 
 		const symbols = [...new Set(rules.map((r) => r.symbol.toUpperCase()))];
-		const [quotes, fundamentals, emailOptedIn, lineUsers] = await Promise.all([
+		const [quotes, fundamentals, emailOptedIn, lineUsers, telegramUsers] = await Promise.all([
 			fetchQuotes(symbols),
 			fetchFundamentals(symbols),
 			getEmailOptedInUserIds(),
 			getLineLinkedUserMap(),
+			getTelegramLinkedUserMap(),
 		]);
 
 		let triggeredCount = 0;
@@ -188,6 +189,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		let unresolved = 0;
 		let skippedMacd = 0;
 		let linePushed = 0;
+		let telegramPushed = 0;
 
 		for (const rule of rules) {
 			const sym = rule.symbol.toUpperCase();
@@ -290,6 +292,21 @@ export const GET: RequestHandler = async ({ request, url }) => {
 					const r = await sendText(lineUserId, `${title}\n${message}`);
 					if (r.ok) linePushed++;
 				}
+
+				// Telegram push — free-form sendMessage (no templates). Mirrors
+				// the LINE sibling: premium+ (the Worker pipeline is the primary
+				// Telegram path with the full tiered telegram_logs ledger caps).
+				if (rule.channels.includes('telegram')) {
+					const tgChatId = telegramUsers.get(rule.user_id);
+					if (tgChatId) {
+						const tgTier = await tierFor(rule.user_id);
+						if (tgTier !== 'free') {
+							const { sendTelegramMessage } = await import('@/lib/server/telegram');
+							const r = await sendTelegramMessage(tgChatId, `${title}\n${message}`);
+							if (r.ok) telegramPushed++;
+						}
+					}
+				}
 			} catch (e: any) {
 				console.error(`[cron/evaluate-alerts] rule ${rule.id} failed:`, e?.message || e);
 			}
@@ -304,6 +321,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 			emailsSent,
 			emailsSkippedChannel,
 			linePushed,
+			telegramPushed,
 			unresolved,
 			skippedMacd,
 			ms,

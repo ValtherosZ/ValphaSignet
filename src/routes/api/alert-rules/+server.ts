@@ -35,11 +35,15 @@ export const POST: RequestHandler = async (event) => {
 	const chans = (body.channels ?? []) as string[];
 	const lineCount = existing.filter((r) => (r.channels ?? []).includes('line')).length;
 	const emailCount = existing.filter((r) => (r.channels ?? []).includes('email')).length;
+	const tgCount = existing.filter((r) => (r.channels ?? []).includes('telegram')).length;
 	if (chans.includes('line') && limits.lineAlertRules !== null && lineCount >= limits.lineAlertRules) {
 		return Response.json({ error: limitReachedMessage('lineAlertRules', limits.lineAlertRules) }, { status: 403 });
 	}
 	if (chans.includes('email') && limits.emailAlertRules !== null && emailCount >= limits.emailAlertRules) {
 		return Response.json({ error: limitReachedMessage('emailAlertRules', limits.emailAlertRules) }, { status: 403 });
+	}
+	if (chans.includes('telegram') && limits.telegramAlertRules !== null && tgCount >= limits.telegramAlertRules) {
+		return Response.json({ error: limitReachedMessage('telegramAlertRules', limits.telegramAlertRules) }, { status: 403 });
 	}
 
 	const { createAlertRule, updateEvaluatedValue } = await import('@/lib/db/alert-rules');
