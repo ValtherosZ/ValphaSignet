@@ -11,6 +11,11 @@
 	import { env } from '$env/dynamic/public';
 	import '@fontsource-variable/geist';
 	import '@fontsource-variable/geist-mono';
+	// Capacitor runtime (window.Capacitor) MUST exist before any component
+	// checks isCapacitorNative() — in the remote-URL Android shell the runtime
+	// is not auto-injected, so eager-load it everywhere. Browsers get a no-op
+	// web instance; the native WebView gets the bridge and native plugins.
+	import '@capacitor/core';
 	import './globals.css';
 
 	const queryClient = getQueryClient();

@@ -9,8 +9,11 @@
 	import { createForm } from '@tanstack/svelte-form';
 	import Bell from '@lucide/svelte/icons/bell';
 	import BellRing from '@lucide/svelte/icons/bell-ring';
+	import Crown from '@lucide/svelte/icons/crown';
+	import Download from '@lucide/svelte/icons/download';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Send from '@lucide/svelte/icons/send';
+	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import Mail from '@lucide/svelte/icons/mail';
 	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import Unlink from '@lucide/svelte/icons/unlink';
@@ -18,6 +21,7 @@
 	import QrCode from '@lucide/svelte/icons/qr-code';
 	import QRCode from 'qrcode';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import {
 		isPushSupported,
 		isStandaloneDisplay,
@@ -26,9 +30,15 @@
 		enableDevicePush,
 		disableDevicePush
 	} from '$lib/push/web-push';
+	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 
 	const LINE_OA_URL = import.meta.env.VITE_LINE_OA_URL || '';
+
+	/** Latest APK — GitHub Releases auto-redirects this to the newest build. */
+	const APK_URL =
+		import.meta.env.VITE_APK_URL ||
+		'https://github.com/ValtherosZ/ValphaSignet/releases/latest/download/valphasignet.apk';
 
 	const prefs = useNotificationPreferences();
 	const mutations = useNotificationPreferencesMutations();
@@ -125,6 +135,10 @@
 	}
 
 	// ─── Device Push (Web Push / VAPID — rides on the in-app channel) ──
+	// Premium+ perk: free members see an upgrade prompt instead of the switch.
+	const subQ = useSubscription();
+	const isFreeTier = $derived(subQ.data?.status === 'free');
+
 	let pushEnabled = $state(false);
 	let pushBusy = $state(false);
 	let pushSupported = $state(true);
@@ -429,7 +443,7 @@
 			{/if}
 		</div>
 
-		<!-- Device Push Section (Web Push / VAPID) -->
+		<!-- Device Push Section (Web Push / VAPID) — Premium+ perk -->
 		<div class="rounded-lg border p-4 space-y-4">
 			<div class="flex items-start justify-between gap-3">
 				<div class="flex items-start gap-3">
@@ -452,24 +466,37 @@
 					</div>
 				</div>
 
-				<button
-					type="button"
-					role="switch"
-					aria-checked={pushEnabled}
-					aria-label="Toggle device notifications"
-					disabled={!pushSupported || pushDenied || pushBusy}
-					onclick={() => (pushEnabled ? handleDisablePush() : handleEnablePush())}
-					class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors
-						{pushEnabled ? 'bg-primary' : 'bg-input'} disabled:cursor-not-allowed disabled:opacity-50"
-				>
-					<span
-						class="pointer-events-none inline-block size-5 transform rounded-full bg-background shadow-lg ring-0 transition-transform
-							{pushEnabled ? 'translate-x-5' : 'translate-x-0'}"
-					></span>
-				</button>
+				{#if isFreeTier}
+					<Badge variant="secondary" class="shrink-0 gap-1 bg-amber-500/15 text-amber-600">
+						<Crown class="size-3" />
+						Premium
+					</Badge>
+				{:else}
+					<button
+						type="button"
+						role="switch"
+						aria-checked={pushEnabled}
+						aria-label="Toggle device notifications"
+						disabled={!pushSupported || pushDenied || pushBusy}
+						onclick={() => (pushEnabled ? handleDisablePush() : handleEnablePush())}
+						class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors
+							{pushEnabled ? 'bg-primary' : 'bg-input'} disabled:cursor-not-allowed disabled:opacity-50"
+					>
+						<span
+							class="pointer-events-none inline-block size-5 transform rounded-full bg-background shadow-lg ring-0 transition-transform
+								{pushEnabled ? 'translate-x-5' : 'translate-x-0'}"
+						></span>
+					</button>
+				{/if}
 			</div>
 
-			{#if !pushSupported}
+			{#if isFreeTier}
+				<p class="text-xs text-muted-foreground">
+					Device notifications are part of the Premium plan.
+					<button type="button" class="text-primary underline" onclick={() => goto('/pricing')}>Upgrade to unlock</button>
+					— alerts still reach you via Telegram, LINE and email.
+				</p>
+			{:else if !pushSupported}
 				<p class="text-xs text-muted-foreground">This browser doesn't support web push notifications.</p>
 			{:else if pushDenied}
 				<p class="text-xs text-amber-600 dark:text-amber-400">
@@ -480,6 +507,38 @@
 				</p>
 			{/if}
 		</div>
+
+		<!-- Android App Section — Premium+ perk -->
+		{#if !isFreeTier}
+			<div class="rounded-lg border p-4 space-y-3">
+				<div class="flex items-start gap-3">
+					<div class="mt-0.5 flex size-9 items-center justify-center rounded-lg bg-emerald-500/10">
+						<Smartphone class="size-5 text-emerald-600" />
+					</div>
+					<div class="flex-1 space-y-2">
+						<div>
+							<span class="font-medium text-sm">ValphaSignet for Android</span>
+							<p class="text-xs text-muted-foreground mt-0.5">
+								The native Android app with push notifications — install the APK on your phone.
+							</p>
+						</div>
+						<div class="flex flex-wrap gap-2">
+							<Button
+								size="sm"
+								onclick={() => window.open(APK_URL, '_blank', 'noopener')}
+							>
+								<Download class="size-4" />
+								Download APK
+							</Button>
+						</div>
+						<p class="text-[11px] text-muted-foreground">
+							Open the downloaded file → allow "install from unknown sources" → sign in. Updates arrive automatically — the app always loads the live site.
+							On iPhone/iPad: open this site in Safari → Share → <strong>Add to Home Screen</strong> for the same experience.
+						</p>
+					</div>
+				</div>
+			</div>
+		{/if}
 
 		<!-- Email Section -->
 		<div class="rounded-lg border p-4 space-y-4">
