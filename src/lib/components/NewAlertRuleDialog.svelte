@@ -244,7 +244,7 @@
 					placeholder="60"
 					class="h-9"
 				/>
-				<p class="text-xs text-muted-foreground">Minimum gap between repeat notifications.</p>
+				<p class="text-xs text-muted-foreground">Minimum gap before this rule can fire again — guards against rapid re-crossings (trigger → clears → triggers again within the gap stays quiet).</p>
 			</div>
 
 			<!-- Channels -->
