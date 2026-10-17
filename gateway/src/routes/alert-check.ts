@@ -499,24 +499,49 @@ function resolveValue(metric: string, quote: CachedQuote): number | null {
 	}
 }
 
-/** Evaluate an alert condition (mirrors the Vercel cron logic exactly). */
+/**
+ * Evaluate an alert condition (mirrors the Vercel cron logic exactly).
+ *
+ * LEVEL OPERATORS (gt/lt/gte/lte/eq) ARE EPISODE-BASED (2026-10): they fire
+ * on the RISING edge of the condition — when it first becomes true — and
+ * re-arm only after it goes false once. A rule that sits permanently true
+ * (AMD < 1565 forever) fires ONCE instead of re-spamming every cooldown;
+ * last_evaluated_value (persisted every run) carries the previous state.
+ * First evaluation (lastEvaluated null) fires immediately if already true.
+ */
 function evaluateCondition(
 	operator: string,
 	current: number,
 	threshold: number,
 	lastEvaluated: number | null
 ): boolean {
+	const wasTrue = (prev: number): boolean => {
+		switch (operator) {
+			case 'gt':
+				return prev > threshold;
+			case 'lt':
+				return prev < threshold;
+			case 'gte':
+				return prev >= threshold;
+			case 'lte':
+				return prev <= threshold;
+			case 'eq':
+				return Math.abs(prev - threshold) <= Math.max(0.01, Math.abs(threshold) * 0.001);
+			default:
+				return false;
+		}
+	};
+	const isTrue = wasTrue(current);
+
 	switch (operator) {
 		case 'gt':
-			return current > threshold;
 		case 'lt':
-			return current < threshold;
 		case 'gte':
-			return current >= threshold;
 		case 'lte':
-			return current <= threshold;
 		case 'eq':
-			return Math.abs(current - threshold) <= Math.max(0.01, Math.abs(threshold) * 0.001);
+			// Rising edge: true now AND (never evaluated → allow the first fire,
+			// OR previously false → the condition just became true).
+			return isTrue && (lastEvaluated === null || !wasTrue(lastEvaluated));
 		case 'crosses_above':
 			if (lastEvaluated === null) return false;
 			return lastEvaluated <= threshold && current > threshold;

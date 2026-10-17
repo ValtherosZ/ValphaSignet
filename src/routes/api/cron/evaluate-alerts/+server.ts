@@ -19,23 +19,44 @@ function unauthorized() {
 	return Response.json({ error: 'forbidden' }, { status: 403 });
 }
 
+/** LEVEL OPERATORS (gt/lt/gte/lte/eq) are episode-based (2026-10, mirrors
+ * the Worker's alert-check): they fire on the RISING edge — when the
+ * condition first becomes true — and re-arm only after it goes false once.
+ * A permanently-true rule fires ONCE instead of re-spamming every cooldown;
+ * last_evaluated_value carries the previous state. First evaluation
+ * (lastEvaluated null) fires immediately if already true. */
 function evaluateCondition(
 	operator: string,
 	currentValue: number,
 	threshold: number,
 	lastEvaluated: number | null,
 ): boolean {
+	const wasTrue = (v: number): boolean => {
+		switch (operator) {
+			case 'gt':
+				return v > threshold;
+			case 'lt':
+				return v < threshold;
+			case 'gte':
+				return v >= threshold;
+			case 'lte':
+				return v <= threshold;
+			case 'eq':
+				return Math.abs(v - threshold) <= Math.max(0.01, Math.abs(threshold) * 0.001);
+			default:
+				return false;
+		}
+	};
+
 	switch (operator) {
 		case 'gt':
-			return currentValue > threshold;
 		case 'lt':
-			return currentValue < threshold;
 		case 'gte':
-			return currentValue >= threshold;
 		case 'lte':
-			return currentValue <= threshold;
 		case 'eq':
-			return Math.abs(currentValue - threshold) <= Math.max(0.01, Math.abs(threshold) * 0.001);
+			// Rising edge: true now AND (first evaluation → allow the first
+			// fire, OR previously false → the condition just became true).
+			return wasTrue(currentValue) && (lastEvaluated === null || !wasTrue(lastEvaluated));
 		case 'crosses_above':
 			if (lastEvaluated === null) return false;
 			return lastEvaluated <= threshold && currentValue > threshold;
