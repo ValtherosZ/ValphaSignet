@@ -115,6 +115,7 @@ export function useAlertRuleMutations() {
 							threshold: input.threshold,
 							channels: input.channels ?? ['in_app'],
 							cooldown_minutes: input.cooldown_minutes ?? 60,
+							one_shot: input.one_shot ?? false,
 							is_active: true,
 							last_triggered_at: null,
 							last_evaluated_value: null,
