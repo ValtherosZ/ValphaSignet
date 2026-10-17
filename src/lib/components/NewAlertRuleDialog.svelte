@@ -224,6 +224,12 @@
 						Crossing alerts fire only on the day the metric moves past your threshold — not every day it stays above/below.
 					</span>
 				</div>
+			{:else}
+				<div class="flex items-start gap-2 rounded-md bg-muted/50 p-2.5">
+					<span class="text-xs text-muted-foreground">
+						Level alerts fire once when the condition first becomes true, then re-arm after it clears — no repeat pings while it stays true.
+					</span>
+				</div>
 			{/if}
 
 			<!-- Cooldown -->
