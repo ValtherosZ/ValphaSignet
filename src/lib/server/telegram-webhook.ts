@@ -16,7 +16,14 @@
  *   - `/start` plain → welcome + instructions
  *   - my_chat_member → kicked (user blocked the bot) → unlink
  */
-import { extractLinkCode, isBotBlocked, chatIdFrom, maskChatId, type TelegramResult } from './telegram-core.ts'
+import {
+	extractLinkCode,
+	isBotBlocked,
+	chatIdFrom,
+	maskChatId,
+	type TelegramResult,
+	type TelegramWebhookUpdate
+} from './telegram-core.ts'
 
 export type TelegramLinkOutcome =
   | { ok: true }
