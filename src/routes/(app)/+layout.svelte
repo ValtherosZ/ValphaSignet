@@ -22,6 +22,9 @@
 	import QuoteErrorBanner from '$lib/components/QuoteErrorBanner.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import { initLang, resolveDefaultLang, t } from '$lib/i18n';
+	import { useSubscription } from '$lib/queries/subscription.svelte';
+	import { isCapacitorNative } from '$lib/push/web-push';
+	import { goto } from '$app/navigation';
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
 	import Wallet from '@lucide/svelte/icons/wallet';
 	import LineChart from '@lucide/svelte/icons/chart-line';
@@ -53,6 +56,23 @@
 	const planLabel = $derived(
 		data.tier === 'investor' ? 'Investor' : data.tier === 'premium' ? 'Premium' : 'Free'
 	);
+
+	// ─── APK = Investor perk (2026-10) ───────────────────────────────
+	// Native shell gate. SSR tier (data.tier) decides instantly — when it
+	// already says investor there is zero gate flash. When SSR says otherwise
+	// we wait for the client subscription query to CONFIRM (SSR fail-opens to
+	// 'free' after 1.5s on a slow Supabase read — that must not lock a real
+	// Investor out), and fail-open on query errors entirely. /pricing always
+	// passes so checkout works inside the shell.
+	const onPricing = $derived(page.url.pathname.startsWith('/pricing'));
+	const subscription = useSubscription();
+	const tier = $derived(subscription.data?.status ?? data.tier);
+	const tierResolving = $derived(subscription.isPending && data.tier !== 'investor');
+	const nativeTierPending = $derived(isCapacitorNative() && !onPricing && tierResolving);
+	const nativeTierBlocked = $derived(
+		isCapacitorNative() && !onPricing && !tierResolving && !subscription.isError && tier !== 'investor'
+	);
+
 	const auth = useAuth();
 	let sidebarOpen = $state(false);
 	let paletteOpen = $state(false);
@@ -315,6 +335,46 @@
 		<Logo size="xl" linked={false} />
 		<div class="h-1 w-40 overflow-hidden rounded-full bg-muted">
 			<div class="vs-loading-bar h-full w-1/3 rounded-full bg-primary"></div>
+		</div>
+	</div>
+{:else if nativeTierPending}
+	<!-- Android shell: subscription status resolving — same splash so the app
+	     never flashes the full shell (or the gate) before the tier is known. -->
+	<div class="dashboard-theme flex min-h-screen flex-col items-center justify-center gap-6 bg-background text-foreground">
+		<Logo size="xl" linked={false} />
+		<div class="h-1 w-40 overflow-hidden rounded-full bg-muted">
+			<div class="vs-loading-bar h-full w-1/3 rounded-full bg-primary"></div>
+		</div>
+	</div>
+{:else if nativeTierBlocked}
+	<!-- APK = Investor perk (2026-10): free/premium members see the upgrade
+	     card instead of the app. Browsers are NEVER gated; /pricing passes
+	     through so checkout works inside the shell. Fail-open on status-fetch
+	     errors — a flaky network must not lock a real Investor out. -->
+	<div class="dashboard-theme flex min-h-screen flex-col items-center justify-center gap-6 bg-background px-6 text-foreground">
+		<div class="flex size-16 items-center justify-center rounded-2xl bg-amber-500/15">
+			<Crown class="size-8 text-amber-500" />
+		</div>
+		<div class="max-w-md space-y-2 text-center">
+			<h1 class="text-xl font-semibold">ValphaSignet Mobile is an Investor plan perk</h1>
+			<p class="text-sm text-muted-foreground">
+				The Android app — with native push notifications — is exclusive to the Investor plan.
+				Everything stays available in your browser, or upgrade to unlock the app.
+			</p>
+		</div>
+		<ul class="max-w-md space-y-1.5 text-sm text-muted-foreground">
+			<li>• Unlimited positions &amp; watchlist</li>
+			<li>• 10 alerts per rule per day (LINE · Telegram · Email · Push)</li>
+			<li>• Android app with native notifications</li>
+		</ul>
+		<div class="flex flex-col items-center gap-3">
+			<Button onclick={() => goto('/pricing')} class="gap-2">
+				<Crown class="size-4" />
+				Upgrade to Investor
+			</Button>
+			<span class="text-xs text-muted-foreground">
+				You can keep using valphasignet.xyz in any browser meanwhile.
+			</span>
 		</div>
 	</div>
 {:else}
