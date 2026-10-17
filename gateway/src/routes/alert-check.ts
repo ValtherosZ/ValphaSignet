@@ -410,9 +410,14 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	// --- Device push dispatch (one batched BFF call per tick) ---
 	// Non-blocking by design: a slow/failed push fan-out must never delay
 	// rule bookkeeping. Fire-and-forget with a catch — failures only log.
+	// The BFF origin is normalized to www (the apex 308-redirects; POST
+	// bodies survive 308s but why pay a redirect hop on every tick).
 	if (pushItems.length > 0 && env.INTERNAL_API_SECRET && env.SITE_ORIGIN) {
+		const dispatchBase = env.SITE_ORIGIN.startsWith('https://www.')
+			? env.SITE_ORIGIN
+			: env.SITE_ORIGIN.replace('https://', 'https://www.');
 		try {
-			await fetch(`${env.SITE_ORIGIN}/api/push/dispatch`, {
+			await fetch(`${dispatchBase}/api/push/dispatch`, {
 				method: 'POST',
 				headers: {
 					Authorization: `Bearer ${env.INTERNAL_API_SECRET}`,

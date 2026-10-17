@@ -127,18 +127,17 @@ export async function pushToUser(userId: string, payload: PushPayload): Promise<
 
 // ─── FCM transport (android-native) ──────────────────────────────
 
-let fcmInitialized = false;
-
 async function fcmMessaging() {
-	if (!fcmInitialized) {
-		const { initializeApp, cert } = await import('firebase-admin/app');
-		const { getMessaging } = await import('firebase-admin/messaging');
-		const account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT!) as Parameters<typeof cert>[0];
-		initializeApp({ credential: cert(account) }, 'valphasignet-push');
-		fcmInitialized = true;
-		return getMessaging();
-	}
+	// Default (unnamed) app — getMessaging() resolves the DEFAULT app, so the
+	// app MUST be initialized unnamed. getApps() guards double-init on the
+	// warm serverless instance. (The original named-app version threw
+	// "default Firebase app does not exist" on every send.)
+	const { initializeApp, cert, getApps } = await import('firebase-admin/app');
 	const { getMessaging } = await import('firebase-admin/messaging');
+	if (getApps().length === 0) {
+		const account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT!) as Parameters<typeof cert>[0];
+		initializeApp({ credential: cert(account) });
+	}
 	return getMessaging();
 }
 
