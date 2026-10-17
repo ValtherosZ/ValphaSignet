@@ -111,6 +111,14 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
 - **Inbound path**: Telegram → Vercel webhook ONLY. `my_chat_member` status `kicked` (user blocked the bot) auto-unlinks. The Worker has NO webhook — outbound push only.
 - **Delivery**: free-form sendMessage, NO parse_mode (AI insight text can never break markup). Tier-capped via `telegram_logs` (`telegramAlertsPerDay` free 1 / premium 5 / investor 10 — spam control; sends are free). Free tier max 1 Telegram rule.
 
+## Web Push production checklist
+
+- **Supabase (SQL editor first!)**: apply `supabase/migrations/031_push_subscriptions.sql` (one table + index, no enum change — push rides on the in-app channel, it is NOT a per-rule channel).
+- **Keys (no Firebase project — raw W3C VAPID via the `web-push` package)**: generate once (`npx web-push generate-vapid-keys`), set on Vercel: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, and **`PUBLIC_VAPID_KEY` = same public key** (inlined into the client bundle for `pushManager.subscribe`).
+- **Service worker**: the push/notificationclick handlers live in `public/sw-push.js`, injected into the generated Workbox SW via `workbox.importScripts` in `vite.config.ts`. Keep it dependency-free (no imports — it runs inside the SW).
+- **Send path**: Worker alert-check batches triggered in-app alerts → `POST /api/push/dispatch` (INTERNAL_API_SECRET bearer) → BFF fans out per device via `web-push` (Node crypto — the Worker can't run it). Dead subscriptions (410/404) are pruned automatically; max 5 devices/user.
+- **iOS**: push only works for installed PWAs (16.4+) — the Settings card detects this and shows the Add-to-Home-Screen hint. `navigator.standalone` is the legacy signal.
+
 ## Gotchas
 - **`vercel.json` `rewrites` is INCOMPATIBLE** with `"framework":"sveltekit"` — corrupts the route manifest → 500 on all routes. Use a SvelteKit route or the absolute Worker URL instead.
 - **Cloudflare cron `* * * * *`** stalls periodically (platform throttle). The demand-warm on the fetch path (`index.ts`) self-heals it.

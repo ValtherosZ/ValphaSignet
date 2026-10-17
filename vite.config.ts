@@ -76,6 +76,9 @@ export default defineConfig({
 				navigateFallback: null,
 				cleanupOutdatedCaches: true,
 				clientsClaim: true,
+				// Web Push handlers ride inside the generated SW (push +
+				// notificationclick). Plain script — see public/sw-push.js.
+				importScripts: ['/sw-push.js'],
 				runtimeCaching: [
 					{
 						urlPattern: ({ url }) => url.pathname.startsWith('/api'),
