@@ -24,7 +24,6 @@
 	import { initLang, resolveDefaultLang, t } from '$lib/i18n';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import { isCapacitorNative } from '$lib/push/web-push';
-	import { goto } from '$app/navigation';
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
 	import Wallet from '@lucide/svelte/icons/wallet';
 	import LineChart from '@lucide/svelte/icons/chart-line';
