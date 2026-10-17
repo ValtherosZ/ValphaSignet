@@ -13,6 +13,7 @@
 	import Download from '@lucide/svelte/icons/download';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Send from '@lucide/svelte/icons/send';
+	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import Mail from '@lucide/svelte/icons/mail';
 	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import Unlink from '@lucide/svelte/icons/unlink';
