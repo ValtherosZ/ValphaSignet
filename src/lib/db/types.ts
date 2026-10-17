@@ -67,6 +67,7 @@ export interface AlertRule {
   channels: AlertChannel[]
   is_active: boolean
   cooldown_minutes: number
+  one_shot: boolean
   last_triggered_at: string | null
   last_evaluated_value: number | null
   trigger_count: number

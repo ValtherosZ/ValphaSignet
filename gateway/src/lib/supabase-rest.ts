@@ -25,6 +25,7 @@ export interface AlertRuleRow {
 	channels: string[];
 	is_active: boolean;
 	cooldown_minutes: number;
+	one_shot: boolean;
 	last_triggered_at: string | null;
 	last_evaluated_value: number | null;
 	trigger_count: number;
@@ -148,7 +149,7 @@ export async function getActiveAlertRules(env: Env): Promise<AlertRuleRow[]> {
 	const res = await rest<AlertRuleRow[]>(env, 'GET', 'alert_rules', undefined, {
 		is_active: 'eq.true',
 		select:
-			'id,user_id,symbol,metric,operator,threshold,channels,is_active,cooldown_minutes,last_triggered_at,last_evaluated_value,trigger_count'
+			'id,user_id,symbol,metric,operator,threshold,channels,is_active,cooldown_minutes,one_shot,last_triggered_at,last_evaluated_value,trigger_count'
 	}, { throwOn: 'any' });
 	return res ?? [];
 }
@@ -637,6 +638,7 @@ export async function insertAlertRule(
 		threshold: number;
 		channels: string[];
 		cooldown_minutes: number;
+		one_shot?: boolean;
 	}
 ): Promise<UserAlertRuleRow | null> {
 	const rows = await rest<UserAlertRuleRow[]>(env, 'POST', 'alert_rules', {
@@ -647,6 +649,7 @@ export async function insertAlertRule(
 		threshold: rule.threshold,
 		channels: rule.channels,
 		cooldown_minutes: rule.cooldown_minutes,
+		one_shot: rule.one_shot === true,
 		is_active: true,
 		trigger_count: 0
 	});

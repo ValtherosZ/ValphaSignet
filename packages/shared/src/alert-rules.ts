@@ -43,6 +43,8 @@ export interface AlertRuleCreateInput {
 	channels: AlertChannel[];
 	/** Whole minutes, >= 1. Defaults to 60. */
 	cooldown_minutes: number;
+	/** Fire a single time, then auto-deactivate (shows ⏸ fired). */
+	one_shot?: boolean;
 }
 
 /**
@@ -83,7 +85,15 @@ export function parseAlertRuleCreate(body: unknown): AlertRuleCreateInput | null
 	const cooldownRaw = Number(b.cooldown_minutes);
 	const cooldown_minutes = Number.isInteger(cooldownRaw) && cooldownRaw >= 1 ? cooldownRaw : 60;
 
-	return { symbol, metric, operator, threshold, channels, cooldown_minutes };
+	return {
+		symbol,
+		metric,
+		operator,
+		threshold,
+		channels,
+		cooldown_minutes,
+		one_shot: b.one_shot === true
+	};
 }
 
 /**
