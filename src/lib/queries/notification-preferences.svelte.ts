@@ -56,33 +56,6 @@ export async function unlinkLine(): Promise<void> {
 	await bff('/api/notification-preferences/line', { method: 'DELETE' });
 }
 
-export async function updateWhatsappEnabled(whatsapp_enabled: boolean): Promise<UserNotificationPreferences> {
-	return bff<UserNotificationPreferences>('/api/notification-preferences', {
-		method: 'PUT',
-		body: { whatsapp_enabled }
-	});
-}
-
-/** flow B step 1: ask the server to text a 6-digit code to this phone. */
-export async function sendWhatsappCode(phone: string): Promise<{ ok: boolean; expires_at: string }> {
-	return bff<{ ok: boolean; expires_at: string }>('/api/notification-preferences/whatsapp', {
-		method: 'POST',
-		body: { phone }
-	});
-}
-
-/** flow B step 2: confirm the code in-app. */
-export async function verifyWhatsappCode(code: string): Promise<{ ok: boolean }> {
-	return bff<{ ok: boolean }>('/api/notification-preferences/whatsapp', {
-		method: 'PUT',
-		body: { code }
-	});
-}
-
-export async function unlinkWhatsapp(): Promise<void> {
-	await bff('/api/notification-preferences/whatsapp', { method: 'DELETE' });
-}
-
 // ---- Hooks ------------------------------------------------------------------
 
 export function useNotificationPreferences() {
@@ -122,25 +95,6 @@ export function useNotificationPreferencesMutations() {
 
 		unlink: createMutation(() => ({
 			mutationFn: () => unlinkLine(),
-			onSuccess: () => invalidate(),
-		})),
-
-		toggleWhatsapp: createMutation(() => ({
-			mutationFn: (enabled: boolean) => updateWhatsappEnabled(enabled),
-			onSuccess: (data: UserNotificationPreferences) => qc.setQueryData(key(), data),
-		})),
-
-		sendWaCode: createMutation(() => ({
-			mutationFn: (phone: string) => sendWhatsappCode(phone),
-		})),
-
-		verifyWaCode: createMutation(() => ({
-			mutationFn: (code: string) => verifyWhatsappCode(code),
-			onSuccess: () => invalidate(),
-		})),
-
-		unlinkWhatsapp: createMutation(() => ({
-			mutationFn: () => unlinkWhatsapp(),
 			onSuccess: () => invalidate(),
 		})),
 	};

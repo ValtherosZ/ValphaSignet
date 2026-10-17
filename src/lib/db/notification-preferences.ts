@@ -10,7 +10,7 @@ import type { UserNotificationPreferences } from "./types"
 export async function ensurePreferences(userId: string): Promise<UserNotificationPreferences> {
   const { data: existing, error: selErr } = await supabaseAdmin
     .from("user_notification_preferences")
-    .select("user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled,pending_link_code,pending_link_expires,whatsapp_enabled,whatsapp_phone,whatsapp_linked_at,whatsapp_pending_code,whatsapp_code_expires")
+    .select("user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled,pending_link_code,pending_link_expires")
     .eq("user_id", userId)
     .maybeSingle()
   if (selErr) throw selErr
@@ -29,7 +29,7 @@ export async function getPreferences(userId?: string): Promise<UserNotificationP
   const uid = requireUserId(userId)
   const { data, error } = await supabaseAdmin
     .from("user_notification_preferences")
-    .select("user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled,pending_link_code,pending_link_expires,whatsapp_enabled,whatsapp_phone,whatsapp_linked_at,whatsapp_pending_code,whatsapp_code_expires")
+    .select("user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled,pending_link_code,pending_link_expires")
     .eq("user_id", uid)
     .maybeSingle()
   if (error) throw error
@@ -262,162 +262,4 @@ export async function getDigestSubscribers(): Promise<string[]> {
     .eq("email_digest_enabled", true)
   if (error) throw error
   return (data ?? []).map((r: { user_id: string }) => r.user_id)
-}
-
-// ─── WhatsApp (Meta Cloud API) — flow B: phone + code verified in-app ──
-
-/** Toggle the global WhatsApp preference (delivery still requires a linked phone). */
-export async function updateWhatsappEnabled(userId: string, enabled: boolean): Promise<UserNotificationPreferences> {
-  await ensurePreferences(userId)
-  const { data, error } = await supabaseAdmin
-    .from("user_notification_preferences")
-    .update({ whatsapp_enabled: enabled })
-    .eq("user_id", userId)
-    .select()
-    .single()
-  if (error) throw error
-  const { logConsent } = await import("./consent-log")
-  await logConsent(userId, "whatsapp", enabled ? "grant" : "withdraw")
-  return data
-}
-
-/** Store a phone + 6-digit code (10-min expiry) after the code was SENT.
- *  Atomic single-use redemption happens in verifyWhatsappCode below. */
-export async function storeWhatsappCode(
-  userId: string,
-  phone: string,
-  code: string
-): Promise<void> {
-  const expires = new Date(Date.now() + 10 * 60 * 1000).toISOString()
-  const { error } = await supabaseAdmin
-    .from("user_notification_preferences")
-    .update({
-      whatsapp_phone: phone,
-      whatsapp_pending_code: code,
-      whatsapp_code_expires: expires
-    })
-    .eq("user_id", userId)
-  if (error) throw error
-}
-
-export async function clearWhatsappCode(userId: string): Promise<void> {
-  const { error } = await supabaseAdmin
-    .from("user_notification_preferences")
-    .update({ whatsapp_pending_code: null, whatsapp_code_expires: null })
-    .eq("user_id", userId)
-  if (error) throw error
-}
-
-export type WhatsappLinkResult =
-  | { ok: true }
-  | { ok: false; reason: "code_invalid" | "phone_in_use" | "db_error" }
-
-/**
- * Verify the 6-digit WhatsApp code and link the phone — mirrors
- * linkLineAccount's safety model:
- *   1. Pre-check: a phone already linked to a DIFFERENT user rejects with
- *      `phone_in_use` instead of violating the unique index.
- *   2. Atomic redemption: the update is guarded by the code + expiry, so an
- *      expired, used, or racing code updates 0 rows → `code_invalid`.
- *   3. The partial unique index on whatsapp_phone (migration 029) is the
- *      hard backstop for concurrent links → 23505 → `phone_in_use`.
- */
-export async function verifyWhatsappCode(
-  userId: string,
-  code: string
-): Promise<WhatsappLinkResult> {
-  // Resolve the pending phone for THIS user first — the pre-check below
-  // compares against it (one extra read for a clean phone_in_use answer;
-  // the unique index + 23505 handling remain the race backstop).
-  const { data: mine, error: myErr } = await supabaseAdmin
-    .from("user_notification_preferences")
-    .select("whatsapp_phone")
-    .eq("user_id", userId)
-    .maybeSingle()
-  if (myErr) {
-    console.error("[whatsapp] self lookup failed:", myErr.message)
-    return { ok: false, reason: "db_error" }
-  }
-  const phone = mine?.whatsapp_phone ?? null
-  if (phone) {
-    const { data: owners, error: ownerErr } = await supabaseAdmin
-      .from("user_notification_preferences")
-      .select("user_id")
-      .eq("whatsapp_phone", phone)
-      .eq("whatsapp_linked_at", "not.is", null)
-      .neq("user_id", userId)
-      .limit(1)
-    if (ownerErr) {
-      console.error("[whatsapp] owner lookup failed:", ownerErr.message)
-      return { ok: false, reason: "db_error" }
-    }
-    if ((owners ?? []).length > 0) return { ok: false, reason: "phone_in_use" }
-  }
-
-  const now = new Date().toISOString()
-  const { data, error } = await supabaseAdmin
-    .from("user_notification_preferences")
-    .update({
-      whatsapp_linked_at: now,
-      whatsapp_enabled: true,
-      whatsapp_pending_code: null,
-      whatsapp_code_expires: null
-    })
-    .eq("user_id", userId)
-    .eq("whatsapp_pending_code", code)
-    .gt("whatsapp_code_expires", now)
-    .select("user_id,whatsapp_phone")
-    .maybeSingle()
-  if (error) {
-    if (error.code === "23505") return { ok: false, reason: "phone_in_use" }
-    console.error("[whatsapp] verify db error:", error.message)
-    return { ok: false, reason: "db_error" }
-  }
-  if (!data) return { ok: false, reason: "code_invalid" }
-
-  try {
-    const { logConsent } = await import("./consent-log")
-    await logConsent(userId, "whatsapp", "grant")
-  } catch (e) {
-    console.error("[whatsapp] consent log failed (link succeeded):", e?.message || e)
-  }
-  return { ok: true }
-}
-
-/** Unlink WhatsApp (user-initiated). */
-export async function unlinkWhatsappAccount(userId: string): Promise<void> {
-  const { error } = await supabaseAdmin
-    .from("user_notification_preferences")
-    .update({
-      whatsapp_phone: null,
-      whatsapp_linked_at: null,
-      whatsapp_enabled: false,
-      whatsapp_pending_code: null,
-      whatsapp_code_expires: null
-    })
-    .eq("user_id", userId)
-  if (error) throw error
-  try {
-    const { logConsent } = await import("./consent-log")
-    await logConsent(userId, "whatsapp", "withdraw")
-  } catch (e) {
-    console.error("[whatsapp] consent log failed (unlink succeeded):", e?.message || e)
-  }
-}
-
-/**
- * Map of user_id → verified WhatsApp phone (whatsapp_enabled + linked).
- * Used by the fundamentals cron pipeline (LINE sibling: getLineLinkedUserMap).
- */
-export async function getWhatsappLinkedUserMap(): Promise<Map<string, string>> {
-  const { data, error } = await supabaseAdmin
-    .from("user_notification_preferences")
-    .select("user_id,whatsapp_phone")
-    .eq("whatsapp_enabled", true)
-    .not("whatsapp_phone", "is", null)
-    .not("whatsapp_linked_at", "is", null)
-  if (error) throw error
-  const map = new Map<string, string>()
-  for (const row of data ?? []) map.set(row.user_id, row.whatsapp_phone)
-  return map
 }

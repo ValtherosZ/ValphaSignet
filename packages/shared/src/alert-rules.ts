@@ -32,7 +32,7 @@ export const ALERT_OPERATORS = [
 ] as const;
 export type AlertOperator = (typeof ALERT_OPERATORS)[number];
 
-export const ALERT_CHANNELS = ['in_app', 'email', 'line', 'whatsapp'] as const;
+export const ALERT_CHANNELS = ['in_app', 'email', 'line'] as const;
 export type AlertChannel = (typeof ALERT_CHANNELS)[number];
 
 export interface AlertRuleCreateInput {

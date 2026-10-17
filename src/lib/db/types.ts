@@ -3,7 +3,7 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type AssetType = "stock" | "crypto" | "etf" | "forex"
 export type AlertMetric = "price" | "rsi" | "pe_ratio" | "market_cap" | "dividend_yield" | "change_percent" | "volume" | "macd_signal"
 export type AlertOperator = "gt" | "lt" | "gte" | "lte" | "eq" | "crosses_above" | "crosses_below"
-export type AlertChannel = "discord" | "line" | "in_app" | "email" | "whatsapp"
+export type AlertChannel = "discord" | "line" | "in_app" | "email"
 export type HealthStatus = "healthy" | "warning" | "danger"
 
 export interface Asset {
@@ -160,11 +160,6 @@ export interface UserNotificationPreferences {
   line_linked_at: string | null
   pending_link_code: string | null
   pending_link_expires: string | null
-  whatsapp_enabled: boolean
-  whatsapp_phone: string | null
-  whatsapp_linked_at: string | null
-  whatsapp_pending_code: string | null
-  whatsapp_code_expires: string | null
   created_at: string
   updated_at: string
 }

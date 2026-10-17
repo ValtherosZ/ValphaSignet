@@ -2,7 +2,6 @@
 	import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
-	import { Input } from '$lib/components/ui/input';
 	import {
 		useNotificationPreferences,
 		useNotificationPreferencesMutations
@@ -10,7 +9,6 @@
 	import { createForm } from '@tanstack/svelte-form';
 	import Bell from '@lucide/svelte/icons/bell';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
-	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import Mail from '@lucide/svelte/icons/mail';
 	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import Unlink from '@lucide/svelte/icons/unlink';
@@ -90,60 +88,6 @@
 
 	async function handleUnlink() {
 		await mutations.unlink.mutateAsync();
-	}
-
-	// ─── WhatsApp (flow B: phone + code verified in-app) ──────────────
-	const isWaLinked = $derived(!!prefs.data?.whatsapp_linked_at);
-	const isWaEnabled = $derived(prefs.data?.whatsapp_enabled ?? false);
-	const waCodeSent = $derived(!!mutations.sendWaCode.data);
-
-	let waPhoneInput = $state('');
-	let waCodeInput = $state('');
-	let waError = $state<string | null>(null);
-	let waUnlinkOpen = $state(false);
-
-	async function handleSendWaCode() {
-		waError = null;
-		try {
-			await mutations.sendWaCode.mutateAsync(waPhoneInput);
-		} catch (e: any) {
-			waError =
-				e?.error === 'phone_in_use'
-					? 'This number is already linked to another account.'
-					: e?.error === 'whatsapp_not_configured'
-						? 'WhatsApp alerts are not configured yet. Try again later.'
-						: e?.error === 'send_failed'
-							? 'Could not send the code. Check the number and try again.'
-							: e?.error === 'phone_invalid'
-								? 'Enter a valid phone number (e.g. +66812345678).'
-								: 'Something went wrong. Please try again.';
-		}
-	}
-
-	async function handleVerifyWaCode() {
-		waError = null;
-		try {
-			const r = await mutations.verifyWaCode.mutateAsync(waCodeInput);
-			if (!r.ok) waError = 'Invalid code. Please try again.';
-		} catch (e: any) {
-			waError =
-				e?.error === 'code_invalid'
-					? 'Invalid or expired code. Request a new one.'
-					: e?.error === 'phone_in_use'
-						? 'This number is already linked to another account.'
-						: 'Verification failed. Please try again.';
-		}
-	}
-
-	async function handleWaToggle(enabled: boolean) {
-		await mutations.toggleWhatsapp.mutateAsync(enabled);
-	}
-
-	async function confirmWaUnlink(): Promise<void> {
-		await mutations.unlinkWhatsapp.mutateAsync();
-		waPhoneInput = '';
-		waCodeInput = '';
-		waUnlinkOpen = false;
 	}
 
 	// Unlinking stops LINE alert delivery — destructive, so confirm first.
@@ -305,128 +249,6 @@
 			{/if}
 		</div>
 
-		<!-- WhatsApp Section (flow B: phone + code verified in-app) -->
-		<div class="rounded-lg border p-4 space-y-4">
-			<div class="flex items-start justify-between gap-3">
-				<div class="flex items-start gap-3">
-					<div class="mt-0.5 flex size-9 items-center justify-center rounded-lg bg-emerald-500/10">
-						<Smartphone class="size-5 text-emerald-600" />
-					</div>
-					<div>
-						<div class="flex items-center gap-2">
-							<span class="font-medium text-sm">WhatsApp Alerts</span>
-							{#if isWaLinked}
-								<Badge variant="secondary" class="text-[10px] gap-0.5 bg-emerald-500/15 text-emerald-600">
-									<CheckCircle2 class="size-3"></CheckCircle2>
-									Linked
-								</Badge>
-							{/if}
-						</div>
-						<p class="text-xs text-muted-foreground mt-0.5">
-							Receive alerts on your WhatsApp via the official Meta Business API.
-						</p>
-					</div>
-				</div>
-
-				<!-- Toggle (only meaningful once linked) -->
-				<button
-					type="button"
-					role="switch"
-					aria-checked={isWaEnabled}
-					aria-label="Toggle WhatsApp notifications"
-					disabled={!isWaLinked || mutations.toggleWhatsapp.isPending}
-					onclick={() => handleWaToggle(!isWaEnabled)}
-					class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors
-						{isWaEnabled ? 'bg-primary' : 'bg-input'} disabled:cursor-not-allowed disabled:opacity-50"
-				>
-					<span
-						class="pointer-events-none inline-block size-5 transform rounded-full bg-background shadow-lg ring-0 transition-transform
-							{isWaEnabled ? 'translate-x-5' : 'translate-x-0'}"
-					></span>
-				</button>
-			</div>
-
-			<!-- Linking flow -->
-			{#if !isWaLinked}
-				<div class="border-t pt-4 space-y-3">
-					{#if !waCodeSent}
-						<!-- Step 1: enter phone -->
-						<div class="space-y-2">
-							<span class="text-xs font-medium text-muted-foreground uppercase tracking-wide">Your WhatsApp number</span>
-							<div class="flex gap-2">
-								<Input
-									type="tel"
-									placeholder="+66 81 234 5678"
-									bind:value={waPhoneInput}
-									class="h-9"
-								/>
-								<Button
-									size="sm"
-									onclick={handleSendWaCode}
-									disabled={waPhoneInput.trim().length < 8 || mutations.sendWaCode.isPending}
-								>
-									{#if mutations.sendWaCode.isPending}Sending…{:else}Send Code{/if}
-								</Button>
-							</div>
-							<p class="text-xs text-muted-foreground">We'll text a 6-digit code to this number (valid 10 minutes).</p>
-						</div>
-					{:else}
-						<!-- Step 2: enter the received code -->
-						<div class="space-y-2">
-							<span class="text-xs font-medium text-muted-foreground uppercase tracking-wide">Verification code</span>
-							<div class="flex gap-2">
-								<Input
-									type="text"
-									inputmode="numeric"
-									maxlength={6}
-									placeholder="123456"
-									bind:value={waCodeInput}
-									class="h-9 font-mono tracking-[0.3em]"
-								/>
-								<Button
-									size="sm"
-									onclick={handleVerifyWaCode}
-									disabled={!/^\d{6}$/.test(waCodeInput) || mutations.verifyWaCode.isPending}
-								>
-									{#if mutations.verifyWaCode.isPending}Verifying…{:else}Verify{/if}
-								</Button>
-							</div>
-							<p class="text-xs text-muted-foreground">
-								Sent to {waPhoneInput}. <button
-									type="button"
-									class="text-primary underline"
-									onclick={() => {
-										mutations.sendWaCode.reset();
-										waCodeInput = '';
-										waError = null;
-									}}>Use a different number</button
-								>
-							</p>
-						</div>
-					{/if}
-					{#if waError}
-						<p class="text-xs text-destructive">{waError}</p>
-					{/if}
-				</div>
-			{:else}
-				<!-- Linked state -->
-				<div class="border-t pt-4 flex items-center justify-between gap-3">
-					<div class="flex items-center gap-2 text-sm text-muted-foreground">
-						<CheckCircle2 class="size-4 text-emerald-600" />
-						<span>Connected{prefs.data?.whatsapp_phone ? ` · ${prefs.data.whatsapp_phone.slice(0, 3)}•••••${prefs.data.whatsapp_phone.slice(-4)}` : ''}</span>
-					</div>
-					<Button variant="outline" size="sm" onclick={() => (waUnlinkOpen = true)} disabled={mutations.unlinkWhatsapp.isPending}>
-						<Unlink class="size-3" />
-						Unlink
-					</Button>
-				</div>
-			{/if}
-
-			{#if mutations.toggleWhatsapp.isError}
-				<p class="text-xs text-destructive">Failed to update. Please try again.</p>
-			{/if}
-		</div>
-
 		<!-- Email Section -->
 		<div class="rounded-lg border p-4 space-y-4">
 			<!-- Alert emails -->
@@ -503,13 +325,4 @@
 	confirmLabel="Unlink"
 	pending={mutations.unlink.isPending}
 	onconfirm={confirmUnlink}
-/>
-
-<ConfirmDialog
-	bind:open={waUnlinkOpen}
-	title="Unlink WhatsApp?"
-	description="You'll stop receiving WhatsApp alerts immediately. You can re-link anytime with a new code."
-	confirmLabel="Unlink"
-	pending={mutations.unlinkWhatsapp.isPending}
-	onconfirm={confirmWaUnlink}
 />
