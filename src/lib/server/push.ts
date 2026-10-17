@@ -31,7 +31,9 @@ function configured(): boolean {
 }
 
 export function isPushConfigured(): boolean {
-	return !!env.VAPID_PUBLIC_KEY && !!env.VAPID_PRIVATE_KEY;
+	const web = !!env.VAPID_PUBLIC_KEY && !!env.VAPID_PRIVATE_KEY;
+	const fcm = !!env.FIREBASE_SERVICE_ACCOUNT;
+	return web || fcm;
 }
 
 export interface PushPayload {
@@ -52,41 +54,59 @@ interface SubRow {
 
 /**
  * Send one payload to every registered device of a user. Returns the number
- * delivered; dead subscriptions (410/404) are pruned automatically — the
- * browser revokes them silently and only a send attempt reveals it.
+ * delivered; dead subscriptions (410/404 web-push, not-registered FCM) are
+ * pruned automatically — the browser/OS revokes them silently and only a
+ * send attempt reveals it.
+ *
+ * Two transports by platform:
+ *   web/ios-pwa/android-web → W3C web-push (VAPID)
+ *   android-native          → FCM via firebase-admin (Capacitor shell tokens)
  */
 export async function pushToUser(userId: string, payload: PushPayload): Promise<number> {
-	if (!configured()) {
-		console.error('[push] send skipped: VAPID keys not configured');
+	if (!isPushConfigured()) {
+		console.error('[push] send skipped: no push transport configured (VAPID / FIREBASE_SERVICE_ACCOUNT)');
 		return 0;
 	}
 
 	const { data: subs, error } = await (supabaseAdmin.from('push_subscriptions') as any)
-		.select('id,endpoint,p256dh,auth')
+		.select('id,endpoint,p256dh,auth,platform')
 		.eq('user_id', userId)
 		.limit(10);
 	if (error) throw error;
 
-	const json = JSON.stringify(payload);
+	const rows = (subs ?? []) as Array<SubRow & { platform: string }>;
+	const fcmRows = rows.filter((r) => r.platform === 'android-native');
+	const webRows = rows.filter((r) => r.platform !== 'android-native');
+
 	let delivered = 0;
-	for (const sub of (subs ?? []) as SubRow[]) {
-		try {
-			await webpush.sendNotification(
-				{ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-				json,
-				{ TTL: 3600, urgency: 'high' }
-			);
-			delivered++;
-		} catch (e: unknown) {
-			const status = (e as { statusCode?: number }).statusCode;
-			if (status === 404 || status === 410) {
-				// Gone — prune so the table self-cleans.
-				await (supabaseAdmin.from('push_subscriptions') as any)
-					.delete()
-					.eq('id', sub.id);
-				console.log(`[push] pruned dead subscription (status ${status})`);
-			} else {
-				console.error(`[push] send failed (status ${status ?? 'n/a'}):`, (e as Error)?.message);
+
+	// --- FCM path ---
+	if (fcmRows.length > 0) {
+		delivered += await sendViaFcm(fcmRows, payload);
+	}
+
+	// --- Web-push path ---
+	if (webRows.length > 0 && configured()) {
+		const json = JSON.stringify(payload);
+		for (const sub of webRows) {
+			try {
+				await webpush.sendNotification(
+					{ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+					json,
+					{ TTL: 3600, urgency: 'high' }
+				);
+				delivered++;
+			} catch (e: unknown) {
+				const status = (e as { statusCode?: number }).statusCode;
+				if (status === 404 || status === 410) {
+					// Gone — prune so the table self-cleans.
+					await (supabaseAdmin.from('push_subscriptions') as any)
+						.delete()
+						.eq('id', sub.id);
+					console.log(`[push] pruned dead subscription (status ${status})`);
+				} else {
+					console.error(`[push] send failed (status ${status ?? 'n/a'}):`, (e as Error)?.message);
+				}
 			}
 		}
 	}
@@ -103,4 +123,50 @@ export async function pushToUser(userId: string, payload: PushPayload): Promise<
 		}
 	}
 	return delivered;
+}
+
+// ─── FCM transport (android-native) ──────────────────────────────
+
+let fcmInitialized = false;
+
+async function fcmMessaging() {
+	if (!fcmInitialized) {
+		const { initializeApp, cert } = await import('firebase-admin/app');
+		const { getMessaging } = await import('firebase-admin/messaging');
+		const account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT!) as Parameters<typeof cert>[0];
+		initializeApp({ credential: cert(account) }, 'valphasignet-push');
+		fcmInitialized = true;
+		return getMessaging();
+	}
+	const { getMessaging } = await import('firebase-admin/messaging');
+	return getMessaging();
+}
+
+async function sendViaFcm(rows: Array<SubRow & { platform: string }>, payload: PushPayload): Promise<number> {
+	if (!env.FIREBASE_SERVICE_ACCOUNT) {
+		console.error('[push] FCM send skipped: FIREBASE_SERVICE_ACCOUNT not configured');
+		return 0;
+	}
+	try {
+		const messaging = await fcmMessaging();
+		const res = await messaging.sendEachForMulticast({
+			tokens: rows.map((r) => r.endpoint),
+			notification: { title: payload.title, body: payload.body },
+			data: payload.url ? { url: payload.url } : {},
+			android: { priority: 'high', notification: { channelId: 'alerts', tag: payload.tag } }
+		});
+		// Prune dead tokens (app uninstalled / token rotated).
+		res.responses.forEach((r, i) => {
+			if (!r.success && r.error?.code === 'messaging/registration-token-not-registered') {
+				(supabaseAdmin.from('push_subscriptions') as any)
+					.delete()
+					.eq('id', rows[i].id)
+					.catch(() => {});
+			}
+		});
+		return res.successCount;
+	} catch (e) {
+		console.error('[push] FCM send failed:', e instanceof Error ? e.message : e);
+		return 0;
+	}
 }

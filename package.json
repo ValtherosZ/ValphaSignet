@@ -16,6 +16,7 @@
 		"test": "node --experimental-strip-types --test 'src/**/*.test.ts' 'packages/shared/src/*.test.ts'"
 	},
 	"dependencies": {
+		"@capacitor-firebase/messaging": "^8.5.2",
 		"@clerk/backend": "^3.18.1",
 		"@fontsource-variable/geist": "^5.2.8",
 		"@fontsource-variable/geist-mono": "^5.2.7",
@@ -39,6 +40,7 @@
 		"d3-scale": "^4.0.2",
 		"d3-shape": "^3.2.0",
 		"date-fns": "4.1.0",
+		"firebase-admin": "^14.5.0",
 		"hono": "^4.6.14",
 		"jspdf": "^4.2.1",
 		"jspdf-autotable": "^5.0.8",
