@@ -45,23 +45,26 @@ async function main() {
 		const dir = path.join(RES, `mipmap-${density}`);
 		mkdirSync(dir, { recursive: true });
 
-		// Legacy solid icons — logo fills the square.
+		// Legacy solid icons — opaque WHITE ground (the mark has a transparent
+		// background; transparent legacy icons render black on many launchers).
 		const launcherPx = Math.round(LAUNCHER_DP * scale);
-		await sharp(SRC).resize(launcherPx, launcherPx, { fit: 'cover' }).png().toFile(path.join(dir, 'ic_launcher.png'));
-		// Round variant: same square (the OS masks it to a circle); zoom 4%
-		// inward so the logo's edges never clip on the circle crop.
-		const roundInner = Math.round(launcherPx * 0.94);
-		await sharp(SRC)
-			.resize(roundInner, roundInner, { fit: 'cover' })
-			.extend({
-				top: Math.round((launcherPx - roundInner) / 2),
-				bottom: Math.round((launcherPx - roundInner) / 2),
-				left: Math.round((launcherPx - roundInner) / 2),
-				right: Math.round((launcherPx - roundInner) / 2),
-				background: { r: BRAND_BG.r, g: BRAND_BG.g, b: BRAND_BG.b, alpha: 1 }
-			})
+		const whiteIcon = await sharp({
+			create: { width: launcherPx, height: launcherPx, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } }
+		})
+			.composite([{ input: await sharp(SRC).resize(launcherPx, launcherPx, { fit: 'contain' }).png().toBuffer() }])
 			.png()
-			.toFile(path.join(dir, 'ic_launcher_round.png'));
+			.toBuffer();
+		await sharp(whiteIcon).toFile(path.join(dir, 'ic_launcher.png'));
+		// Round variant: same white ground, logo zoomed 4% inward so the
+		// circle crop never clips the mark.
+		const roundInner = Math.round(launcherPx * 0.94);
+		const whiteRound = await sharp({
+			create: { width: launcherPx, height: launcherPx, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } }
+		})
+			.composite([{ input: await sharp(SRC).resize(roundInner, roundInner, { fit: 'contain' }).png().toBuffer(), left: Math.round((launcherPx - roundInner) / 2), top: Math.round((launcherPx - roundInner) / 2) }])
+			.png()
+			.toBuffer();
+		await sharp(whiteRound).toFile(path.join(dir, 'ic_launcher_round.png'));
 
 		// Adaptive layers.
 		const adaptivePx = Math.round(ADAPTIVE_DP * scale);
@@ -75,9 +78,10 @@ async function main() {
 			.composite([{ input: logoPng, left: pad, top: pad }])
 			.png()
 			.toFile(path.join(dir, 'ic_launcher_foreground.png'));
-		// Background: flat brand color.
+		// Background: flat white (adaptive backgrounds must be opaque; the
+		// lime-green mark reads bright and clean on white).
 		await sharp({
-			create: { width: adaptivePx, height: adaptivePx, channels: 4, background: { r: BRAND_BG.r, g: BRAND_BG.g, b: BRAND_BG.b, alpha: 1 } }
+			create: { width: adaptivePx, height: adaptivePx, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } }
 		})
 			.png()
 			.toFile(path.join(dir, 'ic_launcher_background.png'));
