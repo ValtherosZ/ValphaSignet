@@ -329,27 +329,6 @@ export async function getLineLinkedUsers(env: Env): Promise<Map<string, string>>
 	return map;
 }
 
-/** WhatsApp-linked row (user_id → E.164 phone). */
-interface WhatsappUserRow {
-	user_id: string;
-	whatsapp_phone: string;
-}
-
-/** Fetch all users with WhatsApp enabled + linked (whatsapp_phone IS NOT NULL). KV-cached 60s — mirrors getLineLinkedUsers. */
-export async function getWhatsappLinkedUsers(env: Env): Promise<Map<string, string>> {
-	const rows = await cachedJson<WhatsappUserRow[]>(env, 'prefs:whatsapp-linked', () =>
-		rest<WhatsappUserRow[]>(env, 'GET', 'user_notification_preferences', undefined, {
-			whatsapp_enabled: 'eq.true',
-			whatsapp_phone: 'not.is.null',
-			whatsapp_linked_at: 'not.is.null',
-			select: 'user_id,whatsapp_phone'
-		})
-	);
-	const map = new Map<string, string>();
-	for (const row of rows ?? []) map.set(row.user_id, row.whatsapp_phone);
-	return map;
-}
-
 /** Insert a notification row (in-app bell badge). Returns true on success.
  *
  * Migration 017 adds condition, delta_value, delta_percent, channels, insight.

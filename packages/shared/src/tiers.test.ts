@@ -20,15 +20,13 @@ test('tierLimits returns the exact matrix for each status', () => {
 		alertRules: 3,
 		lineAlertRules: 1,
 		emailAlertRules: 3,
-		whatsappAlertRules: 1,
 		aiChat: 5,
 		aiFinancialAnalysis: 3,
 		aiPortfolioAnalysis: 1,
 		aiNewsAnalysis: 5,
 		aiBudgetThb: 50,
 		alertEmailsPerDay: 1,
-		lineAlertsPerDay: 1,
-		whatsappAlertsPerDay: 1
+		lineAlertsPerDay: 1
 	});
 	assert.deepEqual(tierLimits('premium'), {
 		positions: 10,
@@ -36,15 +34,13 @@ test('tierLimits returns the exact matrix for each status', () => {
 		alertRules: 5,
 		lineAlertRules: null,
 		emailAlertRules: null,
-		whatsappAlertRules: null,
 		aiChat: 20,
 		aiFinancialAnalysis: 20,
 		aiPortfolioAnalysis: 5,
 		aiNewsAnalysis: 30,
 		aiBudgetThb: 200,
 		alertEmailsPerDay: 5,
-		lineAlertsPerDay: 5,
-		whatsappAlertsPerDay: 5
+		lineAlertsPerDay: 5
 	});
 	assert.deepEqual(tierLimits('investor'), {
 		positions: null,
@@ -52,15 +48,13 @@ test('tierLimits returns the exact matrix for each status', () => {
 		alertRules: 10,
 		lineAlertRules: null,
 		emailAlertRules: null,
-		whatsappAlertRules: null,
 		aiChat: null,
 		aiFinancialAnalysis: 50,
 		aiPortfolioAnalysis: 20,
 		aiNewsAnalysis: 100,
 		aiBudgetThb: null,
 		alertEmailsPerDay: 10,
-		lineAlertsPerDay: 10,
-		whatsappAlertsPerDay: 10
+		lineAlertsPerDay: 10
 	});
 });
 

@@ -103,7 +103,6 @@
 	//   FINNHUB_API_KEY, INTERNAL_API_SECRET, CLERK_JWKS_URL
 	//   SUPABASE_URL, SUPABASE_SERVICE_KEY (alert evaluation)
 	//   LINE_CHANNEL_ACCESS_TOKEN (LINE push notifications)
-	//   WHATSAPP_ACCESS_TOKEN (WhatsApp Cloud API push notifications)
 	//   OPENROUTER_API_KEY (AI news analysis)
 	//   RESEND_API_KEY (email alert delivery)
 	//   CLERK_SECRET_KEY (user email lookup for alert emails)
@@ -119,11 +118,6 @@
 		"STRIPE_PRICE_PREMIUM_MONTHLY": "price_1U3bfcEIHuo0EdH4Bcs11auT",
 		"STRIPE_PRICE_PREMIUM_YEARLY": "price_1U4AJ0EIHuo0EdH4KudfbRdS",
 		"STRIPE_PRICE_INVESTOR_MONTHLY": "price_1U63AMEIHuo0EdH4oQaFJtpm",
-		"STRIPE_PRICE_INVESTOR_YEARLY": "price_1U63ANEIHuo0EdH4GA5qzieL",
-		// WhatsApp Cloud API sender phone number id (non-secret — appears in
-		// Graph API URLs anyway). Test number while templates/business checks
-		// are pending: 1437152816138307. Production: 1595350230329110
-		// (+66 66 132 5891, WABA ValphaSignet).
-		"WHATSAPP_PHONE_NUMBER_ID": "1595350230329110"
+		"STRIPE_PRICE_INVESTOR_YEARLY": "price_1U63ANEIHuo0EdH4GA5qzieL"
 	}
 }

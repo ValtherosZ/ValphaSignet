@@ -39,10 +39,6 @@ export interface Env {
 	SUPABASE_SERVICE_KEY: string;
 	/** LINE Messaging API channel access token — for push notifications. */
 	LINE_CHANNEL_ACCESS_TOKEN: string;
-	/** WhatsApp Cloud API (Meta) System User token — for push notifications + verification codes. */
-	WHATSAPP_ACCESS_TOKEN?: string;
-	/** WhatsApp Cloud API phone number id (registered sender, WhatsApp → API Setup). */
-	WHATSAPP_PHONE_NUMBER_ID?: string;
 	/** OpenRouter API key — for Nemotron AI news analysis on big moves. */
 	OPENROUTER_API_KEY: string;
 	/** Resend API key — for email alert delivery. */

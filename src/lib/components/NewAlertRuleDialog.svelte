@@ -29,7 +29,6 @@
 	const mutations = useAlertRuleMutations();
 	const notifPrefs = useNotificationPreferences();
 	const isLineLinked = $derived(!!notifPrefs.data?.line_user_id);
-	const isWhatsappLinked = $derived(!!notifPrefs.data?.whatsapp_linked_at);
 
 	// Symbol choices are scoped to what the user already tracks — watchlist
 	// ∪ open positions (stocks AND crypto). Deduped by symbol, sorted.
@@ -76,8 +75,7 @@
 	const CHANNELS: { value: AlertChannel; label: string }[] = [
 		{ value: 'in_app', label: 'In-app' },
 		{ value: 'email', label: 'Email' },
-		{ value: 'line', label: 'LINE' },
-		{ value: 'whatsapp', label: 'WhatsApp' }
+		{ value: 'line', label: 'LINE' }
 	];
 
 	const metricHint = $derived(availableMetrics.find((m) => m.value === metric)?.hint ?? '');
@@ -245,7 +243,7 @@
 			<div class="flex flex-col gap-1.5">
 				<Label>Channels</Label>
 				<div class="flex gap-2">
-					{#each CHANNELS.filter((c) => (c.value !== 'line' || isLineLinked) && (c.value !== 'whatsapp' || isWhatsappLinked)) as c (c.value)}
+					{#each CHANNELS.filter((c) => c.value !== 'line' || isLineLinked) as c (c.value)}
 						<button
 							type="button"
 							onclick={() => toggleChannel(c.value)}
@@ -258,10 +256,8 @@
 						</button>
 					{/each}
 				</div>
-				{#if !isLineLinked || !isWhatsappLinked}
-					<p class="text-xs text-muted-foreground">
-						Link your LINE or WhatsApp account in Settings to enable those channels.
-					</p>
+				{#if !isLineLinked}
+					<p class="text-xs text-muted-foreground">Link your LINE account in Settings to enable LINE alerts.</p>
 				{/if}
 			</div>
 
