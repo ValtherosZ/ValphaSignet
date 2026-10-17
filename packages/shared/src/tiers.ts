@@ -18,10 +18,13 @@ export interface TierLimitSet {
 	/** Per-channel rule ceilings (free tier: at most 1 LINE rule). null = no per-channel cap (paid tiers use the total). */
 	lineAlertRules: number | null;
 	emailAlertRules: number | null;
+	telegramAlertRules: number | null;
 	/** Daily alert emails per rule (rolling UTC day). LINE/in-app are not capped by this. */
 	alertEmailsPerDay: number;
 	/** Daily LINE pushes per rule (rolling UTC day), counted via the line_logs ledger. */
 	lineAlertsPerDay: number;
+	/** Daily Telegram sends per rule (rolling UTC day), counted via the telegram_logs ledger. Sends are free — the cap is spam control. */
+	telegramAlertsPerDay: number;
 	/** Daily AI quotas (messages / analyses per rolling UTC day). null = unlimited. */
 	aiChat: number | null;
 	aiFinancialAnalysis: number | null;
@@ -38,13 +41,15 @@ export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
 		alertRules: 3,
 		lineAlertRules: 1,
 		emailAlertRules: 3,
+		telegramAlertRules: 1,
 		aiChat: 5,
 		aiFinancialAnalysis: 3,
 		aiPortfolioAnalysis: 1,
 		aiNewsAnalysis: 5,
 		aiBudgetThb: 50,
 		alertEmailsPerDay: 1,
-		lineAlertsPerDay: 1
+		lineAlertsPerDay: 1,
+		telegramAlertsPerDay: 1
 	},
 	premium: {
 		positions: 10,
@@ -52,13 +57,15 @@ export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
 		alertRules: 5,
 		lineAlertRules: null,
 		emailAlertRules: null,
+		telegramAlertRules: null,
 		aiChat: 20,
 		aiFinancialAnalysis: 20,
 		aiPortfolioAnalysis: 5,
 		aiNewsAnalysis: 30,
 		aiBudgetThb: 200,
 		alertEmailsPerDay: 5,
-		lineAlertsPerDay: 5
+		lineAlertsPerDay: 5,
+		telegramAlertsPerDay: 5
 	},
 	investor: {
 		positions: null,
@@ -66,13 +73,15 @@ export const TIER_LIMITS: Record<TierStatus, TierLimitSet> = {
 		alertRules: 10,
 		lineAlertRules: null,
 		emailAlertRules: null,
+		telegramAlertRules: null,
 		aiChat: null,
 		aiFinancialAnalysis: 50,
 		aiPortfolioAnalysis: 20,
 		aiNewsAnalysis: 100,
 		aiBudgetThb: null,
 		alertEmailsPerDay: 10,
-		lineAlertsPerDay: 10
+		lineAlertsPerDay: 10,
+		telegramAlertsPerDay: 10
 	}
 };
 
@@ -101,6 +110,7 @@ const KIND_NOUN: Record<keyof TierLimitSet, string> = {
 	alertRules: 'alert rules',
 	lineAlertRules: 'LINE alert rules',
 	emailAlertRules: 'email alert rules',
+	telegramAlertRules: 'Telegram alert rules',
 	aiChat: 'AI chat messages',
 	aiFinancialAnalysis: 'AI financial analyses',
 	aiPortfolioAnalysis: 'AI portfolio analyses',
@@ -110,7 +120,8 @@ const KIND_NOUN: Record<keyof TierLimitSet, string> = {
 	// email pipelines, not a client plan-limit 403) — noun kept for type
 	// completeness if that ever changes.
 	alertEmailsPerDay: 'alert emails per day',
-	lineAlertsPerDay: 'LINE alerts per day'
+	lineAlertsPerDay: 'LINE alerts per day',
+	telegramAlertsPerDay: 'Telegram alerts per day'
 };
 
 /**

@@ -14,6 +14,7 @@ const updateSchema = z.object({
 	line_enabled: z.boolean().optional(),
 	email_enabled: z.boolean().optional(),
 	email_digest_enabled: z.boolean().optional(),
+	telegram_enabled: z.boolean().optional(),
 });
 
 export const PUT: RequestHandler = async (event) => {
@@ -23,11 +24,16 @@ export const PUT: RequestHandler = async (event) => {
 	const raw = await event.request.json();
 	const body = updateSchema.parse(raw);
 
-	const { updateLineEnabled, updateEmailPreferences } = await import('@/lib/db/notification-preferences');
+	const { updateLineEnabled, updateEmailPreferences, updateTelegramEnabled } = await import('@/lib/db/notification-preferences');
 
 	// Apply line toggle if provided.
 	if (body.line_enabled !== undefined) {
 		await updateLineEnabled(userId, body.line_enabled);
+	}
+
+	// Apply telegram toggle if provided.
+	if (body.telegram_enabled !== undefined) {
+		await updateTelegramEnabled(userId, body.telegram_enabled);
 	}
 
 	// Apply email toggles if provided.

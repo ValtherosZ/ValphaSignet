@@ -329,6 +329,26 @@ export async function getLineLinkedUsers(env: Env): Promise<Map<string, string>>
 	return map;
 }
 
+/** Telegram-linked row (user_id → chat id). */
+interface TelegramUserRow {
+	user_id: string;
+	telegram_chat_id: string;
+}
+
+/** Fetch all users with Telegram enabled + linked. KV-cached (PREFS_CACHE_TTL_SEC — see #218 for the TTL diet). */
+export async function getTelegramLinkedUsers(env: Env): Promise<Map<string, string>> {
+	const rows = await cachedJson<TelegramUserRow[]>(env, 'prefs:telegram-linked', () =>
+		rest<TelegramUserRow[]>(env, 'GET', 'user_notification_preferences', undefined, {
+			telegram_enabled: 'eq.true',
+			telegram_chat_id: 'not.is.null',
+			select: 'user_id,telegram_chat_id'
+		})
+	);
+	const map = new Map<string, string>();
+	for (const row of rows ?? []) map.set(row.user_id, row.telegram_chat_id);
+	return map;
+}
+
 /** Insert a notification row (in-app bell badge). Returns true on success.
  *
  * Migration 017 adds condition, delta_value, delta_percent, channels, insight.

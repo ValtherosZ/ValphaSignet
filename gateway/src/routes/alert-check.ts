@@ -19,8 +19,9 @@
  * based metrics (rsi, pe_ratio, …). Cooldown prevents double in-app.
  */
 import type { CachedQuote, Env, NewsItem } from '../env';
-import { getActiveAlertRules, getLineLinkedUsers, getEmailOptedInUsers, getAlertRuleSymbols, createNotification, updateRule, updateRulesBatch, tryClaimRule, getUserSubscriptionStatus, type RuleTouchPatch } from '../lib/supabase-rest';
+import { getActiveAlertRules, getLineLinkedUsers, getTelegramLinkedUsers, getEmailOptedInUsers, getAlertRuleSymbols, createNotification, updateRule, updateRulesBatch, tryClaimRule, getUserSubscriptionStatus, type RuleTouchPatch } from '../lib/supabase-rest';
 import { sendLineAlert } from '../lib/line-push';
+import { sendTelegramAlert, telegramCountToday, logTelegramSent } from '../lib/telegram-push';
 import { tierLimits } from '../lib/tiers';
 	import { getUserEmail, sendAlertEmail, emailCountToday, logEmailSent, lineCountToday, logLineSent } from '../lib/email-push';
 import { isMarketOpen, isCryptoSymbol } from '../market-hours';
@@ -49,6 +50,7 @@ export interface AlertCheckResult {
 	evaluated: number;
 	triggered: number;
 	linePushed: number;
+	telegramPushed: number;
 	emailsSent: number;
 	aiAnalyzed: number;
 	errors: number;
@@ -63,7 +65,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	// Skip when Supabase isn't configured.
 	if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) {
 		const result: AlertCheckResult = {
-			ok: false, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, emailsSent: 0, aiAnalyzed: 0, errors: 0,
+			ok: false, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, telegramPushed: 0, emailsSent: 0, aiAnalyzed: 0, errors: 0,
 			ms: Date.now() - start, skipped: true, reason: 'SUPABASE_URL / SUPABASE_SERVICE_KEY not set'
 		};
 		return Response.json(result);
@@ -74,10 +76,11 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	// budget and avoid stale-quote alerts. The partition is applied below after
 	// the rule fetch. (force=true from the HTTP test path bypasses the gate.)
 
-	// --- Fetch rules + LINE users + email opt-ins in parallel ---
-	const [allRules, lineUsers, emailUsers] = await Promise.all([
+	// --- Fetch rules + LINE/Telegram users + email opt-ins in parallel ---
+	const [allRules, lineUsers, telegramUsers, emailUsers] = await Promise.all([
 		getActiveAlertRules(env),
 		getLineLinkedUsers(env),
+		getTelegramLinkedUsers(env),
 		getEmailOptedInUsers(env)
 	]);
 
@@ -92,7 +95,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		: workerRules.filter((r) => isCryptoSymbol(r.symbol));
 	if (rules.length === 0) {
 		const result: AlertCheckResult = {
-			ok: true, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, emailsSent: 0, aiAnalyzed: 0, errors: 0,
+			ok: true, rules: 0, evaluated: 0, triggered: 0, linePushed: 0, telegramPushed: 0, emailsSent: 0, aiAnalyzed: 0, errors: 0,
 			ms: Date.now() - start,
 			...(marketOpen ? {} : { skipped: true, reason: 'market closed (no crypto rules)' })
 		};
@@ -107,6 +110,7 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 	let evaluated = 0;
 	let triggeredCount = 0;
 	let linePushed = 0;
+	let telegramPushed = 0;
 	let emailsSent = 0;
 	let aiAnalyzed = 0;
 	let errors = 0;
@@ -313,6 +317,39 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 			}
 		}
 
+		// Send Telegram push — free-form sendMessage (no templates, no billing).
+		// Mirrors the LINE tiered delivery via the telegram_logs ledger
+		// (free 1 / premium 5 / investor 10 — spam control, not cost).
+		// Reuses bestInsight (Nemotron when the LINE path fetched it).
+		if (rule.channels.includes('telegram')) {
+			// Unlinked user → skip the Telegram push only — never `continue`
+			// past this block: the in-app insert + trigger bookkeeping below
+			// must still run.
+			const tgChatId = telegramUsers.get(rule.user_id);
+			let tgTier = tierCache.get(rule.user_id);
+			if (tgTier === undefined) {
+				tgTier = await getUserSubscriptionStatus(env, rule.user_id).catch(() => 'free');
+				tierCache.set(rule.user_id, tgTier);
+			}
+			const tgSentToday = await telegramCountToday(env, rule.user_id, rule.id);
+			if (tgChatId && tgSentToday < tierLimits(tgTier).telegramAlertsPerDay) {
+				const sent = await sendTelegramAlert(env, tgChatId, {
+					symbol: rule.symbol,
+					condition,
+					priceLabel,
+					changePercent: quote.change_percent,
+					dayLow: quote.low,
+					dayHigh: quote.high,
+					insight: bestInsight
+				});
+				if (sent) {
+					telegramPushed++;
+					delivered.push('telegram');
+					await logTelegramSent(env, rule.user_id, rule.id, rule.symbol);
+				}
+			}
+		}
+
 		// Create in-app notification — after the sends so `channels` records
 		// what actually delivered (mock parity: "LINE · delivered 14:32").
 		// Only when the user selected the in-app channel (email/LINE-only
@@ -382,13 +419,14 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		evaluated,
 		triggered: triggeredCount,
 		linePushed,
+		telegramPushed,
 		emailsSent,
 		aiAnalyzed,
 		errors,
 		ms
 	};
 	console.log(
-		`[alert-check] ${rules.length} rules | eval ${evaluated} | trig ${triggeredCount} | LINE ${linePushed} | email ${emailsSent} | AI ${aiAnalyzed} | ${ms}ms`
+		`[alert-check] ${rules.length} rules | eval ${evaluated} | trig ${triggeredCount} | LINE ${linePushed} | TG ${telegramPushed} | email ${emailsSent} | AI ${aiAnalyzed} | ${ms}ms`
 	);
 	return Response.json(result);
 }

@@ -102,6 +102,15 @@ npx supabase db push   # or paste SQL into dashboard SQL Editor
 - **Inbound path**: LINE → Vercel webhook ONLY (signature-verified, per-event error isolation). The Worker has NO webhook — outbound push only.
 - **Link flow**: 6-digit CSPRNG code, 10-min expiry, atomic single-use redemption (`linkLineAccount` guarded by code+expiry in the UPDATE) + unique partial indexes (`line_user_id` — migration 011; `pending_link_code` — migration 027, apply via SQL editor).
 
+## Telegram production checklist
+
+- **Supabase (SQL editor first!)**: apply `supabase/migrations/030_telegram_notifications.sql` — `ALTER TYPE alert_channel ADD VALUE 'telegram'` standalone (ADD VALUE can't run in a transaction), then the preference columns + `telegram_logs` ledger + unique partial index on `telegram_chat_id`.
+- **Bot**: `@BotFather` → `/newbot` → `TELEGRAM_BOT_TOKEN`. Set on Worker (`npx wrangler secret put TELEGRAM_BOT_TOKEN`) AND Vercel (webhook replies use it).
+- **Webhook (Vercel only)**: invent `TELEGRAM_WEBHOOK_SECRET`, set on Vercel, then register once: `curl -X POST https://api.telegram.org/bot<TOKEN>/setWebhook -d url=https://www.valphasignet.xyz/api/telegram/webhook -d secret_token=<SECRET>` (MUST be the www host). Telegram echoes it as `X-Telegram-Bot-Api-Secret-Token` — verified constant-time in `src/lib/server/telegram.ts`.
+- **Deep link**: `VITE_TELEGRAM_BOT` (bot username, no @) builds `t.me/<bot>?start=<code>` — the /start payload carries the 6-digit code, the webhook links `telegram_chat_id` atomically (guard shape = linkLineAccount).
+- **Inbound path**: Telegram → Vercel webhook ONLY. `my_chat_member` status `kicked` (user blocked the bot) auto-unlinks. The Worker has NO webhook — outbound push only.
+- **Delivery**: free-form sendMessage, NO parse_mode (AI insight text can never break markup). Tier-capped via `telegram_logs` (`telegramAlertsPerDay` free 1 / premium 5 / investor 10 — spam control; sends are free). Free tier max 1 Telegram rule.
+
 ## Gotchas
 - **`vercel.json` `rewrites` is INCOMPATIBLE** with `"framework":"sveltekit"` — corrupts the route manifest → 500 on all routes. Use a SvelteKit route or the absolute Worker URL instead.
 - **Cloudflare cron `* * * * *`** stalls periodically (platform throttle). The demand-warm on the fetch path (`index.ts`) self-heals it.

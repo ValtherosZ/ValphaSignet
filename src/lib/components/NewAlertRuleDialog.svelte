@@ -29,6 +29,7 @@
 	const mutations = useAlertRuleMutations();
 	const notifPrefs = useNotificationPreferences();
 	const isLineLinked = $derived(!!notifPrefs.data?.line_user_id);
+	const isTelegramLinked = $derived(!!notifPrefs.data?.telegram_chat_id);
 
 	// Symbol choices are scoped to what the user already tracks — watchlist
 	// ∪ open positions (stocks AND crypto). Deduped by symbol, sorted.
@@ -75,7 +76,8 @@
 	const CHANNELS: { value: AlertChannel; label: string }[] = [
 		{ value: 'in_app', label: 'In-app' },
 		{ value: 'email', label: 'Email' },
-		{ value: 'line', label: 'LINE' }
+		{ value: 'line', label: 'LINE' },
+		{ value: 'telegram', label: 'Telegram' }
 	];
 
 	const metricHint = $derived(availableMetrics.find((m) => m.value === metric)?.hint ?? '');
@@ -243,7 +245,7 @@
 			<div class="flex flex-col gap-1.5">
 				<Label>Channels</Label>
 				<div class="flex gap-2">
-					{#each CHANNELS.filter((c) => c.value !== 'line' || isLineLinked) as c (c.value)}
+					{#each CHANNELS.filter((c) => (c.value !== 'line' || isLineLinked) && (c.value !== 'telegram' || isTelegramLinked)) as c (c.value)}
 						<button
 							type="button"
 							onclick={() => toggleChannel(c.value)}
@@ -256,8 +258,10 @@
 						</button>
 					{/each}
 				</div>
-				{#if !isLineLinked}
-					<p class="text-xs text-muted-foreground">Link your LINE account in Settings to enable LINE alerts.</p>
+				{#if !isLineLinked || !isTelegramLinked}
+					<p class="text-xs text-muted-foreground">
+						Link your LINE or Telegram account in Settings to enable those channels.
+					</p>
 				{/if}
 			</div>
 
