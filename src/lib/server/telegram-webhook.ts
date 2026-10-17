@@ -115,10 +115,20 @@ async function processUpdate(
   if (text.startsWith('/start') || /^\d{6}$/.test(text)) {
     const code = extractLinkCode(text)
     if (!code) {
-      // Plain /start — welcome + instructions.
+      // Plain /start — status-aware: a linked chat gets a confirmation
+      // (kills the #1 confusion: re-link attempts after success), an
+      // unlinked chat gets precise instructions (same-device + expiry).
+      const linked = await deps.getByTelegramChatId(chatId)
+      if (linked) {
+        await deps.sendMessage(
+          chatId,
+          '✅ This Telegram is already linked to your ValphaSignet account — alerts arrive here automatically.'
+        )
+        return
+      }
       await deps.sendMessage(
         chatId,
-        'Welcome to ValphaSignet Alerts! Open Settings in the app, tap "Link Telegram", then come back — the code is applied automatically. You can also send your 6-digit code here.'
+        'Welcome to ValphaSignet Alerts! To link your account: open Settings in the app, tap "Link Telegram", then tap "Open Telegram" on the SAME device — the code is applied automatically and expires in 10 minutes.'
       )
       return
     }
