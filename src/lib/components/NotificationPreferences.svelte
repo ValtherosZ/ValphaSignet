@@ -35,10 +35,9 @@
 
 	const LINE_OA_URL = import.meta.env.VITE_LINE_OA_URL || '';
 
-	/** Latest APK — GitHub Releases auto-redirects this to the newest build. */
-	const APK_URL =
-		import.meta.env.VITE_APK_URL ||
-		'https://github.com/ValtherosZ/ValphaSignet/releases/latest/download/valphasignet.apk';
+	/** APK download — self-hosted on the site (repo is private, so GitHub
+	 * Releases would 404 for anyone not signed in). */
+	const APK_URL = import.meta.env.VITE_APK_URL || 'https://www.valphasignet.xyz/valphasignet.apk';
 
 	const prefs = useNotificationPreferences();
 	const mutations = useNotificationPreferencesMutations();
