@@ -56,20 +56,21 @@
 		data.tier === 'investor' ? 'Investor' : data.tier === 'premium' ? 'Premium' : 'Free'
 	);
 
-	// ─── APK = Investor perk (2026-10) ───────────────────────────────
-	// Native shell gate. SSR tier (data.tier) decides instantly — when it
-	// already says investor there is zero gate flash. When SSR says otherwise
-	// we wait for the client subscription query to CONFIRM (SSR fail-opens to
-	// 'free' after 1.5s on a slow Supabase read — that must not lock a real
-	// Investor out), and fail-open on query errors entirely. /pricing always
-	// passes so checkout works inside the shell.
+	// ─── APK = Premium perk (2026-10) ────────────────────────────────
+	// Native shell gate (free blocked; premium/investor pass). SSR tier
+	// (data.tier) decides instantly — when it already says premium+ there
+	// is zero gate flash. When SSR fail-opened to 'free' (slow Supabase
+	// read) the client subscription query confirms before blocking, and
+	// query errors fail OPEN — a flaky network must never lock a real
+	// member out. /pricing always passes so checkout works in the shell.
 	const onPricing = $derived(page.url.pathname.startsWith('/pricing'));
 	const subscription = useSubscription();
 	const tier = $derived(subscription.data?.status ?? data.tier);
-	const tierResolving = $derived(subscription.isPending && data.tier !== 'investor');
+	const tierPasses = $derived(tier === 'premium' || tier === 'investor');
+	const tierResolving = $derived(subscription.isPending && !tierPasses);
 	const nativeTierPending = $derived(isCapacitorNative() && !onPricing && tierResolving);
 	const nativeTierBlocked = $derived(
-		isCapacitorNative() && !onPricing && !tierResolving && !subscription.isError && tier !== 'investor'
+		isCapacitorNative() && !onPricing && !tierResolving && !subscription.isError && !tierPasses
 	);
 
 	const auth = useAuth();
@@ -346,30 +347,31 @@
 		</div>
 	</div>
 {:else if nativeTierBlocked}
-	<!-- APK = Investor perk (2026-10): free/premium members see the upgrade
-	     card instead of the app. Browsers are NEVER gated; /pricing passes
-	     through so checkout works inside the shell. Fail-open on status-fetch
-	     errors — a flaky network must not lock a real Investor out. -->
+	<!-- APK = Premium perk (2026-10): free members see the upgrade card
+	     instead of the app; premium/investor pass. Browsers are NEVER
+	     gated; /pricing passes through so checkout works inside the shell.
+	     Fail-open on status-fetch errors — a flaky network must not lock a
+	     real member out. -->
 	<div class="dashboard-theme flex min-h-screen flex-col items-center justify-center gap-6 bg-background px-6 text-foreground">
 		<div class="flex size-16 items-center justify-center rounded-2xl bg-amber-500/15">
 			<Crown class="size-8 text-amber-500" />
 		</div>
 		<div class="max-w-md space-y-2 text-center">
-			<h1 class="text-xl font-semibold">ValphaSignet Mobile is an Investor plan perk</h1>
+			<h1 class="text-xl font-semibold">ValphaSignet Mobile is a Premium perk</h1>
 			<p class="text-sm text-muted-foreground">
-				The Android app — with native push notifications — is exclusive to the Investor plan.
+				The Android app — with native push notifications — is part of the Premium plan and above.
 				Everything stays available in your browser, or upgrade to unlock the app.
 			</p>
 		</div>
 		<ul class="max-w-md space-y-1.5 text-sm text-muted-foreground">
-			<li>• Unlimited positions &amp; watchlist</li>
-			<li>• 10 alerts per rule per day (LINE · Telegram · Email · Push)</li>
+			<li>• 5–10 alerts per rule per day (LINE · Telegram · Email · Push)</li>
 			<li>• Android app with native notifications</li>
+			<li>• More positions &amp; watchlist slots</li>
 		</ul>
 		<div class="flex flex-col items-center gap-3">
 			<Button onclick={() => goto('/pricing')} class="gap-2">
 				<Crown class="size-4" />
-				Upgrade to Investor
+				Upgrade to Premium
 			</Button>
 			<span class="text-xs text-muted-foreground">
 				You can keep using valphasignet.xyz in any browser meanwhile.

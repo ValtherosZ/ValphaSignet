@@ -11,6 +11,9 @@ importers:
       '@capacitor-firebase/messaging':
         specifier: ^7.5.0
         version: 7.5.0(@capacitor/core@8.5.3)(firebase@13.0.0)
+      '@capacitor/core':
+        specifier: ^8.5.3
+        version: 8.5.3
       '@clerk/backend':
         specifier: ^3.18.1
         version: 3.18.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
