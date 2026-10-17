@@ -10,6 +10,7 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import * as Dialog from '$lib/components/ui/dialog';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
 	interface OpsStats {
@@ -41,6 +42,8 @@
 			created: string | null;
 			emailsToday: number;
 			lineMonth: number;
+			telegram: boolean;
+			pushDevices: number;
 			lastActiveMs: number | null;
 			presence: 'online' | 'recent' | 'idle' | 'unknown';
 			noClerk: boolean;
@@ -105,6 +108,74 @@
 
 	// Users card
 	let userTab = $state<'paying' | 'online' | 'all'>('paying');
+
+	// --- User channel detail dialog (click a row) ---
+	interface UserDetail {
+		ok: boolean;
+		userId: string;
+		prefs: {
+			line: { enabled: boolean; linked: boolean; since: string | null };
+			telegram: { enabled: boolean; linked: boolean; since: string | null };
+			email: { enabled: boolean; digest: boolean };
+		} | null;
+		sends: Record<
+			'email' | 'line' | 'telegram',
+			{ today: number; week: number; last: string | null } | null
+		>;
+		push: Array<{ platform: string; created_at: string; last_used_at: string | null }> | null;
+		rules: Array<{
+			symbol: string;
+			metric: string;
+			operator: string;
+			threshold: number;
+			channels: string[];
+			is_active: boolean;
+			trigger_count: number;
+			last_triggered_at: string | null;
+		}> | null;
+		recent: Array<{
+			created_at: string;
+			symbol: string;
+			title: string;
+			type: string;
+			channels: string[];
+		}> | null;
+	}
+	let detailOpen = $state(false);
+	let detailLoading = $state(false);
+	let detailUser = $state<{ name: string; email: string; tier: string } | null>(null);
+	let detail = $state<UserDetail | null>(null);
+
+	async function openDetail(u: {
+		userId: string;
+		name: string | null;
+		email: string;
+		tier: string;
+	}) {
+		detailUser = { name: u.name ?? u.email.split('@')[0], email: u.email, tier: u.tier };
+		detailOpen = true;
+		detailLoading = true;
+		detail = null;
+		try {
+			const res = await fetch(`/api/admin/ops/user/${encodeURIComponent(u.userId)}`);
+			if (res.ok) detail = (await res.json()) as UserDetail;
+		} catch {
+			/* dialog shows the empty state */
+		}
+		detailLoading = false;
+	}
+
+	function fmtDT(iso: string | null | undefined): string {
+		if (!iso) return '—';
+		const t = new Date(iso);
+		return Number.isFinite(t.getTime())
+			? t.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+			: '—';
+	}
+	function chName(c: string): string {
+		return c === 'telegram' ? 'tg' : c === 'line' ? 'LINE' : c === 'in_app' ? 'in-app' : c;
+	}
+
 	const shownUsers = $derived.by(() => {
 		const all = d?.users ?? [];
 		if (userTab === 'paying') return all.filter((u) => u.tier !== 'free');
@@ -442,7 +513,14 @@
 					<div class="divide-y">
 						{#each shownUsers as u (u.userId)}
 							{@const p = presenceMeta(u.presence)}
-							<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+							<div
+								class="flex cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg px-2 py-2 transition-colors hover:bg-muted/60"
+								role="button"
+								tabindex="0"
+								title="Channel detail"
+								onclick={() => openDetail(u)}
+								onkeydown={(e) => e.key === 'Enter' && openDetail(u)}
+							>
 								<div class="flex min-w-0 flex-1 items-center gap-2.5">
 									<span class="relative flex size-2.5 shrink-0" title={p.label}>
 										<span class="absolute inline-flex h-full w-full rounded-full opacity-60 {p.dot}"></span>
@@ -460,6 +538,13 @@
 								<div class="flex flex-wrap items-center gap-1.5">
 									<Badge variant={u.tier === 'investor' ? 'default' : 'secondary'}>{u.tier}</Badge>
 									{#if u.stripe}<Badge variant="outline">stripe</Badge>{/if}
+									<span class="flex items-center gap-1 text-[11px]" title="Notification channels">
+										{#if u.telegram}<span title="Telegram linked">✈️</span>{/if}
+										{#if u.lineMonth > 0 || u.emailsToday > 0 || true}
+											<!-- channel icons: email/LINE inferred from badges below -->
+										{/if}
+										{#if u.pushDevices > 0}<span title="{u.pushDevices} push device(s)">📲</span>{/if}
+									</span>
 									{#if u.emailsToday > 0}<Badge variant="secondary">✉ {u.emailsToday}</Badge>{/if}
 									{#if u.lineMonth > 0}<Badge variant="secondary">LINE {u.lineMonth}</Badge>{/if}
 									{#if u.userId !== d.adminId}
@@ -469,7 +554,10 @@
 											aria-label="Delete user"
 											title="Delete user (Stripe cancelled, all data erased)"
 											disabled={deleting === u.userId}
-											onclick={() => deleteUser(u.userId, u.email)}
+											onclick={(e) => {
+												e.stopPropagation();
+												deleteUser(u.userId, u.email);
+											}}
 										>
 											<Trash2 class="h-3.5 w-3.5 text-red-500" />
 										</Button>
@@ -488,3 +576,128 @@
 		</CardContent>
 	</Card>
 </div>
+
+<!-- User channel detail dialog — click a Users row to open -->
+<Dialog.Root bind:open={detailOpen}>
+	<Dialog.Content class="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+		<Dialog.Header>
+			<Dialog.Title>{detailUser?.name ?? 'User'}</Dialog.Title>
+			<Dialog.Description class="truncate">
+				{detailUser?.email} · {detailUser?.tier}
+			</Dialog.Description>
+		</Dialog.Header>
+
+		{#if detailLoading}
+			<div class="space-y-2 py-4">
+				<Skeleton class="h-8 w-full" />
+				<Skeleton class="h-8 w-full" />
+				<Skeleton class="h-8 w-2/3" />
+			</div>
+		{:else if !detail}
+			<p class="py-4 text-center text-sm text-muted-foreground">
+				Could not load channel details.
+			</p>
+		{:else}
+			<div class="space-y-5">
+				<!-- Channels -->
+				<section>
+					<h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+						Notification channels
+					</h3>
+					<div class="space-y-1.5 text-sm">
+						<div class="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
+							<span>✈️ Telegram</span>
+							{#if detail.prefs?.telegram?.linked}
+								<span class="text-right text-xs text-muted-foreground">
+									Linked {fmtDT(detail.prefs.telegram.since)}<br />
+									{detail.sends.telegram
+										? `sent ${detail.sends.telegram.today} today · ${detail.sends.telegram.week} (7d) · last ${fmtDT(detail.sends.telegram.last)}`
+										: 'no sends yet'}
+								</span>
+							{:else}
+								<span class="text-xs text-muted-foreground">not linked</span>
+							{/if}
+						</div>
+						<div class="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
+							<span>💬 LINE</span>
+							{#if detail.prefs?.line?.linked}
+								<span class="text-right text-xs text-muted-foreground">
+									Linked {fmtDT(detail.prefs.line.since)}<br />
+									{detail.sends.line
+										? `sent ${detail.sends.line.today} today · ${detail.sends.line.week} (7d) · last ${fmtDT(detail.sends.line.last)}`
+										: 'no sends yet'}
+								</span>
+							{:else}
+								<span class="text-xs text-muted-foreground">not linked</span>
+							{/if}
+						</div>
+						<div class="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
+							<span>📧 Email</span>
+							<span class="text-right text-xs text-muted-foreground">
+								{detail.prefs?.email?.enabled ? 'opted-in' : 'off'}
+								{#if detail.prefs?.email?.digest}· digest{/if}<br />
+								{detail.sends.email
+									? `sent ${detail.sends.email.today} today · ${detail.sends.email.week} (7d) · last ${fmtDT(detail.sends.email.last)}`
+									: 'no sends yet'}
+							</span>
+						</div>
+						<div class="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
+							<span>📲 Device push</span>
+							<span class="text-right text-xs text-muted-foreground">
+								{#if detail.push && detail.push.length > 0}
+									{detail.push.length} device ({detail.push[0].platform})<br />
+									last used {fmtDT(detail.push[0].last_used_at)}
+								{:else}
+									no devices
+								{/if}
+							</span>
+						</div>
+					</div>
+				</section>
+
+				<!-- Rules -->
+				<section>
+					<h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+						Alert rules ({detail.rules?.length ?? 0})
+					</h3>
+					{#if detail.rules && detail.rules.length > 0}
+						<div class="space-y-1 text-xs">
+							{#each detail.rules as r}
+								<div class="flex items-center justify-between gap-2 rounded-md border px-3 py-1.5">
+									<span class="font-medium">{r.symbol} {r.operator} {r.threshold}</span>
+									<span class="text-muted-foreground">
+										{r.channels.map(chName).join('·')}
+										{r.is_active ? '' : ' · ⏸'}
+									</span>
+								</div>
+							{/each}
+						</div>
+					{:else}
+						<p class="text-xs text-muted-foreground">No rules.</p>
+					{/if}
+				</section>
+
+				<!-- Recent deliveries -->
+				<section>
+					<h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+						Recent deliveries
+					</h3>
+					{#if detail.recent && detail.recent.length > 0}
+						<div class="space-y-1 text-xs">
+							{#each detail.recent as n}
+								<div class="flex items-center justify-between gap-2 rounded-md border px-3 py-1.5">
+									<span class="truncate">{n.symbol} — {n.title}</span>
+									<span class="shrink-0 text-muted-foreground">
+										{n.channels.map(chName).join('·')} · {fmtDT(n.created_at)}
+									</span>
+								</div>
+							{/each}
+						</div>
+					{:else}
+						<p class="text-xs text-muted-foreground">No deliveries yet.</p>
+					{/if}
+				</section>
+			</div>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
