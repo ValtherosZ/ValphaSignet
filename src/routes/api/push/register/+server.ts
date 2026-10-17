@@ -9,16 +9,23 @@ import { z } from 'zod';
  * Rides on the in-app channel: rules with `in_app` also push here. Max 5
  * devices per user (oldest evicted) — a sane cap against subscription rot.
  */
-const registerSchema = z.object({
-	endpoint: z.string().url().max(2048),
-	keys: z.object({
-		p256dh: z.string().min(1).max(512),
-		auth: z.string().min(1).max(512)
-	}),
-	platform: z.enum(['web', 'ios-pwa', 'android-web']).default('web')
-});
+const registerSchema = z
+	.object({
+		endpoint: z.string().min(10).max(2048),
+		/** Web-push only (W3C subscription keys). Absent for android-native FCM tokens. */
+		keys: z
+			.object({
+				p256dh: z.string().min(1).max(512),
+				auth: z.string().min(1).max(512)
+			})
+			.optional(),
+		platform: z.enum(['web', 'ios-pwa', 'android-web', 'android-native']).default('web')
+	})
+	.refine((v) => v.platform === 'android-native' || !!v.keys, {
+		message: 'keys required for web-push subscriptions'
+	});
 
-const unregisterSchema = z.object({ endpoint: z.string().url().max(2048) });
+const unregisterSchema = z.object({ endpoint: z.string().min(10).max(2048) });
 
 const MAX_DEVICES = 5;
 
@@ -33,11 +40,16 @@ export const POST: RequestHandler = async (event) => {
 
 	const { supabaseAdmin } = await import('@/lib/db/supabase-client');
 
+	// FCM tokens (android-native) carry no web-push keys — NOT NULL columns
+	// take a placeholder instead of a schema change.
+	const p256dh = keys?.p256dh ?? 'fcm';
+	const auth = keys?.auth ?? 'fcm';
+
 	// Same browser re-subscribing (permission churn) → upsert on endpoint.
 	// (from() as any — supabase-js generic resolution on this Database shape
 	// requires per-call casts; same reason email.ts does this.)
 	const { error: upsertErr } = await (supabaseAdmin.from('push_subscriptions') as any).upsert(
-		{ user_id: userId, endpoint, p256dh: keys.p256dh, auth: keys.auth, platform },
+		{ user_id: userId, endpoint, p256dh, auth, platform },
 		{ onConflict: 'endpoint' }
 	);
 	if (upsertErr) {

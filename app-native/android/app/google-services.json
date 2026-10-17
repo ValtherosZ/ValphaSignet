@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "976818995440",
+    "project_id": "valphasignet",
+    "storage_bucket": "valphasignet.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:976818995440:android:5717bd3d76b843c1a10235",
+        "android_client_info": {
+          "package_name": "xyz.valphasignet.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCvuNtcYko4BFMOllPZLjDPgq3qvqk9RUQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
