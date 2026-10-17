@@ -65,7 +65,8 @@ export async function handleAlertRuleCreate(env: Env, userId: string, req: Reque
 		operator,
 		threshold,
 		channels: channels as string[],
-		cooldown_minutes: cooldown
+		cooldown_minutes: cooldown,
+		one_shot: b.one_shot === true
 	});
 	if (!rule) return Response.json({ error: 'Failed to create rule' }, { status: 500 });
 	// The row id is needed for seeding; extract defensively (Record shape).

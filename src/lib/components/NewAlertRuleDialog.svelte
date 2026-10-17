@@ -22,6 +22,7 @@
 	let operator = $state<AlertOperator>('gt');
 	let threshold = $state<number | ''>('');
 	let cooldown = $state<number | ''>(60);
+	let oneShot = $state(false);
 	let channels = $state<Set<AlertChannel>>(new Set<AlertChannel>(['in_app']));
 	let submitting = $state(false);
 	let error = $state<string | null>(null);
@@ -105,6 +106,7 @@
 		operator = 'gt';
 		threshold = '';
 		cooldown = 60;
+		oneShot = false;
 		channels = new Set<AlertChannel>(['in_app']);
 		submitting = false;
 		error = null;
@@ -123,7 +125,8 @@
 			operator,
 			threshold: Number(threshold),
 			channels: [...channels],
-			cooldown_minutes: cooldown === '' ? 60 : Math.max(1, Math.floor(Number(cooldown) || 60))
+			cooldown_minutes: cooldown === '' ? 60 : Math.max(1, Math.floor(Number(cooldown) || 60)),
+			one_shot: oneShot
 		};
 		submitting = true;
 		// runMutation resolves with { ok } — failure feedback (limit/upgrade
@@ -245,6 +248,30 @@
 					class="h-9"
 				/>
 				<p class="text-xs text-muted-foreground">Minimum gap before this rule can fire again — guards against rapid re-crossings (trigger → clears → triggers again within the gap stays quiet).</p>
+			</div>
+
+			<!-- One-shot -->
+			<div class="flex items-start gap-2 rounded-md bg-muted/50 p-2.5">
+				<button
+					type="button"
+					role="switch"
+					aria-checked={oneShot}
+					aria-label="Fire once"
+					onclick={() => (oneShot = !oneShot)}
+					class="relative mt-0.5 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors
+						{oneShot ? 'bg-primary' : 'bg-input'}"
+				>
+					<span
+						class="pointer-events-none inline-block size-4 transform rounded-full bg-background shadow-lg ring-0 transition-transform
+							{oneShot ? 'translate-x-4' : 'translate-x-0'}"
+					></span>
+				</button>
+				<div class="min-w-0">
+					<span class="text-sm font-medium">Fire once</span>
+					<p class="text-xs text-muted-foreground">
+						Alert fires a single time, then the rule pauses itself (shows ⏸ fired). Re-enable anytime from the rules list.
+					</p>
+				</div>
 			</div>
 
 			<!-- Channels -->

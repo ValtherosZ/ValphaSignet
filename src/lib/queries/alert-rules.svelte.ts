@@ -33,6 +33,7 @@ export interface NewAlertRuleInput {
 	threshold: number;
 	channels?: AlertChannel[];
 	cooldown_minutes?: number;
+	one_shot?: boolean;
 }
 
 export async function createAlertRule(token: string | null, input: NewAlertRuleInput): Promise<AlertRule> {

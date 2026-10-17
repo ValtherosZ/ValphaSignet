@@ -243,6 +243,13 @@ export const GET: RequestHandler = async ({ request, url }) => {
 			// Count the trigger regardless of which channels fire (in-app/email/LINE).
 			triggeredCount++;
 
+			// One-shot rules self-deactivate after their first trigger —
+			// the rules list shows them as paused ("fired").
+			if (rule.one_shot) {
+				const { deactivateRule } = await import('@/lib/db/alert-rules');
+				await deactivateRule(rule.id, rule.user_id).catch(() => {});
+			}
+
 			const metricLabel = rule.metric === 'price' ? 'price' : rule.metric;
 			const title = `${rule.symbol} ${rule.metric === 'price' ? 'Price' : rule.metric} Alert`;
 			const message = `${rule.symbol} ${metricLabel} is now ${currentValue.toFixed(2)} (${operatorLabel(rule.operator)} ${rule.threshold}).`;

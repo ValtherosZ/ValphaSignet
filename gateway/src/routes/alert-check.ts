@@ -398,9 +398,12 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 		// non-blocking; flushed at the end of the loop. Stays per-rule: bumps
 		// only happen on actual triggers (rare), unlike the every-rule
 		// last_evaluated_value write which is batched below.
+		// One-shot rules self-deactivate right after their first trigger —
+		// the rules list shows them as paused ("fired").
 		deferred.push(
 			updateRule(env, rule.id, {
-				trigger_count: rule.trigger_count + 1
+				trigger_count: rule.trigger_count + 1,
+				...(rule.one_shot ? { is_active: false } : {})
 			}).catch(() => {})
 		);
 

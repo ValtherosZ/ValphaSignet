@@ -20,7 +20,7 @@ export async function getActiveAlertRules(userId?: string): Promise<AlertRule[]>
 export async function getAllActiveAlertRulesGlobal(): Promise<AlertRule[]> {
   const { data, error } = await supabaseAdmin
     .from("alert_rules")
-    .select("id,user_id,symbol,metric,operator,threshold,channels,cooldown_minutes,is_active,trigger_count,last_triggered_at,last_evaluated_value,created_at")
+    .select("id,user_id,symbol,metric,operator,threshold,channels,cooldown_minutes,one_shot,is_active,trigger_count,last_triggered_at,last_evaluated_value,created_at")
     .eq("is_active", true)
   if (error) throw error
   return data || []
@@ -43,6 +43,7 @@ export async function createAlertRule(rule: {
   threshold: number
   channels?: AlertChannel[]
   cooldown_minutes?: number
+  one_shot?: boolean
 }, userId?: string): Promise<AlertRule> {
   const { data, error } = await supabaseAdmin
     .from("alert_rules")
@@ -54,6 +55,7 @@ export async function createAlertRule(rule: {
       threshold: rule.threshold,
       channels: rule.channels || ["in_app"],
       cooldown_minutes: rule.cooldown_minutes || 60,
+      one_shot: rule.one_shot === true,
       is_active: true,
       trigger_count: 0,
     })
@@ -110,8 +112,17 @@ export async function tryClaimRule(id: string, cooldownMinutes: number, currentT
   return !!(data && data.length > 0)
 }
 
-export async function updateEvaluatedValue(id: string, value: number, userId?: string) {
+/** One-shot auto-deactivate: flips is_active=false after the single fire. */
+export async function deactivateRule(id: string, userId?: string): Promise<void> {
   const { error } = await supabaseAdmin
+    .from("alert_rules")
+    .update({ is_active: false })
+    .eq("id", id)
+    .eq("user_id", requireUserId(userId))
+  if (error) throw error
+}
+
+export async function updateEvaluatedValue(id: string, value: number, userId?: string) {  const { error } = await supabaseAdmin
     .from("alert_rules")
     .update({ last_evaluated_value: value })
     .eq("id", id)
