@@ -10,10 +10,8 @@
 	import Bell from '@lucide/svelte/icons/bell';
 	import BellRing from '@lucide/svelte/icons/bell-ring';
 	import Crown from '@lucide/svelte/icons/crown';
-	import Download from '@lucide/svelte/icons/download';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Send from '@lucide/svelte/icons/send';
-	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import Mail from '@lucide/svelte/icons/mail';
 	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
 	import Unlink from '@lucide/svelte/icons/unlink';
@@ -30,17 +28,19 @@
 		enableDevicePush,
 		disableDevicePush
 	} from '$lib/push/web-push';
+	import { pushUiAllowlist } from '$lib/push/push-ui-allowlist';
+	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 
 	const LINE_OA_URL = import.meta.env.VITE_LINE_OA_URL || '';
 
-	/** APK download — self-hosted on the site (repo is private, so GitHub
-	 * Releases would 404 for anyone not signed in). */
-	const APK_URL = import.meta.env.VITE_APK_URL || 'https://www.valphasignet.xyz/valphasignet.apk';
-
 	const prefs = useNotificationPreferences();
 	const mutations = useNotificationPreferencesMutations();
+
+	// Push UI is owner-only (see push-ui-allowlist) — hidden from every other user.
+	const auth = useAuth();
+	const pushUiVisible = $derived(pushUiAllowlist.has(auth.userId ?? ''));
 
 	let qrDataUrl = $state<string>('');
 	let qrError = $state(false);
@@ -442,7 +442,9 @@
 			{/if}
 		</div>
 
-		<!-- Device Push Section (Web Push / VAPID) — Premium+ perk -->
+		<!-- Device Push Section (Web Push / VAPID) — Premium+ perk.
+				Owner-only: hidden from everyone not in push-ui-allowlist. -->
+		{#if pushUiVisible}
 		<div class="rounded-lg border p-4 space-y-4">
 			<div class="flex items-start justify-between gap-3">
 				<div class="flex items-start gap-3">
@@ -506,37 +508,6 @@
 				</p>
 			{/if}
 		</div>
-
-		<!-- Android App Section — Premium+ perk -->
-		{#if !isFreeTier}
-			<div class="rounded-lg border p-4 space-y-3">
-				<div class="flex items-start gap-3">
-					<div class="mt-0.5 flex size-9 items-center justify-center rounded-lg bg-emerald-500/10">
-						<Smartphone class="size-5 text-emerald-600" />
-					</div>
-					<div class="flex-1 space-y-2">
-						<div>
-							<span class="font-medium text-sm">ValphaSignet for Android</span>
-							<p class="text-xs text-muted-foreground mt-0.5">
-								The native Android app with push notifications — install the APK on your phone.
-							</p>
-						</div>
-						<div class="flex flex-wrap gap-2">
-							<Button
-								size="sm"
-								onclick={() => window.open(APK_URL, '_blank', 'noopener')}
-							>
-								<Download class="size-4" />
-								Download APK
-							</Button>
-						</div>
-						<p class="text-[11px] text-muted-foreground">
-							Open the downloaded file → allow "install from unknown sources" → sign in. Updates arrive automatically — the app always loads the live site.
-							On iPhone/iPad: open this site in Safari → Share → <strong>Add to Home Screen</strong> for the same experience.
-						</p>
-					</div>
-				</div>
-			</div>
 		{/if}
 
 		<!-- Email Section -->
