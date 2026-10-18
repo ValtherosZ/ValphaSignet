@@ -30,19 +30,55 @@ import { captureCron } from './cron-telemetry';
 
 const STAMP_PREFIX = 'cron:last:';
 
-async function shouldRun(env: Env, job: string, minGapMs: number): Promise<boolean> {
+/**
+ * D1-backed last-run stamps (#218 phase 2 — KV write diet).
+ * The stamps were the second-largest KV write source (~454/day from
+ * record-prises + evaluate-alerts + economic). D1 free tier gives 100k
+ * writes/day, so moving them costs nothing and keeps the KV budget clean.
+ * Falls back to KV reads (not writes) when D1 is unavailable.
+ */
+async function getStamp(env: Env, job: string): Promise<number | null> {
 	try {
-		const last = await env.API_CACHE.get(STAMP_PREFIX + job);
-		if (last && Date.now() - Number(last) < minGapMs) return false;
+		const row = await env.DB
+			.prepare('SELECT ts FROM cron_stamps WHERE job = ?')
+			.bind(job)
+			.first<{ ts: number }>();
+		return row?.ts ?? null;
 	} catch {
-		/* KV blip — run anyway (worst case: one duplicate idempotent run) */
+		// D1 unavailable — fall back to a KV read (old stamps may still exist).
+		try {
+			const v = await env.API_CACHE.get(STAMP_PREFIX + job);
+			return v ? Number(v) : null;
+		} catch {
+			return null;
+		}
 	}
-	return true;
 }
 
-async function stampRun(env: Env, job: string): Promise<void> {
-	// 2-day TTL self-cleans abandoned stamps (e.g. after a schedule change).
-	await env.API_CACHE.put(STAMP_PREFIX + job, String(Date.now()), { expirationTtl: 2 * 86_400 }).catch(() => {});
+async function setStamp(env: Env, job: string): Promise<void> {
+	const ts = Date.now();
+	try {
+		await env.DB
+			.prepare(
+				`INSERT INTO cron_stamps (job, ts) VALUES (?, ?)
+				ON CONFLICT(job) DO UPDATE SET ts = excluded.ts`
+			)
+			.bind(job, ts)
+			.run();
+	} catch {
+		// D1 unavailable — best-effort KV write (rare, better than losing the stamp entirely).
+		await env.API_CACHE.put(STAMP_PREFIX + job, String(ts), { expirationTtl: 2 * 86_400 }).catch(() => {});
+	}
+}
+
+async function shouldRun(env: Env, job: string, minGapMs: number): Promise<boolean> {
+	try {
+		const last = await getStamp(env, job);
+		if (last && Date.now() - last < minGapMs) return false;
+	} catch {
+		/* blip — run anyway (worst case: one duplicate idempotent run) */
+	}
+	return true;
 }
 
 /** Warm quotes, THEN evaluate alerts (CHAINED — was `Promise.allSettled`
@@ -107,7 +143,7 @@ export async function tickKeepVercelWarm(env: Env): Promise<unknown> {
 export async function tickRecordPrices(env: Env): Promise<void> {
 	if (!(await shouldRun(env, 'record-prices', 4.5 * 60_000))) return;
 	await recordPricesToSupabase(env);
-	await stampRun(env, 'record-prices');
+	await setStamp(env, 'record-prices');
 }
 
 /** High-impact economic event check. ~4h cadence. The stamp is the catch-up:
@@ -117,7 +153,7 @@ export async function tickRecordPrices(env: Env): Promise<void> {
 export async function tickEconomicCheck(env: Env): Promise<unknown> {
 	if (!(await shouldRun(env, 'economic', 3.5 * 3_600_000))) return undefined;
 	const r = await handleEconomicCheck(env);
-	await stampRun(env, 'economic');
+	await setStamp(env, 'economic');
 	return r;
 }
 
@@ -160,7 +196,7 @@ export async function tickEvaluateAlerts(env: Env): Promise<void> {
 			const detail = await res.text().catch(() => '');
 			throw new Error(`evaluate-alerts → ${res.status}: ${detail.slice(0, 120)}`);
 		}
-		await stampRun(env, 'evaluate-alerts');
+		await setStamp(env, 'evaluate-alerts');
 	} catch (e) {
 		console.error('[cron] evaluate-alerts ping failed:', e instanceof Error ? e.message : e);
 		captureCron('evaluate-alerts-ping', e);
@@ -200,7 +236,7 @@ export async function tickDigestCatchup(env: Env): Promise<void> {
 			const detail = await res.text().catch(() => '');
 			throw new Error(`daily-digest catch-up → ${res.status}: ${detail.slice(0, 120)}`);
 		}
-		await stampRun(env, 'digest-catchup');
+		await setStamp(env, 'digest-catchup');
 		const out = (await res.json().catch(() => null)) as { digests?: number; ms?: number } | null;
 		console.log('[cron] digest catch-up ping ok (route deduped if the Vercel cron already ran)');
 		// Vercel-cron-miss + Hobby-timeout telemetry (owner LINE, once each
@@ -236,7 +272,7 @@ export async function tickDigestCatchup(env: Env): Promise<void> {
 async function notifyOwner(env: Env, stampKey: string, stampGapMs: number, text: string): Promise<void> {
 	try {
 		if (!(await shouldRun(env, stampKey, stampGapMs))) return;
-		await stampRun(env, stampKey);
+		await setStamp(env, stampKey);
 		const ownerId = (env.ADMIN_USER_IDS || '').split(',')[0]?.trim();
 		if (!ownerId) return;
 		const { sendOwnerLineText } = await import('./line-push');
@@ -345,7 +381,7 @@ export async function tickDailyPrune(env: Env): Promise<void> {
 			captureCron('prune-retention', e);
 		})
 	]);
-	await stampRun(env, 'prune');
+	await setStamp(env, 'prune');
 }
 
 // ---- Window guards (pure, unit-testable) ---------------------------------
