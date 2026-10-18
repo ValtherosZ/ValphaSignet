@@ -21,6 +21,7 @@
 	import EarningsWatcher from '$lib/components/EarningsWatcher.svelte';
 	import QuoteErrorBanner from '$lib/components/QuoteErrorBanner.svelte';
 	import Logo from '$lib/components/Logo.svelte';
+	import WelcomeSplash from '$lib/components/WelcomeSplash.svelte';
 	import { initLang, resolveDefaultLang, t } from '$lib/i18n';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
 	import { isCapacitorNative } from '$lib/push/web-push';
@@ -380,6 +381,9 @@
 	</div>
 {:else}
 <div use:hotkeys={hotkeyTable} class="dashboard-theme flex min-h-screen bg-background text-foreground">
+	<!-- First-login welcome splash (per-device one-shot; self-managing —
+			renders nothing unless this device's flag is unset). -->
+	<WelcomeSplash />
 	<NotificationWatcher />
 	<BigMoveWatcher />
 	<RuleHitWatcher />

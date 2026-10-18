@@ -17,6 +17,8 @@
   "section.tools": "Tools",
   "section.system": "System",
   "brand.tagline": "Pro Trading",
+  "welcome.title": "Welcome",
+  "welcome.tapToContinue": "Tap anywhere to continue",
   "auth.notice.expired": "Your session expired — please sign in again.",
   "auth.notice.loop": "We signed you out to stop a sign-in loop — please sign in again.",
   "chat.title": "AI Chat",

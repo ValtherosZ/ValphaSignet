@@ -17,6 +17,8 @@
   "section.tools": "เครื่องมือ",
   "section.system": "ระบบ",
   "brand.tagline": "การเทรดระดับโปร",
+  "welcome.title": "ยินดีต้อนรับ",
+  "welcome.tapToContinue": "แตะที่ใดก็ได้เพื่อไปต่อ",
   "auth.notice.expired": "เซสชันของคุณหมดอายุ — โปรดลงชื่อเข้าใช้อีกครั้ง",
   "auth.notice.loop": "เราได้ออกจากระบบเพื่อหยุดลูปการเข้าสู่ระบบ — โปรดลงชื่อเข้าใช้อีกครั้ง",
   "chat.title": "แชท AI",
