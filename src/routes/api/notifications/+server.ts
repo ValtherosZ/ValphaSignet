@@ -38,16 +38,23 @@ export const POST: RequestHandler = async (event) => {
 	// skip them (avoiding duplicate toasts with BigMoveWatcher).
 	const { createNotification } = await import('@/lib/db/alert-rules');
 
-	// Big-move dedupe — the DB is the single authority: browsers dedupe in
-	// localStorage (per device/day — a second device or fresh storage
-	// re-fires), and the big-moves cron only dedupes its own inserts. If a
-	// big_move row for this user+symbol already exists today (UTC), return
-	// it without inserting.
+	// Big-move dedupe — the `big_move_dedupe` ledger is the single authority
+	// (it survives "clear read" row deletion: the marker lives outside the
+	// notifications table, so an old move can never resurrect same-day).
+	// Claim atomically: not claimed → someone (this device earlier, another
+	// device, or the cron) already alerted this user+symbol today → skip.
 	if (body.type === 'big_move' && body.symbol) {
-		const { findTodayBigMove } = await import('@/lib/db/alert-rules');
-		const existing = await findTodayBigMove(userId, body.symbol).catch(() => null);
-		if (existing) {
-			return Response.json({ ...existing, deduped: true });
+		const { claimBigMoves } = await import('@/lib/db/alert-rules');
+		const claimed = await claimBigMoves([{ userId, symbol: body.symbol }]).catch((err) => {
+			console.error('[big-move] dedupe claim failed', err);
+			return null;
+		});
+		// Fail closed — without the ledger we can't prove the move is new.
+		if (claimed === null) {
+			return Response.json({ error: 'dedupe check failed' }, { status: 500 });
+		}
+		if (claimed.size === 0) {
+			return Response.json({ deduped: true });
 		}
 	}
 

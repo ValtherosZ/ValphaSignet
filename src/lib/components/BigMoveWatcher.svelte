@@ -59,6 +59,10 @@
 			const q = quotes[symbol];
 			if (!q || typeof q.changePercent !== 'number') continue;
 
+			// Strict: one alert per symbol per day (per device) — a dip below
+			// the threshold and re-cross never re-fires (no hysteresis by
+			// design). Server-side, the big_move_dedupe ledger enforces the
+			// same rule across devices/producers and survives "clear read".
 			if (Math.abs(q.changePercent) >= MOVE_THRESHOLD && !alerted.has(symbol)) {
 				alerted.add(symbol);
 				saveAlerted(alerted);
@@ -96,11 +100,6 @@
 						action: { label: 'View', onClick: () => goto(`/stock/${symbol}`) }
 					});
 				}
-			}
-
-			if (Math.abs(q.changePercent) < MOVE_THRESHOLD - 0.5 && alerted.has(symbol)) {
-				alerted.delete(symbol);
-				saveAlerted(alerted);
 			}
 		}
 	});

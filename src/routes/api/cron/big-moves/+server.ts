@@ -1,7 +1,7 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import { supabaseAdmin } from '@/lib/db/supabase-client';
 import { getWorkerQuotes, workerBatchToFlat } from '@/lib/server/worker';
-import { createNotifications } from '@/lib/db/alert-rules';
+import { claimBigMoves, createNotifications } from '@/lib/db/alert-rules';
 import { env } from '$env/dynamic/private';
 
 const CRON_SECRET = env.CRON_SECRET;
@@ -12,10 +12,14 @@ function unauthorized() {
 }
 
 /**
- * Big-Move detector — runs every 15 min during US market hours. For every user
- * with tracked symbols (watchlist + open positions), fetches quotes, detects
- * stocks that moved >= MOVE_THRESHOLD_PCT today, and creates a per-symbol
- * notification. Deduped per user+symbol+day so the same move doesn't re-alert.
+ * Big-Move detector — runs once daily at 16:30 UTC on weekdays (see
+ * vercel.json) during US market hours. For every user with tracked symbols
+ * (watchlist + open positions), fetches quotes, detects stocks that moved
+ * >= MOVE_THRESHOLD_PCT today, and creates a per-symbol notification.
+ * Deduped per user+symbol+day via the `big_move_dedupe` ledger — the claim
+ * survives notification deletion, so "clear read" can never resurrect a
+ * same-day move (the browser POST path claims the same ledger in
+ * real-time). Also prunes ledger rows older than 7 days.
  */
 export const GET: RequestHandler = async ({ request }) => {
 	if (!CRON_SECRET) return unauthorized();
@@ -49,22 +53,34 @@ export const GET: RequestHandler = async ({ request }) => {
 	const batch = await getWorkerQuotes(allSymbols).catch(() => null);
 	const quotes = batch ? workerBatchToFlat(batch) : {};
 
-	// 3. Batched dedupe: ONE query for today's big_move rows replaces the
-	// serial per-user×symbol count (users × symbols round-trips stacked up
-	// linearly with the user base every 15 minutes).
-	const todayPrefix = new Date().toISOString().slice(0, 10);
-	const { data: existingToday } = await supabaseAdmin
-		.from('notifications')
-		.select('user_id,symbol')
-		.eq('type', 'big_move')
-		.gte('created_at', todayPrefix);
-	const seen = new Set(
-		((existingToday ?? []) as Array<{ user_id: string; symbol: string }>).map(
-			(r) => `${r.user_id}|${r.symbol}`
-		)
-	);
+	// 3. Detect movers (threshold filter only — dedupe moved to the claim).
+	type Candidate = { userId: string; sym: string; pct: number; price: number | undefined };
+	const candidates: Candidate[] = [];
+	for (const [userId, symbols] of byUser) {
+		for (const sym of symbols) {
+			const q = quotes[sym];
+			if (!q || typeof q.changePercent !== 'number') continue;
+			if (Math.abs(q.changePercent) < MOVE_THRESHOLD_PCT) continue;
+			candidates.push({ userId, sym, pct: q.changePercent, price: q.price });
+		}
+	}
 
-	// 4. Detect movers, then ONE batched insert (was an insert per candidate).
+	// 4. Claim every candidate in the `big_move_dedupe` ledger (ONE batched
+	// atomic upsert). The ledger — not the notifications table — is the
+	// dedupe authority: rows deleted via "clear read" used to resurrect the
+	// same-day alert on the next run; ledger markers survive deletes.
+	let claimed: Set<string>;
+	try {
+		claimed = await claimBigMoves(candidates.map((c) => ({ userId: c.userId, symbol: c.sym })));
+	} catch (err) {
+		return Response.json(
+			{ ok: false, error: err instanceof Error ? err.message : String(err) },
+			{ status: 500 }
+		);
+	}
+
+	// 5. Insert notification rows ONLY for newly-claimed pairs — everything
+	// else was already alerted today (browser real-time path or a prior run).
 	const inserts: Array<{
 		user_id: string;
 		symbol: string;
@@ -79,37 +95,28 @@ export const GET: RequestHandler = async ({ request }) => {
 	}> = [];
 	let skipped = 0;
 
-	for (const [userId, symbols] of byUser) {
-		for (const sym of symbols) {
-			const q = quotes[sym];
-			if (!q || typeof q.changePercent !== 'number') continue;
-			if (Math.abs(q.changePercent) < MOVE_THRESHOLD_PCT) continue;
-			// Dedupe: skip if a big_move for this user+symbol already exists
-			// today (DB rows + anything queued in this same run).
-			if (seen.has(`${userId}|${sym}`)) {
-				skipped++;
-				continue;
-			}
-			seen.add(`${userId}|${sym}`);
-
-			const pct = q.changePercent;
-			const isGain = pct >= 0;
-			const direction = isGain ? 'surged' : 'dropped';
-			const emoji = isGain ? '+' : '';
-
-			inserts.push({
-				user_id: userId,
-				symbol: sym,
-				title: `${sym} ${emoji}${pct.toFixed(1)}%`,
-				message: `${sym} ${direction} ${emoji}${pct.toFixed(1)}% today. Current price: $${q.price?.toFixed(2) ?? '—'}.`,
-				metric: 'change_percent',
-				current_value: pct,
-				type: 'big_move',
-				severity: isGain ? 'info' : 'warning',
-				action_url: `/stock/${sym}`,
-				is_read: false
-			});
+	for (const { userId, sym, pct, price } of candidates) {
+		if (!claimed.has(`${userId}|${sym}`)) {
+			skipped++;
+			continue;
 		}
+
+		const isGain = pct >= 0;
+		const direction = isGain ? 'surged' : 'dropped';
+		const emoji = isGain ? '+' : '';
+
+		inserts.push({
+			user_id: userId,
+			symbol: sym,
+			title: `${sym} ${emoji}${pct.toFixed(1)}%`,
+			message: `${sym} ${direction} ${emoji}${pct.toFixed(1)}% today. Current price: $${price?.toFixed(2) ?? '—'}.`,
+			metric: 'change_percent',
+			current_value: pct,
+			type: 'big_move',
+			severity: isGain ? 'info' : 'warning',
+			action_url: `/stock/${sym}`,
+			is_read: false
+		});
 	}
 
 	const alerts = inserts.length;
@@ -123,6 +130,12 @@ export const GET: RequestHandler = async ({ request }) => {
 			);
 		}
 	}
+
+	// 6. Retention: dedupe only ever needs "today" — keep 7 days for
+	// observability, prune older rows (rides this same daily cron; a failed
+	// prune is non-critical and just leaves rows behind).
+	const cutoff = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+	await supabaseAdmin.from('big_move_dedupe').delete().lt('alert_date', cutoff);
 
 	const ms = Date.now() - start;
 

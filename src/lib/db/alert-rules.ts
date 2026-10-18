@@ -154,25 +154,42 @@ export async function getAllNotifications(limit = 50, userId?: string): Promise<
 }
 
 /**
- * Today's (UTC) big_move row for this user+symbol, if any. The server-side
- * authority for big-move dedupe: browsers dedupe in localStorage (per
- * device/day — other devices or a fresh storage re-fire), and the
- * big-moves cron dedupes only its own inserts, so the POST path must check
- * the DB itself before inserting. Mirrors the cron's dedupe query.
+ * Atomically claim today's (UTC) big-move slot per user+symbol pair — the
+ * dedupe authority for big moves. One batched upsert into the
+ * `big_move_dedupe` ledger (ON CONFLICT DO NOTHING semantics): a pair is
+ * claimable exactly once per day, no matter who asks (browser POST, cron,
+ * or a race between them). Returns the "userId|SYMBOL" keys THIS call
+ * claimed — callers insert notification rows only for those.
+ *
+ * The ledger (not the notifications table) is the authority: "clear read"
+ * deletes notification rows, which used to resurrect same-day big moves on
+ * the next re-cross or from a second device. Ledger rows survive deletes.
  */
-export async function findTodayBigMove(userId: string, symbol: string): Promise<Notification | null> {
-  const todayStart = new Date().toISOString().split("T")[0]
+export async function claimBigMoves(
+  pairs: Array<{ userId: string; symbol: string }>
+): Promise<Set<string>> {
+  // Collapse duplicates (also guards an intra-batch PK clash).
+  const unique = new Map<string, { userId: string; symbol: string }>()
+  for (const p of pairs) {
+    const symbol = p.symbol.toUpperCase()
+    unique.set(`${p.userId}|${symbol}`, { userId: p.userId, symbol })
+  }
+  if (unique.size === 0) return new Set()
+
+  const alertDate = new Date().toISOString().slice(0, 10)
   const { data, error } = await supabaseAdmin
-    .from("notifications")
-    .select("id,symbol,title,message,metric,current_value,threshold_value,is_read,type,severity,created_at,action_url,alert_rule_id")
-    .eq("user_id", userId)
-    .eq("type", "big_move")
-    .eq("symbol", symbol.toUpperCase())
-    .gte("created_at", todayStart)
-    .order("created_at", { ascending: false })
-    .limit(1)
+    .from("big_move_dedupe")
+    .upsert(
+      [...unique.values()].map((p) => ({ user_id: p.userId, symbol: p.symbol, alert_date: alertDate })),
+      { onConflict: "user_id,symbol,alert_date", ignoreDuplicates: true }
+    )
+    .select("user_id,symbol")
   if (error) throw error
-  return (data && data[0]) || null
+  return new Set(
+    ((data ?? []) as Array<{ user_id: string; symbol: string }>).map(
+      (r) => `${r.user_id}|${r.symbol}`
+    )
+  )
 }
 
 /**
