@@ -14,7 +14,7 @@ export type LandingTheme = 'dark' | 'light';
 export const COOKIE_NAME = 'vs_theme';
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
 
-export const landingTheme = writable<LandingTheme>('dark');
+export const landingTheme = writable<LandingTheme>('light');
 
 /** Initialize from the SSR/cookie-resolved value. Called once on mount. */
 export function initLandingTheme(t: LandingTheme): void {

@@ -15,6 +15,6 @@ export const load: PageServerLoad = ({ locals, cookies, request }) => {
 	// Cookie-resolved landing theme (dark/light toggle) — server load so the
 	// first SSR byte renders the right class: no flash of wrong theme.
 	const raw = cookies.get(COOKIE_NAME);
-	const theme: LandingTheme = raw === 'light' ? 'light' : 'dark';
+	const theme: LandingTheme = raw === 'dark' ? 'dark' : 'light';
 	return { theme };
 };
