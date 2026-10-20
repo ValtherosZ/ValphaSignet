@@ -4,13 +4,11 @@
 	import Logo from '$lib/components/Logo.svelte';
 	import { t } from '$lib/i18n';
 
-	/** First-login welcome splash — per-device one-shot (flag decision, 2026-10-18):
-	 * the first session on this device sees the branded splash once; returning
-	 * sessions render nothing (self-managing — mount it unconditionally).
-	 * Self-dismisses after the entrance animation + short hold; tap/Enter/Space
-	 * skips. The xl Logo's `animate` entrance claims the per-tab intro flag, so
-	 * the header logo behind the overlay renders statically on reveal. */
-	const STORAGE_KEY = 'vs-welcome-shown';
+	/** Welcome splash — shows on EVERY page reload (2026-10-20 decision:
+	 * demo-friendly, no one-shot flag anymore). Self-dismisses after the
+	 * entrance animation + short hold; tap/Enter/Space skips. The xl Logo's
+	 * `animate` entrance claims the per-tab intro flag, so the header logo
+	 * behind the overlay renders statically on reveal. */
 	const AUTO_DISMISS_MS = 2600;
 	const FADE_MS = 400;
 
@@ -23,16 +21,7 @@
 	}
 
 	onMount(() => {
-		let seen = true;
-		try {
-			seen = localStorage.getItem(STORAGE_KEY) === '1';
-			// Mark immediately — a reload mid-splash must not replay it.
-			localStorage.setItem(STORAGE_KEY, '1');
-		} catch {
-			// Storage blocked (private mode) — show once per load instead of never.
-			seen = false;
-		}
-		if (seen) return;
+		// Every reload gets the splash (no flag) — 2026-10-20 decision.
 		visible = true;
 		timer = setTimeout(dismiss, AUTO_DISMISS_MS);
 		return () => clearTimeout(timer);
