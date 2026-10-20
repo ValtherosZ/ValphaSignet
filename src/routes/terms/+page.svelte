@@ -17,79 +17,14 @@
 				Last updated / อัปเดตล่าสุด: {updated}
 			</p>
 		</header>
-
-		<!-- ══════════ THAI ══════════ -->
-		<section class="mb-10">
-			<h2 class="mb-4 text-xl font-semibold">1. บริการ (The service)</h2>
-			<p class="text-muted-foreground text-sm leading-relaxed">
-				ValphaSignet เป็นบริการติดตามพอร์ตโฟลิโอและแจ้งเตือนราคาสำหรับหุ้นสหรัฐ ETF และคริปโต
-				โดยเป็นบริการแบบอ่านอย่างเดียว (read-only) — ไม่ใช่โบรกเกอร์ ไม่ถือเงินหรือหลักทรัพย์ของคุณ
-				และไม่มีส่วนเกี่ยวข้องกับการสั่งซื้อขาย
-			</p>
-		</section>
-
-		<section class="mb-10">
-			<h2 class="mb-4 text-xl font-semibold">2. ไม่ใช่คำแนะนำการลงทุน (Not investment advice)</h2>
-			<p class="text-muted-foreground text-sm leading-relaxed">
-				ข้อมูลราคา การวิเคราะห์ ความเห็น AI และการแจ้งเตือนทั้งหมดมีเพื่อการอ้างอิงเท่านั้น
-				ไม่ถือเป็นคำแนะนำการลงทุนจากผู้ให้คำปรึกษาที่มีใบอนุญาต การตัดสินใจลงทุนเป็นของคุณเองทั้งหมด
-				ข้อมูลตลาดอาจล่าช้า ผิดพลาด หรือไม่สมบูรณ์ และ AI อาจให้ข้อมูลที่ไม่ถูกต้อง
-			</p>
-		</section>
-
-		<section class="mb-10">
-			<h2 class="mb-4 text-xl font-semibold">3. บัญชีผู้ใช้ (Your account)</h2>
-			<p class="text-muted-foreground text-sm leading-relaxed">
-				คุณต้องมีอายุ 18 ปีขึ้นไป รับผิดชอบต่อการรักษาความปลอดภัยของบัญชี และให้ข้อมูลที่ถูกต้อง
-				การสมัครถือว่าคุณยอมรับข้อกำหนดนี้และ<a class="text-primary hover:underline" href="/privacy">นโยบายความเป็นส่วนตัว</a>
-			</p>
-		</section>
-
-		<section class="mb-10">
-			<h2 class="mb-4 text-xl font-semibold">4. การใช้บริการที่เหมาะสม (Acceptable use)</h2>
-			<p class="text-muted-foreground text-sm leading-relaxed">
-				ห้ามใช้บริการเพื่อกิจกรรมผิดกฎหมาย พยายามเจาะระบบ เก็บข้อมูลผู้ใช้อื่น หรือทำให้บริการเสียหาย
-				เราอาจจำกัดหรือระงับบัญชีที่ละเมิด
-			</p>
-		</section>
-
-		<section class="mb-10">
-			<h2 class="mb-4 text-xl font-semibold">5. ค่าบริการและการยกเลิก (Billing)</h2>
-			<p class="text-muted-foreground text-sm leading-relaxed">
-				แพ็กเกจ Freemium/Premium/Investor และราคาแสดงใน<a class="text-primary hover:underline" href="/support">หน้า Support</a>
-				ชำระผ่าน Stripe — ยกเลิกได้ทุกเมื่อจาก Settings บริการคงอยู่ถึงสิ้นรอบที่ชำระแล้ว
-				ค่าธรรมเนียมที่ชำระแล้วไม่คืน ยกเว้นตามที่กฎหมายกำหนด
-			</p>
-		</section>
-
-		<section class="mb-10">
-			<h2 class="mb-4 text-xl font-semibold">6. ข้อมูลของคุณและการลบบัญชี (Your data and termination)</h2>
-			<p class="text-muted-foreground text-sm leading-relaxed">
-				การที่คุณป้อนข้อมูลพอร์ตโฟลิโอถือเป็นข้อมูลของคุณ — ดาวน์โหลดสำเนาได้จาก Settings
-				การลบบัญชีเป็นการยุติสัญญานี้ และข้อมูลของคุณจะถูกลบตาม<a class="text-primary hover:underline" href="/privacy">นโยบายความเป็นส่วนตัว</a>
-			</p>
-		</section>
-
-		<section class="mb-10">
-			<h2 class="mb-4 text-xl font-semibold">7. ข้อจำกัดความรับผิด (Liability)</h2>
-			<p class="text-muted-foreground text-sm leading-relaxed">
-				บริการจัดให้ "ตามสภาพ" เราไม่รับประกันว่าบริการจะไม่มีข้อผิดพลาดหรือไม่หยุดชะงัก
-				ในกรณีใด ๆ ความรับผิดรวมของเราต่อคุณจะไม่เกินค่าบริการที่คุณชำระใน 12 เดือนก่อนหน้า
-			</p>
-		</section>
-
-		<section class="mb-12">
-			<h2 class="mb-4 text-xl font-semibold">8. กฎหมายที่ใช้บังคับ (Governing law)</h2>
-			<p class="text-muted-foreground text-sm leading-relaxed">
-				ข้อกำหนดนี้อยู่ภายใต้กฎหมายไทย รวมถึงพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562
-				เราอาจปรับปรุงข้อกำหนดนี้และจะแจ้งให้ทราบล่วงหน้า —
-				ติดต่อ: <a class="text-primary hover:underline" href="mailto:{contactEmail}">{contactEmail}</a>
-			</p>
-		</section>
-
 		<!-- ══════════ ENGLISH ══════════ -->
-		<div class="border-t pt-10">
+		<div>
 			<h2 class="mb-6 text-2xl font-bold">English version</h2>
+
+			<p class="text-muted-foreground mb-8 text-sm leading-relaxed">
+				This English version is provided for convenience. The Thai version below is the primary notice
+				for users in Thailand; both describe the same terms.
+			</p>
 
 			<section class="mb-8">
 				<h3 class="mb-3 text-lg font-semibold">1. The service</h3>
@@ -162,6 +97,79 @@
 					<a class="text-primary hover:underline" href="mailto:{contactEmail}">{contactEmail}</a>
 				</p>
 			</section>
+		</div>
+
+		<!-- ══════════ THAI ══════════ -->
+		<div class="border-t pt-10">
+			<h2 class="mb-6 text-2xl font-bold">เวอร์ชันภาษาไทย (Thai version)</h2>
+		<!-- ══════════ THAI ══════════ -->
+		<section class="mb-10">
+			<h2 class="mb-4 text-xl font-semibold">1. บริการ (The service)</h2>
+			<p class="text-muted-foreground text-sm leading-relaxed">
+				ValphaSignet เป็นบริการติดตามพอร์ตโฟลิโอและแจ้งเตือนราคาสำหรับหุ้นสหรัฐ ETF และคริปโต
+				โดยเป็นบริการแบบอ่านอย่างเดียว (read-only) — ไม่ใช่โบรกเกอร์ ไม่ถือเงินหรือหลักทรัพย์ของคุณ
+				และไม่มีส่วนเกี่ยวข้องกับการสั่งซื้อขาย
+			</p>
+		</section>
+
+		<section class="mb-10">
+			<h2 class="mb-4 text-xl font-semibold">2. ไม่ใช่คำแนะนำการลงทุน (Not investment advice)</h2>
+			<p class="text-muted-foreground text-sm leading-relaxed">
+				ข้อมูลราคา การวิเคราะห์ ความเห็น AI และการแจ้งเตือนทั้งหมดมีเพื่อการอ้างอิงเท่านั้น
+				ไม่ถือเป็นคำแนะนำการลงทุนจากผู้ให้คำปรึกษาที่มีใบอนุญาต การตัดสินใจลงทุนเป็นของคุณเองทั้งหมด
+				ข้อมูลตลาดอาจล่าช้า ผิดพลาด หรือไม่สมบูรณ์ และ AI อาจให้ข้อมูลที่ไม่ถูกต้อง
+			</p>
+		</section>
+
+		<section class="mb-10">
+			<h2 class="mb-4 text-xl font-semibold">3. บัญชีผู้ใช้ (Your account)</h2>
+			<p class="text-muted-foreground text-sm leading-relaxed">
+				คุณต้องมีอายุ 18 ปีขึ้นไป รับผิดชอบต่อการรักษาความปลอดภัยของบัญชี และให้ข้อมูลที่ถูกต้อง
+				การสมัครถือว่าคุณยอมรับข้อกำหนดนี้และ<a class="text-primary hover:underline" href="/privacy">นโยบายความเป็นส่วนตัว</a>
+			</p>
+		</section>
+
+		<section class="mb-10">
+			<h2 class="mb-4 text-xl font-semibold">4. การใช้บริการที่เหมาะสม (Acceptable use)</h2>
+			<p class="text-muted-foreground text-sm leading-relaxed">
+				ห้ามใช้บริการเพื่อกิจกรรมผิดกฎหมาย พยายามเจาะระบบ เก็บข้อมูลผู้ใช้อื่น หรือทำให้บริการเสียหาย
+				เราอาจจำกัดหรือระงับบัญชีที่ละเมิด
+			</p>
+		</section>
+
+		<section class="mb-10">
+			<h2 class="mb-4 text-xl font-semibold">5. ค่าบริการและการยกเลิก (Billing)</h2>
+			<p class="text-muted-foreground text-sm leading-relaxed">
+				แพ็กเกจ Freemium/Premium/Investor และราคาแสดงใน<a class="text-primary hover:underline" href="/support">หน้า Support</a>
+				ชำระผ่าน Stripe — ยกเลิกได้ทุกเมื่อจาก Settings บริการคงอยู่ถึงสิ้นรอบที่ชำระแล้ว
+				ค่าธรรมเนียมที่ชำระแล้วไม่คืน ยกเว้นตามที่กฎหมายกำหนด
+			</p>
+		</section>
+
+		<section class="mb-10">
+			<h2 class="mb-4 text-xl font-semibold">6. ข้อมูลของคุณและการลบบัญชี (Your data and termination)</h2>
+			<p class="text-muted-foreground text-sm leading-relaxed">
+				การที่คุณป้อนข้อมูลพอร์ตโฟลิโอถือเป็นข้อมูลของคุณ — ดาวน์โหลดสำเนาได้จาก Settings
+				การลบบัญชีเป็นการยุติสัญญานี้ และข้อมูลของคุณจะถูกลบตาม<a class="text-primary hover:underline" href="/privacy">นโยบายความเป็นส่วนตัว</a>
+			</p>
+		</section>
+
+		<section class="mb-10">
+			<h2 class="mb-4 text-xl font-semibold">7. ข้อจำกัดความรับผิด (Liability)</h2>
+			<p class="text-muted-foreground text-sm leading-relaxed">
+				บริการจัดให้ "ตามสภาพ" เราไม่รับประกันว่าบริการจะไม่มีข้อผิดพลาดหรือไม่หยุดชะงัก
+				ในกรณีใด ๆ ความรับผิดรวมของเราต่อคุณจะไม่เกินค่าบริการที่คุณชำระใน 12 เดือนก่อนหน้า
+			</p>
+		</section>
+
+		<section class="mb-12">
+			<h2 class="mb-4 text-xl font-semibold">8. กฎหมายที่ใช้บังคับ (Governing law)</h2>
+			<p class="text-muted-foreground text-sm leading-relaxed">
+				ข้อกำหนดนี้อยู่ภายใต้กฎหมายไทย รวมถึงพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562
+				เราอาจปรับปรุงข้อกำหนดนี้และจะแจ้งให้ทราบล่วงหน้า —
+				ติดต่อ: <a class="text-primary hover:underline" href="mailto:{contactEmail}">{contactEmail}</a>
+			</p>
+		</section>
 		</div>
 	</div>
 </div>

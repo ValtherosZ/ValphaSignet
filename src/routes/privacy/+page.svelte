@@ -30,7 +30,109 @@
 			</p>
 		</header>
 
+		<!-- ══════════ ENGLISH ══════════ -->
+		<div>
+			<h2 class="mb-6 text-2xl font-bold">English version</h2>
+
+			<p class="text-muted-foreground mb-8 text-sm leading-relaxed">
+				This English version is provided for convenience. The Thai version below is the primary notice
+				for users in Thailand; both describe the same practices.
+			</p>
+
+			<section class="mb-8">
+				<h3 class="mb-3 text-lg font-semibold">1. Data we collect</h3>
+				<ul class="text-muted-foreground list-disc space-y-2 pl-6 text-sm leading-relaxed">
+					<li><strong>Account:</strong> email and LINE/Google OAuth identity (managed by Clerk). The app itself only reads your email and user id — never your name or profile details.</li>
+					<li><strong>Portfolio:</strong> positions, quantities, average cost, P&amp;L, cash balance, deposits/withdrawals, and your trade journal (including self-recorded emotions).</li>
+					<li><strong>Alert channels:</strong> LINE user id (only when you link it yourself) and email for delivery.</li>
+					<li><strong>Usage:</strong> daily AI usage counts, email send logs, alert history.</li>
+					<li><strong>Billing:</strong> Stripe customer id (card data never touches our servers).</li>
+					<li><strong>Never collected:</strong> real name, address, phone, national id, birthdate. No tracking, analytics, or advertising cookies.</li>
+				</ul>
+			</section>
+
+			<section class="mb-8">
+				<h3 class="mb-3 text-lg font-semibold">2. Purposes and legal basis (PDPA)</h3>
+				<p class="text-muted-foreground text-sm leading-relaxed">
+					Consent (email/LINE alert opt-ins — withdraw anytime in Settings), contract (providing the
+					portfolio, alert, and subscription services you signed up for), and legitimate interest
+					(rate limiting, abuse prevention, security).
+				</p>
+			</section>
+
+			<section class="mb-8">
+				<h3 class="mb-3 text-lg font-semibold">3. Third-party processors</h3>
+				<p class="text-muted-foreground text-sm leading-relaxed">
+					See the table in the Thai section above: Clerk (auth, US), Supabase (database, Singapore),
+					Cloudflare (edge compute, global), Vercel (hosting, Singapore), Resend (email, US), LINE
+					(notifications, JP/TH), Stripe (billing, US), Vercel AI Gateway &amp; OpenRouter (AI chat
+					context — no name/email in prompts), and QuickChart.io (five anonymous price points for
+					LINE chart images). Market-data providers (Finnhub, Yahoo, TradingView, FMP) receive
+					tickers only — never personal data.
+				</p>
+			</section>
+
+			<section class="mb-8">
+				<h3 class="mb-3 text-lg font-semibold">4. Cookies</h3>
+				<p class="text-muted-foreground text-sm leading-relaxed">
+					Essential cookies only: sign-in (Clerk), language, and theme. No tracking, analytics, or
+					advertising cookies. AI chat history stays in your browser's localStorage and is never
+					stored server-side.
+				</p>
+			</section>
+
+			<section class="mb-8">
+				<h3 class="mb-3 text-lg font-semibold">5. Retention</h3>
+				<p class="text-muted-foreground text-sm leading-relaxed">
+					Data is kept while your account is active. Read notifications: 90 days. Email logs: 90
+					days. AI usage stats: 1 year. Transient caches: minutes to days. Account deletion removes
+					everything within 30 days (except consent records we must retain as legal proof).
+				</p>
+			</section>
+
+			<section class="mb-8">
+				<h3 class="mb-3 text-lg font-semibold">6. Your rights</h3>
+				<p class="text-muted-foreground text-sm leading-relaxed">
+					Access, rectification, erasure, objection, restriction, and portability under PDPA sections
+					30–36. Self-service: "Download my data" (JSON export of all your tables) and "Delete my
+					account" in Settings. Channel consent can be withdrawn anytime in Settings. Direct
+					requests: <a class="text-primary hover:underline" href="mailto:{contactEmail}">{contactEmail}</a> — answered within 30 days.
+				</p>
+			</section>
+
+			<section class="mb-8">
+				<h3 class="mb-3 text-lg font-semibold">7. Cross-border transfers</h3>
+				<p class="text-muted-foreground text-sm leading-relaxed">
+					Personal data may be transferred to processors in the US, Singapore, and Japan (see
+					section 3) under contractual safeguards (data processing agreements with each provider).
+				</p>
+			</section>
+
+			<section class="mb-8">
+				<h3 class="mb-3 text-lg font-semibold">8. Security &amp; breach response</h3>
+				<p class="text-muted-foreground text-sm leading-relaxed">
+					TLS everywhere, row-level security, webhook signature verification, and a strict
+					Content-Security-Policy. In the event of a personal data breach we notify Thailand's PDPC
+					within 72 hours and affected users without delay when the risk is high.
+				</p>
+			</section>
+
+			<section>
+				<h3 class="mb-3 text-lg font-semibold">9. Contact</h3>
+				<p class="text-muted-foreground text-sm leading-relaxed">
+					Data controller: ValphaSignet —
+					<a class="text-primary hover:underline" href="mailto:{contactEmail}">{contactEmail}</a>
+					or via <a class="text-primary hover:underline" href="/support">Support</a>.
+				</p>
+			</section>
+		</div>
+
 		<!-- ══════════ THAI ══════════ -->
+		<div class="border-t pt-10">
+			<h2 class="mb-6 text-2xl font-bold">เวอร์ชันภาษาไทย (Thai version)</h2>
+			<p class="text-muted-foreground mb-8 text-sm leading-relaxed">
+				ฉบับภาษาไทยคือฉบับหลักสำหรับผู้ใช้ในประเทศไทย — เนื้อหาเดียวกับฉบับภาษาอังกฤษด้านบน
+			</p>
 		<nav aria-label="สารบัญ" class="mb-12 rounded-lg border p-5">
 			<p class="mb-3 text-sm font-semibold">สารบัญ</p>
 			<ul class="grid gap-1.5 text-sm sm:grid-cols-2">
@@ -147,102 +249,6 @@
 				หรือผ่าน<a class="text-primary hover:underline" href="/support">หน้า Support</a>
 			</p>
 		</section>
-
-		<!-- ══════════ ENGLISH ══════════ -->
-		<div class="border-t pt-10">
-			<h2 class="mb-6 text-2xl font-bold">English version</h2>
-
-			<p class="text-muted-foreground mb-8 text-sm leading-relaxed">
-				This English version is provided for convenience. The Thai version above is the primary notice
-				for users in Thailand; both describe the same practices.
-			</p>
-
-			<section class="mb-8">
-				<h3 class="mb-3 text-lg font-semibold">1. Data we collect</h3>
-				<ul class="text-muted-foreground list-disc space-y-2 pl-6 text-sm leading-relaxed">
-					<li><strong>Account:</strong> email and LINE/Google OAuth identity (managed by Clerk). The app itself only reads your email and user id — never your name or profile details.</li>
-					<li><strong>Portfolio:</strong> positions, quantities, average cost, P&amp;L, cash balance, deposits/withdrawals, and your trade journal (including self-recorded emotions).</li>
-					<li><strong>Alert channels:</strong> LINE user id (only when you link it yourself) and email for delivery.</li>
-					<li><strong>Usage:</strong> daily AI usage counts, email send logs, alert history.</li>
-					<li><strong>Billing:</strong> Stripe customer id (card data never touches our servers).</li>
-					<li><strong>Never collected:</strong> real name, address, phone, national id, birthdate. No tracking, analytics, or advertising cookies.</li>
-				</ul>
-			</section>
-
-			<section class="mb-8">
-				<h3 class="mb-3 text-lg font-semibold">2. Purposes and legal basis (PDPA)</h3>
-				<p class="text-muted-foreground text-sm leading-relaxed">
-					Consent (email/LINE alert opt-ins — withdraw anytime in Settings), contract (providing the
-					portfolio, alert, and subscription services you signed up for), and legitimate interest
-					(rate limiting, abuse prevention, security).
-				</p>
-			</section>
-
-			<section class="mb-8">
-				<h3 class="mb-3 text-lg font-semibold">3. Third-party processors</h3>
-				<p class="text-muted-foreground text-sm leading-relaxed">
-					See the table in the Thai section above: Clerk (auth, US), Supabase (database, Singapore),
-					Cloudflare (edge compute, global), Vercel (hosting, Singapore), Resend (email, US), LINE
-					(notifications, JP/TH), Stripe (billing, US), Vercel AI Gateway &amp; OpenRouter (AI chat
-					context — no name/email in prompts), and QuickChart.io (five anonymous price points for
-					LINE chart images). Market-data providers (Finnhub, Yahoo, TradingView, FMP) receive
-					tickers only — never personal data.
-				</p>
-			</section>
-
-			<section class="mb-8">
-				<h3 class="mb-3 text-lg font-semibold">4. Cookies</h3>
-				<p class="text-muted-foreground text-sm leading-relaxed">
-					Essential cookies only: sign-in (Clerk), language, and theme. No tracking, analytics, or
-					advertising cookies. AI chat history stays in your browser's localStorage and is never
-					stored server-side.
-				</p>
-			</section>
-
-			<section class="mb-8">
-				<h3 class="mb-3 text-lg font-semibold">5. Retention</h3>
-				<p class="text-muted-foreground text-sm leading-relaxed">
-					Data is kept while your account is active. Read notifications: 90 days. Email logs: 90
-					days. AI usage stats: 1 year. Transient caches: minutes to days. Account deletion removes
-					everything within 30 days (except consent records we must retain as legal proof).
-				</p>
-			</section>
-
-			<section class="mb-8">
-				<h3 class="mb-3 text-lg font-semibold">6. Your rights</h3>
-				<p class="text-muted-foreground text-sm leading-relaxed">
-					Access, rectification, erasure, objection, restriction, and portability under PDPA sections
-					30–36. Self-service: "Download my data" (JSON export of all your tables) and "Delete my
-					account" in Settings. Channel consent can be withdrawn anytime in Settings. Direct
-					requests: <a class="text-primary hover:underline" href="mailto:{contactEmail}">{contactEmail}</a> — answered within 30 days.
-				</p>
-			</section>
-
-			<section class="mb-8">
-				<h3 class="mb-3 text-lg font-semibold">7. Cross-border transfers</h3>
-				<p class="text-muted-foreground text-sm leading-relaxed">
-					Personal data may be transferred to processors in the US, Singapore, and Japan (see
-					section 3) under contractual safeguards (data processing agreements with each provider).
-				</p>
-			</section>
-
-			<section class="mb-8">
-				<h3 class="mb-3 text-lg font-semibold">8. Security &amp; breach response</h3>
-				<p class="text-muted-foreground text-sm leading-relaxed">
-					TLS everywhere, row-level security, webhook signature verification, and a strict
-					Content-Security-Policy. In the event of a personal data breach we notify Thailand's PDPC
-					within 72 hours and affected users without delay when the risk is high.
-				</p>
-			</section>
-
-			<section>
-				<h3 class="mb-3 text-lg font-semibold">9. Contact</h3>
-				<p class="text-muted-foreground text-sm leading-relaxed">
-					Data controller: ValphaSignet —
-					<a class="text-primary hover:underline" href="mailto:{contactEmail}">{contactEmail}</a>
-					or via <a class="text-primary hover:underline" href="/support">Support</a>.
-				</p>
-			</section>
 		</div>
 	</div>
 </div>
