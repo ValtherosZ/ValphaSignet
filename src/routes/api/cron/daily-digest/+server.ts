@@ -33,7 +33,7 @@ export const GET: RequestHandler = async ({ request }) => {
 	// Lazy imports for email pipeline (avoids loading Clerk/Resend on every cold start).
 	const { getDigestSubscribers } = await import('@/lib/db/notification-preferences');
 	const { getUserEmail } = await import('@/lib/server/clerk-user');
-	const { sendDigestEmail, isEmailConfigured, fetchYahoo24h, resolveLogoUrl } = await import('@/lib/email');
+	const { sendDigestEmail, isEmailConfigured, fetchYahoo24h, fetchYahooNews, resolveLogoUrl } = await import('@/lib/email');
 
 	// Pre-fetch the set of users who want the digest email.
 	const emailWanted = isEmailConfigured() ? new Set(await getDigestSubscribers()) : new Set<string>();
@@ -96,6 +96,26 @@ export const GET: RequestHandler = async ({ request }) => {
 		const name = meta?.name ?? null;
 		nameCache.set(symbol, name);
 		return name ?? undefined;
+	}
+
+	// Yahoo headline cache — one fetch per symbol per run, shared across all
+	// recipients holding/watching that symbol. Capped at 30 unique symbols
+	// per run so the digest's subrequest budget stays bounded.
+	const newsCache = new Map<string, Array<{ symbol: string; headline: string; url: string; source?: string }>>();
+	async function newsFor(symbol: string): Promise<Array<{ symbol: string; headline: string; url: string; source?: string }>> {
+		if (newsCache.has(symbol)) return newsCache.get(symbol)!;
+		if (newsCache.size >= 30) return [];
+		const items = await fetchYahooNews(symbol, 1).catch(() => []);
+		newsCache.set(symbol, items);
+		return items;
+	}
+	async function topNewsFor(symbols: string[]): Promise<Array<{ symbol: string; headline: string; url: string; source?: string }>> {
+		const out: Array<{ symbol: string; headline: string; url: string; source?: string }> = [];
+		for (const sym of symbols.slice(0, 5)) {
+			const [first] = await newsFor(sym);
+			if (first) out.push(first);
+		}
+		return out;
 	}
 
 	// Logo lookup (email-safe PNGs) for DISPLAYED movers — cached across the
@@ -348,7 +368,8 @@ export const GET: RequestHandler = async ({ request }) => {
 						marketBriefing,
 						portfolio,
 						indices: indicesSorted,
-						watchlist
+						watchlist,
+						news: await topNewsFor(movers.map((m) => m.symbol))
 					});
 					if (result.ok) emailsSent++;
 				} else {
@@ -365,7 +386,8 @@ export const GET: RequestHandler = async ({ request }) => {
 						marketBriefing,
 						portfolio,
 						indices: indicesSorted,
-						watchlist
+						watchlist,
+						news: await topNewsFor([...movers.map((m) => m.symbol), ...watchlist.map((w) => w.symbol)])
 					});
 					if (result.ok) emailsSent++;
 				}

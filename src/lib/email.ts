@@ -122,6 +122,44 @@ export interface TrendSeries {
 }
 
 /** Real 24h hourly series + meta from Yahoo (no API key). Null on failure. */
+export interface YahooNewsItem {
+  symbol: string
+  headline: string
+  url: string
+  source?: string
+  publishedAt?: string | null
+}
+
+/**
+ * Top headlines for a symbol via Yahoo's public search endpoint (same one
+ * the gateway's fetchYahooSymbolNews uses). Best-effort: no crumb dance on
+ * the BFF — if Yahoo challenges, returns [] and the digest simply renders
+ * without the news card for that symbol.
+ */
+export async function fetchYahooNews(symbol: string, limit = 2): Promise<YahooNewsItem[]> {
+  try {
+    const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(symbol)}&newsCount=${limit}&quotesCount=0`
+    const res = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" },
+      signal: AbortSignal.timeout(6_000),
+    })
+    if (!res.ok) return []
+    const j = (await res.json()) as { news?: Array<{ title?: string; link?: string; publisher?: string; providerPublishTime?: number }> }
+    return (j.news ?? [])
+      .filter((n) => n.title && n.link)
+      .slice(0, limit)
+      .map((n) => ({
+        symbol,
+        headline: n.title!,
+        url: n.link!,
+        source: n.publisher || undefined,
+        publishedAt: n.providerPublishTime ? new Date(n.providerPublishTime * 1000).toISOString() : null,
+      }))
+  } catch {
+    return []
+  }
+}
+
 export async function fetchYahoo24h(symbol: string): Promise<TrendSeries | null> {
   try {
     const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1h&range=1d`
@@ -397,6 +435,8 @@ export interface DigestEmail {
   indices?: DigestIndex[]
   /** Tracked (watchlist) movers — symbols the user follows without owning. */
   watchlist?: DigestMover[]
+  /** Top headline per tracked symbol (Yahoo) — "Your stocks in the news". */
+  news?: YahooNewsItem[]
 }
 
 function renderMoverRow(m: DigestMover, opts: { light?: boolean } = {}): string {
@@ -562,6 +602,15 @@ function renderDigestHtml(d: DigestEmail): string {
       </tr></table>
       ${moversCard}
       ${renderWatchlistCard(d.watchlist)}
+      ${d.news && d.news.length > 0
+        ? `<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px"><tr><td style="padding:14px 16px">
+            <p style="font-size:13px;font-weight:700;color:#0f4d56;margin:0 0 10px">Your Stocks in the News</p>
+            ${d.news.map((n) => `<p style="font-size:12px;margin:0 0 8px;line-height:1.5">
+              <a href="${n.url}" style="color:#0f2e33;font-weight:600;text-decoration:none"><strong>${n.symbol}</strong> — ${n.headline}</a>
+              <span style="color:#94a3b8;font-size:11px">${n.source ? ` · ${n.source}` : ""}</span>
+            </p>`).join("")}
+          </td></tr></table>`
+        : ""}
       ${d.marketBriefing ? `<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px"><tr><td style="padding:14px 16px"><p style="font-size:13px;font-weight:700;color:#0f4d56;margin:0 0 8px">AI Market Insight</p>${renderBriefingHtml(d.marketBriefing)}</td></tr></table>` : ""}
       ${d.bigMovers.length > 0
         ? `<p style="font-size:12px;color:#b45309;margin-bottom:16px">${d.bigMovers.length} position${d.bigMovers.length > 1 ? "s" : ""} moved <strong>more than 5%</strong> today</p>`
@@ -612,6 +661,10 @@ function renderDigestText(d: DigestEmail): string {
   if (d.watchlist && d.watchlist.length > 0) {
     lines.push("", "Watchlist movers (tracked stocks):")
     for (const m of d.watchlist.slice(0, 3)) lines.push(`  ${m.symbol} ${fmtPercent(m.changePercent)}`)
+  }
+  if (d.news && d.news.length > 0) {
+    lines.push("", "Your stocks in the news:")
+    for (const n of d.news) lines.push(`  ${n.symbol} — ${n.headline} (${n.url})`)
   }
   lines.push("", `${SITE_URL}/analytics`)
   return lines.join("\n")
