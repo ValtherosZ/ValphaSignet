@@ -36,16 +36,16 @@
 		onclick={dismiss}
 		aria-label="Continue"
 	>
-		<!-- logo only — no wordmark text -->
+		<!-- logo only — bigger, no border/rounding/shadow -->
 		<img
 			src="/logo-square.png"
 			alt="ValphaSignet"
-			class="size-24 rounded-2xl shadow-lg"
+			class="size-36"
 		/>
 
 		<!-- loading line under the logo — fills exactly with the auto-dismiss window -->
-		<div class="h-1 w-44 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-			<div class="vs-splash-bar h-full w-full rounded-full bg-primary"></div>
+		<div class="h-1.5 w-44 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+			<div class="vs-splash-bar h-full w-full rounded-full"></div>
 		</div>
 	</button>
 {/if}
@@ -55,6 +55,7 @@
 		transform-origin: left center;
 		transform: scaleX(0);
 		animation: vs-splash-fill var(--splash-ms, 1600ms) linear forwards;
+		background: linear-gradient(90deg, #0d9488 0%, #22c55e 35%, #eab308 68%, #f97316 100%);
 	}
 	@keyframes vs-splash-fill {
 		from {
