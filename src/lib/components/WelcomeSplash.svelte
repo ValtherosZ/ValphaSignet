@@ -9,7 +9,7 @@
 	 * directly beneath it that fills 0→100% in exactly the auto-dismiss
 	 * window: full bar = dashboard appears. Tap/Enter/Space skips.
 	 */
-	const AUTO_DISMISS_MS = 2200;
+	const AUTO_DISMISS_MS = 2000;
 	const FADE_MS = 300;
 
 	let visible = $state(false);
@@ -60,7 +60,7 @@
 		      area continuously ("สีวิ่ง") like liquid in a pipe. */
 		clip-path: inset(0 100% 0 0);
 		animation:
-			vs-splash-fill var(--splash-ms, 2200ms) cubic-bezier(0.65, 0, 0.35, 1) forwards,
+			vs-splash-fill var(--splash-ms, 2000ms) cubic-bezier(0.65, 0, 0.35, 1) forwards,
 			vs-splash-flow 900ms linear infinite;
 		background: linear-gradient(90deg, #0d9488 0%, #22c55e 25%, #eab308 50%, #f97316 75%, #0d9488 100%);
 		background-size: 200% 100%;
