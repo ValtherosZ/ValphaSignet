@@ -1,18 +1,16 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import Logo from '$lib/components/Logo.svelte';
 
 	/**
 	 * Welcome splash — shows on EVERY page reload (2026-10-20 decision:
-	 * demo-friendly, no one-shot flag). Just the logo + a loading line
+	 * demo-friendly, no one-shot flag). Just the logo-square image dead
+	 * center — no wordmark, no text — with a slim teal loading bar
 	 * directly beneath it that fills 0→100% in exactly the auto-dismiss
-	 * window — full bar = dashboard appears (users always know how long
-	 * is left). Tap/Enter/Space skips. Uses the app's existing loading-bar
-	 * visual language (app.html vs-boot-slide / (app) boot gate).
+	 * window: full bar = dashboard appears. Tap/Enter/Space skips.
 	 */
-	const AUTO_DISMISS_MS = 2600;
-	const FADE_MS = 400;
+	const AUTO_DISMISS_MS = 1600;
+	const FADE_MS = 300;
 
 	let visible = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -38,9 +36,14 @@
 		onclick={dismiss}
 		aria-label="Continue"
 	>
-		<Logo size="xl" linked={false} animate />
+		<!-- logo only — no wordmark text -->
+		<img
+			src="/logo-square.png"
+			alt="ValphaSignet"
+			class="size-24 rounded-2xl shadow-lg"
+		/>
 
-		<!-- Loading line under the logo — fills exactly with the auto-dismiss window -->
+		<!-- loading line under the logo — fills exactly with the auto-dismiss window -->
 		<div class="h-1 w-44 overflow-hidden rounded-full bg-muted" aria-hidden="true">
 			<div class="vs-splash-bar h-full w-full rounded-full bg-primary"></div>
 		</div>
@@ -51,7 +54,7 @@
 	.vs-splash-bar {
 		transform-origin: left center;
 		transform: scaleX(0);
-		animation: vs-splash-fill var(--splash-ms, 2600ms) linear forwards;
+		animation: vs-splash-fill var(--splash-ms, 1600ms) linear forwards;
 	}
 	@keyframes vs-splash-fill {
 		from {
