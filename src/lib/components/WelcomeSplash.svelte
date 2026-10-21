@@ -9,7 +9,7 @@
 	 * directly beneath it that fills 0→100% in exactly the auto-dismiss
 	 * window: full bar = dashboard appears. Tap/Enter/Space skips.
 	 */
-	const AUTO_DISMISS_MS = 1600;
+	const AUTO_DISMISS_MS = 2200;
 	const FADE_MS = 300;
 
 	let visible = $state(false);
@@ -52,13 +52,19 @@
 
 <style>
 	.vs-splash-bar {
-		/* clip-path reveal: the gradient sits still and gets unveiled
-		   left->right — no stretching, GPU-smooth (scaleX stretched the
-		   colors and read as janky). */
+		/* Two layers of smoothness (2026-10-21):
+		   1. clip-path reveal with easeInOut timing — eased motion reads
+		      as fluid to the eye (linear read robotic).
+		   2. The gradient is 200% wide and its background-position flows
+		      left->right forever — colors stream through the revealed
+		      area continuously ("สีวิ่ง") like liquid in a pipe. */
 		clip-path: inset(0 100% 0 0);
-		animation: vs-splash-fill var(--splash-ms, 1600ms) linear forwards;
-		background: linear-gradient(90deg, #0d9488 0%, #22c55e 35%, #eab308 68%, #f97316 100%);
-		will-change: clip-path;
+		animation:
+			vs-splash-fill var(--splash-ms, 2200ms) cubic-bezier(0.65, 0, 0.35, 1) forwards,
+			vs-splash-flow 900ms linear infinite;
+		background: linear-gradient(90deg, #0d9488 0%, #22c55e 25%, #eab308 50%, #f97316 75%, #0d9488 100%);
+		background-size: 200% 100%;
+		will-change: clip-path, background-position;
 	}
 	@keyframes vs-splash-fill {
 		from {
@@ -66,6 +72,14 @@
 		}
 		to {
 			clip-path: inset(0 0 0 0);
+		}
+	}
+	@keyframes vs-splash-flow {
+		from {
+			background-position: 0% 0;
+		}
+		to {
+			background-position: -200% 0;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
