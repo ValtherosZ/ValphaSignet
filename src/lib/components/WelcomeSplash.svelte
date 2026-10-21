@@ -52,17 +52,20 @@
 
 <style>
 	.vs-splash-bar {
-		transform-origin: left center;
-		transform: scaleX(0);
+		/* clip-path reveal: the gradient sits still and gets unveiled
+		   left->right — no stretching, GPU-smooth (scaleX stretched the
+		   colors and read as janky). */
+		clip-path: inset(0 100% 0 0);
 		animation: vs-splash-fill var(--splash-ms, 1600ms) linear forwards;
 		background: linear-gradient(90deg, #0d9488 0%, #22c55e 35%, #eab308 68%, #f97316 100%);
+		will-change: clip-path;
 	}
 	@keyframes vs-splash-fill {
 		from {
-			transform: scaleX(0);
+			clip-path: inset(0 100% 0 0);
 		}
 		to {
-			transform: scaleX(1);
+			clip-path: inset(0 0 0 0);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
