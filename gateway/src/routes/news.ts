@@ -10,7 +10,7 @@ import { readCachedNews, upsertCachedNews, NEWS_CATEGORIES } from '../db';
 import { withBudget } from '../providers/finnhub';
 import { kvGet, kvPut } from '../lib/kv-cache';
 
-const NEWS_TTL_SECS = 5 * 60;
+const NEWS_TTL_SECS = 10 * 60;
 /** Edge/browser cache: browsers hold 60s (TanStack staleTime is the real
  *  client gate), CDN 5 min when a cacheable host fronts the worker. */
 const EDGE_CACHE = 'public, max-age=60, s-maxage=300, stale-while-revalidate=300';

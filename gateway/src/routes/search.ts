@@ -34,6 +34,6 @@ export async function handleSearch(
 	}
 
 	const results = await fetchYahooSearch(env, q, limit);
-	await kvPut(env, kvKey, results, 60).catch(() => {});
+	await kvPut(env, kvKey, results, 180).catch(() => {});
 	return Response.json(results, { headers: CACHE_HEADERS });
 }

@@ -24,7 +24,7 @@ export async function handleYahooMarketNews(
 	}
 
 	const news = await fetchYahooMarketNews(limit);
-	await kvPut(env, kvKey, news, 300).catch(() => {});
+	await kvPut(env, kvKey, news, 600).catch(() => {});
 	return Response.json(news, {
 		headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' }
 	});
