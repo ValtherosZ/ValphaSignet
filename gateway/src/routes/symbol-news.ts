@@ -11,7 +11,7 @@ import { fetchYahooSymbolNews } from '../providers/yahoo';
 import { kvGet, kvPut } from '../lib/kv-cache';
 import type { ExecCtx } from './news';
 
-const NEWS_TTL_SECS = 5 * 60;
+const NEWS_TTL_SECS = 10 * 60;
 const EDGE_CACHE = 'public, max-age=60, s-maxage=300, stale-while-revalidate=300';
 const FINNHUB_BASE = 'https://finnhub.io/api/v1';
 

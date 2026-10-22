@@ -374,7 +374,7 @@ app.post('/admin/refresh', requireAuth, internalOnly, (c) => handleWarm(c.env, t
 //      in-memory gate alone meant every concurrent isolate fired its own warm
 //      (observed: 12 runs in 97s) — wasted Yahoo fetches + D1 writes.
 let lastDemandWarmAt = 0;
-const DEMAND_WARM_GAP_MS = 120_000;
+const DEMAND_WARM_GAP_MS = 300_000;
 const DEMAND_WARM_LOCK_KEY = 'demand-warm/lock';
 
 /** Try to acquire the cross-isolate demand-warm lock, then warm if won. */
