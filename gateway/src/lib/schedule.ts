@@ -217,8 +217,14 @@ export function tickWarmHistory(env: Env): Promise<unknown> {
  * idempotency guard — when the Vercel cron already ran, the ping no-ops
  * (every user skipped); when it missed, the ping delivers the digest.
  *
- * Window: 21:05–21:14 UTC, Mon–Fri (matches the `0 21 * * 1-5` schedule
- * with the same widened-window + KV-stamp catch-up shape as economic-check).
+ * Window: 21:25–21:40 UTC, Mon–Fri — LATE on purpose. Vercel Hobby cron
+ * invocations are regularly DELAYED, not just skipped: on 4 consecutive
+ * weekdays (2026-10-19..22) the old 21:05–21:14 window raced the delay and
+ * "caught" the miss every day, paging the owner at 04:06 ICT for expected
+ * behavior. The later window lets a merely-delayed Vercel run land first —
+ * the route dedupe then no-ops the ping (digests: 0, no owner alert) — so
+ * only a genuinely skipped cron pages the owner. Worst-case digest arrival
+ * ~04:40 ICT, acceptable for an end-of-day summary.
  */
 export async function tickDigestCatchup(env: Env): Promise<void> {
 	if (!env.CRON_SECRET) return;
@@ -398,7 +404,7 @@ export function isEconomicWindow(now: Date): boolean {
 }
 export function isDigestCatchupWindow(now: Date): boolean {
 	const day = now.getUTCDay();
-	return day >= 1 && day <= 5 && now.getUTCHours() === 21 && now.getUTCMinutes() >= 5 && now.getUTCMinutes() < 15;
+	return day >= 1 && day <= 5 && now.getUTCHours() === 21 && now.getUTCMinutes() >= 25 && now.getUTCMinutes() < 40;
 }
 export function isQuotaGuardWindow(now: Date): boolean {
 	const m = now.getUTCMinutes();
