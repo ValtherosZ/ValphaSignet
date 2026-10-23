@@ -76,7 +76,12 @@ const withClerkTiming: import('@sveltejs/kit').Handle = async ({ event, resolve 
 	// route. Skip it in that case so the marketing/landing page can still render
 	// for local visual testing. Production has the key set, so this never runs.
 	if (import.meta.env.DEV && !import.meta.env.PUBLIC_CLERK_PUBLISHABLE_KEY) {
-		event.locals.auth = () => ({ userId: null }) as never;
+		// NOTE: sessionId MUST be null (not just userId) — @clerk/shared's
+		// resolveAuthState only recognizes a signed-out object when BOTH are
+		// null; an undefined sessionId with null userId falls between its
+		// branches, returns isSignedIn: undefined, and <Show> throws the
+		// "svelte-clerk: Invalid state" 500 on every landing SSR.
+		event.locals.auth = () => ({ sessionId: null, userId: null }) as never;
 		return resolve(event);
 	}
 
