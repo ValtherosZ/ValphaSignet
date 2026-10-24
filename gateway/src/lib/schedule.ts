@@ -107,7 +107,12 @@ export function tickWarmAndAlerts(env: Env): Promise<void> {
  * budget; a 5-min ping cadence still outlives Hobby's cold-start idle window.
  * Doubles as Vercel availability telemetry: ALL pings failing increments a KV
  * consecutive-failure counter (any success resets it) — tickQuotaGuard turns
- * ≥3 consecutive into an owner LINE alert. */
+ * ≥3 consecutive into an owner LINE alert.
+ *
+ * Gated to US market hours ±2h (see isKeepWarmWindow): the pings are pure
+ * keep-alive, ~1.5% of a Hobby invocation budget spent reheating empty
+ * night-time functions. Off-window the evaluate-alerts ping (every 10 min,
+ * 24/7) still exercises Vercel, so a real outage isn't silent. */
 export async function tickKeepVercelWarm(env: Env): Promise<unknown> {
 	// /api/screener is the heaviest user-facing BFF route (TradingView scan —
 	// can't move to the Worker, TV blocks CF IPs) so it's the one worth
@@ -412,6 +417,14 @@ export function isQuotaGuardWindow(now: Date): boolean {
 }
 export function isHistoryWarmWindow(now: Date): boolean {
 	return now.getUTCMinutes() % 15 === 0;
+}
+/** Keep-warm window: US market hours ±2h. Regular session is 13:30–21:00 UTC
+ * (EST) / 14:30–20:00 UTC (EDT) — 12:00–22:00 covers both plus pre-market
+ * warm-up and the 21:25–21:40 digest catch-up, weekdays only. */
+export function isKeepWarmWindow(now: Date): boolean {
+	const day = now.getUTCDay();
+	const h = now.getUTCHours();
+	return day >= 1 && day <= 5 && h >= 12 && h < 22;
 }
 export function isDailyPruneWindow(now: Date): boolean {
 	return now.getUTCHours() === 3;

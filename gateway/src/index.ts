@@ -29,7 +29,8 @@ import {
 	isHistoryWarmWindow,
 	isDailyPruneWindow,
 	isDigestCatchupWindow,
-	isQuotaGuardWindow
+	isQuotaGuardWindow,
+	isKeepWarmWindow
 } from './lib/schedule';
 import { forbidden, rateLimited, clerkOnly, internalOnly, adminOnly, limitIp } from './lib/http';
 import { handleQuotesBatch } from './routes/quotes';
@@ -482,7 +483,7 @@ const worker = {
 				ctx.waitUntil(tickWarmHistory(env));
 			} else if (isPriceRecordWindow(now)) {
 				ctx.waitUntil(tickRecordPrices(env));
-			} else if (now.getUTCMinutes() % 5 === 3) {
+			} else if (isKeepWarmWindow(now) && now.getUTCMinutes() % 5 === 3) {
 				ctx.waitUntil(tickKeepVercelWarm(env));
 			}
 		}
