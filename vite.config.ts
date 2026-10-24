@@ -19,7 +19,13 @@ const SENTRY_UPLOAD =
 
 export default defineConfig({
 	server: {
-		port: 3000
+		port: 3000,
+		// The dev watcher crashed with ENOMEM scandir'ing Vercel build
+		// artifacts (.vercel/output/** is a huge nested tree). Ignore deploy
+		// output dirs — dev-only setting, builds are unaffected.
+		watch: {
+			ignored: ['**/.vercel/**', '**/.wrangler/**']
+		}
 	},
 	define: {
 		__APP_RELEASE__: JSON.stringify(APP_RELEASE)
