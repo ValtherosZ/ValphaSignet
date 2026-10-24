@@ -10,7 +10,10 @@ function unauthorized() {
 
 /**
  * Warm the cached_sectors table by fetching fresh sector aggregates from
- * TradingView. Runs every 30 min during US market hours via Vercel cron.
+ * TradingView. Vercel Hobby crons are once-per-day only — this entry runs
+ * 13:30 UTC weekdays as a daily seed, while the gateway Worker's
+ * tickKeepVercelWarm re-hits /api/screener?mode=sectors every 5 min during
+ * market hours to keep the cache fresh through the trading day.
  *
  * If TradingView returns empty (blocked / rate-limited), the existing
  * cache is preserved — we never overwrite good data with empty data.
