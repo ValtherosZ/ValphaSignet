@@ -116,7 +116,13 @@ const withClerkTiming: import('@sveltejs/kit').Handle = async ({ event, resolve 
 // script — dropping it needs kit.csp nonce machinery). Violations POST to
 // /api/csp-report and surface in vercel logs as [csp].
 const CSP = [
-	"default-src 'self'",
+	// default-src also lists the Clerk FAPI host: a real [csp] report
+	// (2026-10-24, /login) shows clerk.browser.js blocked under default-src
+	// — spec-compliant engines take script-src, but legacy/quirky engines
+	// (e.g. the LINE in-app browser) fall some loads back to default-src.
+	// The host is already trusted for script/connect/frame, so this only
+	// covers directives not explicitly listed — no meaningful loosening.
+	"default-src 'self' https://clerk.valphasignet.xyz",
 	"script-src 'self' 'unsafe-inline' https://clerk.valphasignet.xyz https://challenges.cloudflare.com https://*.protect.clerk.com",
 	// script-src-attr: runtime-injected DOM (Clerk's components, e.g. the
 	// header UserButton) carries inline event attributes. Most browsers fall
