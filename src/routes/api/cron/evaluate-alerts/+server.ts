@@ -9,11 +9,13 @@ const CRON_SECRET = env.CRON_SECRET || '';
 
 // Internal calls must hit the PUBLIC production alias. The per-deployment
 // VERCEL_URL sits behind Deployment Protection (returns 401), so default to the
-// public domain and allow an override via env.
+// public domain and allow an override via env. Use the www host: the apex
+// valphasignet.xyz 308-redirects to www on every request, adding a wasted
+// round-trip to each fundamentals fetch.
 const BASE_URL =
 	env.ALERT_CRON_BASE_URL ||
 	env.PUBLIC_SITE_URL ||
-	'https://valphasignet.xyz';
+	'https://www.valphasignet.xyz';
 
 function unauthorized() {
 	return Response.json({ error: 'forbidden' }, { status: 403 });

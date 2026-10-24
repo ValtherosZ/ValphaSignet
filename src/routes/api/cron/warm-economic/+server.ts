@@ -10,9 +10,10 @@ function unauthorized() {
 
 /**
  * Warm the Worker's economic-calendar cache (L1 Cache API + L2 D1, 4h TTL)
- * so /calendar's economic fetch is always served warm. The gateway itself
- * refreshes from Forex Factory on a cache miss — hitting it here on a 4h
- * cadence (just before the TTL lapses) means no user ever pays the scrape.
+ * so /calendar's economic fetch is always served warm. Vercel Hobby crons
+ * are once-per-day only, so this entry (07:15 UTC daily) is just a morning
+ * seed — the gateway Worker's tickEconomicCheck re-warms on a true 4h
+ * cadence (just before each TTL lapse) so no user ever pays the scrape.
  *
  * Deliberately only pings the Worker (single request): the Worker's own
  * cacheGet/cachePut path writes through, so one authenticated GET warms both

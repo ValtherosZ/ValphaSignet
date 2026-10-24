@@ -59,6 +59,22 @@ marketing/    # Standalone Astro marketing site — static Vercel project
 - **Marketing**: Vercel project rooted at `marketing/`; previews are generated from pull requests.
 - **Gateway**: `npx wrangler deploy` (deploys `valphasignet-gateway`).
 
+## Scheduling & crons
+
+Vercel is on the **Hobby plan: crons run at most once per day** and are
+delayable/skippable. The `vercel.json` entries are therefore daily seeds —
+the gateway Worker's every-minute cron is the real scheduler
+(`gateway/src/lib/schedule.ts`): it re-drives `evaluate-alerts` every 10 min,
+keeps Vercel functions warm, and backstops the daily digest.
+
+> **Digest reliability note (2026-10):** the Vercel `daily-digest` cron
+> (21:00 UTC) missed 5/5 weekdays Oct 19–23. The Worker's `tickDigestCatchup`
+> (21:25–21:40 UTC window, per-user per-day dedupe in the route) is the
+> **primary** digest path and delivered all 16 digests each day. Evidence:
+> D1 `cron_stamps` (`digest-catchup`, `quota:digest-miss:*`) + Supabase
+> `notifications` (type `daily_digest`). Keep the Vercel cron entry as
+> redundancy, but treat the Worker ping as the source of truth.
+
 ## Further reading
 
 - **[AGENTS.md](./AGENTS.md)** — full build & deploy guide, gateway/app architecture, env vars, gotchas.
