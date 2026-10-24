@@ -4,6 +4,13 @@
 	import Play from '@lucide/svelte/icons/play';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import VolumeX from '@lucide/svelte/icons/volume-x';
+	import CenterFlow from '$lib/components/fx/CenterFlow.svelte';
+	import OrbitingCircles from '$lib/components/fx/OrbitingCircles.svelte';
+	import ParallaxPills from '$lib/components/fx/ParallaxPills.svelte';
+	import ChannelEmail from '$lib/components/fx/ChannelEmail.svelte';
+	import ChannelLine from '$lib/components/fx/ChannelLine.svelte';
+	import ChannelTelegram from '$lib/components/fx/ChannelTelegram.svelte';
+	import type { ParallaxPillDecor, ParallaxPillItem } from '$lib/components/fx/ParallaxPills.svelte';
 
 	// Template refs (Svelte 5 — plain let for bind:this).
 	let aEl: HTMLVideoElement;
@@ -11,6 +18,58 @@
 
 	let aMuted = $state(true);
 	let bPlaying = $state(false);
+
+	// Feature pills drifting around the section edges (decorative layer).
+	const ink = 'var(--ls-content-primary, currentColor)';
+	const ink2 = 'var(--ls-content-secondary, currentColor)';
+	const featurePills: ParallaxPillItem[] = [
+		{
+			label: 'Live quotes',
+			background: 'rgba(45, 212, 191, 0.14)',
+			color: ink,
+			x: 2,
+			y: 16,
+			width: 13,
+			rotate: -5,
+			parallax: 1.2
+		},
+		{
+			label: 'Smart alerts',
+			background: 'rgba(127, 127, 127, 0.12)',
+			color: ink2,
+			x: 83,
+			y: 11,
+			width: 14,
+			rotate: 4
+		},
+		{
+			label: 'AI insights',
+			background: 'rgba(127, 127, 127, 0.12)',
+			color: ink2,
+			x: 4,
+			y: 76,
+			width: 12,
+			rotate: 3
+		},
+		{
+			label: 'Watchlist',
+			background: 'rgba(45, 212, 191, 0.14)',
+			color: ink,
+			x: 84,
+			y: 79,
+			width: 12,
+			rotate: -4,
+			parallax: 1.15
+		}
+	];
+	const decorPills: ParallaxPillDecor[] = [
+		{ background: 'rgba(127, 127, 127, 0.08)', x: 22, y: 5, width: 5, rotate: -8 },
+		{ background: 'rgba(127, 127, 127, 0.07)', x: 72, y: 42, width: 4, rotate: 6 },
+		{ background: 'rgba(45, 212, 191, 0.09)', x: 13, y: 47, width: 4, rotate: -4 },
+		{ background: 'rgba(127, 127, 127, 0.08)', x: 66, y: 90, width: 5, rotate: 7 },
+		{ background: 'rgba(127, 127, 127, 0.06)', x: 42, y: 2, width: 4, rotate: 3 },
+		{ background: 'rgba(45, 212, 191, 0.08)', x: 56, y: 94, width: 3.5, rotate: -6 }
+	];
 
 	onMount(() => {
 		// A starts muted+looped only once scrolled into view; B stays on its
@@ -52,7 +111,45 @@
 	}
 </script>
 
-<section id="promo" class="scroll-mt-20 px-5 py-20 sm:px-8 lg:py-24" use:motionReveal>
+{#snippet icLine()}
+	<span class="ch-ping" style="animation-delay: 0s"><ChannelLine size={30} /></span>
+{/snippet}
+{#snippet icEmail()}
+	<span class="ch-ping" style="animation-delay: 0.8s"><ChannelEmail size={26} /></span>
+{/snippet}
+{#snippet icTelegram()}
+	<span class="ch-ping" style="animation-delay: 1.6s"><ChannelTelegram size={28} /></span>
+{/snippet}
+
+<section
+	id="promo"
+	class="relative isolate scroll-mt-20 overflow-hidden px-5 py-20 sm:px-8 lg:py-24"
+	use:motionReveal
+>
+	<!-- Layer 0 — centre-flow particle streams (theme-aware canvas) -->
+	<div class="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
+		<CenterFlow
+			class="opacity-50 [mask-image:radial-gradient(ellipse_60%_65%_at_50%_45%,black_30%,transparent_75%)]"
+			density={0.9}
+			speed={0.9}
+		/>
+	</div>
+
+	<!-- Layer 1 — cursor-parallax feature pills (desktop only) -->
+	<div class="pointer-events-none absolute inset-0 -z-10 hidden lg:block" aria-hidden="true">
+		<ParallaxPills
+			width="100%"
+			height="100%"
+			pills={featurePills}
+			backgroundPills={decorPills}
+			disableEmptyPills={false}
+			pillHeight={44}
+			pillRadius={16}
+			fontSize={14}
+			parallaxStrength={26}
+		/>
+	</div>
+
 	<div class="mx-auto max-w-[86rem]">
 		<p class="label"><span class="text-ink-3">30s</span> — See it move</p>
 		<h3 class="mt-3 text-[1.5rem] font-semibold leading-tight text-ink">
@@ -63,7 +160,46 @@
 			moment something matters — you know first. Sound on.
 		</p>
 
-		<div class="mx-auto mt-12 grid max-w-[44rem] gap-10 sm:grid-cols-2">
+		<div class="relative mx-auto mt-12 grid max-w-[44rem] gap-10 sm:grid-cols-2">
+			<!-- Orbiting finance icons, anchored in the gap between the two phones -->
+			<div
+				class="pointer-events-none absolute inset-0 hidden place-items-center lg:grid"
+				aria-hidden="true"
+			>
+				<div class="relative grid h-[27rem] w-[27rem] place-items-center">
+					<div class="absolute h-44 w-44 rounded-full bg-teal-400/10 blur-3xl"></div>
+					<!-- "How it's sent": pulses radiate from the logo out to the channels -->
+					<div class="send-pulse" style="animation-delay: 0s"></div>
+					<div class="send-pulse" style="animation-delay: 0.8s"></div>
+					<div class="send-pulse" style="animation-delay: 1.6s"></div>
+					<!-- The app logo at the centre of the orbit -->
+					<div
+						class="relative grid h-[4.5rem] w-[4.5rem] place-items-center rounded-full border border-ink/10 bg-white shadow-xl"
+					>
+						<img
+							src="/logo-square.png"
+							alt="ValphaSignet"
+							class="h-12 w-12 rounded-xl"
+							loading="lazy"
+						/>
+					</div>
+					<OrbitingCircles
+						orbiters={[icLine, icEmail, icTelegram, icLine, icEmail]}
+						iconSize={40}
+						radius={160}
+						duration={20}
+					/>
+					<OrbitingCircles
+						orbiters={[icTelegram, icLine, icEmail]}
+						iconSize={30}
+						radius={100}
+						duration={20}
+						speed={2}
+						reverse={true}
+					/>
+				</div>
+			</div>
+
 			<!-- A — ambient loop, muted by default -->
 			<figure class="text-center">
 				<div
@@ -78,7 +214,7 @@
 						playsinline
 						preload="none"
 						class="h-full w-full object-cover"
-					></video>
+					><track kind="captions" src="/promo/promo-captions.vtt" srclang="en" label="Music only" /></video>
 					<button
 						type="button"
 						onclick={toggleMute}
@@ -106,7 +242,7 @@
 						preload="none"
 						onended={() => (bPlaying = false)}
 						class="h-full w-full object-cover"
-					></video>
+					><track kind="captions" src="/promo/promo-captions.vtt" srclang="en" label="Music only" /></video>
 					{#if !bPlaying}
 						<button
 							type="button"
@@ -127,3 +263,61 @@
 		</div>
 	</div>
 </section>
+
+<style>
+	/* "Sent" pulses — radiate from the centre logo to the orbiting channels. */
+	.send-pulse {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: 1.5rem;
+		height: 1.5rem;
+		margin: -0.75rem 0 0 -0.75rem;
+		border-radius: 9999px;
+		border: 2px solid rgba(20, 184, 166, 0.55);
+		animation: send-pulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+		pointer-events: none;
+	}
+
+	@keyframes send-pulse {
+		0% {
+			transform: scale(1);
+			opacity: 0.7;
+		}
+		100% {
+			transform: scale(14);
+			opacity: 0;
+		}
+	}
+
+	/* Channel "receive" glow — staggered to the pulse rhythm. */
+	.ch-ping {
+		display: inline-flex;
+		border-radius: 9999px;
+		animation: ch-ping 2.4s ease-out infinite;
+	}
+
+	@keyframes ch-ping {
+		0%,
+		55% {
+			box-shadow: 0 0 0 0 rgba(20, 184, 166, 0);
+		}
+		62% {
+			box-shadow: 0 0 0 6px rgba(20, 184, 166, 0.35);
+		}
+		100% {
+			box-shadow: 0 0 0 14px rgba(20, 184, 166, 0);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.send-pulse,
+		.ch-ping {
+			animation: none;
+		}
+
+		.send-pulse {
+			opacity: 0.25;
+		}
+	}
+</style>
