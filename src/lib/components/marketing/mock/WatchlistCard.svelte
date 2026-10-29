@@ -83,11 +83,12 @@
 						</span>
 					{/if}
 				</div>
-				<!-- Fixed-size box: the line scales inside it (viewBox) instead of being squeezed by flex. -->
+				<!-- Fixed-size box: the line scales inside it (viewBox) instead of being squeezed by flex.
+				     Hidden below 360px (same idea as PositionsTable): there is no room for it there. -->
 				<Sparkline
 					values={r.spark}
 					tone={r.dayPct >= 0 ? 'positive' : 'negative'}
-					class="h-[22px] w-14 shrink-0 sm:w-[72px]"
+					class="hidden h-[22px] w-14 shrink-0 min-[360px]:block sm:w-[72px]"
 				/>
 				<div class="w-[4.75rem] shrink-0 text-right">
 					<p class="num text-[0.8125rem] text-ink-2">{money(r.last)}</p>
