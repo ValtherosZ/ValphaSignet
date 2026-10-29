@@ -17,6 +17,19 @@ export interface MotionRevealOptions {
 // node the browser retained (BFCache/back-nav) skips straight to visible.
 const revealed = new WeakSet<HTMLElement>();
 
+// First hydration pass of a full page load. SSR already painted the content
+// (the boot splash is removed at DOMContentLoaded, before hydration), so
+// hiding a block that is ALREADY on screen makes it vanish and fade back in —
+// a visible flicker. During this pass, blocks inside the viewport are left
+// alone; only blocks below the fold are hidden for the scroll reveal. The root
+// layout ends the pass once the page has mounted, so later (client-side
+// navigation) mounts animate as before. Landing page ("/") only: the app and
+// dashboard keep their existing reveal behavior untouched.
+let initialPass = typeof location !== 'undefined' && location.pathname === '/';
+export function endInitialPass(): void {
+	initialPass = false;
+}
+
 /**
  * Reveal-on-scroll action powered by `motion` (the framer-motion successor).
  * Fades + lifts the node into place the FIRST time it enters the viewport in
@@ -44,6 +57,14 @@ export const motionReveal: Action<HTMLElement, MotionRevealOptions | undefined> 
 	if (reduce) {
 		revealed.add(node);
 		return {};
+	}
+
+	if (initialPass && typeof window !== 'undefined') {
+		const rect = node.getBoundingClientRect();
+		if (rect.top < window.innerHeight && rect.bottom > 0) {
+			revealed.add(node);
+			return {};
+		}
 	}
 
 	node.style.opacity = '0';
