@@ -3,7 +3,7 @@
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
-	import MessageSquare from '@lucide/svelte/icons/message-square';
+	import Mail from '@lucide/svelte/icons/mail';
 
 	const auth = useAuth();
 
@@ -17,10 +17,7 @@
 		return () => clearTimeout(timer);
 	});
 
-	// Env-gated like the Astro marketing site (PUBLIC_CONTACT_LINE_URL).
-	const lineUrl =
-		(import.meta.env.VITE_LINE_OA_URL as string | undefined) ?? 'https://line.me/R/ti/p/@355wfaqz';
-	const email = 'hello@valphasignet.xyz';
+	const contactUrl = 'mailto:valphasignet@gmail.com';
 
 	/* The three things a first session actually consists of. */
 	const steps = [
@@ -54,15 +51,9 @@
 								{/snippet}
 							</Show>
 						{/if}
-						<a href={lineUrl} target="_blank" rel="noopener" class="btn btn-quiet">
-							<MessageSquare size={14} />
-							DM on LINE
-						</a>
-						<a
-							href={`mailto:${email}`}
-							class="text-[0.875rem] text-ink-3 underline decoration-from-font underline-offset-4 transition-colors hover:text-ink"
-						>
-							{email}
+						<a href={contactUrl} class="btn btn-quiet">
+							<Mail size={14} />
+							Contact us
 						</a>
 					</div>
 				</div>

@@ -4,10 +4,7 @@ import Icon from './Icon.astro';
 const dashboardUrl =
 	import.meta.env.PUBLIC_DASHBOARD_URL ||
 	'https://www.valphasignet.xyz/dashboard';
-const lineUrl =
-	import.meta.env.PUBLIC_CONTACT_LINE_URL ||
-	'https://line.me/R/ti/p/@355wfaqz';
-const email = import.meta.env.PUBLIC_CONTACT_EMAIL || 'hello@valphasignet.xyz';
+const contactUrl = 'mailto:valphasignet@gmail.com';
 
 /* The three things a first session actually consists of. */
 const steps = [
@@ -41,20 +38,9 @@ const steps = [
 							Start free
 							<Icon name="arrow-right" size={15} />
 						</a>
-						<a
-							href={lineUrl}
-							target="_blank"
-							rel="noopener"
-							class="btn btn-quiet"
-						>
-							<Icon name="message-square" size={14} />
-							DM on LINE
-						</a>
-						<a
-							href={`mailto:${email}`}
-							class="text-[0.875rem] text-ink-3 underline decoration-from-font underline-offset-4 transition-colors hover:text-ink"
-						>
-							{email}
+						<a href={contactUrl} class="btn btn-quiet">
+							<Icon name="mail" size={14} />
+							Contact us
 						</a>
 					</div>
 				</div>
