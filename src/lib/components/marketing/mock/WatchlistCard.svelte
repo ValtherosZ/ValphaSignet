@@ -66,14 +66,30 @@
 
 	<ul>
 		{#each rows as r (r.symbol)}
-			<li class="flex items-center gap-3 border-b border-hairline px-3 py-2.5 last:border-0">
+			<li class="flex items-center gap-2.5 border-b border-hairline px-3 py-2.5 last:border-0 sm:gap-3">
 				<DemoLogo symbol={r.symbol} size="xs" />
 				<div class="min-w-0 flex-1">
 					<p class="num text-[0.8125rem] font-medium text-ink">{r.symbol}</p>
 					<p class="truncate text-[0.6875rem] text-ink-3">{r.name}</p>
+					<!-- Phones: the alert chip sits under the name so the row never overflows. -->
+					{#if r.alert}
+						<span
+							class="num mt-1 inline-flex items-center gap-1 rounded-[2px] px-1.5 py-0.5 text-[0.625rem] text-ink-3 sm:hidden"
+							style="background: var(--ls-surface-hover)"
+							title="Alert armed"
+						>
+							<Bell size={10} />
+							{r.alert}
+						</span>
+					{/if}
 				</div>
-				<Sparkline values={r.spark} tone={r.dayPct >= 0 ? 'positive' : 'negative'} />
-				<div class="w-[4.75rem] text-right">
+				<!-- Fixed-size box: the line scales inside it (viewBox) instead of being squeezed by flex. -->
+				<Sparkline
+					values={r.spark}
+					tone={r.dayPct >= 0 ? 'positive' : 'negative'}
+					class="h-[22px] w-14 shrink-0 sm:w-[72px]"
+				/>
+				<div class="w-[4.75rem] shrink-0 text-right">
 					<p class="num text-[0.8125rem] text-ink-2">{money(r.last)}</p>
 					<p
 						class="num text-[0.6875rem]"
@@ -84,7 +100,7 @@
 				</div>
 				{#if r.alert}
 					<span
-						class="num flex shrink-0 items-center gap-1 rounded-[2px] px-1.5 py-0.5 text-[0.625rem] text-ink-3"
+						class="num hidden shrink-0 items-center gap-1 rounded-[2px] px-1.5 py-0.5 text-[0.625rem] text-ink-3 sm:flex"
 						style="background: var(--ls-surface-hover)"
 						title="Alert armed"
 					>
