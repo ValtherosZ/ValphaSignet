@@ -23,8 +23,9 @@ const revealed = new WeakSet<HTMLElement>();
 // a visible flicker. During this pass, blocks inside the viewport are left
 // alone; only blocks below the fold are hidden for the scroll reveal. The root
 // layout ends the pass once the page has mounted, so later (client-side
-// navigation) mounts animate as before.
-let initialPass = true;
+// navigation) mounts animate as before. Landing page ("/") only: the app and
+// dashboard keep their existing reveal behavior untouched.
+let initialPass = typeof location !== 'undefined' && location.pathname === '/';
 export function endInitialPass(): void {
 	initialPass = false;
 }
