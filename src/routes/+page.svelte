@@ -4,7 +4,6 @@
 	import Nav from '$lib/components/marketing/Nav.svelte';
 	import Hero from '$lib/components/marketing/Hero.svelte';
 	import Spine from '$lib/components/marketing/Spine.svelte';
-	import PromoVideos from '$lib/components/marketing/PromoVideos.svelte';
 	import Pricing from '$lib/components/marketing/Pricing.svelte';
 	import CloseCta from '$lib/components/marketing/CloseCta.svelte';
 	import Footer from '$lib/components/marketing/Footer.svelte';
@@ -103,7 +102,6 @@
 		<main id="main-content">
 			<Hero />
 			<Spine />
-			<PromoVideos />
 			<Pricing />
 			<CloseCta />
 		</main>
