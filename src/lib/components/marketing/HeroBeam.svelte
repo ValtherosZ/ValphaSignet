@@ -91,7 +91,15 @@
 	}
 
 	onMount(() => {
+		let destroyed = false;
 		build();
+		// Node positions move when web fonts swap in or late assets load, without
+		// the stage itself resizing — redraw once those settle.
+		const rebuild = () => {
+			if (!destroyed) build();
+		};
+		void document.fonts?.ready.then(rebuild);
+		window.addEventListener('load', rebuild);
 		let t: ReturnType<typeof setTimeout>;
 		const ro = new ResizeObserver(() => {
 			clearTimeout(t);
@@ -99,6 +107,8 @@
 		});
 		ro.observe(stage);
 		return () => {
+			destroyed = true;
+			window.removeEventListener('load', rebuild);
 			clearTimeout(t);
 			ro.disconnect();
 		};

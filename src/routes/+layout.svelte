@@ -8,6 +8,7 @@
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
 	import { landingTheme } from '$lib/theme.svelte';
+	import { endInitialPass } from '$lib/actions/motion-reveal';
 	import { env } from '$env/dynamic/public';
 	import '@fontsource-variable/geist';
 	import '@fontsource-variable/geist-mono';
@@ -31,6 +32,9 @@
 	// splash's job ends when the SSR document parses, hydration or not).
 	$effect(() => {
 		document.getElementById('vs-boot-splash')?.remove();
+		// Child effects (motionReveal) have already run; end the first-load pass
+		// after the next frame so on-screen blocks were not hidden (no flicker).
+		requestAnimationFrame(() => endInitialPass());
 	});
 
 	// Toaster theme per surface: only the landing has a dark mode (cookie-

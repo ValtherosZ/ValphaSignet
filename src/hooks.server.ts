@@ -159,6 +159,13 @@ const cspEnforce: import('@sveltejs/kit').Handle = async ({ event, resolve }) =>
 	event.locals.nonce = nonce;
 
 	const response = await resolve(event, {
+		// Default preloads js + css only. Also preload the two variable fonts the
+		// whole UI uses (Geist, Geist Mono — latin) so text does not reflow when
+		// they arrive late (and the landing hero beams are not measured pre-swap).
+		preload: ({ type, path }) =>
+			type === 'js' ||
+			type === 'css' ||
+			(type === 'font' && /\/geist(?:-mono)?-latin-wght-normal[^/]*\.woff2$/.test(path)),
 		// `<script>` (no attributes) matches only SvelteKit's inline hydration
 		// data script; external scripts carry src/style attributes and pass
 		// script-src host checks without a nonce.
