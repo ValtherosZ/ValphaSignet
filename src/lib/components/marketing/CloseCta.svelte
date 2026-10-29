@@ -4,6 +4,7 @@
 	import { motionReveal } from '$lib/actions/motion-reveal';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Mail from '@lucide/svelte/icons/mail';
+	import { CONTACT_MAILTO as contactUrl } from '$lib/contact';
 
 	const auth = useAuth();
 
@@ -17,7 +18,6 @@
 		return () => clearTimeout(timer);
 	});
 
-	const contactUrl = 'mailto:valphasignet@gmail.com';
 
 	/* The three things a first session actually consists of. */
 	const steps = [
