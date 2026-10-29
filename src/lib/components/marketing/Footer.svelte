@@ -4,10 +4,7 @@
 	import Mail from '@lucide/svelte/icons/mail';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 
-	// Env-gated like the Astro marketing site (PUBLIC_CONTACT_LINE_URL).
-	const lineUrl =
-		(import.meta.env.VITE_LINE_OA_URL as string | undefined) ?? 'https://line.me/R/ti/p/@355wfaqz';
-	const email = 'hello@valphasignet.xyz';
+	const contactUrl = 'mailto:valphasignet@gmail.com';
 
 	const product = [
 		{ href: '#watch', label: 'Watch' },
@@ -64,22 +61,11 @@
 					</li>
 					<li>
 						<a
-							href={lineUrl}
-							target="_blank"
-							rel="noopener"
-							class="inline-flex items-center gap-1.5 text-[0.875rem] text-ink-2 transition-colors hover:text-ink"
-						>
-							<MessageSquare size={13} />
-							DM on LINE
-						</a>
-					</li>
-					<li>
-						<a
-							href={`mailto:${email}`}
+							href={contactUrl}
 							class="inline-flex items-center gap-1.5 text-[0.875rem] text-ink-2 transition-colors hover:text-ink"
 						>
 							<Mail size={13} />
-							{email}
+							Contact us
 						</a>
 					</li>
 					<li>
