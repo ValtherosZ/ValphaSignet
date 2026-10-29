@@ -4,7 +4,7 @@
 	import Mail from '@lucide/svelte/icons/mail';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 
-	const contactUrl = 'mailto:valphasignet@gmail.com';
+	import { CONTACT_MAILTO as contactUrl } from '$lib/contact';
 
 	const product = [
 		{ href: '#watch', label: 'Watch' },

@@ -7,7 +7,7 @@
 
 	let { form } = $props();
 
-	const contactEmail = 'hello@valphasignet.xyz';
+	import { CONTACT_MAILTO } from '$lib/contact';
 
 	const topics = [
 		{ value: 'Billing', label: 'Billing' },
@@ -58,8 +58,8 @@
 				Questions or issues — we reply by email.
 			</p>
 			<div class="mt-5 flex flex-wrap items-center justify-center gap-3">
-				<a href={`mailto:${contactEmail}`} class="border-input inline-flex h-9 items-center rounded-lg border px-4 text-sm font-semibold hover:bg-muted">
-					Email us
+				<a href={CONTACT_MAILTO} class="border-input inline-flex h-9 items-center rounded-lg border px-4 text-sm font-semibold hover:bg-muted">
+					Contact us
 				</a>
 			</div>
 		</header>
