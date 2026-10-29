@@ -52,20 +52,21 @@
 
 			<div>
 				<p class="label">Contact</p>
-				<ul class="mt-3.5 space-y-2">
-					<li>
-						<a href="/support" class="inline-flex items-center gap-1.5 text-[0.875rem] text-ink-2 transition-colors hover:text-ink">
-							<MessageSquare size={13} />
-							Support
-						</a>
-					</li>
+				<p class="mt-3.5 max-w-[18rem] text-[0.875rem] leading-relaxed text-ink-2">
+					Questions about setup, alerts or your plan? Send us a message.
+				</p>
+				<a href={contactUrl} class="btn btn-quiet mt-4">
+					<Mail size={14} />
+					Contact us
+				</a>
+				<ul class="mt-6 space-y-2 border-t border-hairline pt-5">
 					<li>
 						<a
-							href={contactUrl}
+							href="/support"
 							class="inline-flex items-center gap-1.5 text-[0.875rem] text-ink-2 transition-colors hover:text-ink"
 						>
-							<Mail size={13} />
-							Contact us
+							<MessageSquare size={13} />
+							Support &amp; FAQ
 						</a>
 					</li>
 					<li>
