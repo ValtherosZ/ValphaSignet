@@ -24,6 +24,7 @@ import {
 	tickDailyPrune,
 	tickDigestCatchup,
 	tickQuotaGuard,
+	checkAlertChainStall,
 	isPriceRecordWindow,
 	isEconomicWindow,
 	isHistoryWarmWindow,
@@ -32,7 +33,7 @@ import {
 	isQuotaGuardWindow,
 	isKeepWarmWindow
 } from './lib/schedule';
-import { forbidden, rateLimited, clerkOnly, internalOnly, adminOnly, limitIp } from './lib/http';
+import { forbidden, rateLimited, clerkOnly, internalOnly, adminOnly, premiumOnly, limitIp } from './lib/http';
 import { handleQuotesBatch } from './routes/quotes';
 import { handleCandles } from './routes/candles';
 import { handleHistory, warmHistory } from './routes/history';
@@ -252,11 +253,11 @@ app.get('/economic-calendar', requireAuth, (c) =>
 );
 app.get('/daily-insight', requireAuth, (c) => handleDailyInsight(c.env));
 app.get('/logoid/:symbol', requireAuth, (c) => handleLogoid(c.env, c.req.param('symbol')));
-		app.get('/recommendations/:symbol', requireAuth, (c) => handleRecommendations(c.env, c.req.param('symbol')));
+	app.get('/recommendations/:symbol', requireAuth, (c) => handleRecommendations(c.env, c.req.param('symbol')));
 	app.get('/earnings-calendar', requireAuth, (c) => handleEarningsCalendar(c.env, new URL(c.req.url).searchParams));
 	app.get('/filings/:symbol', requireAuth, (c) => handleFilings(c.env, c.req.param('symbol'), new URL(c.req.url).searchParams));
-	app.get('/earnings-insight', requireAuth, (c) => handleEarningsInsight(c.env, new URL(c.req.url).searchParams));
-	app.get('/analyst-insight', requireAuth, (c) => handleAnalystInsight(c.env, new URL(c.req.url).searchParams));
+	app.get('/earnings-insight', requireAuth, premiumOnly, (c) => handleEarningsInsight(c.env, new URL(c.req.url).searchParams));
+	app.get('/analyst-insight', requireAuth, premiumOnly, (c) => handleAnalystInsight(c.env, new URL(c.req.url).searchParams));
 
 	// --- LINE delivery test (admin) ---
 	// Sends sample Flex Bubble + economic + text messages to all LINE-linked
@@ -393,6 +394,11 @@ async function demandWarm(env: Env): Promise<void> {
 		console.error('[demand-warm] failed:', e);
 		Sentry.captureException(e); // stack + breadcrumbs; no-op unless initialized
 	});
+	// This path only runs when the every-minute cron has been quiet for
+	// DEMAND_WARM_GAP_MS. If the alert chain's heartbeat is much older than
+	// that, the cron has stalled: the warm above just refreshed the quotes,
+	// but alerts are not being evaluated. Tell the owner (once an hour).
+	await checkAlertChainStall(env).catch(() => {});
 }
 
 /**
@@ -446,7 +452,7 @@ const worker = {
 		const isAuthCritical =
 			path.startsWith('/clerk-api') ||
 			path.startsWith('/ws/') ||
-			path.startsWith('/auth-token') ||
+			path.startsWith('/auth/token') ||
 			path.startsWith('/assets') ||
 			path.startsWith('/stripe/');
 		const now = Date.now();

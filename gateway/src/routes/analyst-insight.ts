@@ -9,10 +9,16 @@
  */
 import type { Env } from '../env';
 import { getCachedInsight, cacheInsight } from '../lib/ai-cache';
-import { callOpenRouter } from '../lib/openrouter';
+import { callOpenRouter, extractReasoningText } from '../lib/openrouter';
 import { kvGet, kvPut } from '../lib/kv-cache';
 
 const TTL_SECS = 86400;
+
+/** Short stable hash of the prompt context, used to scope cache keys. */
+async function ctxTag(ctx: string): Promise<string> {
+	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ctx));
+	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 export async function handleAnalystInsight(env: Env, search: URLSearchParams): Promise<Response> {
 	const symbol = (search.get('symbol') || '').toUpperCase().trim();
@@ -22,10 +28,15 @@ export async function handleAnalystInsight(env: Env, search: URLSearchParams): P
 	const ctx = (search.get('ctx') || '').slice(0, 1200);
 
 	const today = new Date().toISOString().slice(0, 10);
-	const cacheKey = `analyst:${symbol}:${today}`;
+	// Scope the shared cache to the exact context. `ctx` is caller-supplied
+	// text that goes into the prompt verbatim; keyed by symbol and day only,
+	// one caller's text decided what every other user read for the rest of
+	// the day. A context hash makes each distinct prompt its own entry.
+	const ctxHash = (await ctxTag(ctx)).slice(0, 16);
+	const cacheKey = `analyst:${symbol}:${today}:${ctxHash}`;
 
 	// API_CACHE front layer (6h) in front of D1.
-	const kvKey = `analyst-kv:${symbol}:${today}`;
+	const kvKey = `analyst-kv:${symbol}:${today}:${ctxHash}`;
 	const kvInsight = await kvGet<string>(env, kvKey);
 	if (kvInsight) return Response.json({ insight: kvInsight, symbol });
 
@@ -46,13 +57,11 @@ export async function handleAnalystInsight(env: Env, search: URLSearchParams): P
 			temperature: 0.3,
 			xTitle: 'valphasignet-analyst-insight'
 		});
-		// callOpenRouter returns the parsed completion; extract text defensively.
-		const raw =
-			typeof res === 'string'
-				? res
-				: ((res as { content?: string; response?: string } | null)?.content ??
-					(res as { response?: string } | null)?.response ??
-					null);
+		// callOpenRouter returns the raw chat-completion JSON; the text lives at
+		// choices[0].message.content (or a reasoning field). The old extraction
+		// read `.content`/`.response` off the completion itself, so it was
+		// always null: the insight never rendered and was never cached.
+		const raw = typeof res === 'string' ? res : extractReasoningText(res);
 		insight = typeof raw === 'string' && raw.trim() ? raw.trim() : null;
 	} catch (e) {
 		console.error(`[analyst-insight] AI failed for ${symbol}:`, e);

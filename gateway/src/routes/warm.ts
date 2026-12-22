@@ -71,7 +71,15 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 	// per run via the failed>0 telemetry gate). Crypto alerts are covered by
 	// the crypto path below. Crypto: hardcoded 24/7 set + user-held *-USD
 	// coins (free-text picks like LINK-USD get cached too).
-	const alertSyms = marketOpen ? await getAlertRuleSymbols(env) : [];
+	// Read ALWAYS, not only while the stock market is open: crypto alerts on
+	// watchlisted (not held) coins need warming 24/7 too.
+	const alertSyms = await getAlertRuleSymbols(env).catch(() => [] as string[]);
+	// Crypto alert symbols join the crypto warm list (Yahoo, unbudgeted).
+	// Until now only HELD coins were warmed, so an alert on a watchlisted coin
+	// never had a quote row and alert-check skipped it every minute, silently.
+	// Capped so a long tail of alert symbols cannot fan out one fetch each.
+	const ALERT_CRYPTO_CAP = 20;
+	const alertCrypto = alertSyms.filter((s) => isCryptoSymbol(s)).slice(0, ALERT_CRYPTO_CAP);
 	// Cap 50 (was 80): the budget DO's sustained refill is ~54 tokens/min — a
 	// fully-stale 80-symbol list could NEVER complete a pass (every tick
 	// starved its tail, burning retries). 50 fits under sustained refill so a
@@ -85,7 +93,7 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 			].slice(0, 50)
 		: [];
 	const stockWarmList = stockSymbols.length > 0 ? stockSymbols : FALLBACK_SYMBOLS;
-	const cryptoSymbols = [...new Set([...CRYPTO_WARM_SYMBOLS, ...held.filter(isCryptoSymbol)])];
+	const cryptoSymbols = [...new Set([...CRYPTO_WARM_SYMBOLS, ...held.filter(isCryptoSymbol), ...alertCrypto])];
 
 	// ----- ONE freshness read for both asset classes ------------------------
 	// Previously two readFreshQuotes calls (one per class) — halved to a

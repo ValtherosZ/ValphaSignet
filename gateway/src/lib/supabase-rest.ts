@@ -429,6 +429,18 @@ export async function getUserSubscriptionStatus(env: Env, userId: string): Promi
 	return res?.[0]?.subscription_status ?? 'free';
 }
 
+/**
+ * Same lookup, but throws when the read fails. Gates use this so an outage
+ * reads as "unknown" (503) instead of silently downgrading a paying user.
+ */
+export async function getUserSubscriptionStatusStrict(env: Env, userId: string): Promise<string> {
+	const res = await restStrict<{ subscription_status: string }[]>(env, 'GET', 'user_profiles', undefined, {
+		user_id: `eq.${userId}`,
+		select: 'subscription_status'
+	});
+	return res?.[0]?.subscription_status ?? 'free';
+}
+
 /** Fetch a user's Stripe customer id (null if they've never subscribed). */
 export async function getUserStripeCustomer(env: Env, userId: string): Promise<string | null> {
 	const res = await restStrict<{ stripe_customer_id: string | null }[]>(env, 'GET', 'user_profiles', undefined, {

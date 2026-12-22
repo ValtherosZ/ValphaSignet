@@ -94,6 +94,9 @@ export function tickWarmAndAlerts(env: Env): Promise<void> {
 			captureCron('warm', e);
 		})
 		.then(() => handleAlertCheck(env))
+		// Stamped only when alert-check completed without throwing: this is
+		// the heartbeat that checkAlertChainStall reads.
+		.then(() => setStamp(env, 'warm-alerts'))
 		.then(() => undefined)
 		.catch((e) => {
 			console.error('[cron] alert-check failed:', e);
@@ -222,14 +225,19 @@ export function tickWarmHistory(env: Env): Promise<unknown> {
  * idempotency guard — when the Vercel cron already ran, the ping no-ops
  * (every user skipped); when it missed, the ping delivers the digest.
  *
- * Window: 21:25–21:40 UTC, Mon–Fri — LATE on purpose. Vercel Hobby cron
- * invocations are regularly DELAYED, not just skipped: on 4 consecutive
- * weekdays (2026-10-19..22) the old 21:05–21:14 window raced the delay and
- * "caught" the miss every day, paging the owner at 04:06 ICT for expected
- * behavior. The later window lets a merely-delayed Vercel run land first —
- * the route dedupe then no-ops the ping (digests: 0, no owner alert) — so
- * only a genuinely skipped cron pages the owner. Worst-case digest arrival
- * ~04:40 ICT, acceptable for an end-of-day summary.
+ * Window: 22:05–22:20 UTC, Mon–Fri — AFTER the whole Vercel hour, on
+ * purpose. On the Hobby plan a job scheduled at 21:00 can be invoked any
+ * time up to 21:59, and it is regularly delayed or skipped. Earlier windows
+ * (21:05–21:14, then 21:25–21:40) kept racing that delay and "caught" a
+ * miss every weekday, paging the owner at 04:06 ICT for expected behavior.
+ * Waiting until the hour has fully closed lets a merely-delayed Vercel run
+ * land first — the route dedupe then no-ops the ping (digests: 0, no owner
+ * alert) — so only a genuinely skipped cron pages the owner. Worst-case
+ * digest arrival ~05:20 ICT, acceptable for an end-of-day summary.
+ *
+ * Most of the 2026-10 misses had one cause: the ZTX host proxy in the app
+ * forwarded every Vercel cron invocation away from the app from 2026-09-25
+ * until it was removed on 2026-12-22.
  */
 export async function tickDigestCatchup(env: Env): Promise<void> {
 	if (!env.CRON_SECRET) return;
@@ -311,6 +319,36 @@ async function notifyOwner(env: Env, stampKey: string, stampGapMs: number, text:
 	}
 }
 
+/** How old the alert-chain heartbeat may be before the owner is told. */
+const CRON_STALL_ALERT_MS = 15 * 60_000;
+
+/**
+ * Cron-stall watchdog. The every-minute cron is the ONLY thing that runs the
+ * price-alert chain. The demand-warm on the fetch path refreshes quotes when
+ * the cron stalls, but never re-ran alerts, so quotes looked healthy while
+ * alerts were dead and nothing told the owner. Reads the `warm-alerts`
+ * heartbeat and pages the owner (deduped to once an hour) when it is stale.
+ * Called from the demand-warm path, which only runs when the cron has been
+ * quiet, and from the quota guard for a chain that keeps failing.
+ */
+export async function checkAlertChainStall(env: Env): Promise<void> {
+	try {
+		const last = await getStamp(env, 'warm-alerts');
+		if (last === null) return;
+		const ageMs = Date.now() - last;
+		if (ageMs < CRON_STALL_ALERT_MS) return;
+		const minutes = Math.round(ageMs / 60_000);
+		await notifyOwner(
+			env,
+			`quota:cron-stalled:${Math.floor(Date.now() / 3_600_000)}`,
+			3_600_000,
+			`⚠️ Cron stalled — the price-alert chain last completed ${minutes} min ago. Alerts are NOT being evaluated. Check the Cloudflare cron triggers, then re-run POST /cron/alert-check.`
+		);
+	} catch {
+		/* telemetry read only */
+	}
+}
+
 /** Resend free-tier daily email ceiling (100) — warn with headroom. */
 const EMAIL_DAY_WARN = 80;
 /** LINE OA free plan monthly ceiling (200) — warn with headroom. */
@@ -365,6 +403,8 @@ export async function tickQuotaGuard(env: Env): Promise<void> {
 	} catch {
 		/* telemetry read only */
 	}
+	// Also from here: catches a chain that keeps failing while the cron ticks.
+	await checkAlertChainStall(env);
 }
 
 /**
@@ -409,7 +449,7 @@ export function isEconomicWindow(now: Date): boolean {
 }
 export function isDigestCatchupWindow(now: Date): boolean {
 	const day = now.getUTCDay();
-	return day >= 1 && day <= 5 && now.getUTCHours() === 21 && now.getUTCMinutes() >= 25 && now.getUTCMinutes() < 40;
+	return day >= 1 && day <= 5 && now.getUTCHours() === 22 && now.getUTCMinutes() >= 5 && now.getUTCMinutes() < 20;
 }
 export function isQuotaGuardWindow(now: Date): boolean {
 	const m = now.getUTCMinutes();
@@ -419,12 +459,12 @@ export function isHistoryWarmWindow(now: Date): boolean {
 	return now.getUTCMinutes() % 15 === 0;
 }
 /** Keep-warm window: US market hours ±2h. Regular session is 13:30–21:00 UTC
- * (EST) / 14:30–20:00 UTC (EDT) — 12:00–22:00 covers both plus pre-market
- * warm-up and the 21:25–21:40 digest catch-up, weekdays only. */
+ * (EST) / 14:30–20:00 UTC (EDT) — 12:00–23:00 covers both plus pre-market
+ * warm-up and the 22:05–22:20 digest catch-up, weekdays only. */
 export function isKeepWarmWindow(now: Date): boolean {
 	const day = now.getUTCDay();
 	const h = now.getUTCHours();
-	return day >= 1 && day <= 5 && h >= 12 && h < 22;
+	return day >= 1 && day <= 5 && h >= 12 && h < 23;
 }
 export function isDailyPruneWindow(now: Date): boolean {
 	return now.getUTCHours() === 3;
