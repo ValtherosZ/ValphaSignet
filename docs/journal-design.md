@@ -48,10 +48,12 @@ Indexes: `(user_id, traded_at desc)` and `(user_id, symbol)`. RLS deny-anon, ser
 **Cash (`wallet_settings.cash_balance`).**
 
 ```
-cash = deposits − withdrawals + Σ(sell quantity × price) − Σ(buy quantity × price)
+cash = deposits − withdrawals + adjustments + Σ(sell quantity × price) − Σ(buy quantity × price)
 ```
 
-It is recomputed in full whenever a fill or a ledger entry changes, so it can never drift. `recalculateCash` (which only summed the latest 50 closed trades) is replaced by this.
+`adjustment` rows are corrections: the balancing entry the conversion writes (section 6), and any later fix. `trade_pnl` and `manual` ledger rows are snapshots, not flows, so they do not count: their effect is already in the fills.
+
+It is recomputed in full whenever a fill or a ledger entry changes, so it can never drift. `recalculateCash` (which only summed the latest 50 closed trades) is replaced by this. The position row is updated in place, never recreated, so its id is stable for the UI.
 
 ## 4. Rules
 
@@ -65,24 +67,31 @@ It is recomputed in full whenever a fill or a ledger entry changes, so it can ne
 
 The owner applies it in the Supabase SQL editor.
 
-1. `CREATE TABLE fills` and the indexes.
+The file is `supabase/migrations/034_trade_fills.sql`. Everything in it is additive: no existing table or row is changed until a journal RPC is first called for a user.
+
+1. `CREATE TABLE fills` and the indexes. RLS enabled, no policies: service role only.
 2. `ALTER TABLE closed_trades ADD COLUMN fill_id uuid, ADD COLUMN opened_at timestamptz`.
-3. RPCs, all `SECURITY DEFINER` and revoked from public, like the existing trade RPCs:
-   - `apply_fill(...)`: insert the fill, rebuild that symbol's position and closed trades, rebuild cash. Returns the position, the closed trade (if a sell) and the new cash.
-   - `apply_fills_batch(jsonb)`: the same for many rows in one transaction. CSV import uses it.
+3. `CREATE TABLE journal_state`: one row per user once their journal has been converted (section 6).
+4. RPCs, all `SECURITY DEFINER` and revoked from public, anon and authenticated, like the existing trade RPCs:
+   - `apply_fill(...)`: insert the fill, rebuild that symbol's position and closed trades, rebuild cash. Returns the fill, the position, the closed trade (if a sell) and the new cash.
+   - `apply_fills_batch(jsonb)`: the same for many rows in one transaction. CSV import uses it. A row that matches an existing fill is skipped, so importing twice is safe. One invalid row rolls the whole import back.
    - `update_fill(...)` and `delete_fill(...)`: change the fill, then the same rebuild.
    - `rebuild_cash(user_id)`: cash only.
-4. The old RPCs (`close_position`, `open_or_merge_position`) stay until the last caller is gone, then are dropped.
+5. The old RPCs (`close_position`, `open_or_merge_position`) stay until the last caller is gone, then are dropped.
 
-Each RPC takes a per-user lock first, so two fills submitted at the same moment cannot interleave.
+Every RPC takes a per-user lock first, so two fills submitted at the same moment cannot interleave. A sell above the quantity held raises `SELL_EXCEEDS_HOLDINGS`; the whole call rolls back.
 
 ## 6. Moving existing users
 
-Nobody loses data and nobody's numbers change:
+Nobody loses data and nobody's numbers change, and there is no separate step to run. The conversion happens automatically the first time any journal RPC touches a user (`journal_backfill_user`), and it is recorded in `journal_state` so it never runs twice.
 
-- Every open position becomes a `legacy` buy fill: quantity, average cost, dated when the position was created.
+- Every open position becomes a `legacy` buy fill: quantity, average cost, dated when the position was created. Its note and strategy are kept.
 - Every closed trade becomes a `legacy` buy and sell pair with the stored prices and the close date.
-- Then positions, closed trades and cash are rebuilt from the fills. The result must equal what the user sees today. The migration logs any difference per user before writing.
+- Positions and closed trades are then rebuilt from the fills. The position keeps its id; each closed trade is recreated with the same P&L and linked to its fill.
+- The cash the user sees today is kept. Any gap between it and the cash derived from fills becomes one `adjustment` ledger entry, "Converted from your previous cash balance".
+- Rows that could never have been real fills (a negative quantity or cost, from the old unvalidated paper path) are left exactly as they are rather than guessed at.
+
+The SQL tests replay this on a made-up legacy user and check every one of these points.
 
 ## 7. API
 
@@ -119,7 +128,7 @@ Fees, screenshots, short selling, FIFO cost basis, broker auto-sync, and the pri
 | PR | What | Needs the owner |
 |---|---|---|
 | 1 | This design | Review |
-| 2 | Migration `034` and the RPCs, with a reference implementation of the math in TypeScript and unit tests | Apply the migration in the SQL editor |
+| 2 | Migration `034` and the RPCs, a reference implementation of the math in TypeScript, and tests that run the real SQL inside Postgres (PGlite, a WebAssembly build, so no database service is needed) | Apply the migration in the SQL editor |
 | 3 | Server library and the `/api/fills` routes | |
 | 4 | "Log a fill" dialog, partial close, Fills tab | |
 | 5 | CSV import | |
