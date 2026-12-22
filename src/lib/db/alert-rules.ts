@@ -98,6 +98,9 @@ export async function deleteAlertRule(id: string, userId?: string) {
 export async function tryClaimRule(id: string, cooldownMinutes: number, currentTriggerCount: number, userId?: string): Promise<boolean> {
   const cooldownMs = cooldownMinutes * 60_000
   const cutoff = new Date(Date.now() - cooldownMs).toISOString()
+  // `is_active` is part of the claim: a rule the user paused (or a one-shot
+  // an overlapping tick already retired) between the rules fetch and this
+  // claim must not fire.
   const { data, error } = await supabaseAdmin
     .from("alert_rules")
     .update({
@@ -106,6 +109,7 @@ export async function tryClaimRule(id: string, cooldownMinutes: number, currentT
     })
     .eq("id", id)
     .eq("user_id", requireUserId(userId))
+    .eq("is_active", true)
     .or(`last_triggered_at.is.null,last_triggered_at.lt.${cutoff}`)
     .select("id")
   if (error) throw error

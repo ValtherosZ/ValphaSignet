@@ -1,44 +1,31 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import { supabaseAdmin } from '@/lib/db/supabase-client';
+import { USER_DATA_TABLES } from '@/lib/server/user-data-tables';
 
 /**
  * `GET /api/account/export` — PDPA s.30/s.33 data export (access/portability).
  * Returns a JSON document containing every user-keyed Supabase row for the
- * caller. Tables are read independently — a missing/empty table yields `[]`
- * rather than failing the export.
+ * caller. Tables are read independently — a table that does not exist yet or
+ * holds nothing yields `[]`; a table that could not be read yields `null`, so
+ * the user can tell "empty" from "unreadable".
+ *
+ * The table list is shared with the erasure routes (user-data-tables.ts): it
+ * used to be kept separately and drifted — journal rows were deleted on
+ * erasure but never exported.
  */
-const TABLES = [
-	'user_profiles',
-	'assets',
-	'closed_trades',
-	'wallet_settings',
-	'balance_entries',
-	'watchlist',
-	'alert_rules',
-	'strategies',
-	'notifications',
-	'user_notification_preferences',
-	'email_logs',
-	'ai_usage_daily',
-	'ai_user_usage',
-	'ai_rate_windows',
-	'consent_log'
-] as const;
-
 export const GET: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
 	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 
 	const tables: Record<string, unknown[] | null> = {};
-	for (const table of TABLES) {
+	for (const table of USER_DATA_TABLES) {
 		const { data, error } = await supabaseAdmin
 			.from(table)
 			.select('*')
 			.eq('user_id', userId);
-		// A missing table (e.g. consent_log before migration) must not break the
-		// export — record null so the user knows it was unreadable.
-		tables[table] = error ? null : (data ?? []);
+		// 42P01 = undefined_table: nothing has been stored there for anyone.
+		tables[table] = error ? (error.code === '42P01' ? [] : null) : (data ?? []);
 	}
 
 	const payload = {

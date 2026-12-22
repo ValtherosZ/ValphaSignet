@@ -161,7 +161,12 @@ export async function closeAsset(id: string, exitPrice: number, userId?: string)
   if (!asset) throw new Error("Asset not found")
 
   const pnl = (exitPrice - asset.average_cost) * asset.quantity
-  const pnlPercent = ((exitPrice - asset.average_cost) / asset.average_cost) * 100
+  // Same guard as the close_position RPC (migration 012): a zero-cost
+  // position has no percentage return — dividing wrote Infinity, which the
+  // numeric column rejected.
+  const pnlPercent = asset.average_cost > 0
+    ? ((exitPrice - asset.average_cost) / asset.average_cost) * 100
+    : 0
 
   const { data: trade, error: tradeError } = await supabaseAdmin
     .from("closed_trades")
@@ -251,18 +256,25 @@ export async function sumClosedPnl(userId?: string): Promise<number> {
   const uid = requireUserId(userId)
   const CHUNK = 1000
   let total = 0
-  for (let from = 0; ; from += CHUNK) {
-    const { data, error } = await supabaseAdmin
+  // Keyset paging on the primary key: each page continues strictly after the
+  // previous page's last row, so no row is read twice or skipped while trades
+  // are being closed. (Offset paging shifted underneath it: a trade closed
+  // mid-read moved every later row down one slot.)
+  let afterId: string | null = null
+  for (;;) {
+    let query = supabaseAdmin
       .from("closed_trades")
-      .select("pnl")
+      .select("pnl,id")
       .eq("user_id", uid)
-      .order("closed_at", { ascending: false })
-      .order("id", { ascending: false })
-      .range(from, from + CHUNK - 1)
+      .order("id", { ascending: true })
+      .limit(CHUNK)
+    if (afterId) query = query.gt("id", afterId)
+    const { data, error } = await query
     if (error) throw error
-    const rows = (data ?? []) as { pnl: number | string | null }[]
+    const rows = (data ?? []) as { pnl: number | string | null; id: string }[]
     for (const r of rows) total += Number(r.pnl ?? 0)
     if (rows.length < CHUNK) break
+    afterId = rows[rows.length - 1].id
   }
   return total
 }

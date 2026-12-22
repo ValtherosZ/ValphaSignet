@@ -35,7 +35,7 @@
 
 	// The definition is $derived, so each 250ms points flush produces a new
 	// definition and the runtime performs a keyed reconcile (documented
-	// update path) — same streaming shape as the charts-lab trial.
+	// update path).
 	const definition = $derived(
 		defineChart({
 			marks: [

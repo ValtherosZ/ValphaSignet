@@ -2,6 +2,8 @@ import type { RequestHandler } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { supabaseAdmin } from '@/lib/db/supabase-client';
 import { purgeWorkerUserData } from '$lib/server/worker';
+import { cancelBeforeErasure } from '$lib/server/erasure-billing';
+import { erasureTables } from '$lib/server/user-data-tables';
 
 /**
  * `POST /api/admin/delete-user` — owner-only PDPA erasure of ANOTHER user,
@@ -13,26 +15,6 @@ import { purgeWorkerUserData } from '$lib/server/worker';
  *     deleting the owner from the ops card would strand the app's admin)
  * Body: `{ "userId": "user_...", "confirm": "DELETE" }`.
  */
-const DELETE_TABLES = [
-	'assets',
-	'closed_trades',
-	'wallet_settings',
-	'balance_entries',
-	'trade_journal',
-	'watchlist',
-	'alert_rules',
-	'strategies',
-	'rsi_cache',
-	'notifications',
-	'ai_usage_daily',
-	'ai_user_usage',
-	'ai_rate_windows',
-	'email_logs',
-	'line_logs',
-	'user_notification_preferences',
-	'user_profiles'
-] as const;
-
 export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const callerId = await getAuthUserId(event);
@@ -62,31 +44,42 @@ export const POST: RequestHandler = async (event) => {
 	const userId = body.userId;
 
 	// 1. Snapshot profile for billing ids.
-	const { data: profile } = (await supabaseAdmin
+	const { data: profile, error: profileError } = (await supabaseAdmin
 		.from('user_profiles')
 		.select('stripe_subscription_id,subscription_status,email')
 		.eq('user_id', userId)
 		.maybeSingle()) as {
 		data: { stripe_subscription_id?: string | null; email?: string | null } | null;
+		error: { message: string } | null;
 	};
-
-	// 2. Stop future billing before data goes away.
-	let stripeCancelled = false;
-	if (profile?.stripe_subscription_id) {
-		try {
-			const { isStripeConfigured, getStripe } = await import('$lib/server/stripe');
-			if (isStripeConfigured()) {
-				await getStripe().subscriptions.cancel(profile.stripe_subscription_id);
-				stripeCancelled = true;
-			}
-		} catch (e) {
-			console.error('[admin/delete-user] stripe cancel failed:', e);
-		}
+	// A failed read must stop here: a null profile reads as "no subscription",
+	// and a paying customer would be erased while still being billed.
+	if (profileError) {
+		console.error('[admin/delete-user] profile read failed:', profileError.message);
+		return Response.json(
+			{ error: 'The user’s account data could not be read, so nothing was deleted. Please try again.' },
+			{ status: 503 }
+		);
 	}
 
-	// 3. Supabase cascade (same table set as self-service + line_logs).
+	// 2. Stop future billing before data goes away — a hard gate, exactly as
+	// in the self-service route. This route used to log a failed cancel and
+	// carry on, erasing a customer whose subscription was still live.
+	let stripeCancelled = false;
+	if (profile?.stripe_subscription_id) {
+		const { isStripeConfigured, getStripe } = await import('$lib/server/stripe');
+		const gate = await cancelBeforeErasure(
+			profile.stripe_subscription_id,
+			isStripeConfigured() ? getStripe() : null,
+			(message, err) => console.error('[admin/delete-user]', message, err ?? '')
+		);
+		if (!gate.ok) return Response.json({ error: gate.message }, { status: gate.status });
+		stripeCancelled = gate.cancelled;
+	}
+
+	// 3. Supabase cascade (same table set as the self-service route).
 	const deleted: Record<string, number> = {};
-	for (const table of DELETE_TABLES) {
+	for (const table of erasureTables()) {
 		const { error } = await supabaseAdmin.from(table).delete().eq('user_id', userId);
 		if (!error) deleted[table] = 1;
 	}

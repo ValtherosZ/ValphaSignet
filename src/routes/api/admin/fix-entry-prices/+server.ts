@@ -1,5 +1,6 @@
 // @ts-nocheck — supabase-js v2 type inference workaround
 import type { RequestHandler } from '@sveltejs/kit';
+import { env } from '$env/dynamic/private';
 import { supabaseAdmin } from '@/lib/db/supabase-client';
 
 /**
@@ -11,12 +12,20 @@ import { supabaseAdmin } from '@/lib/db/supabase-client';
  * 1. Try price_history table for 30-day-old price
  * 2. Fallback: set to 85% of the stored average_cost (simulating ~15% gain)
  *
- * Auth: requires a signed-in user (updates only their own positions).
+ * Auth: ADMIN_USER_IDS only. The fallback fabricates a cost basis and moves
+ * cash to match, so this must never be an endpoint any signed-in user can
+ * fire on their own account (nothing in the app calls it).
  */
 export const POST: RequestHandler = async (event) => {
 	const { getAuthUserId } = await import('@/lib/server/auth');
 	const userId = await getAuthUserId(event);
 	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
+
+	const admins = (env.ADMIN_USER_IDS || '')
+		.split(',')
+		.map((s) => s.trim())
+		.filter(Boolean);
+	if (!admins.includes(userId)) return Response.json({ error: 'forbidden' }, { status: 403 });
 
 	const { getActiveAssets } = await import('@/lib/db/assets');
 	const positions = await getActiveAssets(userId);
