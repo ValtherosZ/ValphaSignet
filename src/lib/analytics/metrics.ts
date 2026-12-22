@@ -17,12 +17,35 @@ function mean(xs: number[]): number {
 	return xs.length === 0 ? 0 : xs.reduce((s, x) => s + x, 0) / xs.length;
 }
 
+/** A 7-day market (crypto) has this many daily observations a year. */
+const CALENDAR_DAYS = 365.25;
+
+/**
+ * Annualization factor implied by the series' own cadence: what share of its
+ * returns fall on a weekend.
+ *
+ *   none (weekday series, weekend fillers dropped)  → 252, the convention
+ *   2 in 7 (crypto, real weekend P&L)               → 365.25
+ *   linear in between
+ *
+ * Sharpe and volatility scale with its square root, so a 7-day series that
+ * was annualized with 252 understated Sharpe by ~17% and volatility by ~8%.
+ * Counted per observation (not as a ratio over the span) so a weekday series
+ * lands on exactly 252 regardless of where the span starts or ends. Spans
+ * under two weeks hold too few weekends to tell the two apart: 252.
+ */
+function observationPeriodsPerYear(returns: number, weekendReturns: number, spanDays: number): number {
+	if (returns < 2 || !(spanDays >= 14)) return TRADING_DAYS;
+	const perWeek = 5 + (7 * weekendReturns) / returns;
+	return TRADING_DAYS + ((perWeek - 5) * (CALENDAR_DAYS - TRADING_DAYS)) / 2;
+}
+
 /** Cash-flow-adjusted return series derived from an equity curve. */
 export interface AdjustedSeries {
 	/**
 	 * Per-day fractional returns (0.01 = +1%) with cash flows stripped out:
 	 * deposits/withdrawals move capital, not performance. Exact-zero weekend
-	 * points are dropped so √252 annualization isn't diluted by calendar
+	 * points are dropped so the annualization isn't diluted by calendar
 	 * filler (weekend days with real P&L stay).
 	 */
 	returns: number[];
@@ -32,6 +55,8 @@ export interface AdjustedSeries {
 	 * CAGR / max-drawdown computed on it reflect trading performance only.
 	 */
 	index: number[];
+	/** Observations a year implied by the series' cadence — see `observationPeriodsPerYear`. */
+	periodsPerYear: number;
 }
 
 /**
@@ -54,6 +79,13 @@ export interface AdjustedSeries {
 export function computeAdjustedSeries(points: EquityPoint[]): AdjustedSeries {
 	const index: number[] = points.length > 0 ? [1] : [];
 	const returns: number[] = [];
+	// The most recent capital level that was positive. When today's base is
+	// zero or negative (everything withdrawn, or losses past the deposits) a
+	// percentage has no natural denominator; the last positive one is the
+	// nearest honest scale. The day's P&L used to be forced to 0 here, so a
+	// real loss vanished from Sharpe, volatility and drawdown.
+	let lastPositiveBase = 0;
+	let weekendReturns = 0;
 	for (let i = 1; i < points.length; i++) {
 		const prev = points[i - 1];
 		const cur = points[i];
@@ -61,18 +93,35 @@ export function computeAdjustedSeries(points: EquityPoint[]): AdjustedSeries {
 		const dPnl = cur.realizedPnl - prev.realizedPnl;
 		// Guard non-finite inputs: a NaN/Infinity deposit or P&L delta would
 		// otherwise poison the index (NaN propagates through every later point).
-		const denom = prev.deposits + dDep + prev.realizedPnl;
-		let r =
-			Number.isFinite(denom) && denom > 0 && Number.isFinite(dPnl) ? dPnl / denom : 0;
+		const prevEquity = prev.deposits + prev.realizedPnl;
+		if (Number.isFinite(prevEquity) && prevEquity > 0) lastPositiveBase = prevEquity;
+		const base = prevEquity + dDep;
+		let r = 0;
+		if (Number.isFinite(dPnl)) {
+			if (Number.isFinite(base) && base > 0) {
+				r = dPnl / base;
+				lastPositiveBase = base;
+			} else if (lastPositiveBase > 0) {
+				r = dPnl / lastPositiveBase;
+			}
+		}
 		r = Math.max(-1, r);
 		index.push(index[i - 1] * (1 + r));
 		// Forward-filled weekend points carry no information (markets closed);
-		// drop exact-zero weekend returns so √252 annualization isn't diluted.
+		// drop exact-zero weekend returns so the annualization isn't diluted.
 		// UTC day-of-week keeps this deterministic across server timezones.
 		const dow = cur.date.getUTCDay();
-		if (!((dow === 0 || dow === 6) && r === 0)) returns.push(r);
+		const weekend = dow === 0 || dow === 6;
+		if (!(weekend && r === 0)) returns.push(r);
+		if (weekend && r !== 0) weekendReturns++;
 	}
-	return { returns, index };
+	const spanDays =
+		points.length > 1 ? (points[points.length - 1].date.getTime() - points[0].date.getTime()) / DAY_MS : 0;
+	return {
+		returns,
+		index,
+		periodsPerYear: observationPeriodsPerYear(returns.length, weekendReturns, spanDays)
+	};
 }
 
 /**
@@ -136,23 +185,29 @@ export function computeMaxDrawdown(points: DatedValue[]): DrawdownResult {
 }
 
 /**
- * Annualized Sharpe ratio (rf = 0): mean(daily returns) / std * sqrt(252).
+ * Annualized Sharpe ratio (rf = 0): mean(daily returns) / std * sqrt(periods).
  * Returns null when the series is too short or has zero variance to avoid
  * dividing by zero.
+ *
+ * `periodsPerYear` is the series' observation count a year (252 for a weekday
+ * series, 365.25 for a 7-day one — see `computeAdjustedSeries`). Annualizing a
+ * 7-day series with 252 understated Sharpe by ~17%.
  */
-export function computeSharpe(dailyReturns: number[]): number | null {
+export function computeSharpe(dailyReturns: number[], periodsPerYear: number = TRADING_DAYS): number | null {
 	if (dailyReturns.length < 2) return null;
 	const sd = stdDev(dailyReturns);
 	if (sd === 0) return null;
-	const result = (mean(dailyReturns) / sd) * Math.sqrt(TRADING_DAYS);
+	const periods = Number.isFinite(periodsPerYear) && periodsPerYear > 0 ? periodsPerYear : TRADING_DAYS;
+	const result = (mean(dailyReturns) / sd) * Math.sqrt(periods);
 	// Guard NaN: a NaN stddev slips past `sd === 0` (NaN === 0 is false).
 	return Number.isFinite(result) ? result : null;
 }
 
-/** Annualized volatility = std-dev of daily returns * sqrt(252). */
-export function computeVolatility(dailyReturns: number[]): number | null {
+/** Annualized volatility = std-dev of daily returns * sqrt(periodsPerYear). */
+export function computeVolatility(dailyReturns: number[], periodsPerYear: number = TRADING_DAYS): number | null {
 	if (dailyReturns.length < 2) return null;
-	const result = stdDev(dailyReturns) * Math.sqrt(TRADING_DAYS);
+	const periods = Number.isFinite(periodsPerYear) && periodsPerYear > 0 ? periodsPerYear : TRADING_DAYS;
+	const result = stdDev(dailyReturns) * Math.sqrt(periods);
 	return Number.isFinite(result) ? result : null;
 }
 
@@ -183,20 +238,26 @@ export function computeCagr(startValue: number, endValue: number, spanMs: number
 }
 
 /**
- * Total realized return over a period.
+ * Return over a period.
  *
  * `totalReturn` (dollars) = growth in realized P&L across the window
  * (`lastPnl - firstPnl`); cash deposits/withdrawals are NOT returns, they're
  * the capital base, so they're excluded from the numerator.
  *
- * `totalReturnPct` = `totalReturn / lastDeposits` where `lastDeposits` is the
- * cumulative *net* contributions (deposits − withdrawals) as of the final
- * point. This matches the user's mental model — "how much I made on the money
- * I've actually put in" — and is robust to mid-period deposits which broke the
- * old `lastValue / firstValue - 1` ratio (a small first-deposit day inflated
- * the percentage by 100x+).
+ * `totalReturnPct` = the cash-flow-adjusted (time-weighted) return of the
+ * window: `index_end / index_start - 1` on the growth index from
+ * `computeAdjustedSeries`. It is the measure CAGR, drawdown, Sharpe and the
+ * "Growth of 100" chart are built on, and the one a benchmark's price return
+ * is comparable with.
  *
- * Returns zero for empty/short series or when no capital has been deployed.
+ * It used to be `totalReturn / lifetime net deposits`. The two agree when the
+ * money went in first and the P&L came after, but the old figure was wrong
+ * whenever cash moved mid-history: a range slice divided one month's P&L by
+ * deposits made years earlier (a +10% month on $10k read as +1% for someone
+ * with $100k of lifetime deposits), and a user who had withdrawn everything
+ * was shown 0% for real gains.
+ *
+ * Returns zero for empty/short series.
  */
 export function computeReturns(points: EquityPoint[]): {
 	totalReturn: number;
@@ -206,7 +267,10 @@ export function computeReturns(points: EquityPoint[]): {
 	const first = points[0];
 	const last = points[points.length - 1];
 	const totalReturn = last.realizedPnl - first.realizedPnl;
-	const totalReturnPct = last.deposits > 0 ? totalReturn / last.deposits : 0;
+	const { index } = computeAdjustedSeries(points);
+	const start = index[0];
+	const end = index[index.length - 1];
+	const totalReturnPct = start > 0 && Number.isFinite(end) ? end / start - 1 : 0;
 	return { totalReturn, totalReturnPct };
 }
 
@@ -227,6 +291,12 @@ export function computeTradeStats(trades: readonly { pnl: number }[]): TradeStat
 		totalPnl: 0
 	};
 	if (trades.length === 0) return stats;
+
+	// Seed both extremes with the first trade. Starting from 0 kept "Best
+	// trade" at $0 on an all-losing book (and "Worst trade" at $0 on an
+	// all-winning one) — the card showed $0 instead of the real extreme.
+	stats.bestTrade = trades[0].pnl ?? 0;
+	stats.worstTrade = stats.bestTrade;
 
 	let grossWin = 0;
 	let grossLoss = 0;
@@ -269,20 +339,18 @@ export function computeBenchmarkRelative(
  * (deposits + realized P&L per day) + closed-trade list + (optional) benchmark
  * period return.
  *
- * Accepts `EquityPoint[]` rather than a flat `DatedValue[]` so `computeReturns`
- * can divide by total deposits instead of the (often tiny) first-day equity —
- * see that function's doc for why this matters. Sharpe, volatility, CAGR and
- * max drawdown are computed on the cash-flow-adjusted return/index series from
- * {@link computeAdjustedSeries} so deposits and withdrawals don't register as
- * performance; only `computeReturns`' dollar/percent figures intentionally use
- * the raw capital base.
+ * Accepts `EquityPoint[]` so every figure can be derived from the same
+ * cash-flow-adjusted return/index series of {@link computeAdjustedSeries}:
+ * deposits and withdrawals never register as performance in the return %,
+ * Sharpe, volatility, CAGR or max drawdown. Only the dollar `totalReturn` is
+ * a raw P&L sum.
  */
 export function computePerformance(
 	equityPoints: EquityPoint[],
 	trades: readonly { pnl: number }[],
 	benchmarkReturn: number | null
 ): PerformanceMetrics {
-	const { returns, index } = computeAdjustedSeries(equityPoints);
+	const { returns, index, periodsPerYear } = computeAdjustedSeries(equityPoints);
 	const datedIndex: DatedValue[] = equityPoints.map((p, i) => ({
 		date: p.date,
 		value: index[i]
@@ -300,12 +368,16 @@ export function computePerformance(
 		totalReturn,
 		totalReturnPct,
 		cagr: computeCagr(startVal, endVal, spanMs),
-		sharpe: computeSharpe(returns),
-		volatility: computeVolatility(returns),
+		sharpe: computeSharpe(returns, periodsPerYear),
+		volatility: computeVolatility(returns, periodsPerYear),
 		dailyReturns: returns,
+		periodsPerYear,
 		maxDrawdown: dd,
 		tradeStats: computeTradeStats(trades),
 		benchmarkReturn,
+		// Like for like: both sides are now cash-flow-adjusted period returns
+		// of a rebased series (the index below, SPY's price above). Alpha used
+		// to subtract SPY's return from "P&L / lifetime deposits".
 		alpha: computeBenchmarkRelative(totalReturnPct, benchmarkReturn)
 	};
 }

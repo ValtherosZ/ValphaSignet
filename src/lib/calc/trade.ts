@@ -49,6 +49,8 @@ export interface PnlResult {
 	gross: number;
 	grossPct: number;
 	net: number;
+	/** Net return on the money invested: `net / (entry × shares)` as %. */
+	netPct: number;
 }
 export function pnl(input: PnlInput): PnlResult | null {
 	const { direction, entry, exit, shares, fees = 0 } = input;
@@ -60,7 +62,8 @@ export function pnl(input: PnlInput): PnlResult | null {
 	const gross = diff * shares;
 	const grossPct = (diff / entry) * 100;
 	const net = gross - fees;
-	return { gross, grossPct, net };
+	const netPct = (net / (entry * shares)) * 100;
+	return { gross, grossPct, net, netPct };
 }
 
 export interface RiskRewardInput {

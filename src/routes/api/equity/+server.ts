@@ -5,11 +5,8 @@ import { buildEquitySeries } from '$lib/charts/equity-series';
 /**
  * GET /api/equity — ANALYTICS DIGEST (PERF-2: O(trades) → O(days + 500)).
  *
- * Previously shipped ALL closed trades + balance entries (cap 10k each) and
- * left the client to fold them into a curve — a payload that grows linearly
- * with trading history. Now the server (which already has the rows in memory)
- * computes the daily forward-filled equity series via the same pure
- * `buildEquitySeries` the client used, and returns:
+ * The server (which has the rows in memory) computes the daily forward-filled
+ * equity series via the pure `buildEquitySeries` and returns:
  *   - series:      one point per day (deposits + realizedPnl) — the ONLY thing
  *                  every chart consumes
  *   - trades:      latest 500 closed trades (table browsing, per-trade
@@ -18,47 +15,70 @@ import { buildEquitySeries } from '$lib/charts/equity-series';
  * Trade-stats for ranges older than the 500-trade window are approximate;
  * everything else (returns, drawdown, Sharpe, CAGR, curve) stays exact.
  *
- * Supabase selects stay in sync with getEquitySeries in
- * gateway/src/lib/supabase-rest.ts (legacy full-shape endpoint, kept for API
- * compatibility).
+ * The series reads EVERY trade and ledger row, oldest first, in pages. The
+ * reads used to stop at one newest-first page of 10,000: a longer history had
+ * its oldest P&L silently missing from the curve, and `totalTrades` reported
+ * the cap rather than the count.
  */
+const PAGE = 1000;
+
+type Row = Record<string, unknown>;
+
+/** Every row of a user-keyed table in a stable order, paged past PostgREST's max-rows setting. */
+async function readAllRows(
+	db: unknown,
+	table: 'closed_trades' | 'balance_entries',
+	select: string,
+	order: Array<[column: string, ascending: boolean]>,
+	userId: string
+): Promise<Row[]> {
+	const all: Row[] = [];
+	for (let from = 0; ; from += PAGE) {
+		// Untyped chain: the two tables have different row types and only
+		// generic rows are needed here (same `as any` the wallet writes use).
+		let query: any = (db as any).from(table).select(select).eq('user_id', userId);
+		for (const [column, ascending] of order) query = query.order(column, { ascending });
+		const { data, error } = await query.range(from, from + PAGE - 1);
+		if (error) throw error;
+		const rows = (data ?? []) as Row[];
+		all.push(...rows);
+		// A short page is the last one.
+		if (rows.length < PAGE) break;
+	}
+	return all;
+}
+
 export const GET: RequestHandler = async (event) => {
 	const userId = await getAuthUserId(event);
 	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
 
 	const { supabaseAdmin } = await import('@/lib/db/supabase-client');
-	const [tradesRes, entriesRes] = await Promise.all([
-		supabaseAdmin
-			.from('closed_trades')
-			.select('closed_at,pnl,symbol,entry_price,exit_price,quantity,pnl_percent')
-			.eq('user_id', userId)
-			.order('closed_at', { ascending: false })
-			.limit(10_000),
-		supabaseAdmin
-			.from('balance_entries')
-			.select('date,type,amount')
-			.eq('user_id', userId)
-			.order('date', { ascending: true })
-			.limit(10_000)
-	]);
-
-	// Errors were silently swallowed: a DB outage returned 200 with empty data
-	// and /analytics rendered the "No performance history yet" onboarding CTA
-	// instead of an error state. 502 lets the client's error branch surface.
-	if (tradesRes.error || entriesRes.error) {
-		console.error(
-			'[api/equity] read failed:',
-			tradesRes.error?.message ?? '',
-			entriesRes.error?.message ?? ''
-		);
+	let tradesAsc: Row[];
+	let entries: Row[];
+	try {
+		// Oldest first, by (closed_at, id) so pages cannot skip or repeat a row.
+		[tradesAsc, entries] = await Promise.all([
+			readAllRows(
+				supabaseAdmin,
+				'closed_trades',
+				'closed_at,pnl,symbol,entry_price,exit_price,quantity,pnl_percent',
+				[
+					['closed_at', true],
+					['id', true]
+				],
+				userId
+			),
+			readAllRows(supabaseAdmin, 'balance_entries', 'date,type,amount', [['date', true]], userId)
+		]);
+	} catch (e) {
+		// Errors were silently swallowed: a DB outage returned 200 with empty data
+		// and /analytics rendered the "No performance history yet" onboarding CTA
+		// instead of an error state. 502 lets the client's error branch surface.
+		console.error('[api/equity] read failed:', e instanceof Error ? e.message : e);
 		return Response.json({ error: 'equity_unavailable' }, { status: 502 });
 	}
 
-	const tradesAll = (tradesRes.data ?? []) as Record<string, unknown>[];
-	const entries = (entriesRes.data ?? []) as Record<string, unknown>[];
-
 	// buildEquitySeries expects chronological events.
-	const tradesAsc = [...tradesAll].reverse();
 	const series = buildEquitySeries(
 		entries as Parameters<typeof buildEquitySeries>[0],
 		tradesAsc as Parameters<typeof buildEquitySeries>[1]
@@ -71,8 +91,8 @@ export const GET: RequestHandler = async (event) => {
 				deposits: p.deposits,
 				realizedPnl: p.realizedPnl
 			})),
-			trades: tradesAll.slice(0, 500),
-			totalTrades: tradesAll.length
+			trades: tradesAsc.slice(-500).reverse(),
+			totalTrades: tradesAsc.length
 		},
 		{
 			// no-store (was private, max-age=60): the browser HTTP cache served

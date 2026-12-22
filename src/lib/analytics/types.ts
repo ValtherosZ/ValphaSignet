@@ -68,6 +68,11 @@ export interface PerformanceMetrics {
 	 * 30-day Sharpe) without recomputing locally.
 	 */
 	dailyReturns: number[];
+	/**
+	 * Observations a year the annualized figures were scaled by (252 for a
+	 * weekday series, up to 365.25 for a 7-day one).
+	 */
+	periodsPerYear: number;
 	maxDrawdown: DrawdownResult;
 	tradeStats: TradeStats;
 	/** Period return of the benchmark series, or null if unavailable. */

@@ -252,7 +252,7 @@
 					</CardHeader>
 					<CardContent class="flex flex-col gap-2">
 						{@render stat('Net P&L', currency(pnlResult?.net), true)}
-						{@render stat('Net %', pct(pnlResult ? pnlResult.grossPct : null))}
+						{@render stat('Net %', pct(pnlResult ? pnlResult.netPct : null))}
 						{@render stat('Gross $', currency(pnlResult?.gross))}
 						{@render stat('Gross %', pct(pnlResult?.grossPct))}
 					</CardContent>

@@ -10,6 +10,7 @@ import {
 	computePerformance
 } from './metrics.ts';
 import { groupBySymbol, bestAndWorst, divergingRadius } from './by-symbol.ts';
+import { rollingCagr, equityToReturnSparkline } from './sparklines.ts';
 import type { ClosedTrade } from '$lib/db/types';
 import type { DatedValue } from './types.ts';
 import type { EquityPoint } from '$lib/charts/equity-series.ts';
@@ -76,8 +77,8 @@ test('computeCagr guards non-positive start', () => {
 test('computeReturns divides by total deposits (not first-day equity)', () => {
 	// Reproduces the user's +1269% bug: $13.6 first deposit, then $100 more,
 	// ending at $186.6 equity. The old `last/first - 1` ratio saw a ~1270%
-	// return because it divided growth by the tiny $13.6 base. Correct math:
-	// pnl grew $50 on $113.6 deployed → ~44%.
+	// return because it divided growth by the tiny $13.6 base. The gain came
+	// after the second deposit, so it is measured on the $113.6 base: ~44%.
 	const r = computeReturns(
 		pts([
 			[0, 13.6, 0], // first day: $13.6 deposited, no P&L yet
@@ -297,4 +298,177 @@ test('computeAdjustedSeries hardening: NaN inputs and negative-equity crossing s
 	const empty = computeAdjustedSeries([]);
 	assert.deepEqual(empty.returns, []);
 	assert.deepEqual(empty.index, []);
+});
+
+// --- Bug sweep: figures the analytics page shows -----------------------------
+
+test('best / worst trade are real trades, not 0', () => {
+	// Both extremes started at 0, so an all-losing book showed "Best trade $0"
+	// and an all-winning one "Worst trade $0".
+	const losing = computeTradeStats([{ pnl: -10 }, { pnl: -20 }, { pnl: -5 }]);
+	assert.equal(losing.bestTrade, -5, 'the smallest loss is the best trade');
+	assert.equal(losing.worstTrade, -20);
+	assert.equal(computeTradeStats([{ pnl: -10 }, { pnl: -20 }]).bestTrade, -10);
+	const winning = computeTradeStats([{ pnl: 10 }, { pnl: 2 }]);
+	assert.equal(winning.bestTrade, 10);
+	assert.equal(winning.worstTrade, 2);
+	const none = computeTradeStats([]);
+	assert.equal(none.bestTrade, 0);
+	assert.equal(none.worstTrade, 0);
+});
+
+test('P&L made with no capital left still counts', () => {
+	// Deposit $1,000, withdraw it all, then lose $50 on a position opened
+	// before the withdrawal. The base that day is 0; the loss used to be
+	// forced to a 0% return and never reached drawdown, Sharpe or volatility.
+	const points = utcPts([
+		[0, 1000, 0],
+		[1, 0, 0], // withdrawal
+		[2, 0, -50]
+	]);
+	const { returns, index } = computeAdjustedSeries(points);
+	assert.equal(returns[0], 0, 'the withdrawal itself is not a return');
+	assert.ok(Math.abs(returns[1] - -0.05) < 1e-12, 'measured on the last positive base ($1,000)');
+	assert.ok(Math.abs(index[2] - 0.95) < 1e-12);
+	assert.ok(Math.abs(computePerformance(points, [], null).maxDrawdown.maxDrawdown - -0.05) < 1e-12);
+
+	// The same for a gain.
+	const gain = computeAdjustedSeries(
+		utcPts([
+			[0, 1000, 0],
+			[1, 0, 0],
+			[2, 0, 50]
+		])
+	);
+	assert.ok(Math.abs(gain.index[2] - 1.05) < 1e-12);
+});
+
+test('period return ignores cash that moved after the gain', () => {
+	// Had $10k and made $1k (+10%), then deposited $90k. Dividing by the
+	// end-of-period deposits read that as +1%.
+	const lateDeposit = computeReturns(
+		pts([
+			[0, 10_000, 0],
+			[1, 10_000, 1000],
+			[2, 100_000, 1000]
+		])
+	);
+	assert.equal(lateDeposit.totalReturn, 1000);
+	assert.ok(Math.abs(lateDeposit.totalReturnPct - 0.1) < 1e-12);
+
+	// Had $100k and made $1k (+1%), then withdrew $99k. The old figure: +100%.
+	const afterWithdrawal = computeReturns(
+		pts([
+			[0, 100_000, 0],
+			[1, 100_000, 1000],
+			[2, 1_000, 1000]
+		])
+	);
+	assert.ok(Math.abs(afterWithdrawal.totalReturnPct - 0.01) < 1e-12);
+
+	// Withdrew everything: the gain is still a gain (it showed 0%: 100 / 0).
+	const allOut = computeReturns(
+		pts([
+			[0, 1000, 0],
+			[1, 1000, 100],
+			[2, 0, 100]
+		])
+	);
+	assert.ok(Math.abs(allOut.totalReturnPct - 0.1) < 1e-12);
+
+	// No cash movement after the first deposit: P&L / deposit, as before.
+	const plain = computeReturns(
+		pts([
+			[0, 1000, 0],
+			[1, 1000, 250]
+		])
+	);
+	assert.ok(Math.abs(plain.totalReturnPct - 0.25) < 1e-12);
+});
+
+test('alpha compares like with like on a range slice', () => {
+	// Slice: baseline $100k, +$1k, then another $100k deposited. The period's
+	// cash-flow-adjusted return is +1%; SPY did +0.7%.
+	const m = computePerformance(
+		utcPts([
+			[0, 100_000, 0],
+			[1, 100_000, 1000],
+			[2, 200_000, 1000]
+		]),
+		[],
+		0.007
+	);
+	assert.ok(Math.abs(m.totalReturnPct - 0.01) < 1e-12);
+	// Outperformed by 0.3 points. The old base (P&L / end-of-period deposits =
+	// 0.5%) called it an underperformance of 0.2.
+	assert.ok(m.alpha !== null && Math.abs(m.alpha - 0.003) < 1e-12);
+});
+
+test('annualization follows the series cadence: 252 weekday, 365.25 seven-day', () => {
+	// Three full weeks of transitions: Jan 7 2024 is a Sunday, so day 6 → day
+	// 27 runs Monday … Sunday exactly three times (15 weekdays, 6 weekend days).
+	const build = (sevenDay: boolean): EquityPoint[] => {
+		const rows: Array<[number, number, number]> = [];
+		let pnl = 0;
+		for (let d = 6; d <= 27; d++) {
+			const dow = utcDay(d).getUTCDay();
+			const weekend = dow === 0 || dow === 6;
+			if (d > 6 && (sevenDay || !weekend)) pnl += d % 2 ? 1.5 : -0.5;
+			rows.push([d, 1000, pnl]);
+		}
+		return utcPts(rows);
+	};
+
+	const weekday = computeAdjustedSeries(build(false));
+	assert.equal(weekday.returns.length, 15);
+	assert.equal(weekday.periodsPerYear, 252, 'a weekday series keeps the convention');
+
+	const sevenDay = computePerformance(build(true), [], null);
+	assert.ok(Math.abs(sevenDay.periodsPerYear - 365.25) < 1e-9);
+	// Same mean and std-dev, scaled by the series' own cadence instead of 252.
+	const asIf252 = computeSharpe(sevenDay.dailyReturns, 252);
+	assert.ok(asIf252 !== null && sevenDay.sharpe !== null);
+	assert.ok(
+		Math.abs(sevenDay.sharpe / asIf252 - Math.sqrt(365.25 / 252)) < 1e-9,
+		`ratio ${sevenDay.sharpe / asIf252}`
+	);
+	// The understatement the old fixed 252 produced: about 17%.
+	assert.ok(sevenDay.sharpe / asIf252 > 1.17 && sevenDay.sharpe / asIf252 < 1.21);
+
+	// Too short to tell the cadence: the 252 convention.
+	assert.equal(computeAdjustedSeries(utcPts([[0, 100, 0], [1, 100, 5], [2, 100, 9]])).periodsPerYear, 252);
+	assert.equal(computeAdjustedSeries([]).periodsPerYear, 252);
+});
+
+test('rollingCagr measures the trailing year, not since inception', () => {
+	// Flat for a year, then +10% in one day, then flat again.
+	const rows: Array<[number, number, number]> = [];
+	for (let d = 0; d <= 730; d++) rows.push([d, 1000, d >= 365 ? 100 : 0]);
+	const out = rollingCagr(utcPts(rows));
+
+	assert.equal(out.length, 731);
+	assert.equal(out[0], null);
+	assert.equal(out[364], null, 'no baseline a year back yet');
+	// First point with a full year of history: exactly the trailing year.
+	assert.ok(out[365] !== null && Math.abs(out[365] - 10) < 0.05, `day 365: ${out[365]}`);
+	// 100 days later the gain is still inside the trailing year. The old scan
+	// anchored on inception (a 465-day span) and showed about 7.7%.
+	assert.ok(out[465] !== null && Math.abs(out[465] - 10) < 0.05, `day 465: ${out[465]}`);
+	assert.ok(out[500] !== null && Math.abs(out[500] - 10) < 0.05, `day 500: ${out[500]}`);
+	// Once the gain is more than a year old it drops out of the window.
+	assert.ok(out[730] !== null && Math.abs(out[730]) < 1e-9, `day 730: ${out[730]}`);
+	assert.deepEqual(rollingCagr(utcPts([[0, 100, 0]])), []);
+});
+
+test('the hero sparkline ends on the Total Return figure', () => {
+	const slice = utcPts([
+		[0, 10_000, 0],
+		[1, 10_000, 1000],
+		[2, 100_000, 1000]
+	]);
+	const line = equityToReturnSparkline(slice);
+	assert.equal(line.length, 3);
+	assert.equal(line[0], 0);
+	assert.ok(Math.abs(line[2] / 100 - computeReturns(slice).totalReturnPct) < 1e-12);
+	assert.deepEqual(equityToReturnSparkline(utcPts([[0, 10, 0]])), []);
 });

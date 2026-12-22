@@ -8,7 +8,8 @@
  */
 import type { ClosedTrade } from '$lib/db/types';
 import type { DatedValue } from './types';
-import { computeAdjustedSeries } from './metrics';
+// Explicit `.ts`: node --test imports this file directly (no bundler).
+import { computeAdjustedSeries } from './metrics.ts';
 import type { EquityPoint } from '$lib/charts/equity-series';
 
 const TRADING_DAYS = 252;
@@ -17,21 +18,16 @@ const YEAR_MS = DAY_MS * 365.25;
 
 /**
  * Cumulative return % from the start of the equity slice to each subsequent
- * point. Returns are computed against capital deployed as of each day
- * (mirrors `computeReturns`), so mid-period deposits don't inflate the curve.
+ * point, on the cash-flow-adjusted growth index (`computeAdjustedSeries`) —
+ * the same measure as the "Total Return" KPI, so the sparkline's last point
+ * is the number shown next to it.
  *
  * Output is one entry per input point; the page typically slices the tail.
  */
 export function equityToReturnSparkline(points: EquityPoint[]): number[] {
 	if (points.length < 2) return [];
-	const out: number[] = [0];
-	const first = points[0];
-	for (let i = 1; i < points.length; i++) {
-		const p = points[i];
-		const pnlGrowth = p.realizedPnl - first.realizedPnl;
-		out.push(p.deposits > 0 ? (pnlGrowth / p.deposits) * 100 : 0);
-	}
-	return out;
+	const { index } = computeAdjustedSeries(points);
+	return index.map((v) => (v / index[0] - 1) * 100);
 }
 
 /** Population standard deviation (matches the one metrics.ts uses). */
@@ -48,13 +44,20 @@ function mean(xs: number[]): number {
 
 /**
  * Rolling annualized Sharpe ratio across the daily-returns series. Window is
- * in trading days; step is 1 so the sparkline is smooth. Returns one Sharpe
+ * in observations; step is 1 so the sparkline is smooth. Returns one Sharpe
  * value per completed window; empty when there isn't enough data.
+ *
+ * `periodsPerYear` is the series' own observation count a year (see
+ * `computeAdjustedSeries`) so the sparkline is scaled like the Sharpe KPI.
  *
  * Values outside the typical [-3, +5] band are clamped so a single outlier
  * window doesn't dominate the y-axis of the mini-chart.
  */
-export function rollingSharpe(dailyReturns: number[], window = 30): number[] {
+export function rollingSharpe(
+	dailyReturns: number[],
+	window = 30,
+	periodsPerYear: number = TRADING_DAYS
+): number[] {
 	if (dailyReturns.length < window) return [];
 	const out: number[] = [];
 	for (let i = window - 1; i < dailyReturns.length; i++) {
@@ -64,7 +67,7 @@ export function rollingSharpe(dailyReturns: number[], window = 30): number[] {
 			out.push(0);
 			continue;
 		}
-		const raw = (mean(slice) / sd) * Math.sqrt(TRADING_DAYS);
+		const raw = (mean(slice) / sd) * Math.sqrt(periodsPerYear);
 		out.push(Math.max(-3, Math.min(5, raw)));
 	}
 	return out;
@@ -133,28 +136,32 @@ export function cumulativeProfitFactor(trades: { closed_at: string; pnl: number 
  * reads as ~+1180%/yr on raw equity, ~0% on the index).
  *
  * Mirrors `computeCagr` math: (end/start)^(1/years) - 1, expressed as %.
+ *
+ * The baseline of a trailing window is the NEAREST earlier point that is at
+ * least `windowDays` old. The scan used to run forward from the first point
+ * and stop at the first match, which is the OLDEST point that far back —
+ * once a history passed a year that was always inception, so the "1Y CAGR"
+ * line was really since-inception CAGR (a flat year after a +10% one still
+ * showed 7.7%).
  */
 export function rollingCagr(points: EquityPoint[], windowDays = 365): (number | null)[] {
 	if (points.length < 2) return [];
 	const { index } = computeAdjustedSeries(points);
 	const out: (number | null)[] = [];
+	const windowMs = windowDays * DAY_MS;
+	// The baseline only ever moves forward as `i` does, so this is one pass.
+	let baseline = 0;
 	for (let i = 0; i < points.length; i++) {
-		// Find the earliest prior point that's ≥ windowDays older than cur.
-		let baselineIdx = -1;
-		for (let j = 0; j < i; j++) {
-			const span = points[i].date.getTime() - points[j].date.getTime();
-			if (span >= windowDays * DAY_MS) {
-				baselineIdx = j;
-				break;
-			}
+		while (
+			baseline + 1 < i &&
+			points[i].date.getTime() - points[baseline + 1].date.getTime() >= windowMs
+		) {
+			baseline++;
 		}
-		const baseValue = baselineIdx === -1 ? null : index[baselineIdx];
-		if (baseValue === null || !(baseValue > 0)) {
-			out.push(null);
-			continue;
-		}
-		const years = (points[i].date.getTime() - points[baselineIdx].date.getTime()) / YEAR_MS;
-		if (years <= 0) {
+		const spanMs = points[i].date.getTime() - points[baseline].date.getTime();
+		const baseValue = index[baseline];
+		const years = spanMs / YEAR_MS;
+		if (i === 0 || spanMs < windowMs || !(baseValue > 0) || years <= 0) {
 			out.push(null);
 			continue;
 		}
