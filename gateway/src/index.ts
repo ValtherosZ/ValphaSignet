@@ -33,7 +33,7 @@ import {
 	isQuotaGuardWindow,
 	isKeepWarmWindow
 } from './lib/schedule';
-import { forbidden, rateLimited, clerkOnly, internalOnly, adminOnly, premiumOnly, limitIp } from './lib/http';
+import { unauthorized, rateLimited, clerkOnly, internalOnly, adminOnly, premiumOnly, limitIp } from './lib/http';
 import { handleQuotesBatch } from './routes/quotes';
 import { handleCandles } from './routes/candles';
 import { handleHistory, warmHistory } from './routes/history';
@@ -136,10 +136,18 @@ function corsHeaders(env: Env, requestOrigin?: string): Record<string, string> {
 	};
 }
 
-/** Dual auth: internal secret OR verified Clerk JWT, else 403 Forbidden. **/
+/**
+ * Dual auth: internal secret OR verified Clerk JWT, else 401.
+ *
+ * 401, not 403: no valid credential was presented (missing, expired, unknown).
+ * The client runs its session-expiry recovery on 401 only, so an expired JWT
+ * answered with 403 never triggered it — the tab just kept failing until a
+ * full reload. Permission failures (wrong kind of caller, plan too low) stay
+ * on 403 in the guards.
+ */
 const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 	const ctx = await resolveAuth(c.req.header('authorization'), c.env);
-	if (!ctx) return forbidden();
+	if (!ctx) return unauthorized();
 	c.set('auth', ctx);
 
 	// Per-client rate limit on user-facing reads. Trusted internal callers

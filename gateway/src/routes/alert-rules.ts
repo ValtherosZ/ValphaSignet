@@ -20,7 +20,9 @@ import {
 import { tierLimits, limitReachedMessage } from '../lib/tiers';
 import {
 	parseAlertRuleCreate,
-	parseAlertRuleUpdate
+	parseAlertRuleUpdate,
+	isInvestorOnlyAlertMetric,
+	INVESTOR_ONLY_METRIC_MESSAGE
 } from '../../../packages/shared/src/alert-rules';
 
 /**
@@ -94,6 +96,12 @@ export async function handleAlertRuleCreate(env: Env, userId: string, req: Reque
 
 	const status = await getUserSubscriptionStatus(env, userId).catch(() => 'free');
 	const limits = tierLimits(status);
+	// Investor-only metrics are enforced here too, not only by the dialog: the
+	// shared parser accepts them from anyone. (A failed plan lookup reads as
+	// 'free', which refuses — fail closed.)
+	if (isInvestorOnlyAlertMetric(metric) && status !== 'investor') {
+		return Response.json({ error: INVESTOR_ONLY_METRIC_MESSAGE }, { status: 403 });
+	}
 	// FAIL CLOSED: the tier caps below are checked against this list. When it
 	// cannot be read the caps cannot be enforced — answering as if the user
 	// had zero rules handed out unlimited rules during a Supabase blip.
