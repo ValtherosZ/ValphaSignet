@@ -313,14 +313,17 @@ export const GET: RequestHandler = async ({ request, url }) => {
 				// LINE push — simple text message for fundamental alerts (premium+ only).
 				if (rule.channels.includes('line')) {
 					const lineUserId = lineUsers.get(rule.user_id);
-					if (!lineUserId) continue;
 					// Tier gate: LINE delivery requires premium or above.
-					const userTier = await tierFor(rule.user_id);
-					if (userTier === 'free') continue;
-					// sendText returns a structured result and logs failures with
-					// the [line] prefix — no silent drops, no thrown errors.
-					const r = await sendText(lineUserId, `${title}\n${message}`);
-					if (r.ok) linePushed++;
+					const userTier = lineUserId ? await tierFor(rule.user_id) : 'free';
+					// Guarded with an inner block, never `continue`: a `continue`
+					// here also skipped the Telegram send below for any rule whose
+					// user had no LINE account linked.
+					if (lineUserId && userTier !== 'free') {
+						// sendText returns a structured result and logs failures with
+						// the [line] prefix — no silent drops, no thrown errors.
+						const r = await sendText(lineUserId, `${title}\n${message}`);
+						if (r.ok) linePushed++;
+					}
 				}
 
 				// Telegram push — free-form sendMessage (no templates). Mirrors

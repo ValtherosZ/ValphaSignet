@@ -9,6 +9,16 @@ const FROM = env.ALERT_EMAIL_FROM || "ValphaSignet Alerts <onboarding@resend.dev
 // clients can't load relative URLs).
 const SITE_URL = (env.PUBLIC_SITE_URL || "https://www.valphasignet.xyz").replace(/\/$/, "")
 
+/** Escape untrusted text (provider headlines, sources, URLs) for HTML markup. */
+function escHtml(v: unknown): string {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+}
+
 
 
 let client: Resend | null = null
@@ -606,8 +616,8 @@ function renderDigestHtml(d: DigestEmail): string {
         ? `<table style="width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;margin-bottom:16px"><tr><td style="padding:14px 16px">
             <p style="font-size:13px;font-weight:700;color:#0f4d56;margin:0 0 10px">Your Stocks in the News</p>
             ${d.news.map((n) => `<p style="font-size:12px;margin:0 0 8px;line-height:1.5">
-              <a href="${n.url}" style="color:#0f2e33;font-weight:600;text-decoration:none"><strong>${n.symbol}</strong> — ${n.headline}</a>
-              <span style="color:#94a3b8;font-size:11px">${n.source ? ` · ${n.source}` : ""}</span>
+              ${/^https?:\/\//i.test(String(n.url ?? "")) ? `<a href="${escHtml(n.url)}" style="color:#0f2e33;font-weight:600;text-decoration:none" rel="noopener noreferrer"><strong>${escHtml(n.symbol)}</strong> — ${escHtml(n.headline)}</a>` : `<strong>${escHtml(n.symbol)}</strong> — ${escHtml(n.headline)}`}
+              <span style="color:#94a3b8;font-size:11px">${n.source ? ` · ${escHtml(n.source)}` : ""}</span>
             </p>`).join("")}
           </td></tr></table>`
         : ""}
