@@ -59,6 +59,9 @@ export const GET: RequestHandler = async (event) => {
 	// outage rendered "No positions yet" as if the user had none.
 	let walletFailed = false;
 	let positionsFailed = false;
+	// A failed history read is flagged too: "no closed trades / no strategies"
+	// on a DB blip looked like the user's records had vanished.
+	let historyFailed = false;
 	const [wallet, positions, closedTrades, strategies] = await Promise.all([
 		getWalletSettings(userId)
 			.then((w) => w ?? initWallet(0, userId))
@@ -70,8 +73,14 @@ export const GET: RequestHandler = async (event) => {
 			positionsFailed = true;
 			return [];
 		}),
-		getClosedTrades(50, userId).catch(() => []),
-		getStrategies(userId).catch(() => [])
+		getClosedTrades(50, userId).catch(() => {
+			historyFailed = true;
+			return [];
+		}),
+		getStrategies(userId).catch(() => {
+			historyFailed = true;
+			return [];
+		})
 	]);
 
 	let quotes: Record<string, unknown> = {};
@@ -94,7 +103,7 @@ export const GET: RequestHandler = async (event) => {
 		strategies,
 		cash: wallet?.cash_balance ?? 0,
 		quotes,
-		...(walletFailed || positionsFailed ? { degraded: true } : {})
+		...(walletFailed || positionsFailed || historyFailed ? { degraded: true } : {})
 	});
 };
 
