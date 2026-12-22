@@ -20,8 +20,9 @@
 		benchmarkSymbol?: string;
 		/**
 		 * Pre-computed portfolio return for the period, as a fraction (0.1 = 10%).
-		 * The page owns this because Total Return must be divided by *capital
-		 * deployed*, not first-day equity — see `computeReturns` in metrics.ts.
+		 * The page owns this — it is the cash-flow-adjusted period return from
+		 * `computeReturns` (metrics.ts), the same kind of figure as the
+		 * benchmark's price return, so the two compare like for like.
 		 */
 		portfolioReturnPct?: number | null;
 		loading?: boolean;

@@ -161,7 +161,7 @@
 	const heroSparkline = $derived(tail(equityToReturnSparkline(equitySlice), 60));
 
 	// KPI strip values + sparklines.
-	const sharpeSpark = $derived(tail(rollingSharpe(scoped.dailyReturns, 30)));
+	const sharpeSpark = $derived(tail(rollingSharpe(scoped.dailyReturns, 30, scoped.periodsPerYear)));
 	const winRateSpark = $derived(tail(cumulativeWinRate(scopedTrades)));
 	const ddSpark = $derived(tail(drawdownSparkline(scoped.maxDrawdown.series)));
 	const cagrSparkRaw = $derived(rollingCagr(equitySlice));

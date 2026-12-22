@@ -68,6 +68,16 @@ test('pnl: with fees reduces net only', () => {
 	assert.ok(r);
 	assert.equal(round(r.gross), 500);
 	assert.equal(round(r.net), 490);
+	// Net % is the net result on the money invested: 490 / 5,000. The
+	// calculator used to print the gross % (10.00%) on its "Net %" row.
+	assert.equal(round(r.netPct), 9.8);
+	assert.equal(round(r.grossPct), 10);
+});
+
+test('pnl: without fees the net and gross percentages agree', () => {
+	const r = pnl({ direction: 'short', entry: 100, exit: 90, shares: 10 });
+	assert.ok(r);
+	assert.equal(round(r.netPct), round(r.grossPct));
 });
 
 test('pnl: invalid -> null', () => {
