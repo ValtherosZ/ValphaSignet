@@ -486,3 +486,52 @@ Closed as not this round: MON-9 (fees), screenshots, broker auto-sync, and SET t
 | Copy and terminology | Agent died on the rate limit; covered by a focused pass of mine (3.15) | 1 |
 
 Attempts above one are because the provider's rate limit killed the earlier run.
+
+## 8. Bug sweep (2026-12-23): what happened to each finding
+
+A second pass over `main` at `3f6d94c`: the P1 items above were re-checked against the code one by one, and five fresh hunts looked for new bugs. Every finding below marked fixed was read in code before the fix and, where the logic could be isolated, reproduced in a unit test first. The full reports are in `/private/var/folders/p2/hlnpqms17xng0x39xdtbmhxw0000gn/T/opencode/bug-sweep/`.
+
+Not everything was reached: three lanes died on the plan's usage limit and produced nothing (quotes and warm; plans, AI and news; screens, design and CI). Those areas are **unverified**, not clean.
+
+### 8.1 Fixed, waiting to be merged
+
+| PR | Area | Items |
+|---|---|---|
+| #259 | App | ACC-3, ACC-4, SEC-3, SEC-9, SEC-14, SEC-15, SEC-19 (migration 036), SEC-21, SEC-22, MON-6, MON-18, the `update` action (any column could be rewritten and a negative quantity credited cash), the profile read and the Stripe abort in both erasure routes, the export's missing journal table, `ensurePreferences` insert race, BFF claim only on active rules, paged rules read, email HTML escaping (the AI briefing and every provider field), big-moves cron failing loudly, `fix-entry-prices` admin-only, the token cache across an account switch (10 tests), `sumClosedPnl` paging |
+| #260 | Worker | API-1, API-8, API-9, OBS-1, OBS-2, SEC-3, the tier ceiling failing open, the `degraded` flag that could never fire, `/subscription` downgrading paying users to free, the 100-parameter D1 cliff (alert quotes and the economic dedupe), zero-price quote rows, claim only on active rules, push queued after a failed insert, paged rules read, failed rule delete reported as ok, wrong default preferences on a failed read, warm logging |
+| #261 | Analytics | MATH-1 to MATH-8: the "1Y CAGR" sparkline was since inception; best/worst trade showed $0; Sharpe and volatility annualized with 252 for 7-day traders; a loss made with no capital left was dropped; "Total Return %" divided by lifetime deposits and was wrong on every range tab; alpha compared unlike figures; the equity digest stopped at 10,000 trades; the calculator printed the gross % as "Net %" |
+| #262 | Journal | The conversion deleted the trades it could not convert, dropped screenshots, and had no defined order for fills with the same time. Edits migration 034 in place (not applied yet). |
+
+Two migrations in #259 need the owner in the Supabase SQL editor: **035** (the consent ledger could not record Telegram) and **036** (Telegram link codes were not unique). Both are idempotent and each is covered by a PGlite test that reproduces the bug first. #260 needs a manual Worker deploy after merge.
+
+### 8.2 Checked and not a bug
+
+| ID | Why |
+|---|---|
+| ALR-6, alerts NEW-2, alerts NEW-3 | LINE links only after the toggle is on; Telegram links first and its toggle is disabled until linked. Each link function matches its own flow. Unifying the two flows is a UX choice for the owner, not a defect. |
+| alert logic NEW-3 | A trigger inside the cooldown is suppressed on purpose. |
+| CLI-6 | The dialog uses the shared quotes hook. |
+| REV-5 | The journal classifies crypto by the `-USD` suffix, the same rule the app uses. |
+
+### 8.3 Confirmed, still open
+
+**Security and privacy** (next after the sweep): SEC-8 (no rate limit on keyless provider proxies), SEC-10 (support form has no rate limit), SEC-13 (test routes that send messages are GETs), SEC-16 (no rate limit or origin check on the Sentry tunnel and the report routes), SEC-18 (`@ts-nocheck` in the database layer), SEC-20 (falls back to the anon client when the service key is missing), ACC-11 (no Clerk `user.deleted` webhook), ACC-12 (the `['trades', symbol]` query key is not user-scoped), PRIV-1 and PRIV-2 (the privacy page is out of date), alerts NEW-5 (notifications are marked read after 7 days, undisclosed).
+
+**Alerts**: ALR-2, ALR-3, ALR-4, ALR-7, ALR-8, ALR-9, ALR-10, ALR-11, ALR-12, ALR-13, ALR-14, ALR-15, ALR-16, ALR-17, ALR-18, ALR-19, alerts NEW-1 (one write per rule per run on the BFF), alerts NEW-4 (a one-shot rule is paused before it has delivered), alert logic NEW-4 (a `change_percent` rule keeps Friday's value as its baseline over the weekend and misses a gap at Monday's open).
+
+**Money**: MON-4, MON-7, MON-8, MON-11, MON-12, MON-13, MON-14, MON-15, MON-16, MON-17, MON-19, ONB-2, money NEW-2 (deleting a closed trade does not reverse its cash), money NEW-3.
+
+**Outbound**: OUT-2, OUT-3, OUT-5, OUT-6, OUT-7, OUT-8, OUT-9, OUT-10, OUT-12, OUT-15, OUT-16, outbound NEW-1, NEW-2, NEW-3. Two are the owner's: OUT-13 (set the verified sender once the Resend domain is verified) and OUT-14 (one support address).
+
+**API and client**: API-3 (the trades read still answers an empty list), API-4, API-5, API-6, API-10, API-11, API-14, API-15, CLI-2, CLI-3, CLI-4, CLI-5, CLI-7, CLI-8, CLI-9, CLI-10, CLI-11, CLI-12, CLI-13, CLI-14, CLI-15, OBS-3, OBS-4, auth NEW-5 (the ops card only sees the 100 most recent Clerk users).
+
+**Journal, before the journal API ships**: REV-3 (`setCash` and `recalculateCash` write the wallet directly and a journal RPC would overwrite them), REV-7 (the legacy open and close RPCs stay live after conversion and would create ghost positions).
+
+### 8.4 Found while fixing, not in any report
+
+- Fixed: the `update` action accepted any column, including `user_id`; the consent ledger never recorded Telegram and never read its insert error; the Worker's `degraded` flag was dead code; the strict plan lookup let a 401 through; the news-image proxy served SVG under the app's origin (script on `valphasignet.xyz` from a link); fills with the same timestamp replayed in random order inside one import; the hero sparkline divided by lifetime deposits.
+- Open: MON-NEW-4. A crypto position bought through `open_or_merge_position` is stored as `stock` (migration 012 hardcodes it, and the buy route ignores the type the dialog sends). The AI chat prompt then labels it a stock. The rebuild only fixes rows it creates.
+
+### 8.5 Definition change to know about
+
+"Total Return %" on the analytics page is now the cash-flow-adjusted return of the period, the same figure CAGR, drawdown, Sharpe and the "Growth of 100" chart are built on. It equals the old figure whenever no money moved after the first deposit. It differs when it did: a deposit after a gain used to dilute the return, a withdrawal used to inflate it, withdrawing everything showed 0%, and every range tab divided one period's P&L by years of deposits.
