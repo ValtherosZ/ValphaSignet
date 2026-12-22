@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAlertRuleCreate, parseAlertRuleUpdate } from './alert-rules.ts';
+import {
+	parseAlertRuleCreate,
+	parseAlertRuleUpdate,
+	isInvestorOnlyAlertMetric,
+	INVESTOR_ONLY_ALERT_METRICS,
+	INVESTOR_ONLY_METRIC_MESSAGE
+} from './alert-rules.ts';
 
 const validCreate = {
 	symbol: 'NVDA',
@@ -57,4 +63,22 @@ test('update: rejects no-id or nothing-valid', () => {
 	assert.equal(parseAlertRuleUpdate({ id: '', updates: { threshold: 1 } }), null);
 	assert.equal(parseAlertRuleUpdate({ id: 'x', updates: { user_id: 'y' } }), null);
 	assert.equal(parseAlertRuleUpdate(null), null);
+});
+
+test('the parser accepts Investor-only metrics: the tier gate is the API job', () => {
+	// This is why both runtimes must check `isInvestorOnlyAlertMetric` — a
+	// free user can send this payload directly.
+	assert.ok(parseAlertRuleCreate({ ...validCreate, metric: 'rsi' }));
+	assert.ok(parseAlertRuleCreate({ ...validCreate, metric: 'pe_ratio' }));
+});
+
+test('Investor-only metrics are exactly RSI and P/E', () => {
+	assert.deepEqual([...INVESTOR_ONLY_ALERT_METRICS], ['rsi', 'pe_ratio']);
+	assert.equal(isInvestorOnlyAlertMetric('rsi'), true);
+	assert.equal(isInvestorOnlyAlertMetric('pe_ratio'), true);
+	for (const metric of ['price', 'volume', 'market_cap', 'dividend_yield', 'change_percent', '']) {
+		assert.equal(isInvestorOnlyAlertMetric(metric), false, metric);
+	}
+	// The client shows its upgrade prompt by matching on this word.
+	assert.match(INVESTOR_ONLY_METRIC_MESSAGE, /upgrade/i);
 });
