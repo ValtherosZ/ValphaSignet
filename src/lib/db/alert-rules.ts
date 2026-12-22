@@ -18,12 +18,24 @@ export async function getActiveAlertRules(userId?: string): Promise<AlertRule[]>
  * server handler — never from a user request path.
  */
 export async function getAllActiveAlertRulesGlobal(): Promise<AlertRule[]> {
-  const { data, error } = await supabaseAdmin
-    .from("alert_rules")
-    .select("id,user_id,symbol,metric,operator,threshold,channels,cooldown_minutes,one_shot,is_active,trigger_count,last_triggered_at,last_evaluated_value,created_at")
-    .eq("is_active", true)
-  if (error) throw error
-  return data || []
+  // Paged past PostgREST's max-rows setting (Supabase default 1000): one
+  // unbounded select silently returns only the first page, and rules beyond
+  // it were never fetched — so never evaluated. Stable order by primary key.
+  const PAGE = 1000
+  const all: AlertRule[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabaseAdmin
+      .from("alert_rules")
+      .select("id,user_id,symbol,metric,operator,threshold,channels,cooldown_minutes,one_shot,is_active,trigger_count,last_triggered_at,last_evaluated_value,created_at")
+      .eq("is_active", true)
+      .order("id", { ascending: true })
+      .range(from, from + PAGE - 1)
+    if (error) throw error
+    const rows = (data || []) as AlertRule[]
+    all.push(...rows)
+    if (rows.length < PAGE) break
+  }
+  return all
 }
 
 export async function getAllAlertRules(userId?: string): Promise<AlertRule[]> {
@@ -98,6 +110,9 @@ export async function deleteAlertRule(id: string, userId?: string) {
 export async function tryClaimRule(id: string, cooldownMinutes: number, currentTriggerCount: number, userId?: string): Promise<boolean> {
   const cooldownMs = cooldownMinutes * 60_000
   const cutoff = new Date(Date.now() - cooldownMs).toISOString()
+  // `is_active` is part of the claim: a rule the user paused (or a one-shot
+  // an overlapping tick already retired) between the rules fetch and this
+  // claim must not fire.
   const { data, error } = await supabaseAdmin
     .from("alert_rules")
     .update({
@@ -106,6 +121,7 @@ export async function tryClaimRule(id: string, cooldownMinutes: number, currentT
     })
     .eq("id", id)
     .eq("user_id", requireUserId(userId))
+    .eq("is_active", true)
     .or(`last_triggered_at.is.null,last_triggered_at.lt.${cutoff}`)
     .select("id")
   if (error) throw error

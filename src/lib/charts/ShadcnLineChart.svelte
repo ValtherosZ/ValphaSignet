@@ -26,7 +26,7 @@
 	let containerEl = $state<HTMLDivElement | null>(null);
 
 	// SVG presentation attributes don't resolve CSS vars — resolve to a
-	// concrete color at the scoped container, same as TanStackCandlestick.
+	// concrete color at the scoped container.
 	const strokeColor = $derived.by(() => {
 		void containerEl;
 		const m = color.match(/^var\((--[\w-]+)\)$/);

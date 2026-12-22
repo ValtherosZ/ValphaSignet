@@ -1,5 +1,8 @@
 import { Resend } from "resend"
 import { env } from '$env/dynamic/private';
+// escHtml + renderBriefingHtml live in ./email-html — free of env/server
+// imports, so the escaping of AI and provider text is unit-tested.
+import { escHtml, renderBriefingHtml } from "./email-html"
 
 const RESEND_API_KEY = env.RESEND_API_KEY || ""
 // Until you verify a custom domain in Resend, the only allowed sender is
@@ -8,17 +11,6 @@ const FROM = env.ALERT_EMAIL_FROM || "ValphaSignet Alerts <onboarding@resend.dev
 // Public site origin — used for absolute links and the logo in emails (email
 // clients can't load relative URLs).
 const SITE_URL = (env.PUBLIC_SITE_URL || "https://www.valphasignet.xyz").replace(/\/$/, "")
-
-/** Escape untrusted text (provider headlines, sources, URLs) for HTML markup. */
-function escHtml(v: unknown): string {
-  return String(v ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;")
-}
-
 
 
 let client: Resend | null = null
@@ -254,7 +246,7 @@ function badgeHtml(symbol: string, size: number): string {
 /** Logo table cell: PNG when available, initials badge otherwise. */
 function logoCellHtml(logo: string | null | undefined, symbol: string, size: number): string {
   const img = logo
-    ? `<img src="${logo}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px;border-radius:${Math.round(size / 5)}px;display:block;border:0">`
+    ? `<img src="${escHtml(logo)}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px;border-radius:${Math.round(size / 5)}px;display:block;border:0">`
     : badgeHtml(symbol, size)
   return `<td width="${size + 6}" style="width:${size + 6}px;vertical-align:middle;padding-right:8px">${img}</td>`
 }
@@ -355,17 +347,17 @@ function renderHtml(a: AlertEmail, series: TrendSeries | null = null, logo: stri
       <table style="width:100%;border-collapse:collapse;margin-bottom:4px"><tr>
         ${logoCellHtml(logo, a.symbol, 30)}
         <td style="vertical-align:middle">
-          <span style="display:block;font-size:15px;font-weight:600;color:#0f2e33">${assetName}</span>
+          <span style="display:block;font-size:15px;font-weight:600;color:#0f2e33">${escHtml(assetName)}</span>
           <span style="display:block;font-size:34px;font-weight:800;color:#0f172a;margin:2px 0 4px">${a.price != null ? fmtPrice(a.price) : ""} ${absPct ? `<span style="font-size:16px;font-weight:700;color:${changeColor}">${arrow} ${absPct}%</span>` : ""}</span>
           ${moveLine ? `<span style="display:block;font-size:13px;color:#64748b;margin-bottom:4px">${moveLine}</span>` : ""}
         </td>
       </tr></table>
       <span style="display:block;font-size:13px;color:#475569;line-height:1.5;margin-bottom:4px">Price approaching the level you're watching</span>
-      ${a.condition ? `<span style="display:block;font-size:12px;color:#64748b;margin-bottom:16px">We alerted you as the price reached your target — <strong style="color:#0f4d56">${a.condition}</strong></span>` : '<span style="display:block;height:12px"></span>'}
+      ${a.condition ? `<span style="display:block;font-size:12px;color:#64748b;margin-bottom:16px">We alerted you as the price reached your target — <strong style="color:#0f4d56">${escHtml(a.condition)}</strong></span>` : '<span style="display:block;height:12px"></span>'}
       ${chartUrl ? `<span style="display:block;font-size:11px;font-weight:700;letter-spacing:.5px;color:#0f4d56;text-transform:uppercase;margin-bottom:6px">Price Trend — 24H</span>
-      <div style="background:#fff;border-radius:12px;padding:8px;margin-bottom:12px;line-height:0"><img src="${chartUrl}" alt="${a.symbol} 24h trend" width="424" height="190" style="width:100%;max-width:424px;height:auto;display:block;border:0"></div>` : ""}
+      <div style="background:#fff;border-radius:12px;padding:8px;margin-bottom:12px;line-height:0"><img src="${escHtml(chartUrl)}" alt="${escHtml(a.symbol)} 24h trend" width="424" height="190" style="width:100%;max-width:424px;height:auto;display:block;border:0"></div>` : ""}
       ${statsRow}
-      <a href="${url}" style="display:block;text-align:center;background:#2e8d90;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600">View ${a.symbol} Chart →</a>
+      <a href="${escHtml(url)}" style="display:block;text-align:center;background:#2e8d90;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-size:15px;font-weight:600">View ${escHtml(a.symbol)} Chart →</a>
     </div>
     <div style="background:#0f4d56;padding:14px 24px;text-align:center">
       <span style="display:block;font-size:11px;color:#cde9eb;line-height:1.5">This data is provided by ValphaSignet to help you track the market faster and see the big picture more easily.</span>
@@ -454,12 +446,12 @@ function renderMoverRow(m: DigestMover, opts: { light?: boolean } = {}): string 
   const color = up ? "#16a34a" : "#ea580c"
   const arrow = up ? "▲" : "▼"
   const priceStr = m.price != null ? `${fmtPrice(m.price)}` : ""
-  const nameStr = m.name ? `<span style="display:block;font-size:11px;color:#94a3b8;margin-top:1px">${m.name}</span>` : ""
+  const nameStr = m.name ? `<span style="display:block;font-size:11px;color:#94a3b8;margin-top:1px">${escHtml(m.name)}</span>` : ""
   return `
     <tr>
       ${logoCellHtml(m.logo, m.symbol, 22)}
       <td style="padding:10px 0;border-bottom:1px solid #e8ecef">
-        <span style="display:block;font-weight:700;color:#0f2e33;font-size:14px">${m.symbol}</span>
+        <span style="display:block;font-weight:700;color:#0f2e33;font-size:14px">${escHtml(m.symbol)}</span>
         ${nameStr}
       </td>
       <td style="padding:10px 0;border-bottom:1px solid #e8ecef;text-align:right;vertical-align:top">
@@ -469,34 +461,12 @@ function renderMoverRow(m: DigestMover, opts: { light?: boolean } = {}): string 
     </tr>`
 }
 
-/** Convert the AI briefing (markdown-ish) to styled HTML for email (light theme). */
-function renderBriefingHtml(briefing: string): string {
-  const lines = briefing.split("\n").filter((l) => l.trim())
-  const html: string[] = []
-  let inList = false
-  for (const line of lines) {
-    const trimmed = line.trim()
-    if (trimmed.startsWith("## ")) {
-      if (inList) { html.push("</ul>"); inList = false }
-      html.push(`<p style="font-size:12px;font-weight:700;color:#0f4d56;text-transform:uppercase;letter-spacing:.5px;margin:16px 0 6px">${trimmed.slice(3)}</p>`)
-    } else if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
-      if (!inList) { html.push('<ul style="margin:0;padding:0;list-style:none">'); inList = true }
-      html.push(`<li style="font-size:13px;color:#334155;line-height:1.6;margin:0 0 6px;padding-left:14px;position:relative"><span style="position:absolute;left:0;color:#2e8d90">•</span>${trimmed.slice(2)}</li>`)
-    } else if (trimmed) {
-      if (inList) { html.push("</ul>"); inList = false }
-      html.push(`<p style="font-size:13px;color:#334155;line-height:1.6;margin:0 0 8px">${trimmed}</p>`)
-    }
-  }
-  if (inList) html.push("</ul>")
-  return html.join("\n")
-}
-
 function renderIndexCell(idx: DigestIndex): string {
 	const up = (idx.changePercent ?? 0) >= 0
 	const color = up ? "#16a34a" : "#ea580c"
 	const arrow = up ? "▲" : "▼"
 	return `<td style="width:20%;padding:10px 6px;text-align:center;background:#fff;border:1px solid #e8ecef">
-    <span style="display:block;font-size:10px;font-weight:700;color:#0f4d56;letter-spacing:.3px">${idx.label}</span>
+    <span style="display:block;font-size:10px;font-weight:700;color:#0f4d56;letter-spacing:.3px">${escHtml(idx.label)}</span>
     <span style="display:block;font-size:12px;font-weight:700;color:#0f2e33;margin-top:3px">${idx.price != null ? fmtCompactUsd(idx.price) : "—"}</span>
     ${idx.changePercent != null ? `<span style="display:block;font-size:10px;font-weight:700;color:${color};margin-top:2px">${arrow} ${fmtPercent(idx.changePercent)}</span>` : ""}
   </td>`
@@ -544,7 +514,7 @@ function renderDigestHtml(d: DigestEmail): string {
             <span style="display:block;font-size:15px;font-weight:700;color:#fff">ValphaSignet · Daily Digest</span>
             <span style="display:block;font-size:11px;color:#99c9cc">Track everything, miss nothing.</span>
           </td>
-          <td style="text-align:right;vertical-align:top"><span style="display:block;font-size:11px;color:#cde9eb">${d.date}</span></td>
+          <td style="text-align:right;vertical-align:top"><span style="display:block;font-size:11px;color:#cde9eb">${escHtml(d.date)}</span></td>
         </tr></table>
       </div>
       <div style="padding:24px">
@@ -598,7 +568,7 @@ function renderDigestHtml(d: DigestEmail): string {
           <span style="display:block;font-size:15px;font-weight:700;color:#fff">ValphaSignet · Daily Digest</span>
           <span style="display:block;font-size:11px;color:#99c9cc">Track everything, miss nothing.</span>
         </td>
-        <td style="text-align:right;vertical-align:top"><span style="display:block;font-size:11px;color:#cde9eb">${d.date}</span></td>
+        <td style="text-align:right;vertical-align:top"><span style="display:block;font-size:11px;color:#cde9eb">${escHtml(d.date)}</span></td>
       </tr></table>
     </div>
     <div style="padding:24px">
@@ -786,13 +756,14 @@ export async function sendEconomicEmail(e: EconomicEmail): Promise<{ ok?: true; 
     hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York"
   })
 
+  // Every field comes from a data provider or the AI insight — escaped.
   const html = `<div style="font-family:Inter,system-ui,Arial,sans-serif;max-width:520px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0">
     <div style="background:${color};padding:20px 24px">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <span style="color:#fff;font-size:13px;font-weight:600">${e.impact} Impact</span>
-        <span style="color:#fff;font-size:13px;font-weight:700">${e.currency}</span>
+        <span style="color:#fff;font-size:13px;font-weight:600">${escHtml(e.impact)} Impact</span>
+        <span style="color:#fff;font-size:13px;font-weight:700">${escHtml(e.currency)}</span>
       </div>
-      <h2 style="color:#fff;margin:8px 0 0;font-size:18px;font-weight:700">${e.title}</h2>
+      <h2 style="color:#fff;margin:8px 0 0;font-size:18px;font-weight:700">${escHtml(e.title)}</h2>
     </div>
     <div style="padding:20px 24px">
       <div style="display:flex;gap:24px;margin-bottom:16px">
@@ -802,16 +773,16 @@ export async function sendEconomicEmail(e: EconomicEmail): Promise<{ ok?: true; 
         </div>
         <div>
           <p style="font-size:11px;color:#94a3b8;margin:0 0 2px">Forecast</p>
-          <p style="font-size:15px;font-weight:600;margin:0">${e.forecast || "—"}</p>
+          <p style="font-size:15px;font-weight:600;margin:0">${escHtml(e.forecast) || "—"}</p>
         </div>
         <div>
           <p style="font-size:11px;color:#94a3b8;margin:0 0 2px">Previous</p>
-          <p style="font-size:15px;color:#64748b;font-weight:600;margin:0">${e.previous || "—"}</p>
+          <p style="font-size:15px;color:#64748b;font-weight:600;margin:0">${escHtml(e.previous) || "—"}</p>
         </div>
       </div>
       ${e.aiInsight ? `
       <div style="background:#f8fafc;border-radius:8px;padding:12px 16px;margin-bottom:16px">
-        <p style="font-size:13px;color:#475569;margin:0;line-height:1.5">🤖 ${e.aiInsight}</p>
+        <p style="font-size:13px;color:#475569;margin:0;line-height:1.5">🤖 ${escHtml(e.aiInsight)}</p>
       </div>` : ""}
       <a href="${SITE_URL}/calendar" style="display:inline-block;background:#0d9488;color:#fff;text-decoration:none;padding:10px 24px;border-radius:8px;font-size:14px;font-weight:600">View Calendar →</a>
     </div>

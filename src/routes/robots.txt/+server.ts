@@ -15,7 +15,6 @@ Disallow: /trade-history
 Disallow: /account-balance
 Disallow: /calculator
 Disallow: /calendar
-Disallow: /charts-lab
 Disallow: /monitor
 Disallow: /news
 Disallow: /stock

@@ -8,11 +8,12 @@ import type { UserNotificationPreferences } from "./types"
  * Returns the row.
  */
 export async function ensurePreferences(userId: string): Promise<UserNotificationPreferences> {
-  const { data: existing, error: selErr } = await supabaseAdmin
+  const select = () => supabaseAdmin
     .from("user_notification_preferences")
     .select("user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled,pending_link_code,pending_link_expires,telegram_enabled,telegram_chat_id,telegram_linked_at")
     .eq("user_id", userId)
     .maybeSingle()
+  const { data: existing, error: selErr } = await select()
   if (selErr) throw selErr
   if (existing) return existing
 
@@ -21,8 +22,16 @@ export async function ensurePreferences(userId: string): Promise<UserNotificatio
     .insert({ user_id: userId })
     .select()
     .single()
-  if (error) throw error
-  return data
+  if (!error) return data
+  // Two first-time calls can race here (a double-click on "generate code",
+  // or the LINE and Telegram buttons at once): both selects miss and the
+  // second insert hits the user_id primary key. The row the winner wrote is
+  // the right one — return it instead of failing the request.
+  if (error.code !== "23505") throw error
+  const { data: winner, error: reErr } = await select()
+  if (reErr) throw reErr
+  if (!winner) throw error
+  return winner
 }
 
 export async function getPreferences(userId?: string): Promise<UserNotificationPreferences | null> {

@@ -18,6 +18,7 @@ import {
 	addOrMergeAsset
 } from '@/lib/db/assets';
 import { getWorkerQuotes, workerBatchToFlat } from '@/lib/server/worker';
+import { parsePositionUpdate } from '@/lib/db/position-update';
 
 const VALID_ACTIONS = new Set([
   'close', 'update', 'createStrategy', 'updateStrategy', 'deleteStrategy',
@@ -58,6 +59,9 @@ export const GET: RequestHandler = async (event) => {
 	// outage rendered "No positions yet" as if the user had none.
 	let walletFailed = false;
 	let positionsFailed = false;
+	// A failed history read is flagged too: "no closed trades / no strategies"
+	// on a DB blip looked like the user's records had vanished.
+	let historyFailed = false;
 	const [wallet, positions, closedTrades, strategies] = await Promise.all([
 		getWalletSettings(userId)
 			.then((w) => w ?? initWallet(0, userId))
@@ -69,8 +73,14 @@ export const GET: RequestHandler = async (event) => {
 			positionsFailed = true;
 			return [];
 		}),
-		getClosedTrades(50, userId).catch(() => []),
-		getStrategies(userId).catch(() => [])
+		getClosedTrades(50, userId).catch(() => {
+			historyFailed = true;
+			return [];
+		}),
+		getStrategies(userId).catch(() => {
+			historyFailed = true;
+			return [];
+		})
 	]);
 
 	let quotes: Record<string, unknown> = {};
@@ -93,14 +103,19 @@ export const GET: RequestHandler = async (event) => {
 		strategies,
 		cash: wallet?.cash_balance ?? 0,
 		quotes,
-		...(walletFailed || positionsFailed ? { degraded: true } : {})
+		...(walletFailed || positionsFailed || historyFailed ? { degraded: true } : {})
 	});
 };
 
 export const POST: RequestHandler = async (event) => {
 	const userId = getAuthUserId(event);
 	if (!userId) return Response.json({ error: 'unauthorized' }, { status: 401 });
-	const body = await event.request.json();
+	// Malformed JSON is the client's mistake, not a server fault (it used to
+	// surface as a 500 from an unhandled parse error).
+	const body = await event.request.json().catch(() => null);
+	if (!body || typeof body !== 'object') {
+		return Response.json({ error: 'Invalid request body' }, { status: 400 });
+	}
 
 	if (body.action && !VALID_ACTIONS.has(body.action)) {
 		return Response.json({ error: 'Invalid action' }, { status: 400 });
@@ -119,8 +134,23 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	if (body.action === 'update') {
+		// Validate BEFORE anything touches money. Only the editable columns get
+		// through, each with its own rule — a negative quantity used to pass
+		// the cost-basis rebalance and credit cash, and any other column
+		// (user_id, symbol, is_active) could be rewritten from the client.
+		const parsed = parsePositionUpdate(body.id, body.updates);
+		if (!parsed.ok) return Response.json({ error: parsed.error }, { status: 400 });
+		// A strategy must be the caller's own — nothing in the database
+		// enforces it (assets.strategy_id has no foreign key).
+		const strategyId = parsed.updates.strategy_id;
+		if (typeof strategyId === 'string') {
+			const owned = await getStrategies(userId)
+				.then((rows) => rows.some((s) => s.id === strategyId))
+				.catch(() => false);
+			if (!owned) return Response.json({ error: 'Unknown strategy.' }, { status: 400 });
+		}
 		try {
-			const updated = await updateAssetWithCashRebalance(body.id, body.updates, userId);
+			const updated = await updateAssetWithCashRebalance(parsed.id, parsed.updates, userId);
 			return Response.json(updated);
 		} catch (err: any) {
 			return Response.json({ error: err.message || 'Failed to update position' }, { status: 500 });

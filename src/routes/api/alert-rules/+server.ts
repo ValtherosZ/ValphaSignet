@@ -1,6 +1,11 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
-import { parseAlertRuleCreate, parseAlertRuleUpdate } from '$shared/alert-rules';
+import {
+	parseAlertRuleCreate,
+	parseAlertRuleUpdate,
+	isInvestorOnlyAlertMetric,
+	INVESTOR_ONLY_METRIC_MESSAGE
+} from '$shared/alert-rules';
 import { tierLimits, limitReachedMessage } from '$shared/tiers';
 
 export const GET: RequestHandler = async (event) => {
@@ -25,6 +30,11 @@ export const POST: RequestHandler = async (event) => {
 	const { getAllAlertRules } = await import('@/lib/db/alert-rules');
 	const status = await getSubscriptionStatus(userId);
 	const limits = tierLimits(status);
+	// Investor-only metrics are enforced here, not only by the dialog: the
+	// shared parser accepts them from anyone.
+	if (isInvestorOnlyAlertMetric(body.metric) && status !== 'investor') {
+		return Response.json({ error: INVESTOR_ONLY_METRIC_MESSAGE }, { status: 403 });
+	}
 	const existing = await getAllAlertRules(userId);
 	if (limits.alertRules !== null && existing.length >= limits.alertRules) {
 		return Response.json({ error: limitReachedMessage('alertRules', limits.alertRules) }, { status: 403 });

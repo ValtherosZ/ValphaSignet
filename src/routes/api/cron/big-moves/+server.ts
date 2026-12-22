@@ -29,13 +29,21 @@ export const GET: RequestHandler = async ({ request }) => {
 	const start = Date.now();
 
 	// 1. Gather all users + their tracked symbols (watchlist + open positions).
-	const { data: watchlistRows } = await supabaseAdmin
+	const { data: watchlistRows, error: watchlistError } = await supabaseAdmin
 		.from('watchlist')
 		.select('user_id, symbol');
-	const { data: positionRows } = await supabaseAdmin
+	const { data: positionRows, error: positionError } = await supabaseAdmin
 		.from('assets')
 		.select('user_id, symbol')
 		.eq('is_active', true);
+	// A failed read is not "no users". Reporting ok here skipped the day's
+	// alerts for everyone while looking like a quiet day.
+	if (watchlistError || positionError) {
+		return Response.json(
+			{ ok: false, error: watchlistError?.message ?? positionError?.message },
+			{ status: 500 }
+		);
+	}
 
 	const byUser = new Map<string, Set<string>>();
 	for (const r of [...(watchlistRows ?? []), ...(positionRows ?? [])] as Array<{ user_id: string; symbol: string }>) {
@@ -50,8 +58,14 @@ export const GET: RequestHandler = async ({ request }) => {
 
 	// 2. Batch-fetch quotes for ALL symbols across users.
 	const allSymbols = [...new Set([...byUser.values()].flatMap((s) => [...s]))];
-	const batch = await getWorkerQuotes(allSymbols).catch(() => null);
-	const quotes = batch ? workerBatchToFlat(batch) : {};
+	// This cron runs once a day. A failed quote batch used to read as "no
+	// movers" and answer ok — silently losing that day's alerts for every
+	// user. Fail loudly instead (Vercel records the non-2xx invocation).
+	const batch = await getWorkerQuotes(allSymbols);
+	if (!batch) {
+		return Response.json({ ok: false, error: 'quote batch unavailable' }, { status: 500 });
+	}
+	const quotes = workerBatchToFlat(batch);
 
 	// 3. Detect movers (threshold filter only — dedupe moved to the claim).
 	type Candidate = { userId: string; sym: string; pct: number; price: number | undefined };
@@ -139,5 +153,13 @@ export const GET: RequestHandler = async ({ request }) => {
 
 	const ms = Date.now() - start;
 
-	return Response.json({ ok: true, users: byUser.size, symbols: allSymbols.length, alerts, skipped, ms });
+	return Response.json({
+		ok: true,
+		users: byUser.size,
+		symbols: allSymbols.length,
+		unresolved: batch.missing?.length ?? 0,
+		alerts,
+		skipped,
+		ms
+	});
 };
