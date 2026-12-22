@@ -115,10 +115,13 @@ function scheduleReconnect(route: TradeRoute, delayOverride?: number): void {
 		// ±25% jitter de-syncs multiple tabs retrying after the same blip —
 		// synchronized retries are what turned a hiccup into a storm.
 		delay = Math.round(base * (0.75 + Math.random() * 0.5));
+		// Escalate here, where the delay is computed. The counter used to be
+		// bumped after `delay` was always defined, so the ladder never
+		// advanced and a dead gateway was retried about once a second.
+		// Override-driven parks (rate-limit windows) are not socket failures
+		// and must not escalate.
+		st.attempts += 1;
 	}
-	// Organic backoff only — override-driven parks (rate-limit windows)
-	// aren't socket failures and must not escalate the ladder.
-	if (delay === undefined) st.attempts += 1;
 	st.reconnectTimer = setTimeout(() => {
 		st.reconnectTimer = null;
 		void connect(route);

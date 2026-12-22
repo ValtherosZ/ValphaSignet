@@ -242,6 +242,31 @@ export async function getClosedTrades(limit = 50, userId?: string): Promise<Clos
   return data
 }
 
+/**
+ * Sum of realized P&L over ALL closed trades. `getClosedTrades` caps rows and
+ * PostgREST caps unbounded reads, so a reduce over its result silently
+ * truncates for active accounts. Pages the table and sums the returned values.
+ */
+export async function sumClosedPnl(userId?: string): Promise<number> {
+  const uid = requireUserId(userId)
+  const CHUNK = 1000
+  let total = 0
+  for (let from = 0; ; from += CHUNK) {
+    const { data, error } = await supabaseAdmin
+      .from("closed_trades")
+      .select("pnl")
+      .eq("user_id", uid)
+      .order("closed_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + CHUNK - 1)
+    if (error) throw error
+    const rows = (data ?? []) as { pnl: number | string | null }[]
+    for (const r of rows) total += Number(r.pnl ?? 0)
+    if (rows.length < CHUNK) break
+  }
+  return total
+}
+
 export async function getStrategies(userId?: string): Promise<Strategy[]> {
   const { data, error } = await supabaseAdmin.from("strategies").select("id,name,description,color").eq("user_id", requireUserId(userId))
   if (error) throw error

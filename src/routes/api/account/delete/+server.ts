@@ -52,17 +52,37 @@ export const POST: RequestHandler = async (event) => {
 		.eq('user_id', userId)
 		.maybeSingle()) as { data: { stripe_subscription_id?: string | null } | null };
 
-	// 2. Stop future billing before data goes away.
+	// 2. Stop future billing BEFORE any data goes away. A failed cancellation
+	// must abort the deletion: wiping the rows and the Clerk user while the
+	// subscription stays live leaves a customer paying for an account they
+	// can no longer sign into, with no id left to reconcile against.
 	let stripeCancelled = false;
 	if (profile?.stripe_subscription_id) {
+		const { isStripeConfigured, getStripe } = await import('$lib/server/stripe');
+		if (!isStripeConfigured()) {
+			console.error('[account/delete] stripe not configured; refusing to delete a billed account');
+			return Response.json(
+				{ error: 'Your subscription could not be cancelled, so nothing was deleted. Please contact support.' },
+				{ status: 503 }
+			);
+		}
 		try {
-			const { isStripeConfigured, getStripe } = await import('$lib/server/stripe');
-			if (isStripeConfigured()) {
-				await getStripe().subscriptions.cancel(profile.stripe_subscription_id);
-				stripeCancelled = true;
-			}
+			await getStripe().subscriptions.cancel(profile.stripe_subscription_id);
+			stripeCancelled = true;
 		} catch (e) {
-			console.error('[account/delete] stripe cancel failed:', e);
+			// A subscription Stripe no longer knows about has nothing left to
+			// bill — treat it as already cancelled. Anything else is a hard stop.
+			const code = (e as { code?: string } | null)?.code;
+			if (code !== 'resource_missing') {
+				console.error('[account/delete] stripe cancel failed:', e);
+				return Response.json(
+					{
+						error: 'Your subscription could not be cancelled, so nothing was deleted. Please try again or contact support.'
+					},
+					{ status: 502 }
+				);
+			}
+			stripeCancelled = true;
 		}
 	}
 

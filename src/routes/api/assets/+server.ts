@@ -3,6 +3,7 @@ import { getAuthUserId } from '@/lib/server/auth';
 import {
 	getActiveAssets,
 	getClosedTrades,
+	sumClosedPnl,
 	getStrategies,
 	getWalletSettings,
 	initWallet,
@@ -28,6 +29,17 @@ const VALID_ACTIONS = new Set([
 // 800ms cap guaranteed quotes:{} on every cold start, forcing the first
 // dashboard load to render average_cost as the price with "—" P&L.
 const EMBEDDED_QUOTES_TIMEOUT = 2500;
+
+// Numeric guards for the money paths. The RPCs are parameterised (no SQL
+// injection), but they trust their inputs: a negative quantity made `v_cost`
+// negative, which passed the buying-power check and CREDITED cash.
+function isPositiveNumber(v: unknown): v is number {
+	return typeof v === 'number' && Number.isFinite(v) && v > 0;
+}
+function isNonNegativeNumber(v: unknown): v is number {
+	return typeof v === 'number' && Number.isFinite(v) && v >= 0;
+}
+const SYMBOL_RE = /^[A-Z0-9.-]{1,20}$/i;
 
 export const GET: RequestHandler = async (event) => {
 	const userId = getAuthUserId(event);
@@ -95,6 +107,9 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	if (body.action === 'close') {
+		if (typeof body.id !== 'string' || !body.id || !isPositiveNumber(body.exitPrice)) {
+			return Response.json({ error: 'A position and a positive exit price are required.' }, { status: 400 });
+		}
 		try {
 			const trade = await closeAsset(body.id, body.exitPrice, userId);
 			return Response.json(trade);
@@ -140,6 +155,9 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	if (body.action === 'adjustCash') {
+		if (typeof body.delta !== 'number' || !Number.isFinite(body.delta) || body.delta === 0) {
+			return Response.json({ error: 'A non-zero amount is required.' }, { status: 400 });
+		}
 		try {
 			await updateCashBalance(body.delta, userId);
 			return Response.json({ success: true });
@@ -149,6 +167,9 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	if (body.action === 'setCash') {
+		if (!isNonNegativeNumber(body.amount)) {
+			return Response.json({ error: 'A cash balance of zero or more is required.' }, { status: 400 });
+		}
 		try {
 			let wallet = await getWalletSettings(userId);
 			if (!wallet) wallet = await initWallet(0, userId);
@@ -178,11 +199,12 @@ export const POST: RequestHandler = async (event) => {
 				wallet = await initWallet(0, userId);
 			}
 			const activeAssets = await getActiveAssets(userId);
-			const closed = await getClosedTrades(50, userId);
+			// Every closed trade, not just the latest 50: summing a truncated
+			// page made this "repair" tool overwrite cash with a wrong figure.
+			const realizedPnl = await sumClosedPnl(userId);
 			const { getBalanceEntries } = await import('@/lib/db/account-balances');
 			const entries = await getBalanceEntries(1000, userId);
 			const totalInvested = activeAssets.reduce((sum, a) => sum + a.average_cost * a.quantity, 0);
-			const realizedPnl = closed.reduce((sum, t) => sum + (t.pnl ?? 0), 0);
 			// Net contributions (deposits − withdrawals). Other entry types
 			// (trade_pnl/manual/adjustment) are excluded — their effect is already
 			// captured by realizedPnl or the wallet update, so counting them would
@@ -192,7 +214,12 @@ export const POST: RequestHandler = async (event) => {
 				.reduce((sum, e) => sum + (e.type === 'deposit' ? (e.amount ?? 0) : -(e.amount ?? 0)), 0);
 			const correctCash = Math.max(0, netDeposits - totalInvested + realizedPnl);
 			const { supabaseAdmin } = await import('@/lib/db/supabase-client');
-			await (supabaseAdmin as any).from('wallet_settings').update({ cash_balance: correctCash }).eq('id', wallet!.id).eq('user_id', userId);
+			const { error: updateError } = await (supabaseAdmin as any)
+				.from('wallet_settings')
+				.update({ cash_balance: correctCash })
+				.eq('id', wallet!.id)
+				.eq('user_id', userId);
+			if (updateError) throw updateError;
 			return Response.json({ previous: wallet!.cash_balance, corrected: correctCash });
 		} catch (err: any) {
 			return Response.json({ error: err.message || 'Failed to recalculate' }, { status: 500 });
@@ -318,6 +345,22 @@ export const POST: RequestHandler = async (event) => {
 			return Response.json({ error: err.message || 'Failed to reset data' }, { status: 500 });
 		}
 	}
+
+	// Default action: open (buy) a position. Validate BEFORE anything touches
+	// money. The RPC trusts its inputs, and a negative quantity used to pass
+	// the buying-power check and credit cash.
+	if (
+		typeof body.symbol !== 'string' ||
+		!SYMBOL_RE.test(body.symbol.trim()) ||
+		!isPositiveNumber(body.quantity) ||
+		!isNonNegativeNumber(body.average_cost)
+	) {
+		return Response.json(
+			{ error: 'A symbol, a quantity above zero and a cost of zero or more are required.' },
+			{ status: 400 }
+		);
+	}
+	body.symbol = body.symbol.trim().toUpperCase();
 
 	// Tier-aware position limit — matrix + message from the shared single
 	// source (packages/shared/src/tiers.ts; null = unlimited).
