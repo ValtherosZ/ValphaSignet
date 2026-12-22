@@ -11,6 +11,7 @@
 	import { useAlertRuleMutations, type NewAlertRuleInput } from '$lib/queries/alert-rules.svelte';
 	import { useNotificationPreferences } from '$lib/queries/notification-preferences.svelte';
 	import { useSubscription } from '$lib/queries/subscription.svelte';
+	import { INVESTOR_ONLY_ALERT_METRICS } from '$shared/alert-rules';
 	import type { AlertMetric, AlertOperator, AlertChannel } from '$lib/db/types';
 
 	let { disabled = false }: { disabled?: boolean } = $props();
@@ -60,8 +61,11 @@
 	const subscription = useSubscription();
 	const isInvestor = $derived(subscription.data?.status === 'investor');
 	// RSI/PE are Investor-tier fundamentals alerts — hide for lower tiers.
+	// The same list is enforced by both APIs; this only keeps the form honest.
 	const availableMetrics = $derived(
-		METRICS.filter((m) => isInvestor || (m.value !== 'rsi' && m.value !== 'pe_ratio'))
+		METRICS.filter(
+			(m) => isInvestor || !(INVESTOR_ONLY_ALERT_METRICS as readonly string[]).includes(m.value)
+		)
 	);
 
 	const OPERATORS: { value: AlertOperator; label: string }[] = [

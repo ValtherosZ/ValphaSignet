@@ -28,6 +28,8 @@ export const GET: RequestHandler = async (event) => {
 		});
 	} catch (e) {
 		console.error('[api/subscription]', e);
-		return Response.json({ error: JSON.stringify(e) }, { status: 500 });
+		// Same answer as the Worker's /subscription: a generic 502 (the raw
+		// exception went to the client here, with whatever it carried).
+		return Response.json({ error: 'subscription_unavailable' }, { status: 502 });
 	}
 };

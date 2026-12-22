@@ -79,9 +79,17 @@ export const POST: RequestHandler = async (event) => {
 
 	// 3. Supabase cascade (same table set as the self-service route).
 	const deleted: Record<string, number> = {};
+	const notErased: string[] = [];
 	for (const table of erasureTables()) {
 		const { error } = await supabaseAdmin.from(table).delete().eq('user_id', userId);
-		if (!error) deleted[table] = 1;
+		if (!error) {
+			deleted[table] = 1;
+			continue;
+		}
+		if (error.code !== '42P01') {
+			console.error(`[admin/delete-user] could not erase ${table}:`, error.message);
+			notErased.push(table);
+		}
 	}
 
 	// 4. D1 purge — best-effort.
@@ -100,5 +108,5 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	console.log(`[admin/delete-user] ${userId} erased by ${callerId} (stripeCancelled=${stripeCancelled})`);
-	return Response.json({ ok: true, supabaseDeleted: deleted, workerPurged, stripeCancelled });
+	return Response.json({ ok: true, supabaseDeleted: deleted, notErased, workerPurged, stripeCancelled });
 };

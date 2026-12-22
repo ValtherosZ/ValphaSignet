@@ -62,11 +62,22 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	// 3. Supabase cascade — order matters only for FK comfort; deletes are
-	// independent (user_id-keyed), so failures are collected not fatal.
+	// independent (user_id-keyed), so failures are collected not fatal. They
+	// are reported, though: this step is not retryable once the Clerk user is
+	// gone (step 5), so a table that could not be erased has to be finished
+	// by hand. A table that does not exist yet holds nothing.
 	const deleted: Record<string, number> = {};
+	const notErased: string[] = [];
 	for (const table of erasureTables()) {
 		const { error } = await supabaseAdmin.from(table).delete().eq('user_id', userId);
-		if (!error) deleted[table] = 1;
+		if (!error) {
+			deleted[table] = 1;
+			continue;
+		}
+		if (error.code !== '42P01') {
+			console.error(`[account/delete] could not erase ${table}:`, error.message);
+			notErased.push(table);
+		}
 	}
 
 	// 4. D1 purge (economic_alerts_sent) — best-effort.
@@ -92,6 +103,8 @@ export const POST: RequestHandler = async (event) => {
 	return Response.json({
 		ok: true,
 		supabaseDeleted: deleted,
+		// Tables whose rows could not be erased (empty when complete).
+		notErased,
 		workerPurged,
 		stripeCancelled,
 		consentLogRetained: 'proof of consent kept 3y per docs/PDPA/retention-schedule.md'
