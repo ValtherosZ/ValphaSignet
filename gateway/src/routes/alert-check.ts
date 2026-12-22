@@ -19,6 +19,7 @@
  * based metrics (rsi, pe_ratio, …). Cooldown prevents double in-app.
  */
 import type { CachedQuote, Env, NewsItem } from '../env';
+import { readFreshQuotes } from '../lib/d1-in';
 import { getActiveAlertRules, getLineLinkedUsers, getTelegramLinkedUsers, getEmailOptedInUsers, getAlertRuleSymbols, createNotification, updateRule, updateRulesBatch, tryClaimRule, getUserSubscriptionStatus, type RuleTouchPatch } from '../lib/supabase-rest';
 import { sendLineAlert } from '../lib/line-push';
 import { sendTelegramAlert, telegramCountToday, logTelegramSent } from '../lib/telegram-push';
@@ -361,35 +362,40 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 			// batched dispatch to the BFF after the loop (web-push needs Node
 			// crypto, which the Worker doesn't have; INTERNAL_API_SECRET
 			// mirrors the evaluate-alerts tick pattern).
-			pushItems.push({
+			//
+			// createNotification reports a failure as `false` — it never
+			// throws, so the old try/catch counted nothing, and a failed
+			// insert still queued a device push with no notification row
+			// behind it.
+			const stored = await createNotification(env, {
 				user_id: rule.user_id,
+				alert_rule_id: rule.id,
+				symbol: rule.symbol,
 				title,
-				body: `${rule.symbol} ${condition} — now ${priceLabel}`,
-				url: `/stock/${encodeURIComponent(rule.symbol)}`,
-				tag: `rule:${rule.id}`
-			});
-			try {
-				await createNotification(env, {
+				message,
+				metric: rule.metric,
+				current_value: currentValue,
+				threshold_value: rule.threshold,
+				is_read: false,
+				type: 'price_alert',
+				severity: isBigMove ? 'warning' : 'info',
+				action_url: `/stock/${encodeURIComponent(rule.symbol)}`,
+				condition,
+				delta_value: quote.change,
+				delta_percent: quote.change_percent,
+				channels: [...delivered, 'in_app'],
+				insight: bestInsight
+			}).catch(() => false);
+			if (stored) {
+				pushItems.push({
 					user_id: rule.user_id,
-					alert_rule_id: rule.id,
-					symbol: rule.symbol,
 					title,
-					message,
-					metric: rule.metric,
-					current_value: currentValue,
-					threshold_value: rule.threshold,
-					is_read: false,
-					type: 'price_alert',
-					severity: isBigMove ? 'warning' : 'info',
-					action_url: `/stock/${encodeURIComponent(rule.symbol)}`,
-					condition,
-					delta_value: quote.change,
-					delta_percent: quote.change_percent,
-					channels: [...delivered, 'in_app'],
-					insight: bestInsight
+					body: `${rule.symbol} ${condition} — now ${priceLabel}`,
+					url: `/stock/${encodeURIComponent(rule.symbol)}`,
+					tag: `rule:${rule.id}`
 				});
-			} catch (e) {
-				console.error(`[alert-check] notification insert failed for rule ${rule.id}:`, e);
+			} else {
+				console.error(`[alert-check] notification insert failed for rule ${rule.id}`);
 				errors++;
 			}
 		}
@@ -475,18 +481,14 @@ export async function handleAlertCheck(env: Env, force = false): Promise<Respons
 
 /** Read D1 cached quotes fresher than the alert window (prevents stale-data alerts). */
 export async function readD1Quotes(env: Env, symbols: string[]): Promise<Map<string, CachedQuote>> {
-	if (symbols.length === 0) return new Map();
 	const cutoff = new Date(Date.now() - ALERT_FRESHNESS_SECS * 1000).toISOString();
-	const placeholders = symbols.map(() => '?').join(',');
-	const res = await env.DB.prepare(
-		`SELECT symbol, price, change, change_percent, high, low, open, previous_close, updated_at
-		FROM cached_quotes WHERE symbol IN (${placeholders}) AND updated_at > ?`
-	)
-		.bind(...symbols, cutoff)
-		.all<CachedQuote>()
-		.catch(() => null);
+	// ONE bound parameter however many symbols (D1 caps a query at 100). With
+	// one `?` per symbol the statement threw "too many SQL variables" above
+	// the cap, and the catch turned that into an empty map: every rule skipped
+	// and the tick still reported ok — a silent alert blackout.
+	const rows = await readFreshQuotes<CachedQuote>(env.DB, symbols, cutoff).catch(() => []);
 	const map = new Map<string, CachedQuote>();
-	for (const row of res?.results ?? []) map.set(row.symbol.toUpperCase(), row);
+	for (const row of rows) map.set(row.symbol.toUpperCase(), row);
 	return map;
 }
 

@@ -27,6 +27,7 @@ import {
 	findUserIdByStripeCustomer,
 	updateUserProfile
 } from '../lib/supabase-rest';
+import * as Sentry from '@sentry/cloudflare';
 
 /**
  * `POST /stripe/checkout` — body `{ plan, cadence }`.
@@ -135,7 +136,16 @@ export async function handleStripeWebhook(env: Env, req: Request): Promise<Respo
 		return Response.json({ error: 'Invalid signature' }, { status: 400 });
 	}
 
-	const event = JSON.parse(rawBody) as { type: string; data: { object: unknown } };
+	// A signature-verified body is JSON by contract. A malformed one is a
+	// bad request, not an outage: it used to throw out of the handler as a
+	// 500, which asks Stripe to retry a request that can never parse.
+	let event: { type: string; data: { object: unknown } };
+	try {
+		event = JSON.parse(rawBody) as { type: string; data: { object: unknown } };
+	} catch {
+		console.error('[stripe/webhook] malformed event payload');
+		return Response.json({ error: 'Malformed event payload' }, { status: 400 });
+	}
 
 	try {
 		switch (event.type) {
@@ -190,6 +200,13 @@ export async function handleStripeWebhook(env: Env, req: Request): Promise<Respo
 		}
 	} catch (e) {
 		console.error('[stripe/webhook] handler error:', event.type, e instanceof Error ? e.message : e);
+		// Report it: on the non-retriable path below nothing is ever retried,
+		// so a dropped tier update was otherwise invisible.
+		Sentry.withScope((scope) => {
+			scope.setTag('layer', 'stripe-webhook');
+			scope.setContext('event', { type: event.type });
+			Sentry.captureException(e);
+		});
 		// Infrastructure failures (Supabase down, Stripe unreachable/5xx) must
 		// answer 500 so Stripe retries with backoff — that retry schedule is the
 		// recovery path for a dropped tier update. Benign logic errors stay 200

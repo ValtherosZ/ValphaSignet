@@ -73,7 +73,15 @@ export async function handleWarm(env: Env, force = false): Promise<Response> {
 	// coins (free-text picks like LINK-USD get cached too).
 	// Read ALWAYS, not only while the stock market is open: crypto alerts on
 	// watchlisted (not held) coins need warming 24/7 too.
-	const alertSyms = await getAlertRuleSymbols(env).catch(() => [] as string[]);
+	// A failed read is logged here (rest() already reported it to Sentry):
+	// held symbols still warm, alert-only symbols wait for the next tick.
+	const alertSyms = await getAlertRuleSymbols(env).catch((e) => {
+		console.warn(
+			'[warm] alert-rule symbols unavailable; warming held symbols only:',
+			e instanceof Error ? e.message : e
+		);
+		return [] as string[];
+	});
 	// Crypto alert symbols join the crypto warm list (Yahoo, unbudgeted).
 	// Until now only HELD coins were warmed, so an alert on a watchlisted coin
 	// never had a quote row and alert-check skipped it every minute, silently.
