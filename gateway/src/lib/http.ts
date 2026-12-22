@@ -96,3 +96,32 @@ export const adminOnly = createMiddleware<AppEnv>(async (c, next) => {
 	if (admins.includes(a.sub)) return next();
 	return forbidden();
 });
+
+/**
+ * Premium gate for the paid AI routes (earnings-insight, analyst-insight).
+ * Internal callers pass. A Clerk user must be on Premium or Investor. Until
+ * this existed the gate lived only in the BFF proxies, and the Worker URL
+ * ships in the client bundle, so any signed-in user could call the paid
+ * models directly. The lookup is STRICT: on failure it answers 503 rather
+ * than reading "unknown" as "free", which would hand out paid AI and tell a
+ * paying user to upgrade.
+ */
+export const premiumOnly = createMiddleware<AppEnv>(async (c, next) => {
+	const a = c.get('auth');
+	if (!a) return forbidden();
+	if (a.kind === 'internal') return next();
+	const { getUserSubscriptionStatusStrict } = await import('./supabase-rest');
+	let status: string;
+	try {
+		status = await getUserSubscriptionStatusStrict(c.env, a.sub);
+	} catch {
+		return Response.json({ error: 'Plan lookup unavailable. Please try again shortly.' }, { status: 503 });
+	}
+	if (status !== 'premium' && status !== 'investor') {
+		return Response.json(
+			{ error: 'AI insights are available on Premium and Investor plans. Upgrade to unlock them.' },
+			{ status: 403 }
+		);
+	}
+	await next();
+});

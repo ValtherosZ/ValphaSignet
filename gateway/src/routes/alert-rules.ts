@@ -23,6 +23,32 @@ import {
 	parseAlertRuleUpdate
 } from '../../../packages/shared/src/alert-rules';
 
+/**
+ * Per-channel ceiling check shared by create and update (mirrors the BFF).
+ * `excludeId` makes an update count only the user's OTHER rules, so changing
+ * a rule's channels cannot slip a second LINE (or email, or Telegram) rule
+ * past the free-tier cap. Returns the 403 response, or null when within limits.
+ */
+function channelLimitResponse(
+	limits: ReturnType<typeof tierLimits>,
+	existing: Array<{ id?: string; channels?: string[] }>,
+	channels: string[],
+	excludeId?: string
+): Response | null {
+	const others = excludeId ? existing.filter((r) => r.id !== excludeId) : existing;
+	const count = (c: string) => others.filter((r) => (r.channels ?? []).includes(c)).length;
+	if (channels.includes('line') && limits.lineAlertRules !== null && count('line') >= limits.lineAlertRules) {
+		return Response.json({ error: limitReachedMessage('lineAlertRules', limits.lineAlertRules) }, { status: 403 });
+	}
+	if (channels.includes('email') && limits.emailAlertRules !== null && count('email') >= limits.emailAlertRules) {
+		return Response.json({ error: limitReachedMessage('emailAlertRules', limits.emailAlertRules) }, { status: 403 });
+	}
+	if (channels.includes('telegram') && limits.telegramAlertRules !== null && count('telegram') >= limits.telegramAlertRules) {
+		return Response.json({ error: limitReachedMessage('telegramAlertRules', limits.telegramAlertRules) }, { status: 403 });
+	}
+	return null;
+}
+
 /** `GET /alert-rules` — all of the user's rules, newest-first. */
 export async function handleAlertRulesList(env: Env, userId: string): Promise<Response> {
 	const rows = await getAllUserAlertRules(env, userId).catch(() => []);
@@ -45,19 +71,8 @@ export async function handleAlertRuleCreate(env: Env, userId: string, req: Reque
 	}
 	// Per-channel ceilings (free tier split: 1 LINE + 3 email) — a rule with
 	// both channels consumes one slot from each budget. Mirrors the BFF check.
-	const chans = channels ?? [];
-	const lineCount = existing.filter((r) => (r.channels ?? []).includes('line')).length;
-	const emailCount = existing.filter((r) => (r.channels ?? []).includes('email')).length;
-	const tgCount = existing.filter((r) => (r.channels ?? []).includes('telegram')).length;
-	if (chans.includes('line') && limits.lineAlertRules !== null && lineCount >= limits.lineAlertRules) {
-		return Response.json({ error: limitReachedMessage('lineAlertRules', limits.lineAlertRules) }, { status: 403 });
-	}
-	if (chans.includes('email') && limits.emailAlertRules !== null && emailCount >= limits.emailAlertRules) {
-		return Response.json({ error: limitReachedMessage('emailAlertRules', limits.emailAlertRules) }, { status: 403 });
-	}
-	if (chans.includes('telegram') && limits.telegramAlertRules !== null && tgCount >= limits.telegramAlertRules) {
-		return Response.json({ error: limitReachedMessage('telegramAlertRules', limits.telegramAlertRules) }, { status: 403 });
-	}
+	const limited = channelLimitResponse(limits, existing, channels ?? []);
+	if (limited) return limited;
 
 	const rule = await insertAlertRule(env, userId, {
 		symbol: symbol.toUpperCase(),
@@ -98,6 +113,20 @@ export async function handleAlertRuleUpdate(env: Env, userId: string, req: Reque
 	const parsed = parseAlertRuleUpdate(await req.json().catch(() => null));
 	if (!parsed) return Response.json({ error: 'No valid updates' }, { status: 400 });
 	const { id, updates } = parsed;
+
+	// An update can change channels, so the per-channel ceilings are
+	// re-checked here. Without this, a free user could create three in-app
+	// rules and then patch LINE onto all of them.
+	const newChannels = (updates as { channels?: unknown }).channels;
+	if (Array.isArray(newChannels) && newChannels.length > 0) {
+		const status = await getUserSubscriptionStatus(env, userId).catch(() => 'free');
+		const limits = tierLimits(status);
+		const existing = (await getAllUserAlertRules(env, userId).catch(
+			() => [] as Array<{ id?: string; channels?: string[] }>
+		)) as Array<{ id?: string; channels?: string[] }>;
+		const limited = channelLimitResponse(limits, existing, newChannels as string[], id);
+		if (limited) return limited;
+	}
 
 	const row = await updateAlertRuleRow(env, userId, id, updates as Record<string, unknown>);
 	if (!row) return Response.json({ error: 'Failed to update rule' }, { status: 500 });
