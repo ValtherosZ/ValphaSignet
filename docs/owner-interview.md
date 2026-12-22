@@ -180,3 +180,13 @@ Filled in as we go.
 | 9 | Cash model (from 3a) | A real account: starting balance plus deposits and withdrawals, computed from real trades. | The "insufficient cash" rejection goes (a warning only). The paper-wallet fixes (MON-1 to MON-8) are replaced by a redesign around fills and a real-account ledger. The account-balance ledger becomes core. |
 | 10 | Feature verdicts | Keeps all three optional items: the stock AI insight, both landings, and Monitor. Everything else per the defaults table. | Stock AI insight: fix it (AI-1, SEC-1, SEC-5) and show it on the stock page. Both landings stay: fix the Astro site's host and SEO (MKT-3, MKT-4) and add it to CI. Monitor stays as a "movers" view and gets a nav entry. Removed: chart lab, fragments, BFF twins, promo videos, `mobile/`. AI chat merges into the journal coach. Push card opens to all. |
 | 11 | Standing decisions | All defaults kept: teal gain colour, one-click email opt-out, ZTX previews are a bug, splash on first visit only, type the database layer this round, marketing stays on npm but is added to CI. Stripe webhook: unsure, he will look in the dashboard. Contact email: valtherosz@gmail.com. | The two Stripe handlers are made to behave identically until he checks. The `valphasignet@` address is replaced by `valtherosz@gmail.com` on every surface (OUT-14). |
+
+## Log (part 2: journal design, same day)
+
+| # | Point | Answer |
+|---|---|---|
+| J1 | What counts as one closed trade | Each sell (default) |
+| J2 | Short selling | Not this round (default) |
+| J3 | Cost basis | Average cost (default) |
+| J4 | Existing data | Converted to `legacy` fills automatically (default) |
+| J5 | Backdated fills | Allowed (default) |

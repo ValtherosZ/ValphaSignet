@@ -125,12 +125,12 @@ Fees, screenshots, short selling, FIFO cost basis, broker auto-sync, and the pri
 | 5 | CSV import | |
 | 6 | Remove the paper-only actions and update the landing copy | |
 
-## 12. Decisions for the owner
+## 12. Decisions (answered by the owner on 2026-12-22)
 
-Each has a default. Say "default" to accept it.
+All five were taken with the default.
 
-1. **What counts as one closed trade.** Default: each sell is one closed trade, so a position closed in three parts shows three trades with exact P&L. The alternative is to merge the parts into one trade once the position is fully closed, which reads better in win rate but hides partial results until the exit is complete.
-2. **Short selling.** Default: not this round. A sell above the held quantity is rejected.
-3. **Cost basis.** Default: average cost.
-4. **Existing data.** Default: convert every user's positions and closed trades into `legacy` fills automatically.
-5. **Backdated fills.** Default: allowed, with the date and time on the form.
+1. **What counts as one closed trade: each sell.** A position closed in three parts shows three closed trades with exact P&L. The parts stay stored separately, so a "grouped by position" view can be added later from the same data.
+2. **Short selling: not this round.** A sell above the held quantity is rejected with a clear message.
+3. **Cost basis: average cost.** What the app already uses. Total P&L is the same under any method.
+4. **Existing data: converted automatically.** Every position and closed trade becomes `legacy` fills, and the rebuilt numbers are checked against today's before writing.
+5. **Backdated fills: allowed.** The form has a date and time field, defaulting to now.
