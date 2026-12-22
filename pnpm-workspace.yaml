@@ -1,0 +1,16 @@
+# pnpm settings. Since pnpm 11 the `pnpm` field in package.json is no longer
+# read, so they live here. The pnpm version itself is pinned by the
+# `packageManager` field in package.json (CI and Vercel both use it).
+allowBuilds:
+  # The three that were `onlyBuiltDependencies` under pnpm 10.
+  esbuild: true
+  sharp: true
+  '@parcel/watcher': true
+  # Have install scripts but never needed them (same as the old default of
+  # "ignored"): they are listed explicitly because pnpm 11+ fails the install
+  # when a package with a build script is neither allowed nor denied.
+  '@firebase/util': false
+  '@sentry/cli': false
+  core-js: false
+  protobufjs: false
+  workerd: false
