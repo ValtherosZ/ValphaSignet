@@ -7,15 +7,21 @@
  * for previews and optimistic updates, and the SQL tests use it as an oracle,
  * so the two must agree.
  *
- * Rules: fills replay in time order (traded_at, then created_at, then id);
- * buys add at a running weighted average cost; a sell reduces quantity, keeps
- * the average, and becomes one closed trade realised against that average;
- * a sell above the quantity held at that point is an error. Long only.
+ * Rules: fills replay in time order (traded_at, then the order they were
+ * recorded); buys add at a running weighted average cost; a sell reduces
+ * quantity, keeps the average, and becomes one closed trade realised against
+ * that average; a sell above the quantity held at that point is an error.
+ * Long only.
  */
 
 export type FillSide = 'buy' | 'sell';
 
-/** One executed order. `id` and `createdAt` only break ties in time. */
+/**
+ * One executed order. `seq` is a stored fill's insertion order and breaks
+ * ties in time. A fill without one has not been stored yet (a preview, an
+ * optimistic row): it replays after the stored fills at the same time, in
+ * the order it was given.
+ */
 export interface JournalFill {
 	symbol: string;
 	side: FillSide;
@@ -23,7 +29,7 @@ export interface JournalFill {
 	price: number;
 	tradedAt: string;
 	id?: string;
-	createdAt?: string;
+	seq?: number;
 }
 
 export interface DerivedPosition {
@@ -69,18 +75,35 @@ function time(value: string | undefined): number {
 	return Number.isNaN(ms) ? 0 : ms;
 }
 
-/** Sort order shared with the SQL: traded_at, then created_at, then id. */
-function compareFills(a: JournalFill, b: JournalFill): number {
-	return (
-		time(a.tradedAt) - time(b.tradedAt) ||
-		time(a.createdAt) - time(b.createdAt) ||
-		(a.id ?? '').localeCompare(b.id ?? '')
-	);
+/**
+ * Sort order shared with the SQL: traded_at, then insertion order.
+ *
+ * The tie used to fall through to `id`, a random UUID — the same two fills
+ * could replay in either order here, and neither order matched what the
+ * database would choose. It now only depends on `seq` and on the order the
+ * fills were given, which is the order a batch is inserted in.
+ */
+function compareFills(a: IndexedFill, b: IndexedFill): number {
+	const byTime = time(a.fill.tradedAt) - time(b.fill.tradedAt);
+	if (byTime !== 0) return byTime;
+	const seqA = a.fill.seq;
+	const seqB = b.fill.seq;
+	if (seqA !== undefined && seqB !== undefined) return seqA - seqB;
+	// A fill that is not stored yet comes after the stored ones at its time.
+	if (seqA !== undefined) return -1;
+	if (seqB !== undefined) return 1;
+	return a.index - b.index;
 }
+
+type IndexedFill = { fill: JournalFill; index: number };
 
 /** Replay one symbol's fills (pass any superset; other symbols are ignored). */
 export function replaySymbol(symbol: string, fills: JournalFill[]): JournalReplay {
-	const ordered = fills.filter((f) => f.symbol === symbol).sort(compareFills);
+	const ordered = fills
+		.filter((f) => f.symbol === symbol)
+		.map((fill, index) => ({ fill, index }))
+		.sort(compareFills)
+		.map((entry) => entry.fill);
 	const closedTrades: DerivedClosedTrade[] = [];
 	let quantity = 0;
 	let cost = 0;

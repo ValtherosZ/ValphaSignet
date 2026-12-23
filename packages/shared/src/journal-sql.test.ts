@@ -99,14 +99,14 @@ async function snapshot(user: string) {
 	);
 	const closed = await rows(
 		`SELECT symbol, quantity, entry_price, exit_price, pnl, pnl_percent, opened_at, closed_at,
-		        fill_id IS NOT NULL AS linked
+		        fill_id IS NOT NULL AS linked, screenshot_url
 		   FROM closed_trades WHERE user_id = $1 ORDER BY closed_at, symbol`,
 		[user]
 	);
 	const cash = (await rows('SELECT cash_balance FROM wallet_settings WHERE user_id = $1', [user]))[0]
 		?.cash_balance;
 	const fills = await rows(
-		'SELECT id, symbol, side, quantity, price, traded_at, source FROM fills WHERE user_id = $1 ORDER BY traded_at, id',
+		'SELECT id, seq, symbol, side, quantity, price, traded_at, source FROM fills WHERE user_id = $1 ORDER BY traded_at, seq',
 		[user]
 	);
 	return { positions, closed, cash, fills };
@@ -269,8 +269,13 @@ test('a legacy user is converted once and keeps every number they see', async ()
 		 VALUES ($1, 'BAD', 'Bad', -5, 10, 'stock', true)`, [u]
 	);
 	await db!.query(
+		`INSERT INTO closed_trades (user_id, symbol, quantity, entry_price, exit_price, pnl, pnl_percent, closed_at, screenshot_url)
+		 VALUES ($1, 'MSFT', 10, 200, 210, 100, 5, $2, 'https://example.test/msft.png')`, [u, T(30)]
+	);
+	// A closed trade that could never be a real fill (the old unvalidated path).
+	await db!.query(
 		`INSERT INTO closed_trades (user_id, symbol, quantity, entry_price, exit_price, pnl, pnl_percent, closed_at)
-		 VALUES ($1, 'MSFT', 10, 200, 210, 100, 5, $2)`, [u, T(30)]
+		 VALUES ($1, 'JUNK', -3, 10, 12, -6, 20, $2)`, [u, T(31)]
 	);
 	await db!.query(
 		`INSERT INTO balance_entries (user_id, date, balance, type, amount) VALUES ($1, CURRENT_DATE, 3000, 'deposit', 3000)`,
@@ -294,10 +299,16 @@ test('a legacy user is converted once and keeps every number they see', async ()
 		// The corrupted row is left alone rather than guessed at.
 		{ symbol: 'BAD', quantity: -5, average_cost: 10, asset_type: 'stock' }
 	]);
-	assert.equal(s.closed.length, 1);
-	assert.equal(s.closed[0].symbol, 'MSFT');
+	assert.deepEqual(
+		s.closed.map((c: Row) => [c.symbol, c.linked]),
+		[
+			['MSFT', true],
+			// Not convertible, so not converted — and NOT deleted either.
+			['JUNK', false]
+		]
+	);
 	near(s.closed[0].pnl, 100);
-	assert.equal(s.closed[0].linked, true);
+	assert.equal(s.closed[0].screenshot_url, 'https://example.test/msft.png', 'the screenshot moves to the rebuilt trade');
 
 	// The gap between the old cash and the derived cash became one ledger entry.
 	const adjustments = await rows(
@@ -309,6 +320,38 @@ test('a legacy user is converted once and keeps every number they see', async ()
 	// Running it again changes nothing.
 	await rpc('rebuild_cash', { p_user_id: u });
 	assert.equal((await snapshot(u)).fills.length, 3);
+	assert.equal((await snapshot(u)).closed.length, 2);
+});
+
+test('fills that share a timestamp replay in the order the batch gives them', async () => {
+	// One second of a CSV export: the buy is written before the sell. Every
+	// row of a batch gets the same created_at, so this order used to be
+	// decided by random UUIDs.
+	const at = T(10);
+	const result = await rpc('apply_fills_batch', {
+		p_user_id: 'u-ties',
+		p_fills: JSON.stringify([
+			{ symbol: 'AAPL', side: 'buy', quantity: 10, price: 100, traded_at: at },
+			{ symbol: 'AAPL', side: 'sell', quantity: 5, price: 130, traded_at: at }
+		])
+	});
+	assert.equal(result.inserted, 2);
+	const s = await snapshot('u-ties');
+	assert.equal(s.closed.length, 1);
+	near(s.closed[0].pnl, 150);
+	assert.deepEqual(s.positions, [{ symbol: 'AAPL', quantity: 5, average_cost: 100, asset_type: 'stock' }]);
+
+	// With the rows the other way round the sell has nothing to sell.
+	await assert.rejects(
+		rpc('apply_fills_batch', {
+			p_user_id: 'u-ties-2',
+			p_fills: JSON.stringify([
+				{ symbol: 'MSFT', side: 'sell', quantity: 5, price: 130, traded_at: at },
+				{ symbol: 'MSFT', side: 'buy', quantity: 10, price: 100, traded_at: at }
+			])
+		}),
+		/SELL_EXCEEDS_HOLDINGS/
+	);
 });
 
 test('a new user has zero cash until they add a deposit', async () => {
@@ -351,6 +394,25 @@ test('apply_fills_batch is atomic and skips rows that already exist', async () =
 		/SELL_EXCEEDS_HOLDINGS/
 	);
 	assert.equal((await snapshot(u)).fills.length, 3);
+});
+
+test('a null source falls back to the default, like an absent one', async () => {
+	// The DEFAULT applies only when the argument is absent; a caller that
+	// sends null used to hit the NOT NULL constraint on `source`.
+	const single = await rpc('apply_fill', {
+		p_user_id: 'u-source', p_symbol: 'AAPL', p_side: 'buy', p_quantity: 1, p_price: 10,
+		p_traded_at: T(0), p_note: null, p_strategy_id: null, p_source: null, p_import_batch_id: null
+	});
+	assert.ok(single.fill);
+	const batch = await rpc('apply_fills_batch', {
+		p_user_id: 'u-source',
+		p_fills: JSON.stringify([{ symbol: 'MSFT', side: 'buy', quantity: 1, price: 20, traded_at: T(1) }]),
+		p_source: null,
+		p_import_batch_id: null
+	});
+	assert.equal(batch.inserted, 1);
+	const sources = await rows('SELECT symbol, source FROM fills WHERE user_id = $1 ORDER BY symbol', ['u-source']);
+	assert.deepEqual(sources, [{ symbol: 'AAPL', source: 'manual' }, { symbol: 'MSFT', source: 'csv' }]);
 });
 
 test('crypto symbols are stored as crypto positions', async () => {
@@ -398,7 +460,8 @@ test('the SQL and journal-math.ts agree on a long, generated history', async () 
 			quantity: f.quantity,
 			price: f.price,
 			tradedAt: new Date(f.traded_at).toISOString(),
-			id: f.id
+			id: f.id,
+			seq: f.seq
 		})
 	);
 	const expected = replayAll(fills);

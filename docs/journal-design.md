@@ -25,6 +25,7 @@ Make the journal the centre of the product. A trader logs the fills they really 
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid | |
+| seq | bigint | Insertion order. Breaks ties when two fills share a `traded_at` |
 | user_id | text | Clerk id, like every other user table |
 | symbol | text | Upper case. Stocks and `*-USD` crypto |
 | side | text | `buy` or `sell` |
@@ -32,6 +33,7 @@ Make the journal the centre of the product. A trader logs the fills they really 
 | price | numeric(18,4) | Zero or more |
 | traded_at | timestamptz | When the order was really placed |
 | note | text | The journal note |
+| screenshot_url | text | A screenshot attached to the trade. Lives on the sell that closes it. The UI for it is a later round; the column exists so the conversion can carry over what users already have |
 | strategy_id | text | The tag. `strategies` already exists |
 | source | text | `manual`, `csv` or `legacy` (see section 6) |
 | import_batch_id | uuid | Set for CSV rows |
@@ -59,7 +61,7 @@ It is recomputed in full whenever a fill or a ledger entry changes, so it can ne
 
 - **Average cost**, not FIFO. It is what the app already uses and what most traders expect.
 - **Long only.** A sell that exceeds what is held at that time is rejected with a clear message: add the opening buy first, or check the dates. Short selling is out of this round.
-- **Order by time.** Fills are replayed in `traded_at` order, so a backdated fill changes the result correctly.
+- **Order by time.** Fills are replayed in `traded_at` order, so a backdated fill changes the result correctly. Two fills with the same `traded_at` (one-second data in a CSV file, several rows of one import) replay in the order they were recorded, so the result is the file's row order.
 - **No rejection on cash.** A real trade happened, so it is recorded. If cash goes negative the app shows a warning: check the starting balance or missing deposits.
 - **Everything is recomputed per symbol.** One fill changes one symbol's position and closed trades, plus the account's cash.
 
@@ -86,10 +88,10 @@ Every RPC takes a per-user lock first, so two fills submitted at the same moment
 Nobody loses data and nobody's numbers change, and there is no separate step to run. The conversion happens automatically the first time any journal RPC touches a user (`journal_backfill_user`), and it is recorded in `journal_state` so it never runs twice.
 
 - Every open position becomes a `legacy` buy fill: quantity, average cost, dated when the position was created. Its note and strategy are kept.
-- Every closed trade becomes a `legacy` buy and sell pair with the stored prices and the close date.
+- Every closed trade becomes a `legacy` buy and sell pair with the stored prices and the close date. A screenshot on the old trade moves to the sell fill and comes back on the rebuilt trade.
 - Positions and closed trades are then rebuilt from the fills. The position keeps its id; each closed trade is recreated with the same P&L and linked to its fill.
 - The cash the user sees today is kept. Any gap between it and the cash derived from fills becomes one `adjustment` ledger entry, "Converted from your previous cash balance".
-- Rows that could never have been real fills (a negative quantity or cost, from the old unvalidated paper path) are left exactly as they are rather than guessed at.
+- Rows that could never have been real fills (a negative quantity or cost, from the old unvalidated paper path) are left exactly as they are rather than guessed at. Only the rows that were converted are replaced, and the conversion raises a database warning with the number it left behind.
 
 The SQL tests replay this on a made-up legacy user and check every one of these points.
 

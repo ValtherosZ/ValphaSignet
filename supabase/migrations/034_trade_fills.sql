@@ -17,6 +17,8 @@
 --     weighted average cost, sells reduce quantity and keep the average);
 --   * each sell is one closed trade, realised against the average cost;
 --   * cash = deposits − withdrawals + adjustments + sells − buys.
+-- Fills replay in traded_at order; fills with the same traded_at replay in
+-- the order they were recorded (`seq`).
 -- Long only: a sell above the quantity held at that point raises
 -- SELL_EXCEEDS_HOLDINGS and the whole call rolls back.
 
@@ -24,6 +26,12 @@
 
 CREATE TABLE IF NOT EXISTS fills (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  -- Insertion order. Fills that share a traded_at (a CSV export with
+  -- one-second resolution, several rows of one batch) replay in THIS order,
+  -- so the result is the file's row order. Without it the tie fell through
+  -- to the random UUID: every row of one batch gets the same created_at, so
+  -- a buy and a sell in the same second were ordered by coin flip.
+  seq BIGINT GENERATED ALWAYS AS IDENTITY,
   user_id TEXT NOT NULL,
   symbol TEXT NOT NULL,
   side TEXT NOT NULL CHECK (side IN ('buy', 'sell')),
@@ -31,12 +39,22 @@ CREATE TABLE IF NOT EXISTS fills (
   price NUMERIC(18, 4) NOT NULL CHECK (price >= 0),
   traded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   note TEXT,
+  -- A screenshot attached to the trade (screenshots are a later round; the
+  -- column exists so the conversion does not have to drop the ones users
+  -- already have). It lives on the sell that closes the trade.
+  screenshot_url TEXT,
   strategy_id TEXT,
   source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'csv', 'legacy')),
   import_batch_id UUID,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- For a database that already ran an earlier copy of this file, before
+-- `seq` and `screenshot_url` existed: CREATE TABLE IF NOT EXISTS would have
+-- skipped the table and every function below would then fail on `seq`.
+-- (Adding an identity column numbers the rows that are already there.)
+ALTER TABLE fills ADD COLUMN IF NOT EXISTS seq BIGINT GENERATED ALWAYS AS IDENTITY;
+ALTER TABLE fills ADD COLUMN IF NOT EXISTS screenshot_url TEXT;
 CREATE INDEX IF NOT EXISTS idx_fills_user_time ON fills (user_id, traded_at DESC);
 CREATE INDEX IF NOT EXISTS idx_fills_user_symbol ON fills (user_id, symbol, traded_at);
 ALTER TABLE fills ENABLE ROW LEVEL SECURITY;
@@ -88,8 +106,9 @@ END;
 $$;
 
 -- Rebuild one symbol's position and closed trades from its fills.
--- Fills replay in traded_at order (ties by created_at, id). The position row
--- is updated in place when it exists, so its id is stable for the UI.
+-- Fills replay in traded_at order, ties by insertion order (seq). The
+-- position row is updated in place when it exists, so its id is stable for
+-- the UI.
 CREATE OR REPLACE FUNCTION journal_rebuild_symbol(p_user_id TEXT, p_symbol TEXT)
 RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER AS $$
 DECLARE
@@ -106,7 +125,7 @@ BEGIN
   FOR f IN
     SELECT * FROM fills
      WHERE user_id = p_user_id AND symbol = p_symbol
-     ORDER BY traded_at, created_at, id
+     ORDER BY traded_at, seq
   LOOP
     IF f.side = 'buy' THEN
       IF v_qty = 0 THEN
@@ -122,11 +141,12 @@ BEGIN
           f.quantity, p_symbol, f.traded_at, v_qty;
       END IF;
       INSERT INTO closed_trades (user_id, symbol, strategy_id, entry_price, exit_price,
-                                 quantity, pnl, pnl_percent, closed_at, fill_id, opened_at)
+                                 quantity, pnl, pnl_percent, closed_at, fill_id, opened_at,
+                                 screenshot_url)
       VALUES (p_user_id, p_symbol, f.strategy_id, v_avg, f.price, f.quantity,
               (f.price - v_avg) * f.quantity,
               CASE WHEN v_avg > 0 THEN ((f.price - v_avg) / v_avg) * 100 ELSE 0 END,
-              f.traded_at, f.id, v_opened_at);
+              f.traded_at, f.id, v_opened_at, f.screenshot_url);
       v_qty := v_qty - f.quantity;
       v_cost := v_avg * v_qty;
     END IF;
@@ -169,9 +189,12 @@ $$;
 
 -- Convert a user's pre-journal data into fills. Runs once per user.
 --   * every open position becomes one `legacy` buy at its average cost;
---   * every closed trade becomes a `legacy` buy + sell pair at its prices.
+--   * every closed trade becomes a `legacy` buy + sell pair at its prices
+--     (the sell carries the trade's screenshot).
 -- Rows that could never be real fills (quantity or price below zero, from
--- the old unvalidated paper path) are left untouched and reported.
+-- the old unvalidated paper path) are LEFT AS THEY ARE: the only rows
+-- deleted are the ones that were converted, and a count of the ones left
+-- behind is raised as a WARNING for the operator.
 -- The cash the user sees today is kept: any gap between it and the cash
 -- derived from fills becomes one `adjustment` ledger entry.
 CREATE OR REPLACE FUNCTION journal_backfill_user(p_user_id TEXT)
@@ -180,6 +203,8 @@ DECLARE
   a RECORD;
   t RECORD;
   s RECORD;
+  v_converted UUID[] := '{}';
+  v_left INT;
   v_current NUMERIC;
   v_derived NUMERIC;
 BEGIN
@@ -205,17 +230,27 @@ BEGIN
     INSERT INTO fills (user_id, symbol, side, quantity, price, traded_at, note, strategy_id, source)
     VALUES (p_user_id, t.symbol, 'buy', t.quantity, t.entry_price, t.closed_at - interval '1 second',
             'Converted from your previous trade log', t.strategy_id, 'legacy');
-    INSERT INTO fills (user_id, symbol, side, quantity, price, traded_at, note, strategy_id, source)
+    INSERT INTO fills (user_id, symbol, side, quantity, price, traded_at, note, screenshot_url, strategy_id, source)
     VALUES (p_user_id, t.symbol, 'sell', t.quantity, t.exit_price, t.closed_at,
-            'Converted from your previous trade log', t.strategy_id, 'legacy');
+            'Converted from your previous trade log', t.screenshot_url, t.strategy_id, 'legacy');
+    v_converted := array_append(v_converted, t.id);
   END LOOP;
 
-  -- Legacy closed trades are replaced by the fill-linked rows the rebuild makes.
-  DELETE FROM closed_trades WHERE user_id = p_user_id AND fill_id IS NULL;
+  -- Only the rows that became fills go: the rebuild re-creates them, linked
+  -- to their sell. (This deleted every unlinked trade, including the ones
+  -- the loop above deliberately skipped — they were gone for good.)
+  DELETE FROM closed_trades WHERE user_id = p_user_id AND id = ANY(v_converted);
 
   FOR s IN SELECT DISTINCT symbol FROM fills WHERE user_id = p_user_id LOOP
     PERFORM journal_rebuild_symbol(p_user_id, s.symbol);
   END LOOP;
+
+  SELECT COUNT(*) INTO v_left FROM closed_trades
+   WHERE user_id = p_user_id AND fill_id IS NULL;
+  IF v_left > 0 THEN
+    RAISE WARNING 'journal_backfill_user: % closed trade(s) of user % could not be converted (quantity or price below zero) and were left as they are',
+      v_left, p_user_id;
+  END IF;
 
   SELECT cash_balance INTO v_current FROM wallet_settings WHERE user_id = p_user_id;
   v_derived := journal_derived_cash(p_user_id);
@@ -260,8 +295,10 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtext(p_user_id));
   PERFORM journal_backfill_user(p_user_id);
 
+  -- COALESCE: the DEFAULT applies only when the argument is absent. A caller
+  -- that sends null would hit the NOT NULL constraint on `source`.
   INSERT INTO fills (user_id, symbol, side, quantity, price, traded_at, note, strategy_id, source, import_batch_id)
-  VALUES (p_user_id, v_symbol, p_side, p_quantity, p_price, p_traded_at, p_note, p_strategy_id, p_source, p_import_batch_id)
+  VALUES (p_user_id, v_symbol, p_side, p_quantity, p_price, p_traded_at, p_note, p_strategy_id, COALESCE(p_source, 'manual'), p_import_batch_id)
   RETURNING id INTO v_fill_id;
 
   PERFORM journal_rebuild_symbol(p_user_id, v_symbol);
@@ -359,7 +396,7 @@ BEGIN
     END IF;
 
     INSERT INTO fills (user_id, symbol, side, quantity, price, traded_at, note, strategy_id, source, import_batch_id)
-    VALUES (p_user_id, v_symbol, r.side, r.quantity, r.price, r.traded_at, r.note, r.strategy_id, p_source, p_import_batch_id);
+    VALUES (p_user_id, v_symbol, r.side, r.quantity, r.price, r.traded_at, r.note, r.strategy_id, COALESCE(p_source, 'csv'), p_import_batch_id);
     v_inserted := v_inserted + 1;
     IF NOT (v_symbol = ANY(v_symbols)) THEN
       v_symbols := array_append(v_symbols, v_symbol);
