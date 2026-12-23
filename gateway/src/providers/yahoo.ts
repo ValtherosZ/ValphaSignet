@@ -148,7 +148,11 @@ export async function fetchYahooHistory(
 	});
 
 	if (!res.ok) {
-		crumbCache = null;
+		// Only an auth-shaped answer means the crumb is bad (Yahoo answers a
+		// stale crumb with 401). A 404 for one delisted symbol or a 429 used
+		// to throw the cached crumb away as well, and every later fetch then
+		// re-scraped the Yahoo home page.
+		if (res.status === 401 || res.status === 403) crumbCache = null;
 		throw new Error(`Yahoo Finance ${res.status}`);
 	}
 
@@ -220,7 +224,8 @@ export async function fetchYahooQuote(
 		});
 
 		if (!res.ok) {
-			crumbCache = null;
+			// See fetchYahooHistory: only 401/403 mean the crumb itself is bad.
+			if (res.status === 401 || res.status === 403) crumbCache = null;
 			return null;
 		}
 

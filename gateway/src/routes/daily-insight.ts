@@ -10,6 +10,8 @@
  */
 import type { Env, NewsItem } from '../env';
 import { getCachedInsight, cacheInsight } from '../lib/ai-cache';
+import { readCachedNews, upsertCachedNews } from '../db';
+import { fetchMarketNews } from '../providers/finnhub';
 
 const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const DAILY_TTL = 86400;
@@ -61,22 +63,22 @@ async function gatherMarketData(env: Env): Promise<MarketData> {
 		.slice(0, 5)
 		.map((m) => ({ symbol: m.symbol, pct: m.change_percent }));
 
-	// Market news (top 8 headlines)
-	const newsRow = await env.DB
-		.prepare('SELECT items FROM cached_news WHERE category = ? ORDER BY updated_at DESC LIMIT 1')
-		.bind('general')
-		.first<{ items: string }>()
-		.catch(() => null);
-	let headlines: { headline: string; source: string }[] = [];
-	if (newsRow) {
-		try {
-			const items = JSON.parse(newsRow.items) as NewsItem[];
-			headlines = items.slice(0, 8).map((n) => ({
-				headline: n.headline || '',
-				source: n.source || ''
-			}));
-		} catch {}
+	// Market news (top 8 headlines). Nothing refreshes `cached_news` on a
+	// schedule — the /news route only fills it when a client calls it, and
+	// none does — and this read used to take whatever row existed, however
+	// old. "Today's top market headlines" was therefore absent, or days old.
+	// The briefing refreshes the row itself when it is older than 3 hours.
+	const newsCutoff = new Date(Date.now() - 3 * 3_600_000).toISOString();
+	let newsItems: NewsItem[] | null = await readCachedNews(env.DB, 'general', newsCutoff).catch(() => null);
+	if (!newsItems || newsItems.length === 0) {
+		newsItems = await fetchMarketNews(env, 'general').catch(() => null);
+		if (newsItems && newsItems.length > 0) {
+			await upsertCachedNews(env.DB, 'general', newsItems).catch(() => {});
+		}
 	}
+	const headlines: { headline: string; source: string }[] = (newsItems ?? [])
+		.slice(0, 8)
+		.map((n) => ({ headline: n.headline || '', source: n.source || '' }));
 
 	// High-impact economic events today
 	const todayStart = new Date().toISOString().slice(0, 10);
