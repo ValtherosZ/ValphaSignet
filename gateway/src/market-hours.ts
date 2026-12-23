@@ -5,7 +5,14 @@
  * EST/EDT automatically via `America/New_York`. Weekends + regular session
  * only (NYSE holidays not modelled — acceptable: a holiday just polls at the
  * open cadence and serves the prior close from cache).
+ *
+ * What counts as crypto is decided once, for this file and its app twin, in
+ * `packages/shared/src/symbols.ts`.
  */
+
+// Explicit `.ts`: packages/shared/src/symbols.test.ts imports this file under
+// node --test, which does not resolve extension-less imports.
+import { isCryptoSymbol } from '../../packages/shared/src/symbols.ts';
 
 /** Market-aware freshness TTL (seconds) shared by the gateway cache policy. */
 export const TTL_OPEN_SECS = 30;
@@ -22,10 +29,7 @@ export function quoteTtlSeconds(at: Date = new Date()): number {
 	return isMarketOpen(at) ? TTL_OPEN_SECS : TTL_CLOSED_SECS;
 }
 
-/** Detects Yahoo Finance crypto format: BTC-USD, ETH-USD, SOL-USD, etc. */
-export function isCryptoSymbol(symbol: string): boolean {
-	return /^[A-Z0-9]+-USD$/.test(symbol);
-}
+export { isCryptoSymbol };
 
 /** Per-symbol TTL — crypto always 10s (24/7 market, Yahoo unbudgeted). */
 export function quoteTtlSecondsFor(symbol: string, at: Date = new Date()): number {
