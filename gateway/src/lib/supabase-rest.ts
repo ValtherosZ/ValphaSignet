@@ -135,6 +135,30 @@ async function restStrict<T>(
 }
 
 /**
+ * GET every row of a query that can outgrow PostgREST's max-rows setting
+ * (Supabase default 1000): one unbounded GET silently returns only the
+ * first page. `query.order` MUST be a unique column so the pages are stable.
+ * Throws when any page fails.
+ */
+async function restAllPages<T>(env: Env, path: string, query: Record<string, string>): Promise<T[]> {
+	const PAGE = 1000;
+	const all: T[] = [];
+	for (let offset = 0; ; offset += PAGE) {
+		const rows =
+			(await rest<T[]>(env, 'GET', path, undefined, {
+				...query,
+				limit: String(PAGE),
+				offset: String(offset)
+			}, { throwOn: 'any' })) ?? [];
+		all.push(...rows);
+		// A short page is the last one. (An empty-page probe would cost the
+		// every-minute cron one extra request per tick.)
+		if (rows.length < PAGE) break;
+	}
+	return all;
+}
+
+/**
  * Fetch all active alert rules. We grab every active rule (not just LINE
  * ones) so the Worker can also create in-app notifications in real time.
  * Metrics requiring fundamentals (rsi, pe_ratio, …) are filtered out by
@@ -144,14 +168,17 @@ async function restStrict<T>(
  * alert-check exit "ok, 0 rules" through a rotated-key/Supabase outage —
  * a silent alert blackout. The tick's catch now surfaces it (Sentry) and
  * the next minute retries.
+ *
+ * Paged: rules past PostgREST's first page were never fetched, so they
+ * were never evaluated.
  */
 export async function getActiveAlertRules(env: Env): Promise<AlertRuleRow[]> {
-	const res = await rest<AlertRuleRow[]>(env, 'GET', 'alert_rules', undefined, {
+	return restAllPages<AlertRuleRow>(env, 'alert_rules', {
 		is_active: 'eq.true',
 		select:
-			'id,user_id,symbol,metric,operator,threshold,channels,is_active,cooldown_minutes,one_shot,last_triggered_at,last_evaluated_value,trigger_count'
-	}, { throwOn: 'any' });
-	return res ?? [];
+			'id,user_id,symbol,metric,operator,threshold,channels,is_active,cooldown_minutes,one_shot,last_triggered_at,last_evaluated_value,trigger_count',
+		order: 'id.asc'
+	});
 }
 
 /**
@@ -232,15 +259,20 @@ export async function getWatchlist(env: Env, userId: string): Promise<WatchlistR
  * Distinct symbols from active alert rules with Worker-evaluable metrics
  * (price, change_percent). Ensures the warm list covers alert-only symbols
  * that no user holds, so those rules get fresh D1 quotes to evaluate against.
+ *
+ * THROWS when the read fails, so the warm can log a degraded run of its own.
+ * A failed read used to be indistinguishable from "nobody has price alerts":
+ * the warm quietly dropped every alert-only symbol and still reported success.
  */
 export async function getAlertRuleSymbols(env: Env): Promise<string[]> {
-	const res = await rest<{ symbol: string }[]>(env, 'GET', 'alert_rules', undefined, {
+	const rows = await restAllPages<{ symbol: string }>(env, 'alert_rules', {
 		is_active: 'eq.true',
 		metric: 'in.(price,change_percent)',
-		select: 'symbol'
+		select: 'symbol',
+		order: 'id.asc'
 	});
 	const seen = new Set<string>();
-	for (const row of res ?? []) {
+	for (const row of rows) {
 		const s = row.symbol?.toUpperCase();
 		if (s) seen.add(s);
 	}
@@ -279,8 +311,11 @@ async function cachedJson<T>(env: Env, key: string, fetcher: () => Promise<T | n
 export async function tryClaimRule(env: Env, ruleId: string, cooldownMinutes: number): Promise<boolean> {
 	const cooldownMs = cooldownMinutes * 60_000;
 	const cutoff = new Date(Date.now() - cooldownMs).toISOString();
+	// `is_active` is part of the claim: a rule the user paused (or a one-shot
+	// an overlapping tick already retired) between the rules fetch and this
+	// claim must not fire.
 	const res = await rest<unknown[]>(env, 'PATCH',
-		`alert_rules?id=eq.${encodeURIComponent(ruleId)}&or=(last_triggered_at.is.null,last_triggered_at.lt.${cutoff})`,
+		`alert_rules?id=eq.${encodeURIComponent(ruleId)}&is_active=is.true&or=(last_triggered_at.is.null,last_triggered_at.lt.${cutoff})`,
 		{ last_triggered_at: new Date().toISOString() }
 	);
 	return !!(res && res.length > 0);
@@ -432,30 +467,34 @@ export async function getUserSubscriptionStatus(env: Env, userId: string): Promi
 /**
  * Same lookup, but throws when the read fails. Gates use this so an outage
  * reads as "unknown" (503) instead of silently downgrading a paying user.
+ *
+ * Throws on ANY non-2xx, not only 5xx: the incident that motivated this
+ * variant was a rotated service key, and Supabase answers a bad key with
+ * 401 — which the 5xx-only rule let through as "free".
  */
 export async function getUserSubscriptionStatusStrict(env: Env, userId: string): Promise<string> {
-	const res = await restStrict<{ subscription_status: string }[]>(env, 'GET', 'user_profiles', undefined, {
+	const res = await rest<{ subscription_status: string }[]>(env, 'GET', 'user_profiles', undefined, {
 		user_id: `eq.${userId}`,
 		select: 'subscription_status'
-	});
+	}, { throwOn: 'any' });
 	return res?.[0]?.subscription_status ?? 'free';
 }
 
-/** Fetch a user's Stripe customer id (null if they've never subscribed). */
+/** Fetch a user's Stripe customer id (null if they've never subscribed). Throws when the read fails. */
 export async function getUserStripeCustomer(env: Env, userId: string): Promise<string | null> {
-	const res = await restStrict<{ stripe_customer_id: string | null }[]>(env, 'GET', 'user_profiles', undefined, {
+	const res = await rest<{ stripe_customer_id: string | null }[]>(env, 'GET', 'user_profiles', undefined, {
 		user_id: `eq.${userId}`,
 		select: 'stripe_customer_id'
-	});
+	}, { throwOn: 'any' });
 	return res?.[0]?.stripe_customer_id ?? null;
 }
 
-/** Resolve a user_id by Stripe customer id (indexed lookup). */
+/** Resolve a user_id by Stripe customer id (indexed lookup). Throws when the read fails. */
 export async function findUserIdByStripeCustomer(env: Env, customerId: string): Promise<string | null> {
-	const res = await restStrict<{ user_id: string }[]>(env, 'GET', 'user_profiles', undefined, {
+	const res = await rest<{ user_id: string }[]>(env, 'GET', 'user_profiles', undefined, {
 		stripe_customer_id: `eq.${customerId}`,
 		select: 'user_id'
-	});
+	}, { throwOn: 'any' });
 	return res?.[0]?.user_id ?? null;
 }
 
@@ -628,14 +667,20 @@ export async function reorderWatchlist(env: Env, userId: string, symbols: string
 /** User-facing rule rows (client cache shape; distinct from the cron AlertRuleRow). */
 export type UserAlertRuleRow = Record<string, unknown>;
 
-/** All of a user's rules, newest-first (mirrors getAllAlertRules). */
+/**
+ * All of a user's rules, newest-first (mirrors getAllAlertRules).
+ *
+ * THROWS when the read fails. The callers enforce tier caps against this
+ * list, so "could not read" must not collapse into "the user has no rules" —
+ * that handed out unlimited rules during a Supabase blip.
+ */
 export async function getAllUserAlertRules(env: Env, userId: string): Promise<UserAlertRuleRow[]> {
 	const res = await rest<UserAlertRuleRow[]>(env, 'GET', 'alert_rules', undefined, {
 		user_id: `eq.${userId}`,
 		select:
 			'id,user_id,symbol,metric,operator,threshold,channels,cooldown_minutes,is_active,trigger_count,last_triggered_at,last_evaluated_value,created_at',
 		order: 'created_at.desc'
-	});
+	}, { throwOn: 'any' });
 	return res ?? [];
 }
 
@@ -705,9 +750,18 @@ export async function seedEvaluatedValue(env: Env, userId: string, id: string, v
 	});
 }
 
-/** Delete a rule by id. */
-export async function deleteAlertRuleRow(env: Env, userId: string, id: string): Promise<void> {
-	await rest(env, 'DELETE', `alert_rules?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(userId)}`);
+/**
+ * Delete a rule by id. Resolves false when nothing was deleted (not the
+ * user's rule, or the request failed): the route used to answer ok either
+ * way, leaving a rule the user had "deleted" armed and firing.
+ */
+export async function deleteAlertRuleRow(env: Env, userId: string, id: string): Promise<boolean> {
+	const res = await rest<unknown[]>(
+		env,
+		'DELETE',
+		`alert_rules?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(userId)}`
+	);
+	return Array.isArray(res) && res.length > 0;
 }
 /**
  * Prune old notifications (daily housekeeping): read older than 90 days,
@@ -839,12 +893,27 @@ export interface WalletSettingsRow {
 	currency: string;
 }
 
+/**
+ * Pass `strict` when the caller must tell "no rows" from "read failed". The
+ * default collapses a failed request into an empty result — fine for
+ * best-effort reads, wrong for the portfolio load, where it rendered a
+ * paying user's account as $0 cash and no positions (the `degraded` flag the
+ * handler sets in its catch blocks could never fire, because nothing threw).
+ */
+export interface StrictRead {
+	strict?: true;
+}
+
 /** Fetch a user's wallet settings (null if they've never had one). */
-export async function getWalletSettings(env: Env, userId: string): Promise<WalletSettingsRow | null> {
+export async function getWalletSettings(
+	env: Env,
+	userId: string,
+	opts: StrictRead = {}
+): Promise<WalletSettingsRow | null> {
 	const res = await rest<WalletSettingsRow[]>(env, 'GET', 'wallet_settings', undefined, {
 		user_id: `eq.${userId}`,
 		select: 'id,user_id,cash_balance,currency'
-	});
+	}, opts.strict ? { throwOn: 'any' } : undefined);
 	return res?.[0] ?? null;
 }
 
@@ -852,14 +921,18 @@ export async function getWalletSettings(env: Env, userId: string): Promise<Walle
  * Active positions, newest-first (mirrors getActiveAssets). Selects the full
  * column set the BFF returns so the /assets mirror is byte-for-byte identical.
  */
-export async function getActiveAssets(env: Env, userId: string): Promise<Record<string, unknown>[]> {
+export async function getActiveAssets(
+	env: Env,
+	userId: string,
+	opts: StrictRead = {}
+): Promise<Record<string, unknown>[]> {
 	const res = await rest<Record<string, unknown>[]>(env, 'GET', 'assets', undefined, {
 		user_id: `eq.${userId}`,
 		is_active: 'eq.true',
 		select:
 			'id,symbol,name,quantity,average_cost,asset_type,strategy_id,stop_loss,take_profit,is_active,created_at,updated_at',
 		order: 'created_at.desc'
-	});
+	}, opts.strict ? { throwOn: 'any' } : undefined);
 	return res ?? [];
 }
 
@@ -869,23 +942,28 @@ export async function getActiveAssets(env: Env, userId: string): Promise<Record<
 export async function getClosedTrades(
 	env: Env,
 	userId: string,
-	limit = 50
+	limit = 50,
+	opts: StrictRead = {}
 ): Promise<Record<string, unknown>[]> {
 	const res = await rest<Record<string, unknown>[]>(env, 'GET', 'closed_trades', undefined, {
 		user_id: `eq.${userId}`,
 		select: 'id,symbol,entry_price,exit_price,quantity,pnl,pnl_percent,closed_at,strategy_id,asset_id',
 		order: 'closed_at.desc',
 		limit: String(limit)
-	});
+	}, opts.strict ? { throwOn: 'any' } : undefined);
 	return res ?? [];
 }
 
 /** A user's strategies (mirrors getStrategies — no order, as in the BFF). */
-export async function getStrategies(env: Env, userId: string): Promise<Record<string, unknown>[]> {
+export async function getStrategies(
+	env: Env,
+	userId: string,
+	opts: StrictRead = {}
+): Promise<Record<string, unknown>[]> {
 	const res = await rest<Record<string, unknown>[]>(env, 'GET', 'strategies', undefined, {
 		user_id: `eq.${userId}`,
 		select: 'id,name,description,color'
-	});
+	}, opts.strict ? { throwOn: 'any' } : undefined);
 	return res ?? [];
 }
 
@@ -911,6 +989,11 @@ export async function getBalanceEntries(
  * src/lib/db/notification-preferences.ts). The BFF auto-creates the row via
  * ensurePreferences on a miss; the Worker mirror is read-only so it returns
  * the default-shaped row instead of INSERTing (writes stay on the BFF).
+ *
+ * THROWS when the read fails. A failed read used to return the same
+ * default-shaped row as a genuine miss, so a Supabase blip showed a linked
+ * user "not linked, everything off" with a 200 — the client accepts a 200
+ * without falling back to the BFF.
  */
 export async function getNotificationPreferences(
 	env: Env,
@@ -920,7 +1003,7 @@ export async function getNotificationPreferences(
 		user_id: `eq.${userId}`,
 		select:
 			'user_id,line_enabled,line_user_id,line_linked_at,email_enabled,email_digest_enabled,pending_link_code,pending_link_expires,telegram_enabled,telegram_chat_id,telegram_linked_at'
-	});
+	}, { throwOn: 'any' });
 	if (res?.[0]) return res[0];
 	return {
 		user_id: userId,

@@ -11,9 +11,9 @@
 		"build": "vite build",
 		"preview": "vite preview",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-		"typecheck": "svelte-check --tsconfig ./tsconfig.json",
+		"typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-		"test": "node --experimental-strip-types --test 'src/**/*.test.ts' 'packages/shared/src/*.test.ts'"
+		"test": "node --experimental-strip-types --test 'src/**/*.test.ts' 'packages/shared/src/*.test.ts' 'gateway/src/**/*.test.ts'"
 	},
 	"dependencies": {
 		"@capacitor-firebase/messaging": "^7.5.0",

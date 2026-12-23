@@ -7,7 +7,18 @@
  * plain-text bodies ('Forbidden') that clients had to special-case.
  */
 
-/** 403 auth wall — used by requireAuth, clerk-kind guards, and the WS handshake. */
+/** 401 — the caller presented no valid credential (missing, malformed, expired or unknown token). The client's session recovery runs on this status, and only on it. */
+export function unauthorized(): Response {
+	return Response.json({ error: 'unauthorized' }, { status: 401 });
+}
+
+/**
+ * 403 — the caller IS authenticated but is not allowed here: the wrong kind
+ * of caller (internal secret on a user route, a Clerk user on an internal or
+ * admin route) or below the required plan. Used by the kind guards below and
+ * the WS handshake. Keep permission failures on 403: 403 stays reserved for
+ * them on the client.
+ */
 export function forbidden(): Response {
 	return Response.json({ error: 'forbidden' }, { status: 403 });
 }

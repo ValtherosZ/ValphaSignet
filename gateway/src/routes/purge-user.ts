@@ -19,11 +19,18 @@ export async function handlePurgeUser(env: Env, request: Request): Promise<Respo
 		return Response.json({ error: 'userId required' }, { status: 400 });
 	}
 
-	const res = await env.DB
-		.prepare('DELETE FROM economic_alerts_sent WHERE user_id = ?')
-		.bind(userId)
-		.run()
-		.catch(() => null);
-
-	return Response.json({ purged: res?.meta.changes ?? 0 });
+	// A failed purge must NOT answer ok. The BFF records `res.ok` as
+	// "purged", so a swallowed D1 error reported a complete erasure while
+	// these user-keyed rows survived it.
+	try {
+		const res = await env.DB
+			.prepare('DELETE FROM economic_alerts_sent WHERE user_id = ?')
+			.bind(userId)
+			.run();
+		if (!res.success) throw new Error(res.error ?? 'D1 delete reported failure');
+		return Response.json({ purged: res.meta.changes ?? 0 });
+	} catch (e) {
+		console.error('[purge-user] D1 delete failed:', e instanceof Error ? e.message : e);
+		return Response.json({ error: 'purge_failed' }, { status: 500 });
+	}
 }

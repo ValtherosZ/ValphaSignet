@@ -6,7 +6,7 @@
  * Wire shape mirrors the BFF's direct fetch (`src/lib/server/warm.ts`).
  * Quotes: `GET /quote?symbol=`. Candles: always-fresh `GET /stock/candle`.
  */
-import type { CachedQuote, Env } from '../env';
+import type { CachedQuote, Env, NewsItem } from '../env';
 
 const FINNHUB_BASE = 'https://finnhub.io/api/v1';
 /** Warm/cron acquire timeout — generous, the warm can wait. */
@@ -142,7 +142,11 @@ export async function fetchQuotes(
 	// Wrapped so a DO transport rejection / non-JSON body degrades to a failed
 	// attempt (continue/retry) instead of rejecting `fetchQuotes` itself —
 	// this function is called inside bare `ctx.waitUntil(handleWarm(...))`
-	// chains, where an unhandled rejection kills the whole warm tick.
+	// chains, where an unhandled rejection kills the whole warm tick. (Only
+	// the `finally` had survived an earlier edit, so the rejection went on
+	// escaping: `/quotes/batch` answered 500 on a budget-DO restart even with
+	// fresh rows in hand, and the browser's circuit breaker opened for two
+	// minutes on that blip.)
 	let granted = 0;
 	try {
 		const acq = await Promise.race([
@@ -155,30 +159,70 @@ export async function fetchQuotes(
 		}
 		if (granted === 0) continue;
 
-			const targets = remaining.slice(0, granted);
-			const results = await Promise.allSettled(targets.map((s) => fetchQuoteRaw(env, s)));
-			let ok = 0;
-			for (const r of results) {
-				if (r.status === 'fulfilled' && r.value) {
-					out.set(r.value.symbol, r.value);
-					ok += 1;
-				}
-			}
-			// Failure visibility: fetchQuoteRaw returns null on ANY non-2xx,
-			// so an upstream 429/5xx/outage was previously indistinguishable
-			// from a budget skip in logs (the 2026-09-25 incident needed D1
-			// forensics to even notice). One line per failed attempt.
-			if (ok < granted) {
-				console.warn(`[finnhub] attempt ${attempt}: ${ok}/${granted} fetched ok (${granted - ok} failed)`);
-			}
-		} finally {
-			if (granted > 0) {
-				await stub.fetch(`https://budget/release?n=${granted}`, { method: 'POST' }).catch(() => {});
+		const targets = remaining.slice(0, granted);
+		const results = await Promise.allSettled(targets.map((s) => fetchQuoteRaw(env, s)));
+		let ok = 0;
+		for (const r of results) {
+			if (r.status === 'fulfilled' && r.value) {
+				out.set(r.value.symbol, r.value);
+				ok += 1;
 			}
 		}
-		remaining = remaining.filter((s) => !out.has(s));
+		// Failure visibility: fetchQuoteRaw returns null on ANY non-2xx,
+		// so an upstream 429/5xx/outage was previously indistinguishable
+		// from a budget skip in logs (the 2026-09-25 incident needed D1
+		// forensics to even notice). One line per failed attempt.
+		if (ok < granted) {
+			console.warn(`[finnhub] attempt ${attempt}: ${ok}/${granted} fetched ok (${granted - ok} failed)`);
+		}
+	} catch (e) {
+		// `granted` is left as it is: tokens granted before the throw are
+		// released by the finally below.
+		console.warn('[finnhub] budget acquire failed — attempt skipped:', e instanceof Error ? e.message : e);
+	} finally {
+		if (granted > 0) {
+			await stub.fetch(`https://budget/release?n=${granted}`, { method: 'POST' }).catch(() => {});
+		}
+	}
+	remaining = remaining.filter((s) => !out.has(s));
 	}
 	return out;
+}
+
+/** Market news for a Finnhub category, in the gateway's `NewsItem` shape. */
+function mapFinnhubNews(raw: unknown): NewsItem {
+	const n = (raw ?? {}) as Record<string, unknown>;
+	return {
+		headline: typeof n.headline === 'string' ? n.headline : '',
+		source: typeof n.source === 'string' ? n.source : '',
+		url: typeof n.url === 'string' ? n.url : '',
+		image: typeof n.image === 'string' ? n.image : '',
+		datetime: typeof n.datetime === 'number' ? n.datetime : null,
+		summary: typeof n.summary === 'string' ? n.summary : '',
+		related: typeof n.related === 'string' ? n.related : ''
+	};
+}
+
+/**
+ * Market news for a category (`general`, `forex`, …), budget-gated. Returns
+ * null on budget contention, timeout or upstream failure — callers fall back
+ * to what they cached.
+ */
+export async function fetchMarketNews(
+	env: Env,
+	category: string,
+	acquireTimeoutMs = 1_500
+): Promise<NewsItem[] | null> {
+	if (!env.FINNHUB_API_KEY) return null;
+	return withBudget(env, async () => {
+		const res = await fetch(
+			`${FINNHUB_BASE}/news?category=${encodeURIComponent(category)}&token=${env.FINNHUB_API_KEY}`,
+			{ signal: AbortSignal.timeout(8_000) }
+		);
+		if (!res.ok) return null;
+		const raw = (await res.json().catch(() => null)) as unknown;
+		return Array.isArray(raw) ? raw.map(mapFinnhubNews) : [];
+	}, acquireTimeoutMs);
 }
 
 export interface FinnhubCandle {

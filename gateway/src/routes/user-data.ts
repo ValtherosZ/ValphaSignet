@@ -14,7 +14,7 @@
  */
 import type { Env, QuoteBatchResponse } from '../env';
 import {
-	getUserSubscriptionStatus,
+	getUserSubscriptionStatusStrict,
 	getUserProfileEmail,
 	getSymbolTrades,
 	getWalletSettings,
@@ -67,7 +67,10 @@ async function syncProfileEmailFromClerk(env: Env, userId: string): Promise<void
 export async function handleSubscription(env: Env, userId: string): Promise<Response> {
 	let status: string;
 	try {
-		status = await getUserSubscriptionStatus(env, userId);
+		// The STRICT read. The lenient one returns 'free' when the request
+		// fails and never throws, so this catch could not fire and every
+		// Supabase outage downgraded paying users to 'free' with a 200.
+		status = await getUserSubscriptionStatusStrict(env, userId);
 	} catch (e) {
 		console.error('[subscription] Supabase read failed — 502 so client falls back to BFF:', e instanceof Error ? e.message : e);
 		return Response.json({ error: 'subscription_unavailable' }, { status: 502 });
@@ -113,19 +116,30 @@ export async function handleAssets(env: Env, userId: string, url: URL, ctx: Exec
 
 	// Read failures are FLAGGED (degraded: true), not swallowed into a
 	// confident-looking zero — mirrors the BFF /api/assets GET (see there).
+	// The reads are STRICT so these catch blocks actually run: the lenient
+	// helpers collapse a failed request into an empty result, which left
+	// `degraded` permanently false and rendered an outage as $0 cash, no
+	// positions and no history.
 	let walletFailed = false;
 	let positionsFailed = false;
+	let historyFailed = false;
 	const [wallet, positions, closedTrades, strategies] = await Promise.all([
-		getWalletSettings(env, userId).catch(() => {
+		getWalletSettings(env, userId, { strict: true }).catch(() => {
 			walletFailed = true;
 			return null;
 		}),
-		getActiveAssets(env, userId).catch(() => {
+		getActiveAssets(env, userId, { strict: true }).catch(() => {
 			positionsFailed = true;
 			return [];
 		}),
-		getClosedTrades(env, userId, 50).catch(() => []),
-		getStrategies(env, userId).catch(() => [])
+		getClosedTrades(env, userId, 50, { strict: true }).catch(() => {
+			historyFailed = true;
+			return [];
+		}),
+		getStrategies(env, userId, { strict: true }).catch(() => {
+			historyFailed = true;
+			return [];
+		})
 	]);
 
 	// Embedded quotes: reuse the same L1/L2/L3 cascade the browser poll uses.
@@ -169,17 +183,26 @@ export async function handleAssets(env: Env, userId: string, url: URL, ctx: Exec
 		strategies,
 		cash: wallet?.cash_balance ?? 0,
 		quotes,
-		...(walletFailed || positionsFailed ? { degraded: true } : {})
+		...(walletFailed || positionsFailed || historyFailed ? { degraded: true } : {})
 	});
 }
 
 /**
  * `GET /notification-preferences` — the user's LINE/email toggles (read-only;
  * writes stay on the BFF PUT). Mirrors the BFF GET response shape.
+ *
+ * A failed read answers 502 so the client falls back to the BFF: with a 200
+ * it accepts whatever came back, and the helper used to answer a failed read
+ * with the "nothing linked, everything off" defaults.
  */
 export async function handleNotificationPreferences(env: Env, userId: string): Promise<Response> {
-	const prefs = await getNotificationPreferences(env, userId);
-	return Response.json(prefs);
+	try {
+		const prefs = await getNotificationPreferences(env, userId);
+		return Response.json(prefs);
+	} catch (e) {
+		console.error('[notification-preferences] read failed — 502 so client falls back to BFF:', e instanceof Error ? e.message : e);
+		return Response.json({ error: 'preferences_unavailable' }, { status: 502 });
+	}
 }
 
 /** Flatten a quotes batch into the `symbol -> camelCase quote` map the BFF returned. */

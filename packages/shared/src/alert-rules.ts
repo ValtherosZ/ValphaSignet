@@ -21,6 +21,27 @@ export const ALERT_METRICS = [
 ] as const;
 export type AlertMetric = (typeof ALERT_METRICS)[number];
 
+/**
+ * Metrics that need the fundamentals feed, an Investor-tier feature. The
+ * dialog hides them for lower tiers, but that used to be the ONLY gate: the
+ * parser below accepted them from anyone, so a free user could create RSI /
+ * P/E rules by calling either runtime's API directly. Both runtimes check
+ * this on create; the dialog reads the same list.
+ */
+export const INVESTOR_ONLY_ALERT_METRICS = ['rsi', 'pe_ratio'] as const;
+
+export function isInvestorOnlyAlertMetric(metric: string): boolean {
+	return (INVESTOR_ONLY_ALERT_METRICS as readonly string[]).includes(metric);
+}
+
+/**
+ * The plan-limit 403 for the metrics above. It contains "Upgrade": the
+ * client's limit handler (`limit-utils`) matches on that word to show the
+ * upgrade prompt instead of a plain error.
+ */
+export const INVESTOR_ONLY_METRIC_MESSAGE =
+	'RSI and P/E alerts are part of the Investor plan. Upgrade to unlock them.';
+
 export const ALERT_OPERATORS = [
 	'gt',
 	'lt',

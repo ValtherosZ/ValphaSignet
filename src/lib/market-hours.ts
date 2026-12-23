@@ -28,10 +28,12 @@ export function isMarketOpen(at: Date = new Date()): boolean {
   return mins >= 9 * 60 + 30 && mins < 16 * 60 // 09:30 ≤ t < 16:00 ET
 }
 
-/** Yahoo-style crypto pair (`BTC-USD`, `ETH-USDC`…) — trades 24/7. */
-export function isCryptoSymbol(symbol: string): boolean {
-  return /^[A-Z0-9]+-(USD|USDT|USDC|PERP)$/.test(symbol.toUpperCase())
-}
+// What counts as crypto is decided once, for this file, the trade dialog's
+// helper and the gateway, in `packages/shared/src/symbols.ts`. (Explicit `.ts`:
+// packages/shared/src/symbols.test.ts imports this file under node --test.)
+import { isCryptoSymbol } from '../../packages/shared/src/symbols.ts'
+
+export { isCryptoSymbol };
 
 /** True when the set contains at least one crypto pair (24/7 market). */
 export function hasCryptoSymbols(symbols: readonly string[]): boolean {

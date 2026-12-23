@@ -44,10 +44,10 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 	private subs = new Map<string, number>();
 
 	// --- Dynamic (post-upgrade) subscription delivery -------------------------
-	// Tags are immutable after acceptWebSocket, so symbols subscribed at
-	// runtime are tracked here for BOTH ref-counting and fan-out. Without this
-	// registry the upstream subscription existed but trades never reached the
-	// subscribing client (getWebSockets(sym) only sees upgrade-time tags).
+	// Symbols subscribed at runtime carry no tag, so they are indexed here for
+	// fan-out (getWebSockets(sym) only sees upgrade-time tags). It is an index
+	// only: whether a socket wants a symbol is decided by its attachment
+	// (below), which is what the ref-count follows.
 	private dynSubs = new Map<string, Set<WebSocket>>();
 	private dynBySocket = new Map<WebSocket, Set<string>>();
 
@@ -79,11 +79,66 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		return true;
 	}
 
-	/** All sockets that should receive trades for `symbol`: upgrade-time tags
-	 *  ∪ dynamic subscribers. */
+	// --- Per-socket subscription state ----------------------------------------
+	// Every socket carries the exact set of symbols it wants as a hibernation
+	// ATTACHMENT, which survives DO eviction (the in-memory registries above
+	// do not, and tags cannot be removed one at a time).
+	//
+	// Why it exists: a symbol from the handshake is tagged for the life of the
+	// socket, so `unsubscribe` only removed it from the dynamic registry. The
+	// socket kept receiving those trades, the upstream kept the subscription,
+	// and after eviction the tag rebuilt the refcount for it. The client's
+	// 60s re-assert also counted every handshake symbol a second time.
+	// With the attachment, a subscription is counted once when it enters the
+	// set and released once when it leaves (or the socket closes).
+
+	/** The symbols `ws` wants, or null for a socket accepted before this existed. */
+	private symbolsOf(ws: WebSocket): Set<string> | null {
+		try {
+			const raw = ws.deserializeAttachment();
+			return Array.isArray(raw) ? new Set(raw.filter((x): x is string => typeof x === 'string')) : null;
+		} catch {
+			return null;
+		}
+	}
+
+	private setSymbolsOf(ws: WebSocket, symbols: Set<string>): void {
+		try {
+			ws.serializeAttachment([...symbols]);
+		} catch {
+			// Not serialisable: delivery still works through the registries;
+			// only unsubscribing a handshake symbol degrades to the old way.
+		}
+	}
+
+	/** What a socket without an attachment is known to want: its tag plus its dynamic entries. */
+	private legacySymbolsOf(ws: WebSocket): Set<string> {
+		return new Set([...(this.ctx.getTags(ws) ?? []), ...(this.dynBySocket.get(ws) ?? [])]);
+	}
+
+	/** The socket's current set, adopted into an attachment if it had none. */
+	private currentSymbolsOf(ws: WebSocket): Set<string> {
+		const set = this.symbolsOf(ws) ?? this.legacySymbolsOf(ws);
+		this.setSymbolsOf(ws, set);
+		return set;
+	}
+
+	/** True while `ws` still wants `symbol`. */
+	private wants(ws: WebSocket, symbol: string): boolean {
+		const set = this.symbolsOf(ws);
+		return set ? set.has(symbol) : true;
+	}
+
+	/** All sockets that should receive trades for `symbol`: sockets tagged or
+	 *  registered for it that have not unsubscribed from it. */
 	private recipientsFor(symbol: string): Set<WebSocket> {
-		const out = new Set<WebSocket>(this.ctx.getWebSockets(symbol));
-		for (const ws of this.dynSubs.get(symbol) ?? []) out.add(ws);
+		const out = new Set<WebSocket>();
+		for (const ws of this.ctx.getWebSockets(symbol)) {
+			if (this.wants(ws, symbol)) out.add(ws);
+		}
+		for (const ws of this.dynSubs.get(symbol) ?? []) {
+			if (this.wants(ws, symbol)) out.add(ws);
+		}
 		return out;
 	}
 	private upstream: WebSocket | null = null;
@@ -119,14 +174,18 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		if (this.subs.size > 0) return;
 		const all = this.ctx.getWebSockets();
 		if (all.length === 0) return;
-		// Tags only — dynamic (post-upgrade) subs are NOT reconstructable after
-		// eviction (expandos die with the isolate). Refcounts rebuild
-		// conservatively and clients re-assert their dynamic symbols on socket
-		// open + a 60s heartbeat (dynAdd is idempotent), which restores both
-		// the refcount and delivery.
+		// Each socket's attachment is the exact set it wants — symbols it
+		// subscribed to at runtime included, symbols it unsubscribed from
+		// excluded. (From tags alone, runtime subs were unreconstructable and
+		// their delivery was dead until the client's next re-assert, while
+		// unsubscribed handshake symbols came back.) Sockets accepted before
+		// attachments existed fall back to their tag. The dynamic registry is
+		// re-indexed from the same set so delivery resumes at once.
 		for (const ws of all) {
-			for (const symbol of this.ctx.getTags(ws) ?? []) {
+			const wanted = this.symbolsOf(ws) ?? new Set(this.ctx.getTags(ws) ?? []);
+			for (const symbol of wanted) {
 				this.subs.set(symbol, (this.subs.get(symbol) ?? 0) + 1);
+				this.dynAdd(ws, symbol);
 			}
 		}
 		if (this.subs.size > 0) {
@@ -151,8 +210,10 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		const pair = new WebSocketPair();
 		const client = pair[0];
 		const server = pair[1];
-		// Tag the server socket with EVERY symbol so broadcast lookups by tag
-		// reach this client and the ref-counts rebuild correctly after eviction.
+		// The exact set this socket wants, kept as an attachment so unsubscribe
+		// can remove a symbol for good; then tagged with every symbol so
+		// lookups by tag reach this client.
+		this.setSymbolsOf(server, new Set(symbols));
 		this.ctx.acceptWebSocket(server, symbols);
 
 		server.send(
@@ -176,11 +237,23 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		if (!symbol) return;
 
 		if (msg.action === 'subscribe') {
-			// Idempotent per socket: re-asserts (client reconnect/eviction
-			// recovery) don't double-count or double-deliver.
-			if (this.dynAdd(ws, symbol)) await this.subscribe(symbol);
+			// Idempotent per socket. The client re-asserts its whole set every
+			// 60s (eviction recovery), and a handshake symbol is already in
+			// the set: counted once, never per re-assert.
+			const wanted = this.currentSymbolsOf(ws);
+			if (wanted.has(symbol)) return;
+			wanted.add(symbol);
+			this.setSymbolsOf(ws, wanted);
+			this.dynAdd(ws, symbol);
+			await this.subscribe(symbol);
 		} else if (msg.action === 'unsubscribe') {
-			if (this.dynRemove(ws, symbol)) await this.maybeUnsubscribe(symbol);
+			// Removed for good, handshake tag or runtime subscription alike.
+			const wanted = this.currentSymbolsOf(ws);
+			if (!wanted.has(symbol)) return;
+			wanted.delete(symbol);
+			this.setSymbolsOf(ws, wanted);
+			this.dynRemove(ws, symbol);
+			await this.maybeUnsubscribe(symbol);
 		}
 	}
 
@@ -202,12 +275,11 @@ export class FinnhubStreamDO extends DurableObject<Env> {
 		const w = ws as unknown as { _cleaned?: boolean };
 		if (w._cleaned) return;
 		w._cleaned = true;
-		const tags = new Set<string>([...(this.ctx.getTags(ws) ?? [])]);
-		for (const symbol of tags) void this.maybeUnsubscribe(symbol);
-		for (const symbol of [...(this.dynBySocket.get(ws) ?? [])]) {
-			this.dynRemove(ws, symbol);
-			void this.maybeUnsubscribe(symbol);
-		}
+		// Release exactly what this socket still wanted: every subscription it
+		// added was counted once, and this is the one place they all end.
+		const wanted = this.symbolsOf(ws) ?? this.legacySymbolsOf(ws);
+		for (const symbol of wanted) void this.maybeUnsubscribe(symbol);
+		for (const symbol of [...(this.dynBySocket.get(ws) ?? [])]) this.dynRemove(ws, symbol);
 	}
 
 	// --- Alarm: connect watchdog + reconnect backstop + liveness tick -----

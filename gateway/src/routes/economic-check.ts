@@ -15,6 +15,7 @@ import { analyzeEconomicLlama } from '../lib/llama-ai';
 import { getCachedInsight, cacheInsight, economicCacheKey } from '../lib/ai-cache';
 import { sendEconomicLineAlert } from '../lib/line-push';
 import { getLineLinkedUsers, getAllUserNotifPrefs, getPremiumUserIds, createNotification } from '../lib/supabase-rest';
+import { readSentPairs, countSentSince } from '../lib/d1-in';
 	import { getUserEmail, sendEconomicEmail, logEmailSent, emailCountToday } from '../lib/email-push';
 
 const FREE_TIER_DAILY_LIMIT = 3;
@@ -33,6 +34,8 @@ export async function handleEconomicCheck(env: Env): Promise<{
 	checked: number;
 	alerted: number;
 	skipped: number;
+	/** Set when a storage read failed and the tick did nothing. The caller leaves the run unstamped, so the next minute retries. */
+	failed?: boolean;
 }> {
 	if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) {
 		return { checked: 0, alerted: 0, skipped: 1 };
@@ -105,35 +108,41 @@ export async function handleEconomicCheck(env: Env): Promise<{
 	const allEventKeys = upcoming.map((e) => `${e.date.slice(0, 10)}:${e.title}`);
 
 	// (a) Which (event_key, user_id) pairs were already alerted in prior ticks.
+	//
+	// ONE bound parameter per list, however long (d1-in.ts). With one `?` per
+	// event and per user, the statement threw "too many SQL variables" past
+	// D1's 100-parameter cap; the catch turned that into an empty set, so
+	// every 4h tick re-sent LINE, in-app and email for the same events.
+	// A FAILED read now aborts the tick: without the dedupe set, sending
+	// would re-alert every user.
 	const sentPairs = new Set<string>();
-	if (allEventKeys.length > 0 && allUserIds.length > 0) {
-		const ekPlace = allEventKeys.map(() => '?').join(',');
-		const uidPlace = allUserIds.map(() => '?').join(',');
-		const dedupRes = await env.DB.prepare(
-			`SELECT event_key, user_id FROM economic_alerts_sent
-			 WHERE event_key IN (${ekPlace}) AND user_id IN (${uidPlace})`
-		)
-			.bind(...allEventKeys, ...allUserIds)
-			.all<{ event_key: string; user_id: string }>()
-			.catch(() => null);
-		for (const r of dedupRes?.results ?? []) sentPairs.add(`${r.event_key}|${r.user_id}`);
+	try {
+		for (const r of await readSentPairs(env.DB, allEventKeys, allUserIds)) {
+			sentPairs.add(`${r.event_key}|${r.user_id}`);
+		}
+	} catch (e) {
+		console.error(
+			'[economic-check] dedupe read failed — skipping this tick instead of re-alerting:',
+			e instanceof Error ? e.message : e
+		);
+		return { checked: allEvents.length, alerted: 0, skipped: upcoming.length, failed: true };
 	}
 
 	// (b) Free-tier per-user sent-today counts (premium users are unlimited).
 	// Mutated in-loop as we send, so several events for one user in a single
-	// tick still respect the FREE_TIER_DAILY_LIMIT.
+	// tick still respect the FREE_TIER_DAILY_LIMIT. Unknown counts (read
+	// failed) hold free-tier sends for the tick — the daily cap must not be
+	// voided by a storage blip.
 	const todayCounts = new Map<string, number>();
+	let freeCountsKnown = true;
 	const freeUserIds = allUserIds.filter((uid) => !premiumIds.has(uid));
-	if (freeUserIds.length > 0) {
-		const uidPlace = freeUserIds.map(() => '?').join(',');
-		const cntRes = await env.DB.prepare(
-			`SELECT user_id, COUNT(*) as cnt FROM economic_alerts_sent
-			 WHERE sent_at >= ? AND user_id IN (${uidPlace}) GROUP BY user_id`
-		)
-			.bind(todayStart, ...freeUserIds)
-			.all<{ user_id: string; cnt: number }>()
-			.catch(() => null);
-		for (const r of cntRes?.results ?? []) todayCounts.set(r.user_id, r.cnt);
+	try {
+		for (const r of await countSentSince(env.DB, todayStart, freeUserIds)) {
+			todayCounts.set(r.user_id, r.cnt);
+		}
+	} catch (e) {
+		freeCountsKnown = false;
+		console.error('[economic-check] free-tier count read failed — holding free-tier sends:', e instanceof Error ? e.message : e);
 	}
 
 	let alerted = 0;
@@ -150,7 +159,7 @@ export async function handleEconomicCheck(env: Env): Promise<{
 			// Free tier limit: max 3 economic alerts per day (count precomputed
 			// in bulk; incremented in-loop as we send).
 			if (!premiumIds.has(userId)) {
-				if ((todayCounts.get(userId) ?? 0) >= FREE_TIER_DAILY_LIMIT) {
+				if (!freeCountsKnown || (todayCounts.get(userId) ?? 0) >= FREE_TIER_DAILY_LIMIT) {
 					skippedFree++;
 					continue;
 				}

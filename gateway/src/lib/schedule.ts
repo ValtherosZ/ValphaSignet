@@ -36,8 +36,12 @@ const STAMP_PREFIX = 'cron:last:';
  * record-prises + evaluate-alerts + economic). D1 free tier gives 100k
  * writes/day, so moving them costs nothing and keeps the KV budget clean.
  * Falls back to KV reads (not writes) when D1 is unavailable.
+ *
+ * The ONE way to read a stamp. /ops-stats used to read KV directly and kept
+ * doing so after the writes moved here — its "Cron stamps" chips showed
+ * every job as stale from the day of the move.
  */
-async function getStamp(env: Env, job: string): Promise<number | null> {
+export async function getStamp(env: Env, job: string): Promise<number | null> {
 	try {
 		const row = await env.DB
 			.prepare('SELECT ts FROM cron_stamps WHERE job = ?')
@@ -161,7 +165,10 @@ export async function tickRecordPrices(env: Env): Promise<void> {
 export async function tickEconomicCheck(env: Env): Promise<unknown> {
 	if (!(await shouldRun(env, 'economic', 3.5 * 3_600_000))) return undefined;
 	const r = await handleEconomicCheck(env);
-	await setStamp(env, 'economic');
+	// A run that did nothing because a storage read failed stays unstamped,
+	// so the next minute inside the window retries it (same catch-up as a
+	// stalled cron) instead of waiting another 4 hours.
+	if (!r.failed) await setStamp(env, 'economic');
 	return r;
 }
 

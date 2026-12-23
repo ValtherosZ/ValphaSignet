@@ -1,6 +1,6 @@
 /**
  * `GET /ops-stats` (admin) — launch-capacity + pipeline-health metrics for
- * the /ops dashboard. Read-only: D1 aggregates + KV cron stamps, every
+ * the /ops dashboard. Read-only: D1 aggregates + cron stamps, every
  * section fail-soft (a null section renders as "unknown", never a 500).
  *
  * Mirrors the test-* admin routes' auth model (internal secret OR
@@ -9,16 +9,18 @@
  */
 import type { Env } from '../env';
 import { readQuotaUsage } from '../lib/supabase-rest';
+import { getStamp } from '../lib/schedule';
 
-/** KV cron-stamp jobs → expected max age (ms) before the chip goes red. */
+/** Cron-stamp jobs → expected max age (ms) before the chip goes red. */
 const STAMP_JOBS: Array<{ job: string; maxAgeMs: number }> = [
+	// The alert chain's heartbeat: stamped when a minute's warm → alert-check
+	// run completes. Red here means price alerts are not being evaluated.
+	{ job: 'warm-alerts', maxAgeMs: 5 * 60_000 },
 	{ job: 'evaluate-alerts', maxAgeMs: 11 * 60_000 },
 	{ job: 'record-prices', maxAgeMs: 6 * 60_000 },
 	{ job: 'economic', maxAgeMs: 4 * 3_600_000 + 15 * 60_000 },
 	{ job: 'prune', maxAgeMs: 24 * 3_600_000 + 3_600_000 }
 ];
-
-const STAMP_PREFIX = 'cron:last:';
 
 interface WarmRow { n: number; latest: string | null; failRuns: number }
 interface QuoteRow { total: number; latest: string | null; stale5m: number; stale1h: number }
@@ -62,10 +64,11 @@ export async function handleOpsStats(env: Env): Promise<Response> {
 			.bind(todayPrefix)
 			.first<AiRow>()
 			.catch(() => null),
+		// Read through the scheduler's own getStamp (D1 first, KV fallback) —
+		// the same source the cron guards decide by.
 		Promise.all(
 			STAMP_JOBS.map(async ({ job, maxAgeMs }) => {
-				const v = await env.API_CACHE.get(STAMP_PREFIX + job).catch(() => null);
-				const ts = v && /^\d+$/.test(v) ? Number(v) : null;
+				const ts = await getStamp(env, job).catch(() => null);
 				return {
 					job,
 					lastRunMs: ts,

@@ -3,34 +3,21 @@
  *
  * Port of the BFF route (`src/routes/api/market-news/+server.ts`): D1
  * `cached_news` (fresh-by-TTL) -> Finnhub `/news` fallback -> write-through.
- * The cached row is a single JSON blob keyed by category (warmed by cron).
+ * The cached row is a single JSON blob keyed by category. Nothing warms it
+ * on a schedule; the daily briefing refreshes `general` itself.
  */
 import type { Env, NewsItem } from '../env';
 import { readCachedNews, upsertCachedNews, NEWS_CATEGORIES } from '../db';
-import { withBudget } from '../providers/finnhub';
+import { fetchMarketNews } from '../providers/finnhub';
 import { kvGet, kvPut } from '../lib/kv-cache';
 
 const NEWS_TTL_SECS = 10 * 60;
 /** Edge/browser cache: browsers hold 60s (TanStack staleTime is the real
  *  client gate), CDN 5 min when a cacheable host fronts the worker. */
 const EDGE_CACHE = 'public, max-age=60, s-maxage=300, stale-while-revalidate=300';
-const FINNHUB_BASE = 'https://finnhub.io/api/v1';
-
 /** Minimal execution-context shape — only `waitUntil` is used (P2-1: the
  *  KV write-through below stops blocking the response when provided). */
 export type ExecCtx = { waitUntil(p: Promise<unknown>): void };
-
-function mapFinnhub(raw: unknown[]): NewsItem[] {
-	return raw.map((n) => ({
-		headline: (n as { headline?: string }).headline || '',
-		source: (n as { source?: string }).source || '',
-		url: (n as { url?: string }).url || '',
-		image: (n as { image?: string }).image || '',
-		datetime: (n as { datetime?: number }).datetime ?? null,
-		summary: (n as { summary?: string }).summary || '',
-		related: (n as { related?: string }).related || ''
-	}));
-}
 
 export async function handleNews(env: Env, search: URLSearchParams, ctx?: ExecCtx): Promise<Response> {
 	// Fire-and-forget KV write when an execution context is available — the
@@ -65,15 +52,7 @@ export async function handleNews(env: Env, search: URLSearchParams, ctx?: ExecCt
 
 	// Acquire timeout 1.5s (was the 5s default): budget-starved news polls
 	// used to block >5s before falling through to the stale-D1 path.
-	const items = await withBudget(env, async () => {
-		const res = await fetch(
-			`${FINNHUB_BASE}/news?category=${encodeURIComponent(category)}&token=${env.FINNHUB_API_KEY}`,
-			{ signal: AbortSignal.timeout(8_000) }
-		);
-		if (!res.ok) return null;
-		const raw = await res.json();
-		return mapFinnhub(Array.isArray(raw) ? raw : []);
-	}, 1_500);
+	const items = await fetchMarketNews(env, category);
 
 	if (!items || items.length === 0) {
 		// Stale D1 fallback — serve whatever's cached even if expired.

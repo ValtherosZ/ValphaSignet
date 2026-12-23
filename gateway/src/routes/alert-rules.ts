@@ -20,7 +20,9 @@ import {
 import { tierLimits, limitReachedMessage } from '../lib/tiers';
 import {
 	parseAlertRuleCreate,
-	parseAlertRuleUpdate
+	parseAlertRuleUpdate,
+	isInvestorOnlyAlertMetric,
+	INVESTOR_ONLY_METRIC_MESSAGE
 } from '../../../packages/shared/src/alert-rules';
 
 /**
@@ -49,10 +51,41 @@ function channelLimitResponse(
 	return null;
 }
 
-/** `GET /alert-rules` — all of the user's rules, newest-first. */
+/**
+ * `GET /alert-rules` — all of the user's rules, newest-first.
+ *
+ * A failed read answers 502 rather than an empty list: "no rules" during a
+ * Supabase blip read as if the user's alerts had vanished.
+ */
 export async function handleAlertRulesList(env: Env, userId: string): Promise<Response> {
-	const rows = await getAllUserAlertRules(env, userId).catch(() => []);
+	let rows;
+	try {
+		rows = await getAllUserAlertRules(env, userId);
+	} catch (e) {
+		console.error('[alert-rules/list] rules read failed:', e instanceof Error ? e.message : e);
+		return Response.json({ error: 'rules_unavailable' }, { status: 502 });
+	}
 	return Response.json(rows);
+}
+
+/** The user's rules, or null when they could not be read (the caller answers 502). */
+async function readRulesOrFail(
+	env: Env,
+	userId: string
+): Promise<Array<{ id?: string; channels?: string[] }> | null> {
+	try {
+		return (await getAllUserAlertRules(env, userId)) as Array<{ id?: string; channels?: string[] }>;
+	} catch (e) {
+		console.error('[alert-rules] rules read failed:', e instanceof Error ? e.message : e);
+		return null;
+	}
+}
+
+function rulesUnreadable(): Response {
+	return Response.json(
+		{ error: 'Your alert rules could not be read, so nothing was changed. Please try again.' },
+		{ status: 502 }
+	);
 }
 
 /** `POST /alert-rules` — create a rule (tier-gated) + seed crossing rules. */
@@ -63,9 +96,17 @@ export async function handleAlertRuleCreate(env: Env, userId: string, req: Reque
 
 	const status = await getUserSubscriptionStatus(env, userId).catch(() => 'free');
 	const limits = tierLimits(status);
-	const existing = (await getAllUserAlertRules(env, userId).catch(
-		() => [] as Array<{ channels?: string[] }>
-	)) as Array<{ channels?: string[] }>;
+	// Investor-only metrics are enforced here too, not only by the dialog: the
+	// shared parser accepts them from anyone. (A failed plan lookup reads as
+	// 'free', which refuses — fail closed.)
+	if (isInvestorOnlyAlertMetric(metric) && status !== 'investor') {
+		return Response.json({ error: INVESTOR_ONLY_METRIC_MESSAGE }, { status: 403 });
+	}
+	// FAIL CLOSED: the tier caps below are checked against this list. When it
+	// cannot be read the caps cannot be enforced — answering as if the user
+	// had zero rules handed out unlimited rules during a Supabase blip.
+	const existing = await readRulesOrFail(env, userId);
+	if (!existing) return rulesUnreadable();
 	if (limits.alertRules !== null && existing.length >= limits.alertRules) {
 		return Response.json({ error: limitReachedMessage('alertRules', limits.alertRules) }, { status: 403 });
 	}
@@ -121,9 +162,9 @@ export async function handleAlertRuleUpdate(env: Env, userId: string, req: Reque
 	if (Array.isArray(newChannels) && newChannels.length > 0) {
 		const status = await getUserSubscriptionStatus(env, userId).catch(() => 'free');
 		const limits = tierLimits(status);
-		const existing = (await getAllUserAlertRules(env, userId).catch(
-			() => [] as Array<{ id?: string; channels?: string[] }>
-		)) as Array<{ id?: string; channels?: string[] }>;
+		// Fail closed, exactly like create.
+		const existing = await readRulesOrFail(env, userId);
+		if (!existing) return rulesUnreadable();
 		const limited = channelLimitResponse(limits, existing, newChannels as string[], id);
 		if (limited) return limited;
 	}
@@ -137,6 +178,10 @@ export async function handleAlertRuleUpdate(env: Env, userId: string, req: Reque
 export async function handleAlertRuleDelete(env: Env, userId: string, url: URL): Promise<Response> {
 	const id = url.searchParams.get('id')?.trim();
 	if (!id) return Response.json({ error: 'id required' }, { status: 400 });
-	await deleteAlertRuleRow(env, userId, id);
+	// This used to answer ok without looking at the result, so a failed
+	// delete left the rule armed and firing after the user removed it.
+	if (!(await deleteAlertRuleRow(env, userId, id))) {
+		return Response.json({ error: 'Rule could not be deleted. Please try again.' }, { status: 502 });
+	}
 	return Response.json({ ok: true });
 }
