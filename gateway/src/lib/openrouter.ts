@@ -17,6 +17,26 @@
  *      truncates to 200 chars for LINE Flex / notification bodies.
  */
 import type { Env } from '../env';
+import * as Sentry from '@sentry/cloudflare';
+
+/**
+ * Report a failure to Sentry, not only to the console. These failures were
+ * console-only, so a model that was down or deprecated for a day simply
+ * looked like "no insights today". The flush is explicit because most calls
+ * run inside cron / waitUntil chains, where the SDK does not flush on its own.
+ */
+function report(message: string, error?: unknown): void {
+	try {
+		Sentry.withScope((scope) => {
+			scope.setTag('layer', 'openrouter');
+			if (error !== undefined) Sentry.captureException(error);
+			else Sentry.captureMessage(message, 'warning');
+		});
+		void Sentry.flush(5_000);
+	} catch {
+		/* telemetry only */
+	}
+}
 
 /**
  * Models tried in order. Primary is Nemotron 3 Super (structured_outputs +
@@ -122,6 +142,7 @@ export async function callOpenRouter(env: Env, opts: OpenRouterOpts): Promise<an
 						console.error(
 							`[openrouter:${model}] 200 with empty content/reasoning — trying next model`
 						);
+						report(`[openrouter:${model}] 200 with empty content/reasoning — trying next model`);
 						data = undefined;
 					}
 					break;
@@ -134,14 +155,15 @@ export async function callOpenRouter(env: Env, opts: OpenRouterOpts): Promise<an
 				}
 				// Hard failure for this model (404 deprecation, 401, 4xx) —
 				// log and try the next model in the chain.
-				console.error(
-					`[openrouter:${model}] ${res.status}: ${await res.text().catch(() => '')}`
-				);
+				const detail = (await res.text().catch(() => '')).slice(0, 200);
+				console.error(`[openrouter:${model}] ${res.status}: ${detail}`);
+				report(`[openrouter:${model}] ${res.status}: ${detail}`);
 				break;
 			}
 			if (data) return data;
 		} catch (e) {
 			console.error(`[openrouter:${model}] threw:`, e);
+			report(`[openrouter:${model}] threw`, e);
 		}
 	}
 	return null;
