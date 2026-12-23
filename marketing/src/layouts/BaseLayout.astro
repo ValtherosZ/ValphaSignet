@@ -18,6 +18,7 @@ const {
 const siteUrl =
 	import.meta.env.PUBLIC_SITE_URL || 'https://www.valphasignet.xyz';
 const canonicalUrl = new URL(Astro.url.pathname, siteUrl);
+const socialImage = `${siteUrl}/og-landing.png`;
 ---
 
 <!doctype html>
@@ -29,6 +30,17 @@ const canonicalUrl = new URL(Astro.url.pathname, siteUrl);
 		<meta name="description" content={description} />
 		<meta name="theme-color" content="#0d0d0d" />
 		<link rel="canonical" href={canonicalUrl} />
+		<!-- What a link preview shows. There were no social tags at all. -->
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="ValphaSignet" />
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={description} />
+		<meta property="og:url" content={canonicalUrl} />
+		<meta property="og:image" content={socialImage} />
+		<meta name="twitter:card" content="summary" />
+		<meta name="twitter:title" content={title} />
+		<meta name="twitter:description" content={description} />
+		<meta name="twitter:image" content={socialImage} />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<link rel="icon" href="/favicon.ico" />
 		<title>{title}</title>

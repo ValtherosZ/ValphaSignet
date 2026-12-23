@@ -11,7 +11,7 @@
 
 	let {
 		onselect,
-		placeholder = 'Search stocks & crypto…',
+		placeholder = 'Search US stocks & crypto…',
 		limit = 20,
 		trackable = false
 	}: {

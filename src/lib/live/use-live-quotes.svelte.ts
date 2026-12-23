@@ -213,6 +213,20 @@ export function useLiveQuotes(getSymbols: () => string[]): LiveQuotes {
 
 		const connect = async (): Promise<void> => {
 			if (st.closed) return;
+			try {
+				await open(slot, scheduleReconnect);
+			} catch {
+				// `connect` is fired and forgotten (`void connect()`), so a throw
+				// here would be an unhandled rejection and would skip the
+				// reconnect: the slot stayed "connecting" with no socket and no
+				// timer, and live prices were dead until the symbol set changed.
+				scheduleReconnect();
+			}
+		};
+
+		const open = async (slot: SlotName, scheduleReconnect: () => void): Promise<void> => {
+			const st = slots[slot];
+			if (st.closed) return;
 			const token = await auth.getToken();
 			if (st.closed) return;
 			if (!token) {

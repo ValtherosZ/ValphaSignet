@@ -1,6 +1,7 @@
 {
   "nav.dashboard": "Dashboard",
   "nav.wallet": "Wallet",
+  "nav.accountBalance": "Account Balance",
   "nav.analytics": "Analytics",
   "nav.watchlist": "Watchlist",
   "nav.tradeHistory": "Trade History",
@@ -10,6 +11,7 @@
   "nav.news": "News",
   "nav.notifications": "Notifications",
   "nav.settings": "Settings",
+  "nav.faq": "FAQ",
   "nav.reportProblem": "Help & Support",
   "nav.signOut": "Sign out",
   "nav.searchPlaceholder": "Search stocks…",

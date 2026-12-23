@@ -1,7 +1,8 @@
 <script lang="ts">
 	import LightweightChart from '$lib/charts/LightweightChart.svelte';
 	import type { ChartMarker } from '$lib/charts/markers-overlay';
-	import { useLiveTrades } from '$lib/live/use-live-trades.svelte';
+	import { useLiveTrades, type LiveCandle } from '$lib/live/use-live-trades.svelte';
+	import { mergeLiveCandle } from '$lib/charts/live-candle';
 	import StockLogo from '$lib/components/StockLogo.svelte';
 	import { useWatchlist } from '$lib/queries/watchlist.svelte';
 	import { useWatchlistMutations } from '$lib/queries/watchlist.svelte';
@@ -53,6 +54,12 @@
 	}
 
 	const live = useLiveTrades(() => symbol);
+
+	// Today's bar of the loaded history. The live candle starts at the first
+	// trade after the page loaded; folded into this bar it keeps the day's
+	// real open and range instead of replacing them (see mergeLiveCandle).
+	const historyLast = $derived(candles.length > 0 ? candles[candles.length - 1] : undefined);
+	const drainLive = (): LiveCandle[] => live.drainCandle().map((c) => mergeLiveCandle(c, historyLast));
 
 	let chartType = $state<ChartType>('candlestick');
 	let showVolume = $state(true);
@@ -193,7 +200,7 @@
 				{markers}
 				{height}
 				valuePrefix="$"
-				getBuffer={liveUpdates ? () => live.drainCandle() : undefined}
+				getBuffer={liveUpdates ? drainLive : undefined}
 			/>
 		{/if}
 	</CardContent>

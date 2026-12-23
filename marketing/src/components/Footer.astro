@@ -6,6 +6,8 @@ const dashboardUrl =
 	import.meta.env.PUBLIC_DASHBOARD_URL ||
 	'https://www.valphasignet.xyz/dashboard';
 const contactUrl = 'mailto:valphasignet@gmail.com';
+// The privacy policy and terms live in the app.
+const appUrl = new URL(dashboardUrl).origin;
 
 const product = [
 	{ href: '#watch', label: 'Watch' },
@@ -91,7 +93,19 @@ const product = [
 				illustrative. ValphaSignet is a tracking and notification service, not a
 				broker or an adviser, and nothing here is investment advice.
 			</p>
-			<p class="num shrink-0 text-[0.75rem] text-ink-3">© 2026 ValphaSignet</p>
+			<div class="flex shrink-0 flex-wrap items-baseline gap-x-4 gap-y-1">
+				<a
+					href={`${appUrl}/privacy`}
+					class="text-[0.75rem] text-ink-2 transition-colors hover:text-ink"
+					>Privacy</a
+				>
+				<a
+					href={`${appUrl}/terms`}
+					class="text-[0.75rem] text-ink-2 transition-colors hover:text-ink"
+					>Terms</a
+				>
+				<p class="num text-[0.75rem] text-ink-3">© 2026 ValphaSignet</p>
+			</div>
 		</div>
 	</div>
 </footer>
