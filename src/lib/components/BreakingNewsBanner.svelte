@@ -36,7 +36,18 @@
 	// The banner rotates the top 5 breaking headlines; the card slices 6.
 	const query = createQuery(() => marketNewsQueryOptions(50));
 
-	const breaking = $derived((query.data ?? []).slice(0, 5));
+	// "Breaking" means published in the last day. The first five of the feed
+	// went here whatever their age, so a three-day-old story rotated under the
+	// "Breaking" label with "3d ago" printed beside it. An item with no
+	// publish time cannot be shown to be fresh, so it stays out.
+	const BREAKING_WINDOW_MS = 24 * 3_600_000;
+	const breaking = $derived.by(() => {
+		const now = clock.now;
+		if (now === null) return [];
+		return (query.data ?? [])
+			.filter((n) => typeof n.publishedAt === 'number' && now - n.publishedAt <= BREAKING_WINDOW_MS)
+			.slice(0, 5);
+	});
 
 	let activeIdx = $state(0);
 	const ROTATE_MS = 6000;

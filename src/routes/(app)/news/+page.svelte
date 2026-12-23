@@ -29,7 +29,10 @@
 		FILING_FORMS.find((f) => f.value === filingForm)?.label ?? 'All Forms'
 	);
 
-	const marketNews = createQuery(() => marketNewsQueryOptions(30));
+	// The same query the dashboard card and the breaking banner use: one fetch
+	// and one poll timer for all three (a second limit meant a second provider
+	// request every five minutes).
+	const marketNews = createQuery(() => marketNewsQueryOptions(50));
 	const symbolNews = createQuery(() => ({
 		...symbolNewsQueryOptions(activeSymbol),
 		enabled: activeSymbol.length > 0,
@@ -124,7 +127,7 @@
 		<Card>
 			<CardHeader>
 				<CardTitle>Market News</CardTitle>
-				<CardDescription>Latest headlines from Finnhub</CardDescription>
+				<CardDescription>Latest headlines from Yahoo Finance and Finnhub</CardDescription>
 			</CardHeader>
 			<CardContent>
 				<NewsList items={marketNews.data ?? []} loading={marketNews.isPending} maxItems={30} error={marketNews.isError} onRetry={() => marketNews.refetch()} />

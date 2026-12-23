@@ -48,6 +48,7 @@ type SECFiledLike = {
 	primaryDocument: string;
 	primaryDocDescription: string;
 	accessionNumber: string;
+	/** EDGAR's company id. Absent on some rows, which used to break the link. */
 	cik?: string;
 };
 
@@ -58,10 +59,22 @@ function pickBestThumbnail(resolutions: { url: string; width: number }[] | undef
 	return mid?.url ?? sorted[0]?.url ?? null;
 }
 
-function secFilingUrl(cik: string, accession: string, doc: string): string {
-	const cikInt = parseInt(cik, 10).toString();
-	const accNoDashes = accession.replace(/-/g, '');
-	return `https://www.sec.gov/Archives/edgar/data/${cikInt}/${accNoDashes}/${doc}`;
+/**
+ * A link that opens. The filing itself when the CIK is known; otherwise the
+ * company's filing list by ticker (EDGAR accepts a ticker in its CIK field).
+ * The old fallback put the accession number in `CIK=`, which opens a 404,
+ * and a blank CIK became "NaN" in the archive path.
+ */
+export function secFilingLink(item: SECFiledLike & { symbol?: string }): string {
+	const { cik, accessionNumber, primaryDocument, symbol, form } = item;
+	if (cik && /^\d+$/.test(cik) && accessionNumber) {
+		return `https://www.sec.gov/Archives/edgar/data/${parseInt(cik, 10)}/${accessionNumber.replace(/-/g, '')}/${primaryDocument || 'index.htm'}`;
+	}
+	if (symbol) {
+		const formQuery = form ? `&type=${encodeURIComponent(form)}` : '';
+		return `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${encodeURIComponent(symbol)}${formQuery}&dateb=&owner=include&count=40`;
+	}
+	return 'https://www.sec.gov/edgar/search/';
 }
 
 /** Publisher-logo images (NOT article photos) — treated as "no image" so the
@@ -119,14 +132,12 @@ export function normalizeFMP(item: FMPNewsItem): UnifiedNewsItem {
 	};
 }
 
-export function normalizeSEC(item: SECFiledLike): UnifiedNewsItem {
+export function normalizeSEC(item: SECFiledLike & { symbol?: string }): UnifiedNewsItem {
 	return {
 		id: item.accessionNumber,
 		title: item.primaryDocDescription || item.primaryDocument || `${item.form} Filing`,
 		source: 'SEC EDGAR',
-		url: item.cik
-			? secFilingUrl(item.cik, item.accessionNumber, item.primaryDocument || 'index.htm')
-			: `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${item.accessionNumber}`,
+		url: secFilingLink(item),
 		image: null,
 		publishedAt: item.filingDate ? new Date(item.filingDate).getTime() : null,
 		summary: null,

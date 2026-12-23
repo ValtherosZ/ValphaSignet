@@ -421,7 +421,7 @@
 	<Card>
 		<CardHeader>
 			<CardTitle>Market News</CardTitle>
-			<CardDescription>Latest headlines from Finnhub</CardDescription>
+			<CardDescription>Latest headlines from Yahoo Finance and Finnhub</CardDescription>
 		</CardHeader>
 		<CardContent>
 			<NewsList items={(newsQuery.data ?? []).slice(0, 6)} loading={newsQuery.isPending} error={newsQuery.isError} onRetry={() => newsQuery.refetch()} />

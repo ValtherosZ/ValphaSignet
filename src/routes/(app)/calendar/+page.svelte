@@ -84,6 +84,20 @@
 		new Set((portfolio.data?.positions ?? []).map((p) => p.symbol))
 	);
 
+	// The earnings calendar carries no company names. The ones this user
+	// already has (from their positions) fill the line in; a ticker they do
+	// not hold shows alone instead of above a blank line.
+	const knownNames = $derived(
+		new Map(
+			(portfolio.data?.positions ?? [])
+				.filter(
+					(p): p is typeof p & { name: string } =>
+						!!p.name && p.name.toUpperCase() !== p.symbol.toUpperCase()
+				)
+				.map((p) => [p.symbol.toUpperCase(), p.name])
+		)
+	);
+
 	const byDate = $derived.by(() => {
 		const map = new Map<string, EarningsCalendarItem[]>();
 		for (const e of earningsQuery.data ?? []) {
@@ -261,6 +275,7 @@
 
 	{#snippet row(e: EarningsCalendarItem)}
 		{@const isHeld = holdingsSymbols.has(e.symbol)}
+		{@const name = e.name || knownNames.get(e.symbol.toUpperCase()) || ''}
 		<div
 			class="flex items-center gap-3 px-4 py-3 transition-colors {isHeld ? 'bg-emerald-500/5' : ''}"
 		>
@@ -272,7 +287,9 @@
 						<Star class="size-3 fill-amber-400 text-amber-400" />
 					{/if}
 				</div>
-				<span class="truncate text-xs text-muted-foreground">{e.name}</span>
+				{#if name}
+					<span class="truncate text-xs text-muted-foreground">{name}</span>
+				{/if}
 			</div>
 
 		{#if e.time}
@@ -288,7 +305,7 @@
 		{@const flag = CURRENCY_FLAGS[e.currency] ?? ''}
 		{@const time = new Date(e.date).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/New_York' })}
 		<div class="grid grid-cols-[auto_50px_80px_1fr_80px_80px] items-center gap-2 px-4 py-2.5 text-sm transition-colors hover:bg-accent/30">
-			<span class="text-xs tabular-nums text-muted-foreground">{time}</span>
+			<span class="text-xs tabular-nums text-muted-foreground">{time} ET</span>
 			<span class="text-xs font-medium">{flag} {e.currency}</span>
 			<span class="text-xs font-medium {imp.text}">{e.impact}</span>
 			<span class="truncate text-xs md:text-sm">{e.title}</span>

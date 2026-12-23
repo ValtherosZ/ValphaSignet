@@ -119,6 +119,8 @@ export async function loadFilings(
 			primaryDocDescription: (n.primaryDocDescription as string) || '',
 			accessionNumber: (n.accessionNumber as string) || '',
 			cik: (n.cik as string) || '',
+			// Lets a row without a CIK still link to the company's filings.
+			symbol,
 		})
 	);
 }
