@@ -23,7 +23,7 @@
 	const steps = [
 		'Add what you already hold — symbol, quantity, cost basis.',
 		'Arm one rule on the position you check most often.',
-		'Pick a channel and see what arrives tomorrow at 08:00.'
+		'Pick a channel and get the daily briefing after each market close.'
 	];
 </script>
 
@@ -33,10 +33,10 @@
 			<div class="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
 				<div use:motionReveal>
 					<h2 class="max-w-[22ch] text-[2rem] font-semibold leading-[1.1] text-ink sm:text-[2.5rem]">
-						Set it up in one sitting. Find out tomorrow morning.
+						Set it up in one sitting. Read it after the close.
 					</h2>
 					<p class="mt-5 max-w-[36rem] text-[1.0625rem] leading-relaxed text-ink-2">
-						Free covers five positions, one alert rule and the daily briefing — no card, and
+						Free covers five positions, three alert rules and the daily briefing — no card, and
 						nothing to disconnect if you stop.
 					</p>
 

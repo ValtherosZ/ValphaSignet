@@ -266,6 +266,6 @@
 
 	<!-- Note -->
 	<p class="text-center text-xs text-muted-foreground">
-		Prices in USD. Cancel anytime from Settings. Investor plan requires manual activation — contact us.
+		Prices in USD. Cancel anytime from Settings.
 	</p>
 </div>
