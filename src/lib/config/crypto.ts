@@ -42,10 +42,12 @@ export const CRYPTO_CATALOG: CryptoCatalogEntry[] = [
 	{ symbol: 'ICP-USD', name: 'Internet Computer' }
 ];
 
-/** Yahoo Finance crypto format: BTC-USD, ETH-USD, SOL-USD, … */
-export function isCryptoSymbol(symbol: string): boolean {
-	return /^[A-Z0-9]{2,10}-USD$/.test((symbol ?? '').toUpperCase());
-}
+// One definition for the app and the gateway (this helper used to accept
+// `-USD` pairs only, with a 2 to 10 character base, while the quotes polling
+// gate and the gateway each had their own).
+import { isCryptoSymbol, cryptoBase } from '../../../packages/shared/src/symbols.ts';
+
+export { isCryptoSymbol, cryptoBase };
 
 /**
  * Bases of famous stock tickers. The SymbolSearch free-text fallback offers
@@ -63,12 +65,7 @@ const COMMON_STOCK_BASES = new Set([
 	'SOFI', 'RIVN', 'LCID', 'NIO', 'SPY', 'QQQ', 'IWM', 'DIA', 'ARKK'
 ]);
 
-/** Strip the `-USD` suffix from a crypto symbol ("BTC-USD" → "BTC"). */
-export function cryptoBase(symbol: string): string {
-	return (symbol ?? '').toUpperCase().replace(/-USD$/, '');
-}
-
-/** True when a `-USD` pair's base is almost certainly a STOCK typo (AAPL-USD). */
+/** True when a crypto pair's base is almost certainly a STOCK typo (AAPL-USD). */
 export function isLikelyStockBase(base: string): boolean {
 	return COMMON_STOCK_BASES.has((base ?? '').toUpperCase());
 }
