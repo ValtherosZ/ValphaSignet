@@ -49,6 +49,12 @@ CREATE TABLE IF NOT EXISTS fills (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- For a database that already ran an earlier copy of this file, before
+-- `seq` and `screenshot_url` existed: CREATE TABLE IF NOT EXISTS would have
+-- skipped the table and every function below would then fail on `seq`.
+-- (Adding an identity column numbers the rows that are already there.)
+ALTER TABLE fills ADD COLUMN IF NOT EXISTS seq BIGINT GENERATED ALWAYS AS IDENTITY;
+ALTER TABLE fills ADD COLUMN IF NOT EXISTS screenshot_url TEXT;
 CREATE INDEX IF NOT EXISTS idx_fills_user_time ON fills (user_id, traded_at DESC);
 CREATE INDEX IF NOT EXISTS idx_fills_user_symbol ON fills (user_id, symbol, traded_at);
 ALTER TABLE fills ENABLE ROW LEVEL SECURITY;
