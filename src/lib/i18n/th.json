@@ -1,6 +1,7 @@
 {
   "nav.dashboard": "แดชบอร์ด",
   "nav.wallet": "กระเป๋าเงิน",
+  "nav.accountBalance": "ยอดเงินในบัญชี",
   "nav.analytics": "วิเคราะห์",
   "nav.watchlist": "รายการติดตาม",
   "nav.tradeHistory": "ประวัติการซื้อขาย",
@@ -10,6 +11,7 @@
   "nav.news": "ข่าว",
   "nav.notifications": "การแจ้งเตือน",
   "nav.settings": "ตั้งค่า",
+  "nav.faq": "คำถามที่พบบ่อย",
   "nav.reportProblem": "ช่วยเหลือและการสนับสนุน",
   "nav.signOut": "ออกจากระบบ",
   "nav.searchPlaceholder": "ค้นหาหุ้น…",

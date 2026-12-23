@@ -3,7 +3,6 @@
 	import { untrack } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
-	import ChatPanel from '$lib/components/ChatPanel.svelte';
 	import { useAuth } from '$lib/auth/clerk.svelte';
 	import { t } from '$lib/i18n';
 	import { readChatPrefs, clearChatHistory, chatHistoryVersion } from '$lib/chat/chat-store';
@@ -29,6 +28,14 @@
 	const auth = useAuth();
 
 	let open = $state(false);
+	// Loaded on first open. The panel brings in the markdown renderer, and as
+	// a static import that was in every page's bundle although most visits
+	// never open the chat.
+	let panelModule: Promise<typeof import('$lib/components/ChatPanel.svelte')> | null = null;
+	function loadPanel(): Promise<typeof import('$lib/components/ChatPanel.svelte')> {
+		panelModule ??= import('$lib/components/ChatPanel.svelte');
+		return panelModule;
+	}
 	/** null = never dragged → default bottom-right via CSS. */
 	let pos = $state<{ x: number; y: number } | null>(null);
 	let dragging = $state(false);
@@ -253,11 +260,15 @@
 				</button>
 			</div>
 		{:else}
-			<ChatPanel
-				onquota={(r) => (remaining = r)}
-				onexhausted={(info) => (exhausted = info)}
-				onbudget={(info) => (budget = info)}
-			/>
+			{#await loadPanel()}
+				<!-- The first open only: the panel and its markdown library load here. -->
+			{:then { default: ChatPanel }}
+				<ChatPanel
+					onquota={(r) => (remaining = r)}
+					onexhausted={(info) => (exhausted = info)}
+					onbudget={(info) => (budget = info)}
+				/>
+			{/await}
 		{/if}
 	</div>
 {/if}

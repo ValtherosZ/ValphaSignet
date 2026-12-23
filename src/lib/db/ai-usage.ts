@@ -1,5 +1,17 @@
 // @ts-nocheck — supabase-js v2 type inference workaround (same as alert-rules.ts)
 import { supabaseAdmin, requireUserId } from "./supabase-client"
+import * as Sentry from "@sentry/sveltekit"
+
+/**
+ * Reported, not only logged. Every caller below fails open on purpose, so a
+ * broken quota claim means users are served with no quota at all and nothing
+ * says so. Sentry groups repeats, and the message names the path.
+ */
+function report(message: string, e: unknown): void {
+  const detail = e instanceof Error ? e.message : String(e)
+  console.error(`${message} ${detail}`)
+  Sentry.captureMessage(`${message} ${detail}`, "warning")
+}
 
 /** AI features with a daily quota — keys match TierLimitSet fields in $shared/tiers. */
 export type AiFeature = "aiChat" | "aiFinancialAnalysis" | "aiPortfolioAnalysis" | "aiNewsAnalysis"
@@ -50,7 +62,7 @@ export async function claimAiUsage(userId: string | undefined, feature: AiFeatur
     }
   } catch (e) {
     // RPC missing (PGRST202) or transient DB failure — fail open.
-    console.error(`[ai-usage] claim failed (fail-open) for ${feature}:`, e instanceof Error ? e.message : e)
+    report(`[ai-usage] claim failed (fail-open) for ${feature}:`, e)
     return { allowed: true, used: 0, remaining: Math.max(0, limit - 1), day, degraded: true }
   }
 }
@@ -88,7 +100,7 @@ export async function getBudgetStatus(userId: string | undefined, budgetUsd: num
       unlimited: false,
     }
   } catch (e) {
-    console.error(`[ai-usage] budget check failed (fail-open):`, e instanceof Error ? e.message : e)
+    report(`[ai-usage] budget check failed (fail-open):`, e)
     return { costUsd: 0, exceeded: false, unlimited: false, degraded: true }
   }
 }
@@ -117,7 +129,7 @@ export async function recordAiUsage(
     })
     if (error) throw error
   } catch (e) {
-    console.error(`[ai-usage] record failed (ledger gap) for ${feature}:`, e instanceof Error ? e.message : e)
+    report(`[ai-usage] record failed (ledger gap) for ${feature}:`, e)
   }
 }
 
@@ -156,7 +168,7 @@ export async function claimRate(
     }
     return { allowed: true, retryAfterSec: 0 }
   } catch (e) {
-    console.error(`[ai-usage] rate claim failed (fail-open):`, e instanceof Error ? e.message : e)
+    report(`[ai-usage] rate claim failed (fail-open):`, e)
     return { allowed: true, retryAfterSec: 0, degraded: true }
   }
 }

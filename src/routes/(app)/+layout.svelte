@@ -27,6 +27,8 @@
 	import { isCapacitorNative } from '$lib/push/web-push';
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
 	import Wallet from '@lucide/svelte/icons/wallet';
+	import Landmark from '@lucide/svelte/icons/landmark';
+	import BookOpen from '@lucide/svelte/icons/book-open';
 	import LineChart from '@lucide/svelte/icons/chart-line';
 	import History from '@lucide/svelte/icons/history';
 	import Star from '@lucide/svelte/icons/star';
@@ -204,6 +206,7 @@
 	const nav: NavItem[] = [
 		{ titleKey: 'nav.dashboard', to: '/dashboard', icon: BarChart3, section: 'main' },
 		{ titleKey: 'nav.wallet', to: '/wallet', icon: Wallet, section: 'main' },
+		{ titleKey: 'nav.accountBalance', to: '/account-balance', icon: Landmark, section: 'main' },
 		{ titleKey: 'nav.analytics', to: '/analytics', icon: LineChart, section: 'main' },
 		{ titleKey: 'nav.watchlist', to: '/watchlist', icon: Star, section: 'main' },
 		{ titleKey: 'nav.tradeHistory', to: '/trade-history', icon: History, section: 'main' },
@@ -212,6 +215,7 @@
 		{ titleKey: 'nav.calculator', to: '/calculator', icon: Calculator, section: 'tools' },
 		{ titleKey: 'nav.news', to: '/news', icon: Newspaper, section: 'tools' },
 		{ titleKey: 'nav.notifications', to: '/notifications', icon: BellRing, section: 'tools' },
+		{ titleKey: 'nav.faq', to: '/support', icon: BookOpen, section: 'system' },
 		{ titleKey: 'nav.settings', to: '/settings', icon: Settings, section: 'system' }
 	];
 
@@ -452,12 +456,15 @@
 			</Button>
 		<div class="flex-1"></div>
 		<NotificationsDropdown />
-		<a href="/pricing" data-sveltekit-preload-data="hover">
-			<Button size="sm" class="gap-1.5">
-				<Crown class="h-4 w-4" />
-				<span class="hidden sm:inline">{$t('nav.upgrade')}</span>
-			</Button>
-		</a>
+		<!-- Only for the Free plan: paying users were shown an Upgrade button. -->
+		{#if !tierPasses}
+			<a href="/pricing" data-sveltekit-preload-data="hover">
+				<Button size="sm" class="gap-1.5">
+					<Crown class="h-4 w-4" />
+					<span class="hidden sm:inline">{$t('nav.upgrade')}</span>
+				</Button>
+			</a>
+		{/if}
 		<NewTradeDialog />
 		</header>
 
