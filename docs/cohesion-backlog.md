@@ -535,3 +535,25 @@ Two migrations in #259 need the owner in the Supabase SQL editor: **035** (the c
 ### 8.5 Definition change to know about
 
 "Total Return %" on the analytics page is now the cash-flow-adjusted return of the period, the same figure CAGR, drawdown, Sharpe and the "Growth of 100" chart are built on. It equals the old figure whenever no money moved after the first deposit. It differs when it did: a deposit after a gain used to dilute the return, a withdrawal used to inflate it, withdrawing everything showed 0%, and every range tab divided one period's P&L by years of deposits.
+
+### 8.6 The three lanes that had produced nothing (run 2026-12-23)
+
+Quotes and warm; plans, AI and news; screens, design and CI. Same rule as above: each finding was read in code before anything was changed.
+
+**Fixed in #260 (Worker)**: Q-1 (`fetchQuotes` had lost its `catch`, so a budget-DO restart answered 500 on `/quotes/batch` and opened the browser's circuit breaker for two minutes); Q-2 and Q-3 (three definitions of a crypto symbol, now one in `packages/shared/src/symbols.ts`); Q-5 (a websocket kept streaming a symbol after unsubscribe; tracked per socket now); Q-6 (the Yahoo crumb was discarded on any non-OK response); AI-9 (nothing wrote `cached_news`, so the daily briefing's headlines were absent or days old); OBS-5 (OpenRouter failures reported to Sentry); CI-2 and CI-8.
+
+**Fixed in #264 (app)**: TIER-5, TIER-6, TIER-7, TIER-8, TIER-19; MKT-1, MKT-2, MKT-3, and the social tags of MKT-4; NEWS-2 to NEWS-7; Q-3 and Q-4 (app side); CHT-1 (today's candle opened at the first trade after page load); PERF-1 (chat panel loaded on first open); SH-1 (`/account-balance` is in the sidebar) and SH-3 (the FAQ too); ONB-4; ONB-3 (the system map only); OBS-5 (app side).
+
+**Checked and not a defect**: AI-3 (`maxDuration` is not a SvelteKit export, and the project's crons already run 15 to 45 s with no duration set); NEWS-8; NEWS-9; CI-13; the canonical tag of the marketing site (it points at the primary landing on purpose).
+
+**Still open, each needing a decision or a round of its own**
+
+| Where | Items |
+|---|---|
+| Pricing truth (section 6, step 4) | TIER-3 (only `aiChat` and the ฿ budget are metered; the other three AI quotas exist in the matrix and nowhere else), TIER-9 |
+| Design system round | DES-1 (no positive or negative token; 56 hand-typed colour classes; DESIGN.md and the code disagree on the colour), DES-2, DES-3, DES-4, DES-5 (69 raw buttons with no focus ring) |
+| Owner: brand colour | A11Y-1. Teal `--primary` on white is 2.49:1, below AA for link text. Fixing it changes the brand teal. |
+| Journal round | ONB-1 (no first-run guidance), ONB-2 |
+| Process, owner's call | CI-1 (no Stripe webhook tests), CI-3 (the biome config never runs), CI-5 (the Supabase job is skipped by design), CI-6 (no Worker deploy workflow), CI-7 (no runbook), PWA-1, PWA-2 (the install prompt is owner-only by decision), NEWS-10 (three copies of the news normalizers), the other half of SH-1 (`/monitor` stays unlinked) |
+
+Not covered by a test: Q-5. The Worker has no runtime harness for a Durable Object; the change is verified by typecheck, a dry-run bundle and by reading.
