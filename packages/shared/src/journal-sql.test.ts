@@ -396,6 +396,25 @@ test('apply_fills_batch is atomic and skips rows that already exist', async () =
 	assert.equal((await snapshot(u)).fills.length, 3);
 });
 
+test('a null source falls back to the default, like an absent one', async () => {
+	// The DEFAULT applies only when the argument is absent; a caller that
+	// sends null used to hit the NOT NULL constraint on `source`.
+	const single = await rpc('apply_fill', {
+		p_user_id: 'u-source', p_symbol: 'AAPL', p_side: 'buy', p_quantity: 1, p_price: 10,
+		p_traded_at: T(0), p_note: null, p_strategy_id: null, p_source: null, p_import_batch_id: null
+	});
+	assert.ok(single.fill);
+	const batch = await rpc('apply_fills_batch', {
+		p_user_id: 'u-source',
+		p_fills: JSON.stringify([{ symbol: 'MSFT', side: 'buy', quantity: 1, price: 20, traded_at: T(1) }]),
+		p_source: null,
+		p_import_batch_id: null
+	});
+	assert.equal(batch.inserted, 1);
+	const sources = await rows('SELECT symbol, source FROM fills WHERE user_id = $1 ORDER BY symbol', ['u-source']);
+	assert.deepEqual(sources, [{ symbol: 'AAPL', source: 'manual' }, { symbol: 'MSFT', source: 'csv' }]);
+});
+
 test('crypto symbols are stored as crypto positions', async () => {
 	const u = 'u-crypto';
 	const result = await apply(u, 'btc-usd', 'buy', 0.5, 60000, T(0));

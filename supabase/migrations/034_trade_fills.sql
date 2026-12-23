@@ -295,8 +295,10 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtext(p_user_id));
   PERFORM journal_backfill_user(p_user_id);
 
+  -- COALESCE: the DEFAULT applies only when the argument is absent. A caller
+  -- that sends null would hit the NOT NULL constraint on `source`.
   INSERT INTO fills (user_id, symbol, side, quantity, price, traded_at, note, strategy_id, source, import_batch_id)
-  VALUES (p_user_id, v_symbol, p_side, p_quantity, p_price, p_traded_at, p_note, p_strategy_id, p_source, p_import_batch_id)
+  VALUES (p_user_id, v_symbol, p_side, p_quantity, p_price, p_traded_at, p_note, p_strategy_id, COALESCE(p_source, 'manual'), p_import_batch_id)
   RETURNING id INTO v_fill_id;
 
   PERFORM journal_rebuild_symbol(p_user_id, v_symbol);
@@ -394,7 +396,7 @@ BEGIN
     END IF;
 
     INSERT INTO fills (user_id, symbol, side, quantity, price, traded_at, note, strategy_id, source, import_batch_id)
-    VALUES (p_user_id, v_symbol, r.side, r.quantity, r.price, r.traded_at, r.note, r.strategy_id, p_source, p_import_batch_id);
+    VALUES (p_user_id, v_symbol, r.side, r.quantity, r.price, r.traded_at, r.note, r.strategy_id, COALESCE(p_source, 'csv'), p_import_batch_id);
     v_inserted := v_inserted + 1;
     IF NOT (v_symbol = ANY(v_symbols)) THEN
       v_symbols := array_append(v_symbols, v_symbol);
